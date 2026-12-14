@@ -1,6 +1,6 @@
 # TBN — native Android client for theblowers.com
 
-Status: v0, feasibility. Nothing built yet. Protocol findings gathered 2026-12-14 from the logged-in desktop site.
+Status (2026-12-14): phases A and B built; C done as six review rounds (reliability, website parity, resources and cache, fluidity, design and accessibility, energy). Remaining work: the "missing" rows of the parity table and the "Needs owner" checklist at the end.
 
 Goal: every feature native, fast and fluid, on as many phones as possible. No WebView, no "open in browser".
 
@@ -27,7 +27,7 @@ Goal: every feature native, fast and fluid, on as many phones as possible. No We
 ```
 :core      models + the interfaces features use (Members, Chat, Map, Videos, Account). Pure Kotlin.
 :site      theblowers implementation: session, endpoints, HTML→model parsing, socket. Pure Kotlin/JVM, has the CLI runner.
-:design    theme and shared composables (member card, avatar with status, pill field, photo pager).
+:design    palettes, tokens (Tokens.kt), motion (Motion.kt), media (player, VideoView, MediaViewer), the component family (dialog, sheet, toggle, slider, progress, empty/error states).
 :feature:members  :feature:profile  :feature:chat  :feature:map  :feature:videos  :feature:account
 :app       navigation, wiring, notifications, background sync.
 ```
@@ -114,9 +114,9 @@ Report after A: what worked, what the protocol required that §4 does not mentio
 
 Profile; full chat (media, audio, position, reactions, reply, delete, private photos, shorts, typing, read receipts, archive, search); visits; favourites; blocklist; testimonials; notifications with direct reply plus background sync (`update_status` every 15 min via WorkManager; optional foreground-service socket for instant delivery); edit profile; albums and upload; settings; video search, comments, ratings; search filters; available-now tile; share-to-chat.
 
-### C — polish
+### C — polish (done as review rounds 1–6)
 
-Baseline profile, R8 full mode, frame-time and battery measurements against the web app, TalkBack pass, release signing.
+Reliability (sockets, session loss, uploads, paging), website parity (profile/chat/video/settings actions), resources and cache (explicit cache sizes, cold start from cache, DB windowing), fluidity (tab state, transitions, launch), design and accessibility (tokens, component family, WCAG AA palettes, font scale, icons), energy (event-driven polling, gated reconnects, sync guards). Still open: baseline profile (needs a macrobenchmark module), release signing with a real key.
 
 ### Backlog
 
@@ -127,10 +127,15 @@ Baseline profile, R8 full mode, frame-time and battery measurements against the 
 
 - Never load a page. A list refresh is a few KB instead of 520 KB.
 - Start from Room; fetch only changes (`load_new_messages`, uid diff against cached cards).
-- Foreground: one websocket, no timers. Closed when the app is backgrounded.
+- Foreground: one websocket. The unread badge polls (90 s) only while the socket is down; otherwise events and one fetch on resume. Closed when the app is backgrounded unless Live messages is on.
+- Timers that exist, and why: badge poll (90 s, only socket down); socket watchdog (sleeps until pingInterval + pingTimeout ≈ 45 s after the last ping); reconnect backoff 2 s → 2 min, only while a network is up (default network callback); typing indicator reset (11 s, one-shot); video progress (250 ms, only while playing); player controls auto-hide (3 s, one-shot).
+- Background: WorkManager every 15 min plus a 2/4/8 min burst after leaving the app; constraints network connected + battery not low; skipped when notifications are off or no session is stored; a message during a burst keeps the running chain. One run with nothing new = one `update_status` (inactif=1).
+- Live messages: foreground service (remoteMessaging), no wake lock; Doze may defer the socket; nothing requests a battery-optimisation exemption.
+- Measured (round 6, API 36 emulator): idle tabs draw 0 frames in 30 s; one background sync run = 1 request (`update_status`, ~7 KB down, ~1.3 KB up, ~0.2 s job time); Live messages, 10 min screen off = 1 socket held (no reconnect), 3.2 s CPU, 13.7 KB over Wi-Fi (the 25 s engine.io ping: ~24 ping/pong pairs ≈ 120 packets, most of the traffic), no app wake locks.
+- A session cookie jar without the site's login cookie (`lp_al_c2`) half-works: lists load, `update_status` answers `{"error":1}` and the socket never subscribes. Seen once on an emulator with a stale seeded jar; a real login always stores it.
 - Map markers are GPU layers, not views. Video thumbnails only until tapped.
 - Images requested at display size, hardware bitmaps, no animation in lists.
-- Location only on demand, coarse.
+- Location only on foreground start, at most every 15 min, network provider first, never in the background, never with display mode ghost or device location off in the app.
 - Caches (sizes explicit, Settings → Storage shows and clears them): Coil memory 15 % of heap, Coil disk 96 MB of the server's WebP bytes; video 128 MB LRU keyed by URL path (view-once uncached); MapLibre ambient tiles 64 MB; OkHttp disk cache 8 MB for header-cacheable session GETs only (media clients run without it, so nothing is stored twice). Chat DB: threads windowed (60 + 60 per page), messages of threads not opened for 30 days pruned at start.
 - Image variants: card HTML carries one signed `medium.webp` (avatars) or `croped_thumb.webp` (photos); the signature is per variant, so lists use those and only the fullscreen viewer fetches `large.webp` (signed URLs from `version5/popins/user_galerie.php?uid=`).
 - Cold start: with a stored uid and cookies the UI paints from cache at once (members first page from disk, chats from Room) and the session is checked behind it.
@@ -140,31 +145,30 @@ Baseline profile, R8 full mode, frame-time and battery measurements against the 
 
 Based on the site's dark look, corrected for accessibility.
 
-- **Themes.** Chosen in Me, persisted, applied instantly: Light (plain), Light (colorful), Light (solarized), Dark (solarized), Dark (colorful), Dark (AMOLED), System. System = Light (colorful) / Dark (colorful), and Dark (AMOLED) instead when the panel looks like OLED (one heuristic: `Display.getHdrCapabilities().desiredMinLuminance` in (0, 0.01] nits; the emulator reports 0, so it falls back to Dark (colorful); the explicit choice covers misses). Each theme is one `Palette` data object in `:design` (background, three surface steps, border, text, secondary text, accent, status colours, chat bubbles, shadow size, media/scrim); composables read tokens only, never literal colours. Plain = neutral greys, minimal accent; colorful = the site's red `#C8102E` plus status colours; solarized = the standard Solarized palette; AMOLED = `#000000` background. Red is the accent (primary buttons, unread badges, selected icon), never a full-width bar; selected tab labels use the text colour. All text pairs meet 4.5:1, controls 3:1. System bar icons follow the theme.
-- **Depth.** Three levels, defined once (`Level.Card`, `Raised`, `Overlay` → `Modifier.layer`): each draws a soft shadow scaled by the palette's shadow size, a 1 dp border in the border colour and the matching surface step. Dark themes rely on the lighter surface step per level, AMOLED on border plus surface step (no shadow).
-- **Status is never colour alone.** Online = filled green dot, last 24 h = half-filled amber dot, offline = hollow grey ring; each with a text label on the profile and a content description. Premium is a crown icon, certified a check badge. The site's colour-blind setting switches green/amber to blue/orange.
+- **Themes.** Chosen in Settings, persisted, applied instantly: Light (plain), Light (colorful), Light (solarized), Dark (solarized), Dark (colorful), Dark (AMOLED), System. System = Light (colorful) / Dark (colorful), and Dark (AMOLED) instead when the panel looks like OLED (one heuristic: `Display.getHdrCapabilities().desiredMinLuminance` in (0, 0.01] nits; the emulator reports 0, so it falls back to Dark (colorful); the explicit choice covers misses). Each theme is one `Palette` data object in `:design` (background, three surface steps, border, text, secondary text, accent, status colours, chat bubbles, shadow size, media/scrim); composables read tokens only, never literal colours. Plain = neutral greys, minimal accent; colorful = the site's red `#C8102E` plus status colours; solarized = the standard Solarized palette; AMOLED = `#000000` background. Red is the accent (primary buttons, unread badges, selected icon), never a full-width bar; selected tab labels use the text colour. All text pairs meet 4.5:1, controls 3:1. System bar icons follow the theme.
+- **Depth.** Three levels, defined once (`Level.Card`, `Raised`, `Overlay` → `Modifier.layer`): each draws a soft shadow scaled by the palette's shadow size (light 4 dp, light solarized 3 dp per level step), a 1 dp border and the matching surface step. Dark themes rely on the surface step, AMOLED on border plus surface step (no shadow, pure black background).
+- **Status.** Premium is a crown icon, certified a check badge; presence has a text label on the profile and in every content description (see Presence glyph).
 - **Type.** System font (no bundled typeface; full script coverage for the 26 languages). All sizes in `sp`; layouts hold at 200% font scale.
 - **Touch.** 48 dp minimum targets; icon buttons with content descriptions instead of text buttons wherever the icon says the same thing.
-- **Density.** Compact, HIG-like: 52 dp top bar, 40 dp fields and menu rows, 30 dp pills, 46 dp list rows, grouped inset lists in Me with section headers, menus as small anchored popups. One type scale (`TbnType`, body 15/14/13 sp, titles 19/16/14, labels 14/12/11) and no ad-hoc sizes. Age is a tinted badge next to the name, never plain text.
-- **Materials.** Bars and floating panels are glass: translucent surface (`Palette.glassAlpha`), a static grain bitmap shader and a hairline; dialogs blur what is behind on API 31+ (`RenderEffect`). Small motion: press scale, animated typing dots, list insertion via `animateItem`, crossfaded tabs, sliding send button. A "UI effects" switch in Me (and system animator scale 0) turns off blur, grain and motion.
+- **Density.** Compact, HIG-like: top bar ≥ 52 dp, 40 dp fields and menu rows, 30 dp pills, 46 dp list rows, grouped inset lists in Settings with section headers, menus as small anchored popups; bars grow with the font scale. One type scale (`TbnType`, body 15/14/13 sp, titles 19/16/14, labels 14/12/11) and no ad-hoc sizes. Age is a tinted badge next to the name, never plain text.
+- **Materials.** Bars and floating panels: 97 % opaque surface (content never reads through), a static grain shader and a hairline; the media viewer blurs what is behind on API 31+ (`RenderEffect`). Motion: one curve and 220 ms (Motion.kt), pushed screens slide in and follow predictive back, typing dots, message arrival via `animateItem` in the thread only, crossfaded tabs, badge count changes. "UI effects" in Settings (and system animator scale 0) turn motion, blur and grain off.
 - **Errors.** One line per failure (no connection / signed out / the site said … / something went wrong) with Retry where a retry makes sense; never a raw exception. Unsent chat messages stay in the thread with a clock, then "Not sent · tap to retry" or discard.
 - **Presence glyph.** One everywhere (avatars, tiles, map dots): filled green = online, filled amber = active today, nothing on avatars for offline (grey dot only on the map, where the dot is the marker).
 - **Map photos.** Clusters only up to zoom 10 (radius 44). From zoom 11 single members show as 30 dp ringed avatars with collision detection: where avatars would overlap, the hidden ones stay as 2–4.5 dp dots; online first, then active today.
 - **Member cards.** Square grid or wide rows (toggle in the bar); landscape doubles the columns. Tapping expands inline to the full card with the photo strip, without `record_visit`; opening the profile is a separate action.
-- **Motion.** Short, and off when the system animator scale is 0.
 - **Shape and spacing (design/Tokens.kt).** Radius xs 4 (badges), sm 6 (chips, thumbnails), md 10 (cards, fields, groups, menus, bubbles with a 4 dp inner corner), lg 14 (dialogs, sheets, floating panels); Space 2/4/6/8/12/16/24; icons 16/20/24; rows 40 (compact) / 48 (with a control); one 1 dp hairline. Feature code uses the tokens.
 - **Component family.** TbnDialog, TbnTextButton, Progress, TbnSheet, Toggle (36×22 drawn, 48 dp target) and TbnRangeSlider share surface level, hairline border and radius; features never call the Material versions directly.
-- **Layering.** Background → cards (hairline + light shadow in light themes, surface step in dark, no shadow in AMOLED) → raised bars (top bar, nav bar, composer: glass) → overlays (menus, dialogs, sheets, viewer).
+- **Layering.** Background → cards (hairline + light shadow in light themes, surface step in dark, no shadow in AMOLED) → raised bars (top bar, nav bar, composer: opaque surface with grain and a hairline; pure black in AMOLED) → overlays (menus, dialogs, sheets, viewer).
 - **States.** First load: one central Progress. Refresh: pull indicator over existing content. Paging: footer. Empty: EmptyState (muted icon + one line). Error: ErrorState (friendly line + Retry), never exception text.
 - **Contrast.** All palettes meet 4.5:1 for text and 3:1 for icons/status colours; the site's daltonien setting switches presence colours to blue/orange.
 - **Wide screens.** Pushed screens and Settings cap at 720 dp; grids use adaptive columns (tiles ≈116 dp, rows ≥340 dp, video tiles ≈110 dp).
 - **Haptics.** Long-press menus and send; the toggle ticks. System haptic settings apply.
 - **Chat.** Dense: tight bubbles, consecutive messages from one sender within 5 min grouped with 1 dp gaps and a squared inner corner, no gutters. Exact time on every message (HH:mm, following the device 12/24 h setting, inline after the text); long-press shows full date and time plus read state. Day separators (Today, Yesterday, weekday + date). Own messages show ✓ sent / ✓✓ read. Typing indicator in the header and as a row in the thread.
-- **Map.** Site style per theme (`map_light3` / `map_dark3`). Users clustered (radius 60, up to zoom 13) as neutral count bubbles; single users as small dots growing with zoom (3.5 → 8 dp), filled for online / last 24 h, hollow ring for offline, online drawn on top. Tap a cluster to zoom in, a dot for the member card. Min zoom 6.
-- **Structure.** Bottom bar: Members, Map, Chats, Videos, Me. Unread counts as badges. Member lists in grid or compact rows (the site's two modes).
-- **Status and location.** Me shows Available now and Invisible as switches mirroring the server state. Location: device (updated on app start, coarse) or a fixed position set by long-pressing the map; shown to others as precise, approximate or hidden.
+- **Map.** Site style per theme (`map_light3` / `map_dark3`, JSON fetched once a day). Clusters up to zoom 10 (radius 44); single members as filled dots (2 → 4.5 dp) and from zoom 11 as ringed avatars (see Map photos); own marker in the accent; locate-me button. Tap a cluster to zoom in, a dot or avatar for the member card. Min zoom 6. Offline: the cached style even if older than a day; started offline, it retries (5 s → 1 min) and appears when the network is back.
+- **Structure.** Bottom bar: Members, Map, Chats, Videos, Settings; each tab keeps its state, the map stays alive hidden. Unread counts as badges. Member lists in grid or compact rows (the site's two modes).
+- **Status and location.** Settings shows Available now and Invisible as switches mirroring the server state. Location: device (updated on app start, coarse) or a fixed position set by long-pressing the map; shown to others as precise, approximate or hidden.
 - **Notifications.** Background sync via WorkManager every 15 min plus a burst (2/4/8 min) after leaving the app; first run only stores a baseline; nothing is posted while the app is in front. Chats use MessagingStyle with avatar, conversation shortcut, inline Reply and Mark read; visits are one summary notification. Optional "Live messages" keeps the socket in a foreground service.
-- **Privacy.** Discreet mode (blurred photos until tapped), optional biometric lock, hide from recents.
+- **Privacy (not built yet).** Discreet mode (blurred photos until tapped), optional biometric lock, hide from recents.
 - **Screen readers.** Every image-only control has a label; cards read as one item ("name, age, city, online").
 
 ## 8. Risks
@@ -173,25 +177,45 @@ Based on the site's dark look, corrected for accessibility.
 2. **HTML cards** can change without notice. All parsing is in `:site`, so a change is a one-file fix, but it is recurring maintenance.
 3. **No native push.** The site uses Firebase web push, which a third-party app cannot register for; background delivery is the 15-minute sync or the always-connected mode.
 
+## Numbers (first measured → now)
+
+Emulators: API 36 x86_64 (pixel_10a, release build unless noted) and API 24 x86_64.
+
+| Measure | First | Now | Note |
+|---|---|---|---|
+| Cold start, release, API 36 | 422–785 ms | 505–547 ms (round 4, quiet host) | Round 6 re-measure not usable: host CPU at 90 %, the system Settings app itself took 2.3–17 s |
+| Cold start, debug, API 24 | 1919 ms | not re-measured | same host load |
+| Idle API requests per minute | 9, then 8 (earlier rounds) | 0 on every tab | socket events only; one `update_status` when an event asks for it; images and tiles excluded |
+| Idle frames in 30 s, per tab | – | 0 on all five tabs | gfxinfo, release |
+| PSS after the 300-member scroll | – | 140 MB, 95 MB after trim | round 3, not re-measured |
+| Janky frames, members fling | 25.6 % | 19.4 % | the emulator's own Settings app: 32.3 % |
+| Janky frames, chats fling | 13.4 % | 4.9 % | thread ≈ 13 % |
+| APK per ABI (arm64 / armv7 / x86_64) | 6.73 / 6.18 / 6.79 MB | 6.59 / 6.06 / 6.61 MB | R8, compressed native libs |
+| Kotlin lines (all modules) | 6568 (start of round 1) | 7304 | rounds 1–6 added parity, reliability and the design system |
 ## Needs owner
 
-- Expiring media timer: the web has no timer options (view once only). Keep it that way?
-- Uploading a video and sending it to chat right away: the site processes videos for a few minutes, so the send may attach a not-yet-ready item. Live test needed with a target you choose.
-- Background polling uses `inactif=1`; whether the site then leaves "last seen" untouched can only be checked on a visible account.
-- Write paths implemented from the site JS, not executed on the account (each needs a target and content named by the owner):
-  - Flash: `api/chat/send_flash` (`text_id`, `uid`, one-time `tako`/`toka` from `version5/popins/confirm_flash.php`, `fp`).
-  - Block: actions `send_block` (`to_user_uid`, `length=12`). Unblock: `user_deblacklist`.
-  - Report: actions `send_alert` (`uid`, `type`, `message`, `more`=self/other, `url`).
-  - Favourite toggle: actions `send_favorite` (`to_uid`) — from profile and thread menu.
-  - Delete discussion: actions `conversation_archive` (`uid`).
-  - Testimonial: actions `addComment`; video rating/comment: `user_videos_set_note`.
-  - Chat send text/media/view-once, delete message, mark read, typing (socket).
-  - Upload: plupload chunks + `v5_addAlbumsData`; album actions (avatar, public/private, remove).
-  - Profile save incl. e-mail and password (`new_abango`/`new_abango_confirm`); site settings save (`user_reglages_update`).
-  - Available now, invisible, location display mode, device/fixed position.
-  - Delete account: actions `unsubscribe` (`t` from `confirm_delete2` popin, `raison`, `precision`, `deleted`).
-- "Add to favourites" in the thread menu toggles; the thread does not know the current favourite state, so the label does not change. Load it from the profile card?
+An ordered checklist. Steps 1–12 are write paths built from the site's own JavaScript and never executed on the owner's account; do them with a second, throwaway account as the other side (B), watching the result in Edge on both accounts. Each step names what to check.
 
+1. **Chat text** to B, then a reply from B: bubble pending → sent → read ticks, B sees it live, incoming arrives without polling. Delete one message on both sides.
+2. **Typing and read receipts**: type while B watches; B reads; ticks turn double.
+3. **Photo from the private album, then from the device** (chunked upload), each once normal and once view-once: B can open the view-once item once; "Viewed" appears on the sender's side.
+4. **Video upload to chat** right after uploading: does the site accept it before processing ends?
+5. **Flash** B with each of the four texts: one-time tako/toka accepted; B sees the flash as a chat message.
+6. **Favourite** B from the profile and from the thread menu; unfavourite. Should the thread menu label follow the state?
+7. **Testimonial** on B (after chatting), **rate and comment** one of B's videos.
+8. **Block** B, check B disappears and cannot write; **unblock** from Settings → Blocklist.
+9. **Report** B with type "other" and a test message (consider telling the site's team first).
+10. **Delete discussion** with B: list entry gone, history gone on reopen.
+11. **Profile save** (presentation), **password change** on the throwaway account only, **site settings** save (sound), **Available now** and **Invisible** toggles, **location display** precise/approximate/ghost, **fixed position** by long-press.
+12. **Album actions**: set profile photo, move public ↔ private, remove.
+13. **Notifications**: with the app closed, B writes; MessagingStyle notification, inline Reply, Mark read; a visit by B produces the visits summary.
+14. **Live messages** for an hour with the screen off: messages arrive; battery use acceptable.
+15. **Background polling with inactif=1**: on a visible account, confirm "last seen" does not move while the app only syncs in the background.
+16. **Delete account** on the throwaway account only (typed username required).
+
+Decisions:
+- Expiring media: the web has no timer options (view once only). Keep it that way?
+- Privacy extras (discreet mode, biometric lock, hide from recents): build them?
 ## Parity inventory (website → app)
 
 Legend: ✓ done · ✗ missing · – deliberately out (backlog)
@@ -202,7 +226,7 @@ Legend: ✓ done · ✗ missing · – deliberately out (backlog)
 | Members | Favourites mode (`online=3`, filter from/to) | ✗ (reachable via Settings → Favourites) |
 | Members | City, age, looking-for, mobility, keyword, username | ✓ |
 | Members | Mosaic / compact / list display | ✓ (grid / rows) |
-| Members | "NOW" (available now), "NEW" badges on cards | ✗ |
+| Members | "NOW" (available now), "NEW" badges on cards | ✓ |
 | Members | Card actions: message, favourite, flash, map position, report, block | ✓ message · ✗ others on card (on profile) |
 | Profile | Photo gallery, fullscreen with zoom and swipe | ✓ (round 2) |
 | Profile | Play profile videos | ✓ (round 2) |
