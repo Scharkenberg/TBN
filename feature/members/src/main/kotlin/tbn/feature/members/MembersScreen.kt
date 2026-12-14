@@ -305,6 +305,11 @@ private fun MemberTile(m: Member, onClick: () -> Unit) {
             Spacer(Modifier.width(4.dp))
             Text(m.age, style = MaterialTheme.typography.labelMedium, color = p.onMedia.copy(alpha = 0.75f))
         }
+        if (m.availableNow || m.isNew) Text(
+            if (m.availableNow) "NOW" else "NEW",
+            Modifier.align(Alignment.TopStart).padding(4.dp).background(if (m.availableNow) p.online else p.accent, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
+            style = MaterialTheme.typography.labelSmall, color = p.onAccent,
+        )
         if (m.premium || m.certified) Row(Modifier.align(Alignment.TopEnd).padding(4.dp)) {
             if (m.certified) Icon(Icons.Rounded.Verified, "certified", Modifier.size(14.dp), tint = p.onMedia)
             if (m.premium) Icon(Icons.Rounded.WorkspacePremium, "premium", Modifier.size(14.dp), tint = p.recent)
@@ -329,6 +334,11 @@ private fun MemberRow(m: Member, onClick: () -> Unit) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     NameAge(m.name, m.age, Modifier.weight(1f, false))
                     if (m.certified) Icon(Icons.Rounded.Verified, "certified", Modifier.padding(start = 4.dp).size(14.dp), tint = p.online)
+                    if (m.availableNow || m.isNew) Text(
+                        if (m.availableNow) "NOW" else "NEW",
+                        Modifier.padding(start = 6.dp).background(if (m.availableNow) p.online else p.accent, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
+                        style = MaterialTheme.typography.labelSmall, color = p.onAccent,
+                    )
                 }
                 Text(shortSeen(m.lastSeen), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelMedium, color = if (m.presence == Presence.Online) p.online else p.textSecondary, maxLines = 1)
             }

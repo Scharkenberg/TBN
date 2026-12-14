@@ -62,4 +62,6 @@ fun parseMember(e: Element) = Member(
     mobility = e.select(".uc_pref.mobility").text(),
     presentation = e.select(".uc_presentation .pTxt").text(),
     lastSeen = e.select(".last_connection_date").text(),
+    availableNow = e.hasClass("dispo_now"),
+    isNew = e.hasClass("is_new"),
 )

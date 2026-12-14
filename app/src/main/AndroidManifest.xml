@@ -10,6 +10,7 @@
 
     <application
         android:name=".App"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:label="TBN"
         android:icon="@android:drawable/sym_def_app_icon"
         android:supportsRtl="true"

@@ -61,6 +61,8 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.ui.compose.PlayerSurface
+import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
+import androidx.compose.ui.draw.clipToBounds
 import androidx.media3.ui.compose.modifiers.resizeWithContentScale
 import androidx.media3.ui.compose.state.rememberPresentationState
 import coil3.compose.AsyncImage
@@ -108,8 +110,8 @@ fun formatTime(ms: Long): String {
 /** Position and duration, polled only while playing. */
 @Composable
 fun rememberProgress(player: Player): Pair<Long, Long> {
-    var position by remember { mutableLongStateOf(0L) }
-    var duration by remember { mutableLongStateOf(0L) }
+    var position by remember { mutableLongStateOf(player.currentPosition) }
+    var duration by remember { mutableLongStateOf(player.duration.coerceAtLeast(0)) }
     var playing by remember { mutableStateOf(player.isPlaying) }
     DisposableEffect(player) {
         val l = object : Player.Listener {
@@ -142,8 +144,19 @@ fun VideoView(player: ExoPlayer, modifier: Modifier = Modifier, fullscreen: Bool
     val p = LocalPalette.current
     val presentation = rememberPresentationState(player)
     var controls by remember { mutableStateOf(true) }
-    var playing by remember { mutableStateOf(player.playWhenReady) }
+    var playing by remember { mutableStateOf(player.isPlaying || player.playWhenReady) }
+    DisposableEffect(player) {
+        val l = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                playing = isPlaying || (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)
+            }
+        }
+        player.addListener(l)
+        onDispose { player.removeListener(l) }
+    }
     val (position, duration) = rememberProgress(player)
+    // A new TextureView (e.g. after switching to fullscreen) stays black until the next frame; seek in place to redraw a paused video.
+    LaunchedEffect(player) { if (!player.isPlaying) player.seekTo(player.currentPosition) }
     var seeking by remember { mutableStateOf<Float?>(null) }
     LaunchedEffect(controls, playing) {
         if (controls && playing) {
@@ -151,16 +164,17 @@ fun VideoView(player: ExoPlayer, modifier: Modifier = Modifier, fullscreen: Bool
             controls = false
         }
     }
-    Box(modifier.clickable(remember { MutableInteractionSource() }, null) { controls = !controls }, contentAlignment = Alignment.Center) {
-        PlayerSurface(player, Modifier.resizeWithContentScale(ContentScale.Fit, presentation.videoSizeDp))
+    Box(modifier.clipToBounds().clickable(remember { MutableInteractionSource() }, null) { controls = !controls }, contentAlignment = Alignment.Center) {
+        // TextureView: a SurfaceView is not clipped by its parent on older Android and covered the whole window on API 24.
+        PlayerSurface(player, Modifier.resizeWithContentScale(ContentScale.Fit, presentation.videoSizeDp), surfaceType = SURFACE_TYPE_TEXTURE_VIEW)
         AnimatedVisibility(controls, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
             Box(Modifier.fillMaxSize().background(p.scrim.copy(alpha = 0.35f))) {
                 Icon(
                     if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play",
                     Modifier.align(Alignment.Center).size(56.dp).background(p.scrim, CircleShape).clickable {
+                        if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
+                        player.playWhenReady = !playing
                         playing = !playing
-                        player.playWhenReady = playing
-                        if (playing && player.playbackState == Player.STATE_ENDED) player.seekTo(0)
                     }.padding(10.dp),
                     tint = p.onMedia,
                 )

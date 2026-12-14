@@ -17,6 +17,8 @@ data class Member(
     val mobility: String,
     val presentation: String,
     val lastSeen: String,
+    val availableNow: Boolean = false,
+    val isNew: Boolean = false,
 )
 
 enum class MemberMode(val value: Int, val label: String) { Suggested(0, "Suggested"), Online(1, "Online"), New(4, "New"), All(2, "All") }
