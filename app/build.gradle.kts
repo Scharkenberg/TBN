@@ -68,5 +68,7 @@ dependencies {
     implementation(libs.media3.okhttp)
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.process)
+    implementation(libs.work)
+    implementation(libs.room.runtime)
     implementation(libs.core.ktx)
 }

@@ -43,6 +43,7 @@ class App : Application(), SingletonImageLoader.Factory {
         site = Site(filesDir)
         MapLibre.getInstance(this)
         HttpRequestUtil.setOkHttpClient(site.session.client)
+        scheduleSync(this)
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 if (site.session.myUid.isNotEmpty()) site.socket.start()

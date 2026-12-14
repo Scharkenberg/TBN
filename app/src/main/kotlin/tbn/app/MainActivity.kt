@@ -1,6 +1,12 @@
 package tbn.app
 
+import android.Manifest
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.MutableState
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -71,16 +77,24 @@ private sealed interface Start {
 }
 
 class MainActivity : ComponentActivity() {
+    private val pendingChat = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        pendingChat.value = intent.getStringExtra("chat_with")
         val site = (application as App).site
-        setContent { TbnTheme { Root(site) } }
+        setContent { TbnTheme { Root(site, pendingChat) } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        pendingChat.value = intent.getStringExtra("chat_with")
     }
 }
 
 @Composable
-private fun Root(site: Site) {
+private fun Root(site: Site, pendingChat: MutableState<String?>) {
     var start by remember { mutableStateOf<Start>(Start.Loading) }
     LaunchedEffect(Unit) {
         start = try {
@@ -93,18 +107,29 @@ private fun Root(site: Site) {
         Start.Loading -> Box(Modifier.fillMaxSize().background(LocalPalette.current.background), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         Start.Login -> LoginScreen(site) { start = Start.Ready }
         is Start.Failed -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(s.message ?: "error") }
-        Start.Ready -> Main(site)
+        Start.Ready -> Main(site, pendingChat)
     }
 }
 
 @Composable
-private fun Main(site: Site) {
+private fun Main(site: Site, pendingChat: MutableState<String?>) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var unread by remember { mutableIntStateOf(0) }
     var profile by rememberSaveable { mutableStateOf<String?>(null) }
     var chatWith by remember { mutableStateOf<String?>(null) }
     var peopleList by rememberSaveable { mutableStateOf<ListKind?>(null) }
     val openProfile = { uid: String -> profile = uid }
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+    LaunchedEffect(pendingChat.value) {
+        pendingChat.value?.let {
+            chatWith = it
+            tab = Tab.Chats.ordinal
+            pendingChat.value = null
+        }
+    }
     LaunchedEffect(Unit) {
         site.socket.start()
         merge(flowOf(Unit), site.chat.notifications()).collect {

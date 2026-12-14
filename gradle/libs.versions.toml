@@ -37,6 +37,7 @@ activity-compose = { module = "androidx.activity:activity-compose", version = "1
 core-ktx = { module = "androidx.core:core-ktx", version = "1.19.1" }
 lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
 lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
+work = { module = "androidx.work:work-runtime-ktx", version = "2.12.0" }
 lifecycle-process = { module = "androidx.lifecycle:lifecycle-process", version.ref = "lifecycle" }
 
 [plugins]
