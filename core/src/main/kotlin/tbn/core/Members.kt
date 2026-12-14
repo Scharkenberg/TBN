@@ -16,6 +16,8 @@ data class Member(
     val mobility: String,
     val presentation: String,
     val lastSeen: String,
+    /** lastSeen for one-line rows: "12 min", "3 h", "Online". */
+    val lastSeenShort: String,
     val availableNow: Boolean,
     val isNew: Boolean,
 )

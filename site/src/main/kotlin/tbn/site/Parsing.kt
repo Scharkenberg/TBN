@@ -42,8 +42,16 @@ fun Element.presence() = when {
     else -> Presence.Offline
 }
 
+private val minutesAgo = Regex(" minutes? ago")
+private val hoursAgo = Regex(" hours? ago")
+private val daysAgo = Regex(" days? ago")
+
+private fun shortSeen(s: String) = s.removePrefix("online ").replace(minutesAgo, " min").replace(hoursAgo, " h").replace(daysAgo, " d")
+    .replace("currently online", "Online")
+
 fun parseMember(e: Element): Member {
     val name = e.selectFirst(".uc_name").need("Member")
+    val seen = e.select(".last_connection_date").text()
     return Member(
         uid = e.attr("data-user-uid"),
         name = name.select(".pseudo").label(),
@@ -57,7 +65,8 @@ fun parseMember(e: Element): Member {
         pumping = e.select(".uc_pref.pumping").text(),
         mobility = e.select(".uc_pref.mobility").text(),
         presentation = e.select(".uc_presentation .pTxt").text(),
-        lastSeen = e.select(".last_connection_date").text(),
+        lastSeen = seen,
+        lastSeenShort = shortSeen(seen),
         availableNow = e.hasClass("dispo_now"),
         isNew = e.hasClass("is_new"),
     )

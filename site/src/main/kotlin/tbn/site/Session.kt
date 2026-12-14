@@ -139,7 +139,9 @@ class Session(cookieFile: File, cacheDir: File) {
     /** Set on connection_needed. */
     val expired = MutableStateFlow(false)
 
-    val client: OkHttpClient = OkHttpClient.Builder()
+    /** Built on first use, off the main thread (the app warms it on a background thread at start). */
+    val client: OkHttpClient by lazy {
+        OkHttpClient.Builder()
         .cookieJar(cookies)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
@@ -165,11 +167,15 @@ class Session(cookieFile: File, cacheDir: File) {
             res
         }
         .build()
+    }
+
+    /** Calls are created off the main thread, so the lazy client is never built there. */
+    private suspend fun newCall(req: Request) = withContext(Dispatchers.IO) { client.newCall(req) }
 
     suspend fun get(path: String, network: Boolean = false): String {
         val req = Request.Builder().url(BASE.resolve(path)!!)
         if (network) req.cacheControl(CacheControl.FORCE_NETWORK)
-        return client.newCall(req.build()).text()
+        return newCall(req.build()).text()
     }
 
     suspend fun post(path: String, vararg fields: Pair<String, Any>): JsonObject = post(path, fields.toList())
@@ -190,7 +196,7 @@ class Session(cookieFile: File, cacheDir: File) {
     }.build()
 
     private suspend fun send(path: String, body: RequestBody) =
-        client.newCall(Request.Builder().url(BASE.resolve(path)!!).post(body).build()).text()
+        newCall(Request.Builder().url(BASE.resolve(path)!!).post(body).build()).text()
 
     private suspend fun call(path: String, body: RequestBody): JsonObject {
         if (csrf.isEmpty()) refreshTokens()

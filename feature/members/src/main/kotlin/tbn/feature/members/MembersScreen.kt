@@ -27,6 +27,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.ripple
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -92,9 +96,6 @@ class MembersViewModel(private val members: Members) : ViewModel() {
     }
 }
 
-private fun shortSeen(s: String) = s.removePrefix("online ").replace(Regex(" minutes? ago"), " min").replace(Regex(" hours? ago"), " h")
-    .replace(Regex(" days? ago"), " d").replace("currently online", "Online")
-
 /** [showFavorites] changes when another screen asks for the Favorites mode. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -144,9 +145,10 @@ fun MembersScreen(members: Members, onOpen: (String) -> Unit, onMessage: (String
                 else -> LazyVerticalGrid(
                     if (asList) GridCells.Adaptive(if (landscape) 300.dp else 340.dp) else GridCells.Adaptive(116.dp),
                     state = grid,
-                    contentPadding = PaddingValues(bottom = LocalBottomInset.current),
-                    horizontalArrangement = Arrangement.spacedBy(if (asList) 0.dp else 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(if (asList) 0.dp else 2.dp),
+                    contentPadding = if (asList) PaddingValues(bottom = LocalBottomInset.current)
+                    else PaddingValues(start = Space.xs, end = Space.xs, top = Space.xs, bottom = Space.xs + LocalBottomInset.current),
+                    horizontalArrangement = Arrangement.spacedBy(if (asList) 0.dp else Space.xs),
+                    verticalArrangement = Arrangement.spacedBy(if (asList) 0.dp else Space.xs),
                 ) {
                     items(l, key = { it.uid }, span = { if (it.uid == expanded) GridItemSpan(maxLineSpan) else GridItemSpan(1) }, contentType = { if (it.uid == expanded) 1 else 0 }) { m ->
                         val open = m.uid == expanded
@@ -191,27 +193,13 @@ private fun Header(filter: MemberFilter, onApply: (MemberFilter) -> Unit, asList
             }
             IconAction(if (asList) Icons.Rounded.GridView else Icons.AutoMirrored.Rounded.ViewList, if (asList) "Grid" else "List", onToggleLayout)
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = Space.xs)) {
-            MemberMode.entries.forEach { mode ->
-                val selected = filter.mode == mode
-                Column(
-                    // Width follows the label so "Suggested" stays on one line at large font scales.
-                    Modifier.weight(if (mode == MemberMode.Favorites) 5f else mode.label.length + 4f)
-                        .selectable(selected, role = Role.Tab) { onApply(filter.copy(mode = mode)) }.padding(top = Space.md),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    // A heart so five modes fit at large font scales.
-                    if (mode == MemberMode.Favorites) Icon(Icons.Rounded.Favorite, mode.label, Modifier.size(IconSize.md), tint = if (selected) p.accent else p.textSecondary)
-                    else Text(mode.label, style = MaterialTheme.typography.labelLarge, color = if (selected) p.text else p.textSecondary, maxLines = 1, softWrap = false)
-                    val w by animateDpAsState(if (selected) 28.dp else 0.dp, spring(stiffness = 700f), label = "tab")
-                    Spacer(Modifier.height(6.dp))
-                    Box(Modifier.width(w).height(3.dp).background(p.accent, RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)))
-                }
+        LazyRow(contentPadding = PaddingValues(horizontal = 10.dp, vertical = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+            items(MemberMode.entries) { mode -> Pill(filter.mode == mode, mode.label, { onApply(filter.copy(mode = mode)) }) }
+            if (filter.mode == MemberMode.Favorites) {
+                item { Spacer(Modifier.width(Space.xs)) }
+                item { Pill(!filter.favoritesOf, "My favorites", { onApply(filter.copy(favoritesOf = false)) }) }
+                item { Pill(filter.favoritesOf, "Favorited me", { onApply(filter.copy(favoritesOf = true)) }) }
             }
-        }
-        if (filter.mode == MemberMode.Favorites) Row(Modifier.padding(horizontal = Space.lg, vertical = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-            Pill(!filter.favoritesOf, "My favorites", { onApply(filter.copy(favoritesOf = false)) })
-            Pill(filter.favoritesOf, "Favorited me", { onApply(filter.copy(favoritesOf = true)) })
         }
     }
 }
@@ -229,18 +217,33 @@ private fun Badge(m: Member, modifier: Modifier = Modifier) {
 @Composable
 private fun MemberTile(m: Member, onClick: () -> Unit) {
     val p = LocalPalette.current
+    val interaction = remember { MutableInteractionSource() }
+    val scrim = p.media
     Box(
         Modifier
             .aspectRatio(0.8f)
+            .pressScale(interaction)
+            .clip(CardShape)
             .background(p.surface3)
-            .clickable(onClick = onClick)
+            .clickable(interaction, ripple(), onClick = onClick)
             .clearAndSetSemantics {
                 contentDescription = m.description()
                 stateDescription = "collapsed"
             },
     ) {
-        AsyncImage(m.avatar, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        Box(Modifier.fillMaxWidth().height(56.dp).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, p.media.copy(alpha = 0.75f)))))
+        AsyncImage(
+            m.avatar, null,
+            // The name scrim is drawn over the image in the same node, built once per size.
+            Modifier.fillMaxSize().drawWithCache {
+                val h = 56.dp.toPx()
+                val brush = Brush.verticalGradient(listOf(Color.Transparent, scrim.copy(alpha = 0.75f)), startY = size.height - h, endY = size.height)
+                onDrawWithContent {
+                    drawContent()
+                    drawRect(brush, topLeft = Offset(0f, size.height - h))
+                }
+            },
+            contentScale = ContentScale.Crop,
+        )
         Row(Modifier.align(Alignment.BottomStart).padding(horizontal = Space.sm, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             if (m.presence != Presence.Offline) {
                 PresenceBadge(m.presence, size = 7.dp, ring = Color.Transparent)
@@ -281,7 +284,7 @@ private fun MemberRow(m: Member, onClick: () -> Unit) {
                     Badge(m, Modifier.padding(start = Space.sm))
                 }
                 Text(
-                    shortSeen(m.lastSeen), Modifier.padding(start = Space.md), style = MaterialTheme.typography.labelMedium,
+                    m.lastSeenShort, Modifier.padding(start = Space.md), style = MaterialTheme.typography.labelMedium,
                     color = if (m.presence == Presence.Online) p.online else p.textSecondary, maxLines = 1,
                 )
             }
@@ -295,7 +298,7 @@ private fun MemberRow(m: Member, onClick: () -> Unit) {
 @Composable
 private fun Expanded(m: Member, photos: List<Photo>, onCollapse: () -> Unit, onProfile: () -> Unit, onMessage: () -> Unit) {
     val p = LocalPalette.current
-    Column(Modifier.fillMaxWidth().background(p.surface1).animateContentSize(spring(stiffness = 500f))) {
+    Column(Modifier.fillMaxWidth().padding(vertical = Space.xs).layer(Level.Card, CardShape).animateContentSize(spring(stiffness = 500f))) {
         Column(
             Modifier.clickable(onClick = onCollapse).clearAndSetSemantics {
                 contentDescription = m.description() + ". " + m.presentation
