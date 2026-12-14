@@ -2,14 +2,16 @@ package tbn.design
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.*
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import tbn.core.STOLEN_PHOTOS
 import tbn.core.reportTypes
 
+/** Grouped like the Settings lists: one card of reasons with a check on the chosen one, then the details. */
 @Composable
 fun ReportDialog(onDismiss: () -> Unit, onSend: (String, String, Boolean?) -> Unit) {
     val p = LocalPalette.current
@@ -22,15 +24,17 @@ fun ReportDialog(onDismiss: () -> Unit, onSend: (String, String, Boolean?) -> Un
         confirm = "Send",
         onConfirm = { onSend(type!!, message.trim(), mine) },
         confirmEnabled = type != null && message.isNotBlank() && (type != STOLEN_PHOTOS || mine != null),
+        text = "Serious cases only. False reports can get you banned.",
     ) {
-        Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-            Text("Serious cases only. False reports can get you banned.", style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
-            reportTypes.forEach { (v, l) -> MenuItem(l, null, { type = v }, selected = type == v) }
-            if (type == STOLEN_PHOTOS) Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                Pill(mine == true, "Mine", { mine = true })
-                Pill(mine == false, "Someone else's", { mine = false })
+        Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.md)) {
+            Group {
+                reportTypes.forEachIndexed { i, (v, l) ->
+                    if (i > 0) Divider()
+                    ListRow(l, { type = v }, trailing = { if (type == v) Icon(Icons.Rounded.Check, "Selected", Modifier.size(IconSize.md), tint = p.accent) })
+                }
             }
-            CompactField(message, { message = it }, "Details", Modifier.fillMaxWidth().padding(top = Space.sm), singleLine = false, maxLines = 5)
+            if (type == STOLEN_PHOTOS) Segmented(listOf(true to "Mine", false to "Someone else's"), mine, { mine = it })
+            CompactField(message, { message = it }, "Details", Modifier.fillMaxWidth(), singleLine = false, maxLines = 5)
         }
     }
 }

@@ -38,6 +38,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.ui.compose.PlayerSurface
@@ -53,12 +54,18 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import tbn.core.friendly
 
-/** Pauses in the background and takes audio focus; video players keep the screen on while playing. */
+/**
+ * Pauses in the background and takes audio focus; video players keep the screen on while playing.
+ * Built after the first frame (not inside a push transition) and null until then; buffers 15 s ahead at most.
+ */
 @Composable
-fun rememberPlayer(key: Any, factory: MediaSource.Factory, video: Boolean = true, item: () -> MediaItem): ExoPlayer {
+fun rememberPlayer(key: Any, factory: MediaSource.Factory, video: Boolean = true, item: () -> MediaItem): ExoPlayer? {
     val context = LocalContext.current
-    val player = remember(key) {
-        ExoPlayer.Builder(context).setMediaSourceFactory(factory)
+    var built by remember(key) { mutableStateOf<ExoPlayer?>(null) }
+    LaunchedEffect(key) {
+        withFrameNanos {}
+        built = ExoPlayer.Builder(context).setMediaSourceFactory(factory)
+            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(5_000, 15_000, 1_000, 2_000).build())
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setHandleAudioBecomingNoisy(true)
             .build().apply {
@@ -67,6 +74,7 @@ fun rememberPlayer(key: Any, factory: MediaSource.Factory, video: Boolean = true
                 prepare()
             }
     }
+    val player = built ?: return null
     val view = LocalView.current
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -211,6 +219,7 @@ fun MediaViewer(
     val secure = if (cache) SecureFlagPolicy.Inherit else SecureFlagPolicy.SecureOn
     Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, securePolicy = secure)) {
         val pager = rememberPagerState(start) { pages.size }
+        val save = rememberSaveMedia()
         var zoomed by remember { mutableStateOf(false) }
         Box(Modifier.fillMaxSize().background(p.media)) {
             HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoomed, beyondViewportPageCount = 1) { i ->
@@ -226,7 +235,13 @@ fun MediaViewer(
                 Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = Space.row),
                 color = p.onMedia, style = MaterialTheme.typography.labelLarge,
             )
-            IconAction(Icons.Rounded.Close, "Close", onDismiss, Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(Space.xs), tint = p.onMedia)
+            Row(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(Space.xs)) {
+                val i = pager.currentPage
+                IconAction(Icons.Rounded.Download, "Save to gallery", {
+                    save(if (pages[i].video) MediaKind.Video else MediaKind.Image) { if (pages[i].video) resolveVideo(i) else pages[i].url }
+                }, tint = p.onMedia)
+                IconAction(Icons.Rounded.Close, "Close", onDismiss, tint = p.onMedia)
+            }
         }
     }
 }
@@ -253,7 +268,7 @@ private fun VideoPage(i: Int, resolve: suspend (Int) -> String, sources: MediaSo
         when {
             u != null -> {
                 // Cache key is the path; the signature changes per request.
-                val player = rememberPlayer(u, sources) { MediaItem.Builder().setUri(u).setCustomCacheKey(u.substringBefore('?')).build() }
+                val player = rememberPlayer(u, sources) { MediaItem.Builder().setUri(u).setCustomCacheKey(u.substringBefore('?')).build() } ?: return@Box Progress(color = p.onMedia)
                 DisposableEffect(player) {
                     val l = object : Player.Listener {
                         override fun onRenderedFirstFrame() = onShown()
@@ -287,8 +302,9 @@ private fun ZoomableImage(url: String, cache: Boolean, label: String?, onShown: 
         onZoom(scale > 1f)
     }
     Box(Modifier.fillMaxSize().onSizeChanged { box = it }, contentAlignment = Alignment.Center) {
-        AsyncImage(
-            ImageRequest.Builder(LocalContext.current).data(url).size(Size.ORIGINAL).apply {
+        // Twice the viewport covers the 2.5× double-tap zoom on screen; never the original size.
+        if (box != IntSize.Zero) AsyncImage(
+            ImageRequest.Builder(LocalContext.current).data(url).size(box.width * 2, box.height * 2).apply {
                 if (!cache) diskCachePolicy(CachePolicy.DISABLED).memoryCachePolicy(CachePolicy.DISABLED)
             }.build(),
             label ?: "Photo",

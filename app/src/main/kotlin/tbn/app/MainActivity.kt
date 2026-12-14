@@ -113,7 +113,7 @@ class MainActivity : ComponentActivity() {
         // A restored or recents-launched activity must not replay its launch intent.
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) consume(intent)
         val app = application as App
-        setContent { TbnTheme { Root(app, pendingChat, pendingShare) } }
+        setContent { TbnTheme { CompositionLocalProvider(LocalSaveMedia provides app::saveMedia) { Root(app, pendingChat, pendingShare) } } }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -234,6 +234,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                 } catch (e: IllegalStateException) {
                 }
             }
+            launch { snapshotFlow { tab }.collect { if (it == Tab.Chats) app.chatsSeen = true } }
             launch { site.chat.events.filter { it.type == Event.MESSAGE || it.type == Event.FLASH }.debounce(1_000).collect { refreshUnread() } }
             // Every connection change refreshes; the keeper reconnects the socket when the network returns, so no poll is needed.
             site.socket.connected.collect { refreshUnread() }

@@ -193,6 +193,7 @@ private fun PlayerScreen(vm: VideosViewModel, v: Video, sources: MediaSource.Fac
     val error by vm.error.collectAsStateWithLifecycle()
     var reporting by remember { mutableStateOf(false) }
     var full by rememberSaveable { mutableStateOf(false) }
+    val save = rememberSaveMedia()
     val p = LocalPalette.current
     val player = source?.let { url -> rememberPlayer(url, sources) { MediaItem.Builder().setUri(url).setCustomCacheKey(v.uuid).build() } }
     FullScreen(full)
@@ -207,6 +208,7 @@ private fun PlayerScreen(vm: VideosViewModel, v: Video, sources: MediaSource.Fac
     }
     Column(Modifier.fillMaxSize().background(p.background).imePadding()) {
         TopBar(v.title.ifEmpty { v.userName }, { vm.play(null) }, subtitle = "${v.userName} · ${v.duration}", onTitleClick = ::openProfile) {
+            source?.let { s -> IconAction(Icons.Rounded.Download, "Save to gallery", { save(MediaKind.Video) { s } }, tint = p.textSecondary) }
             IconAction(Icons.Rounded.Flag, "Report", { reporting = true }, tint = p.textSecondary)
         }
         Notice(notice) { vm.notice.value = null }

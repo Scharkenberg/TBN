@@ -2,7 +2,15 @@ package tbn.app
 
 import android.app.Application
 import android.content.Context
+import android.content.ContentValues
 import android.content.Intent
+import android.media.MediaScannerConnection
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.webkit.MimeTypeMap
+import okhttp3.Request
+import tbn.design.MediaKind
 import android.net.ConnectivityManager
 import android.net.Network
 import android.util.Log
@@ -70,6 +78,8 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
     @Volatile var serviceRunning = false
     /** Bumped when the system trims memory; the map drops its avatars. */
     val trimmed = MutableStateFlow(0)
+    /** Set while the Chats tab showed in this foreground session; gates the baseline rewrite and the burst. */
+    @Volatile var chatsSeen = false
     /** Set by the default-network callback, which reports a connected network at once. */
     private val network = MutableStateFlow(false)
     /** A default network is up. */
@@ -121,6 +131,8 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
         super.onCreate()
         site = Site(filesDir, cacheDir)
         if (BuildConfig.DEBUG) site.session.log = { Log.d(LOG_TAG, it) }
+        // TLS setup for the client happens here, not on the first frame.
+        scope.launch(Dispatchers.Default) { site.session.client }
         live.value = getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE).getBoolean(LIVE, false)
         createChannels(this)
         scheduleSync(this)
@@ -132,6 +144,9 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
 
             override fun onStop(owner: LifecycleOwner) {
                 foreground.value = false
+                // Only a visit that touched the chats changes what counts as new; other visits leave it to the periodic check.
+                if (!chatsSeen) return
+                chatsSeen = false
                 // Rewrite the unread baseline, so what was read here is not counted as new later.
                 scope.launch {
                     try {
@@ -198,6 +213,52 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
         getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE).edit().putBoolean(LIVE, on).apply()
         val intent = Intent(this, LiveService::class.java)
         if (on) ContextCompat.startForegroundService(this, intent) else stopService(intent)
+    }
+
+    /** Into Pictures, Movies or Music, folder TB, through the media client (site cookies and user agent). */
+    suspend fun saveMedia(url: String, kind: MediaKind): Unit = withContext(Dispatchers.IO) {
+        mediaClient.newCall(Request.Builder().url(url).build()).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+            val body = r.body!!
+            val fallback = when (kind) {
+                MediaKind.Image -> "image/jpeg"
+                MediaKind.Video -> "video/mp4"
+                MediaKind.Audio -> "audio/mpeg"
+            }
+            val mime = body.contentType()?.let { "${it.type}/${it.subtype}" }?.takeIf { it.startsWith(fallback.substringBefore('/')) } ?: fallback
+            val name = "TB_${System.currentTimeMillis()}.${MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: fallback.substringAfter('/')}"
+            val dir = when (kind) {
+                MediaKind.Image -> Environment.DIRECTORY_PICTURES
+                MediaKind.Video -> Environment.DIRECTORY_MOVIES
+                MediaKind.Audio -> Environment.DIRECTORY_MUSIC
+            }
+            if (Build.VERSION.SDK_INT >= 29) {
+                val collection = when (kind) {
+                    MediaKind.Image -> MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                    MediaKind.Video -> MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                    MediaKind.Audio -> MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                }
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                    put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, "$dir/TB")
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                val uri = contentResolver.insert(collection, values)!!
+                try {
+                    contentResolver.openOutputStream(uri)!!.use { body.byteStream().copyTo(it) }
+                } catch (e: IOException) {
+                    contentResolver.delete(uri, null, null)
+                    throw e
+                }
+                contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            } else {
+                @Suppress("DEPRECATION")
+                val file = File(File(Environment.getExternalStoragePublicDirectory(dir), "TB").apply { mkdirs() }, name)
+                file.outputStream().use { body.byteStream().copyTo(it) }
+                MediaScannerConnection.scanFile(this@App, arrayOf(file.path), arrayOf(mime), null)
+            }
+        }
     }
 
     /** Signed out or expired: nothing of the previous account stays. */

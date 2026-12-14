@@ -139,7 +139,7 @@ Reliability (sockets, session loss, uploads, paging), website parity (profile/ch
 - Caches (sizes explicit, Settings → Storage shows and clears them): Coil memory 15 % of heap, Coil disk 96 MB of the server's WebP bytes; video 128 MB LRU keyed by URL path (view-once uncached); MapLibre ambient tiles 64 MB; OkHttp disk cache 8 MB for header-cacheable session GETs only (media clients run without it, so nothing is stored twice). Chat DB: threads windowed (60 + 60 per page), messages of threads not opened for 30 days pruned at start.
 - Image variants: card HTML carries one signed `medium.webp` (avatars) or `croped_thumb.webp` (photos); the signature is per variant, so lists use those and only the fullscreen viewer fetches `large.webp` (signed URLs from `version5/popins/user_galerie.php?uid=`).
 - Cold start: with a stored uid and cookies the UI paints from cache at once (members first page from disk, chats from Room) and the session is checked behind it.
-- Map: MapLibre `android-sdk-opengl` (the default artifact uses Vulkan); needs GLES 3.0, guarded. Avatar images from zoom 11 only, 8 parallel loads, 240-entry LRU.
+- Map: MapLibre `android-sdk-opengl` (the default artifact uses Vulkan); needs GLES 3.0, guarded. Avatars are loaded when the style asks for them (style-image-missing, zoom 11 and up), 8 parallel loads, 240-entry LRU; one `setGeoJson` per user list, built off main; a request covers 1.5× the view and pans inside it ask for nothing; the hidden map's view is GONE (surface released) and it gets onPause/onStop in the background.
 
 ## 7. Design
 
@@ -184,6 +184,8 @@ Based on the site's dark look, corrected for accessibility.
 - Bubble material (fill, top sheen, rim brighter at the top, 1 dp shadow in light themes): chat bubbles, pending bubbles, the typing bubble and reaction pills. Nothing else uses it; cards and panels use `layer`.
 - Sliders: one `TbnSlider` (3 dp track, 14 dp ring thumbs, one or two values, per-thumb progress semantics and arrow keys) for seeking and ranges; no Material sliders.
 - Pushed screens hide the nav bar and get their own bottom inset; the screen underneath keeps its padding and scroll.
+- Selected state everywhere: accent-soft fill with an accent hairline (pills, segments, nav pill); Members modes are pills like the video filters. Member tiles are rounded cards with 4 dp gaps and press feedback; map clusters use the accent.
+- Save to gallery: the viewer (photos and videos of profiles, chats and albums), the video player and the chat bubble menu (photos, videos, voice messages) save into Pictures, Movies or Music/TB through the media client; Android 9 and older ask for storage access first.
 - Sheets and dialogs take the initial focus on their frame (`holdFocus`), so no window opens the keyboard by itself.
 - ErrorState retries once by itself on the offline → online edge (`LocalOnline` from the app's network callback); never on first show.
 - `buildToolsVersion` is pinned to 37.0.0 (the AGP default, 36.0.0, is not installed here).
