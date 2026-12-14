@@ -1,6 +1,7 @@
 package tbn.site
 
 import org.jsoup.Jsoup
+import tbn.core.SessionExpired
 import tbn.core.Account
 import tbn.core.Field
 import java.io.File
@@ -23,7 +24,7 @@ private fun readForm(html: String, selector: String): List<Field> =
             )
         }
 
-class Site(dir: File) : Account {
+class Site(private val dir: File) : Account {
     val session = Session(File(dir, "cookies.txt"))
     val socket = Socket(session)
     val members = SiteMembers(session)
@@ -34,11 +35,28 @@ class Site(dir: File) : Account {
     val people = SitePeople(session)
     val albums = SiteAlbums(session)
 
+    private val uidFile = File(dir, "uid")
+
+    /** Offline with a stored session: start on cached data with the last known uid. */
     override suspend fun resume(): Boolean {
-        session.refreshTokens()
-        session.myUid = session.post("api/users/update_status", "action" to "u_up3", "date" to 0, "first" to true, "user_uid" to "", "get_al" to "", "inactif" to 0)
-            .str("user_uid")
+        try {
+            session.refreshTokens()
+            session.myUid = session.post("api/users/update_status", "action" to "u_up3", "date" to 0, "first" to true, "user_uid" to "", "get_al" to "", "inactif" to 0)
+                .str("user_uid")
+        } catch (e: SessionExpired) {
+            session.myUid = ""
+        } catch (e: java.io.IOException) {
+            session.myUid = if (uidFile.exists()) uidFile.readText() else throw e
+        }
+        if (session.myUid.isEmpty()) uidFile.delete() else uidFile.writeText(session.myUid)
         return session.myUid.isNotEmpty()
+    }
+
+    override suspend fun logout() {
+        socket.stop()
+        session.cookies.clear()
+        session.myUid = ""
+        uidFile.delete()
     }
 
     override suspend fun login(email: String, password: String) {

@@ -1,5 +1,6 @@
 package tbn.feature.members
 
+import tbn.core.friendly
 import android.content.res.Configuration
 import android.location.Geocoder
 import androidx.compose.animation.animateContentSize
@@ -170,7 +171,7 @@ class MembersViewModel(private val members: Members) : ViewModel() {
                 val cards = if (batch.isEmpty()) emptyList() else members.cards(batch)
                 state.update { MembersState(items = if (refresh) cards else it.items + cards, end = start + batch.size >= uids.size) }
             } catch (e: Exception) {
-                state.update { it.copy(loading = false, refreshing = false, error = e.toString()) }
+                state.update { it.copy(loading = false, refreshing = false, error = e.friendly()) }
             }
         }
     }

@@ -278,21 +278,21 @@ fun SectionHeader(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun ListRow(label: String, icon: ImageVector?, onClick: () -> Unit, modifier: Modifier = Modifier, value: String? = null, trailing: (@Composable () -> Unit)? = null) {
+fun ListRow(label: String, icon: ImageVector?, onClick: () -> Unit, modifier: Modifier = Modifier, value: String? = null, tint: Color = Color.Unspecified, trailing: (@Composable () -> Unit)? = null) {
     val p = LocalPalette.current
     Row(
         modifier.fillMaxWidth().heightIn(min = 46.dp).clickable(onClick = onClick).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Icon(icon, null, Modifier.size(20.dp), tint = p.textSecondary)
+            Icon(icon, null, Modifier.size(20.dp), tint = if (tint == Color.Unspecified) p.textSecondary else tint)
             Spacer(Modifier.width(12.dp))
         }
         if (value != null && value.length + label.length > 38) androidx.compose.foundation.layout.Column(Modifier.weight(1f).padding(vertical = 7.dp)) {
             Text(label, style = MaterialTheme.typography.bodyLarge)
             Text(value, style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
         } else {
-            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (value != null) Text(value, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyMedium, color = p.textSecondary, maxLines = 1)
         }
         trailing?.invoke()
@@ -326,5 +326,17 @@ fun Ticks(read: Boolean, modifier: Modifier = Modifier, color: Color = if (read)
         }
         check(0f)
         if (read) check(size.width * 0.32f)
+    }
+}
+
+@Composable
+fun ErrorState(message: String, onRetry: (() -> Unit)?, modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    Row(modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(message, Modifier.weight(1f, false), style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
+        if (onRetry != null) Text(
+            "Retry", Modifier.padding(start = 8.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onRetry).padding(horizontal = 8.dp, vertical = 6.dp),
+            style = MaterialTheme.typography.labelLarge, color = p.accent,
+        )
     }
 }

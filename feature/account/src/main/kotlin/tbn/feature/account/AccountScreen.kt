@@ -1,5 +1,10 @@
 package tbn.feature.account
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material3.MaterialTheme
+import tbn.core.friendly
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -75,7 +80,7 @@ private fun Toggle(on: Boolean?, onChange: (Boolean) -> Unit) {
 }
 
 @Composable
-fun AccountScreen(account: Account, albums: Albums, onMyProfile: () -> Unit, onLive: (Boolean) -> Unit, onList: (ListKind) -> Unit) {
+fun AccountScreen(account: Account, albums: Albums, onMyProfile: () -> Unit, onLive: (Boolean) -> Unit, onLogout: () -> Unit, onList: (ListKind) -> Unit) {
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
     when (page) {
         Page.Edit -> return FormScreen("Edit profile", account::profileForm, account::saveProfile) { page = null }
@@ -91,13 +96,24 @@ fun AccountScreen(account: Account, albums: Albums, onMyProfile: () -> Unit, onL
     var available by remember { mutableStateOf<Boolean?>(null) }
     var invisible by remember { mutableStateOf<Boolean?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    fun run(block: suspend () -> Unit) = scope.launch {
+    fun run(onFail: () -> Unit = {}, block: suspend () -> Unit) = scope.launch {
         try {
             block()
+            error = null
         } catch (e: Exception) {
-            error = e.toString()
+            onFail()
+            error = e.friendly()
         }
     }
+    fun setAvailable(v: Boolean) {
+        available = v
+        run({ available = !v }) { account.setAvailableNow(v) }
+    }
+    fun setInvisible(v: Boolean) {
+        invisible = v
+        run({ invisible = !v }) { account.setInvisible(v) }
+    }
+    var confirmLogout by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         run {
             available = account.availableNow()
@@ -110,13 +126,9 @@ fun AccountScreen(account: Account, albums: Albums, onMyProfile: () -> Unit, onL
             error?.let { Text(it, Modifier.padding(8.dp), color = p.error) }
             SectionHeader("Status")
             Group {
-                ListRow("Available now", Icons.Rounded.Bolt, { available?.let { v -> available = !v; run { account.setAvailableNow(!v) } } }, trailing = {
-                    Toggle(available) { v -> available = v; run { account.setAvailableNow(v) } }
-                })
+                ListRow("Available now", Icons.Rounded.Bolt, { available?.let { setAvailable(!it) } }, trailing = { Toggle(available, ::setAvailable) })
                 Divider()
-                ListRow("Invisible", Icons.Rounded.VisibilityOff, { invisible?.let { v -> invisible = !v; run { account.setInvisible(!v) } } }, trailing = {
-                    Toggle(invisible) { v -> invisible = v; run { account.setInvisible(v) } }
-                })
+                ListRow("Invisible", Icons.Rounded.VisibilityOff, { invisible?.let { setInvisible(!it) } }, trailing = { Toggle(invisible, ::setInvisible) })
             }
             SectionHeader("Profile")
             Group {
@@ -148,9 +160,22 @@ fun AccountScreen(account: Account, albums: Albums, onMyProfile: () -> Unit, onL
                 Divider()
                 ListRow("Site settings", Icons.Rounded.Settings, { page = Page.Settings })
             }
+            Spacer(Modifier.height(16.dp))
+            Group {
+                ListRow("Log out", Icons.AutoMirrored.Rounded.Logout, { confirmLogout = true }, tint = p.error)
+            }
         }
     }
+    if (confirmLogout) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirmLogout = false },
+        containerColor = p.surface3,
+        title = { Text("Log out?", style = MaterialTheme.typography.titleMedium) },
+        text = { Text("Cached chats on this device are removed.", style = MaterialTheme.typography.bodyMedium) },
+        confirmButton = { androidx.compose.material3.TextButton({ confirmLogout = false; onLogout() }) { Text("Log out", color = p.error) } },
+        dismissButton = { androidx.compose.material3.TextButton({ confirmLogout = false }) { Text("Cancel") } },
+    )
 }
+
 
 @Composable
 private fun ThemeScreen(onBack: () -> Unit) {

@@ -1,5 +1,6 @@
 package tbn.feature.account
 
+import tbn.core.friendly
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -58,7 +59,7 @@ fun LoginScreen(account: Account, onDone: () -> Unit) {
                                 account.login(email.trim(), password)
                                 onDone()
                             } catch (e: Exception) {
-                                error = e.toString()
+                                error = e.friendly()
                             }
                             busy = false
                         }

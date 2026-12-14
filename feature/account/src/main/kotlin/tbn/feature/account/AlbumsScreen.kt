@@ -1,5 +1,6 @@
 package tbn.feature.account
 
+import tbn.core.friendly
 import tbn.design.LocalBottomInset
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -82,7 +83,7 @@ fun AlbumsScreen(albums: Albums, onBack: () -> Unit) {
             data = albums.albums()
             status = null
         } catch (e: Exception) {
-            status = e.toString()
+            status = e.friendly()
         }
     }
     LaunchedEffect(Unit) { run {} }

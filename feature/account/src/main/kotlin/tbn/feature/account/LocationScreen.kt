@@ -1,5 +1,6 @@
 package tbn.feature.account
 
+import tbn.core.friendly
 import tbn.design.LocalBottomInset
 import android.Manifest
 import androidx.activity.compose.BackHandler
@@ -64,7 +65,7 @@ fun LocationScreen(account: Account, onBack: () -> Unit) {
             block()
             status = null
         } catch (e: Exception) {
-            status = e.toString()
+            status = e.friendly()
         }
     }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {

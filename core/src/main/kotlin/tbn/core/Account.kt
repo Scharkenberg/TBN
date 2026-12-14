@@ -12,6 +12,7 @@ data class Field(
 interface Account {
     suspend fun resume(): Boolean
     suspend fun login(email: String, password: String)
+    suspend fun logout()
     suspend fun profileForm(): List<Field>
     suspend fun saveProfile(values: Map<String, String>)
     suspend fun settingsForm(): List<Field>

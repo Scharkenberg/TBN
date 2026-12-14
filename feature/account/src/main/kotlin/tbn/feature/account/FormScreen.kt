@@ -1,5 +1,6 @@
 package tbn.feature.account
 
+import tbn.core.friendly
 import tbn.design.LocalBottomInset
 import androidx.compose.foundation.layout.imePadding
 import androidx.activity.compose.BackHandler
@@ -62,7 +63,7 @@ fun FormScreen(title: String, load: suspend () -> List<Field>, save: suspend (Ma
             f.forEach { values[it.name] = it.value }
             fields = f
         } catch (e: Exception) {
-            status = e.toString()
+            status = e.friendly()
         }
     }
     Column(Modifier.fillMaxSize().background(p.background)) {
@@ -75,7 +76,7 @@ fun FormScreen(title: String, load: suspend () -> List<Field>, save: suspend (Ma
                         save(values.toMap())
                         "Saved"
                     } catch (e: Exception) {
-                        e.toString()
+                        e.friendly()
                     }
                     busy = false
                 }

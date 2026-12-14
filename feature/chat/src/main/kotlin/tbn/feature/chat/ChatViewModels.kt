@@ -1,11 +1,14 @@
 package tbn.feature.chat
 
+import tbn.core.friendly
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.update
@@ -20,6 +23,7 @@ data class Pending(val id: Long, val text: String, val replyTo: MessageEntity?, 
 
 private val quietEvents = setOf("chat_writing", "chat_read", "chat_short_read")
 
+@OptIn(FlowPreview::class)
 class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao) : ViewModel() {
     val conversations = dao.conversations().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     val refreshing = MutableStateFlow(false)
@@ -27,7 +31,7 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao) :
 
     init {
         refresh()
-        viewModelScope.launch { chat.notifications().filter { it.type !in quietEvents }.collect { refresh() } }
+        viewModelScope.launch { chat.notifications().filter { it.type !in quietEvents }.debounce(400).collect { refresh() } }
         viewModelScope.launch { chat.connected.drop(1).filter { it }.collect { refresh() } }
     }
 
@@ -36,7 +40,7 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao) :
             chat.archive(uid)
             dao.deleteConversation(uid)
         } catch (e: Exception) {
-            error.value = e.toString()
+            error.value = e.friendly()
         }
     }
 
@@ -49,9 +53,27 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao) :
         return uid
     }
 
+    private var refreshJob: Job? = null
+    private var again = false
+
+    /** Single flight: a refresh requested while one runs is folded into one more run afterwards. */
     fun refresh() {
+        if (refreshJob?.isActive == true) {
+            again = true
+            return
+        }
         refreshing.value = true
-        viewModelScope.launch {
+        refreshJob = viewModelScope.launch {
+            do {
+                again = false
+                fetch()
+            } while (again)
+            refreshing.value = false
+        }
+    }
+
+    private suspend fun fetch() {
+        run {
             try {
                 val heads = chat.heads()
                 val cached = dao.lastMessageUids()
@@ -60,9 +82,8 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao) :
                 changed.chunked(30).forEach { batch -> dao.upsertConversations(chat.cards(batch).map { it.entity() }) }
                 error.value = null
             } catch (e: Exception) {
-                error.value = e.toString()
+                error.value = e.friendly()
             }
-            refreshing.value = false
         }
     }
 }
@@ -95,7 +116,7 @@ class ThreadViewModel(private val chat: Chat, private val albums: Albums, privat
                         "chat_short_read" -> dao.markViewed(e.postId)
                         else -> newer()
                     }
-                }.onFailure { error.value = it.toString() }
+                }.onFailure { error.value = it.friendly() }
             }
         }
         viewModelScope.launch { chat.connected.drop(1).filter { it }.collect { runCatching { newer() } } }
@@ -113,7 +134,7 @@ class ThreadViewModel(private val chat: Chat, private val albums: Albums, privat
         try {
             block()
         } catch (e: Exception) {
-            error.value = e.toString()
+            error.value = e.friendly()
         }
     }
 
@@ -143,12 +164,17 @@ class ThreadViewModel(private val chat: Chat, private val albums: Albums, privat
         if (loadingOlder || !hasMore.value) return
         loadingOlder = true
         guarded {
-            val t = chat.previous(uid, messages.value.last().core())
-            dao.upsertMessages(t.messages.map { it.entity() })
-            hasMore.value = t.hasMore
-            loadingOlder = false
+            try {
+                val t = chat.previous(uid, messages.value.last().core())
+                dao.upsertMessages(t.messages.map { it.entity() })
+                hasMore.value = t.hasMore
+            } finally {
+                loadingOlder = false
+            }
         }
     }
+
+    fun catchUp() = guarded { newer() }
 
     fun onInput() {
         val c = conversation.value ?: return

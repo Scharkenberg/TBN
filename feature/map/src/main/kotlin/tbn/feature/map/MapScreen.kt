@@ -1,5 +1,6 @@
 package tbn.feature.map
 
+import tbn.core.friendly
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -126,7 +127,7 @@ class MapViewModel(private val map: MemberMap) : ViewModel() {
             block()
             error.value = null
         } catch (e: Exception) {
-            error.value = e.toString()
+            error.value = e.friendly()
         }
     }
 
@@ -343,7 +344,7 @@ fun MapScreen(memberMap: MemberMap, canPlace: Boolean, onOpen: (String) -> Unit,
                 confirmButton = {
                     androidx.compose.material3.TextButton({
                         placing = null
-                        placeScope.launch { placed = try { "Position set: " + onPlace(pos.latitude, pos.longitude) } catch (e: Exception) { e.toString() } }
+                        placeScope.launch { placed = try { "Position set: " + onPlace(pos.latitude, pos.longitude) } catch (e: Exception) { e.friendly() } }
                     }) { Text("Set") }
                 },
                 dismissButton = { androidx.compose.material3.TextButton({ placing = null }) { Text("Cancel") } },

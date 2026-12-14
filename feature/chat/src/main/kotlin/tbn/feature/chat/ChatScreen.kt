@@ -1,5 +1,6 @@
 package tbn.feature.chat
 
+import tbn.core.friendly
 import android.content.Context
 import android.text.format.DateFormat
 import android.text.format.DateUtils
@@ -348,7 +349,7 @@ private fun ThreadScreen(
             try {
                 viewing = Viewing(vm.mediaUrl(m), m.video)
             } catch (e: Exception) {
-                vm.error.value = e.toString()
+                vm.error.value = e.friendly()
             }
         }
     }

@@ -1,5 +1,13 @@
 package tbn.app
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import tbn.feature.chat.ChatDb
+import androidx.core.app.NotificationManagerCompat
+import tbn.core.friendly
+import tbn.design.ErrorState
 import android.Manifest
 import android.content.Intent
 import android.os.Build
@@ -128,24 +136,38 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun Root(app: App, pendingChat: MutableState<String?>, pendingShare: MutableState<String?>) {
     var start by remember { mutableStateOf<Start>(Start.Loading) }
-    LaunchedEffect(Unit) {
+    var attempt by remember { mutableIntStateOf(0) }
+    val expired by app.site.session.expired.collectAsState()
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(attempt) {
+        start = Start.Loading
         start = try {
             if (app.site.resume()) Start.Ready else Start.Login
         } catch (e: Exception) {
-            Start.Failed(e.toString())
+            Start.Failed(e.friendly())
+        }
+    }
+    LaunchedEffect(expired) { if (expired && start == Start.Ready) start = Start.Login }
+    val logout: () -> Unit = {
+        scope.launch {
+            app.setLive(false)
+            app.site.logout()
+            withContext(Dispatchers.IO) { ChatDb.get(app).clearAllTables() }
+            NotificationManagerCompat.from(app).cancelAll()
+            start = Start.Login
         }
     }
     val p = LocalPalette.current
     when (val s = start) {
         Start.Loading -> Box(Modifier.fillMaxSize().background(p.background), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
         Start.Login -> LoginScreen(app.site) { start = Start.Ready }
-        is Start.Failed -> Box(Modifier.fillMaxSize().background(p.background), contentAlignment = Alignment.Center) { Text(s.message, Modifier.padding(24.dp), color = p.error) }
-        Start.Ready -> Main(app, pendingChat, pendingShare)
+        is Start.Failed -> Box(Modifier.fillMaxSize().background(p.background), contentAlignment = Alignment.Center) { ErrorState(s.message, { attempt++ }) }
+        Start.Ready -> Main(app, pendingChat, pendingShare, logout)
     }
 }
 
 @Composable
-private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: MutableState<String?>) {
+private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: MutableState<String?>, onLogout: () -> Unit) {
     val site = app.site
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var unread by remember { mutableIntStateOf(0) }
@@ -191,7 +213,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                     Tab.Members -> MembersScreen(site.members, openProfile, openChat)
                     Tab.Chats -> ChatScreen(site.chat, site.albums, app.mediaSourceFactory, chatWith, pendingShare.value, { pendingShare.value = null }, openProfile)
                     Tab.Map -> MapScreen(site.map, !LocationPrefs(LocalContext.current).system, openProfile, site::setFixedPosition)
-                    Tab.Me -> AccountScreen(site, site.albums, { profile = site.session.myUid }, app::setLive) { peopleList = it }
+                    Tab.Me -> AccountScreen(site, site.albums, { profile = site.session.myUid }, app::setLive, onLogout) { peopleList = it }
                     Tab.Videos -> VideosScreen(site.videos, app.mediaSourceFactory, openProfile)
                 }
             }

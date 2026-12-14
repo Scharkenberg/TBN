@@ -1,5 +1,6 @@
 package tbn.feature.profile
 
+import tbn.core.friendly
 import tbn.design.LocalBottomInset
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -82,7 +83,7 @@ class ProfileViewModel(private val profiles: Profiles, private val uid: String) 
         try {
             block()
         } catch (e: Exception) {
-            error.value = e.toString()
+            error.value = e.friendly()
         }
     }
 

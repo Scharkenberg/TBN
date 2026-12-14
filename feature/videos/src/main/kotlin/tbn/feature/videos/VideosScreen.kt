@@ -1,5 +1,8 @@
 package tbn.feature.videos
 
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import tbn.core.friendly
+import tbn.design.ErrorState
 import androidx.compose.foundation.layout.imePadding
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
@@ -97,6 +100,7 @@ class VideosViewModel(private val videos: Videos) : ViewModel() {
     val playing = MutableStateFlow<Video?>(null)
     val source = MutableStateFlow<String?>(null)
     val details = MutableStateFlow<VideoDetails?>(null)
+    val searching = MutableStateFlow(true)
     private var uids = emptyList<String>()
     private var loading = false
     private var searchJob: Job? = null
@@ -109,7 +113,7 @@ class VideosViewModel(private val videos: Videos) : ViewModel() {
         try {
             block()
         } catch (e: Exception) {
-            error.value = e.toString()
+            error.value = e.friendly()
         }
     }
 
@@ -119,9 +123,14 @@ class VideosViewModel(private val videos: Videos) : ViewModel() {
         uids = emptyList()
         loading = false
         searchJob?.cancel()
+        searching.value = true
         searchJob = guarded {
-            uids = videos.search(f)
-            error.value = null
+            try {
+                uids = videos.search(f)
+                error.value = null
+            } finally {
+                searching.value = false
+            }
             more()
         }
     }
@@ -131,8 +140,12 @@ class VideosViewModel(private val videos: Videos) : ViewModel() {
         if (loading || start >= uids.size) return
         loading = true
         guarded {
-            items.value += videos.cards(uids.subList(start, minOf(start + 30, uids.size)))
-            loading = false
+            try {
+                items.value += videos.cards(uids.subList(start, minOf(start + 30, uids.size)))
+                error.value = null
+            } finally {
+                loading = false
+            }
         }
     }
 
@@ -160,6 +173,7 @@ fun VideosScreen(videos: Videos, mediaSourceFactory: MediaSource.Factory, onOpen
     val error by vm.error.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
     val playing by vm.playing.collectAsStateWithLifecycle()
+    val searching by vm.searching.collectAsStateWithLifecycle()
     val p = LocalPalette.current
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val grid = rememberLazyGridState()
@@ -171,7 +185,8 @@ fun VideosScreen(videos: Videos, mediaSourceFactory: MediaSource.Factory, onOpen
         FilterBar(filter, vm::search)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
-                items.isEmpty() && error != null -> Text(error!!, Modifier.align(Alignment.Center).padding(24.dp), color = p.error)
+                items.isEmpty() && error != null -> ErrorState(error!!, { vm.search(filter) }, Modifier.align(Alignment.Center))
+                items.isEmpty() && !searching -> Text("No videos", Modifier.align(Alignment.Center), color = p.textSecondary)
                 items.isEmpty() -> CircularProgressIndicator(Modifier.align(Alignment.Center).size(28.dp), strokeWidth = 2.5.dp)
                 else -> LazyVerticalGrid(
                     GridCells.Fixed(if (landscape) 6 else 3),
@@ -181,6 +196,7 @@ fun VideosScreen(videos: Videos, mediaSourceFactory: MediaSource.Factory, onOpen
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(items, key = { it.uid }) { v -> VideoTile(v) { vm.play(v) } }
+                    if (error != null) item(span = { GridItemSpan(maxLineSpan) }) { ErrorState(error!!, vm::more) }
                 }
             }
         }

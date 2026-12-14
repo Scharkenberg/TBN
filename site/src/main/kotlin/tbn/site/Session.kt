@@ -5,6 +5,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import tbn.core.SessionExpired
+import tbn.core.SiteError
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -71,6 +74,9 @@ class Session(cookieFile: File) {
 
     var myUid = ""
 
+    /** Set when the server answers connection_needed; the UI routes back to login. */
+    val expired = kotlinx.coroutines.flow.MutableStateFlow(false)
+
     val client: OkHttpClient = OkHttpClient.Builder()
         .cookieJar(cookies)
         .addInterceptor { chain ->
@@ -108,7 +114,14 @@ class Session(cookieFile: File) {
         val flat = fields.flatMap { (k, v) ->
             if (v is List<*>) v.map { "$k[]" to it.toString() } else listOf(k to v.toString())
         }
-        json.parseToJsonElement(postRaw(path, flat)).jsonObject["results"]!!.jsonObject
+        val results = json.parseToJsonElement(postRaw(path, flat)).jsonObject["results"] as? JsonObject ?: throw SiteError("unexpected reply")
+        val error = (results["error"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull.orEmpty()
+        if (error == "connection_needed") {
+            expired.value = true
+            throw SessionExpired()
+        }
+        if (error.isNotEmpty() && error != "0" && error != "false") throw SiteError((results["error_message"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull ?: error)
+        results
     }
 
     inline fun <reified T> decode(e: JsonElement): T = json.decodeFromJsonElement(e)
@@ -137,7 +150,8 @@ class Session(cookieFile: File) {
             "sig" to t.getValue("login_sig"),
             *proof().toTypedArray(),
         )
-        check(r["complete"]?.jsonPrimitive?.content == "1") { "login: ${r["error_message"]}" }
+        if (r["complete"]?.jsonPrimitive?.content != "1") throw SiteError(r["error_message"]?.jsonPrimitive?.content ?: "login failed")
+        expired.value = false
         refreshTokens()
     }
 
