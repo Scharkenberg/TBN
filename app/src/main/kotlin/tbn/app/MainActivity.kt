@@ -219,7 +219,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
             }
             if (LocalEffects.current) Crossfade(tab, animationSpec = tween(160), label = "tab") { content(it) } else content(tab)
             peopleList?.let { k -> PeopleScreen(site.people, k, onBack = { peopleList = null }, onOpen = openProfile) }
-            profile?.let { uid -> ProfileScreen(site.profiles, uid, onBack = { profile = null }, onMessage = openChat) }
+            profile?.let { uid -> ProfileScreen(site.profiles, uid, app::mediaSources, onBack = { profile = null }, onMessage = openChat) }
             AnimatedVisibility(showNav, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it }, exit = slideOutVertically { it }) {
                 NavBar(tab, unread) { tab = it }
             }

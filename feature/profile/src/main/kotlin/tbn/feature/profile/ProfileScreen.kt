@@ -1,5 +1,20 @@
 package tbn.feature.profile
 
+import androidx.media3.exoplayer.source.MediaSource
+import tbn.design.MediaViewer
+import tbn.design.MediaPage
+import tbn.design.CompactMenu
+import tbn.design.MenuItem
+import tbn.design.Pill
+import tbn.core.reportTypes
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import tbn.core.friendly
 import tbn.design.LocalBottomInset
 import androidx.activity.compose.BackHandler
@@ -104,10 +119,34 @@ class ProfileViewModel(private val profiles: Profiles, private val uid: String) 
         profiles.comment(uid, text)
         profile.value = profiles.profile(uid)
     }
+
+    val flashTexts = MutableStateFlow<List<Pair<String, String>>?>(null)
+    val notice = MutableStateFlow<String?>(null)
+
+    fun loadFlashTexts() = guarded { flashTexts.value = profiles.flashTexts(uid) }
+
+    fun flash(textId: String) = guarded {
+        profiles.flash(uid, textId)
+        notice.value = "Flash sent"
+    }
+
+    fun block() = guarded {
+        profiles.block(uid)
+        notice.value = "Blocked"
+    }
+
+    fun report(type: String, message: String, mine: Boolean?) = guarded {
+        profiles.report(uid, type, message, mine)
+        notice.value = "Report sent"
+    }
+
+    suspend fun videoUrl(photo: tbn.core.Photo) = profiles.videoUrl(photo)
 }
 
+private enum class Sheet { Flash, Block, Report }
+
 @Composable
-fun ProfileScreen(profiles: Profiles, uid: String, onBack: () -> Unit, onMessage: (String) -> Unit) {
+fun ProfileScreen(profiles: Profiles, uid: String, mediaSources: (Boolean) -> MediaSource.Factory, onBack: () -> Unit, onMessage: (String) -> Unit) {
     BackHandler(onBack = onBack)
     HideNav()
     val vm = viewModel(key = "profile$uid") { ProfileViewModel(profiles, uid) }
@@ -116,15 +155,28 @@ fun ProfileScreen(profiles: Profiles, uid: String, onBack: () -> Unit, onMessage
     val canComment by vm.canComment.collectAsStateWithLifecycle()
     val p = LocalPalette.current
     var writing by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    var sheet by remember { mutableStateOf<Sheet?>(null) }
+    var viewing by remember { mutableStateOf<Int?>(null) }
+    val notice by vm.notice.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize().background(p.background)) {
         val pr = profile
         TopBar(pr?.member?.name.orEmpty(), onBack) {
             if (pr != null && !pr.self) {
                 IconAction(if (pr.member.favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (pr.member.favorite) "Remove favourite" else "Add favourite", vm::toggleFavorite, tint = if (pr.member.favorite) p.accent else p.text)
                 IconAction(Icons.AutoMirrored.Rounded.Chat, "Message", { onMessage(pr.member.uid) })
+                Box {
+                    IconAction(Icons.Rounded.MoreVert, "More", { menu = true })
+                    CompactMenu(menu, { menu = false }) {
+                        MenuItem("Send a flash", Icons.Rounded.Bolt, { menu = false; vm.loadFlashTexts(); sheet = Sheet.Flash })
+                        MenuItem("Block", Icons.Rounded.Block, { menu = false; sheet = Sheet.Block })
+                        MenuItem("Report", Icons.Rounded.Flag, { menu = false; sheet = Sheet.Report }, destructive = true)
+                    }
+                }
             }
         }
         error?.let { Text(it, Modifier.padding(12.dp), color = p.error, style = MaterialTheme.typography.bodySmall) }
+        notice?.let { Text(it, Modifier.padding(horizontal = 12.dp, vertical = 6.dp), color = p.online, style = MaterialTheme.typography.bodySmall) }
         if (pr == null) return@Column Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { if (error == null) CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
         val m = pr.member
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp + LocalBottomInset.current)) {
@@ -133,7 +185,7 @@ fun ProfileScreen(profiles: Profiles, uid: String, onBack: () -> Unit, onMessage
                 Box(Modifier.fillMaxWidth().aspectRatio(1f).background(p.media)) {
                     HorizontalPager(pager, Modifier.fillMaxSize()) { i ->
                         val photo = pr.photos.getOrNull(i)
-                        Box {
+                        Box(Modifier.clickable { if (pr.photos.isNotEmpty()) viewing = i }) {
                             AsyncImage(photo?.url ?: m.avatar, "Photo ${i + 1} of ${pr.photos.size}", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                             if (photo?.video == true) Icon(Icons.Rounded.PlayArrow, "Video", Modifier.align(Alignment.Center).size(44.dp).background(p.scrim, CircleShape).padding(6.dp), tint = p.onMedia)
                         }
@@ -179,6 +231,35 @@ fun ProfileScreen(profiles: Profiles, uid: String, onBack: () -> Unit, onMessage
             }
         }
     }
+    val pr = profile
+    viewing?.let { start ->
+        if (pr != null) MediaViewer(pr.photos.map { MediaPage(it.url, it.video) }, start, mediaSources, { viewing = null }, resolveVideo = { vm.videoUrl(pr.photos[it]) })
+    }
+    when (sheet) {
+        Sheet.Flash -> {
+            val texts by vm.flashTexts.collectAsStateWithLifecycle()
+            AlertDialog(
+                onDismissRequest = { sheet = null }, containerColor = p.surface3,
+                title = { Text("Send a flash", style = MaterialTheme.typography.titleMedium) },
+                text = {
+                    Column {
+                        texts?.forEach { (id, label) -> MenuItem(label, Icons.Rounded.Bolt, { vm.flash(id); sheet = null }) }
+                            ?: CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                    }
+                },
+                confirmButton = {}, dismissButton = { TextButton({ sheet = null }) { Text("Cancel") } },
+            )
+        }
+        Sheet.Block -> AlertDialog(
+            onDismissRequest = { sheet = null }, containerColor = p.surface3,
+            title = { Text("Block ${pr?.member?.name.orEmpty()}?", style = MaterialTheme.typography.titleMedium) },
+            text = { Text("They can no longer see you or write to you. You can unblock them in Settings → Blocklist.", style = MaterialTheme.typography.bodyMedium) },
+            confirmButton = { TextButton({ vm.block(); sheet = null }) { Text("Block", color = p.error) } },
+            dismissButton = { TextButton({ sheet = null }) { Text("Cancel") } },
+        )
+        Sheet.Report -> ReportDialog({ sheet = null }) { type, message, mine -> vm.report(type, message, mine); sheet = null }
+        null -> {}
+    }
     if (writing) {
         var text by remember { mutableStateOf("") }
         AlertDialog(
@@ -208,4 +289,29 @@ private fun CommentRow(c: Comment) {
             Text(c.text, style = MaterialTheme.typography.bodyMedium)
         }
     }
+}
+
+@Composable
+private fun ReportDialog(onDismiss: () -> Unit, onSend: (String, String, Boolean?) -> Unit) {
+    val p = LocalPalette.current
+    var type by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf("") }
+    var mine by remember { mutableStateOf<Boolean?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss, containerColor = p.surface3,
+        title = { Text("Report", style = MaterialTheme.typography.titleMedium) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("Only for dangerous people or serious facts. Abusive reports can get you banned; for disagreements use Block.", style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
+                reportTypes.forEach { (v, l) -> MenuItem(l, if (type == v) Icons.Rounded.Check else null, { type = v }) }
+                if (type == "usurpation") Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Pill(mine == true, "They are my photos", { mine = true })
+                    Pill(mine == false, "Someone else's", { mine = false })
+                }
+                CompactField(message, { message = it }, "Details", Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = false, maxLines = 5)
+            }
+        },
+        confirmButton = { TextButton({ onSend(type!!, message.trim(), mine) }, enabled = type != null && message.isNotBlank() && (type != "usurpation" || mine != null)) { Text("Send", color = p.error) } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+    )
 }
