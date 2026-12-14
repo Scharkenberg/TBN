@@ -75,3 +75,7 @@ dependencies {
     implementation(libs.room.runtime)
     implementation(libs.core.ktx)
 }
+
+composeCompiler {
+    stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("compose_stability.conf"))
+}

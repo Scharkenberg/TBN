@@ -26,3 +26,7 @@ dependencies {
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.maplibre)
 }
+
+composeCompiler {
+    stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("compose_stability.conf"))
+}

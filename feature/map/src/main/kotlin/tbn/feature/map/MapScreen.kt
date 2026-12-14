@@ -182,6 +182,19 @@ private val priority = match(get("icon"), literal(2f), stop(literal("onlineIcon"
 
 @Composable
 fun MapScreen(memberMap: MemberMap, canPlace: Boolean, onOpen: (String) -> Unit, onPlace: suspend (Double, Double) -> String) {
+    // MapLibre needs OpenGL ES 3.0; without it the native renderer crashes the process.
+    val gles3 = LocalContext.current.getSystemService(android.app.ActivityManager::class.java).deviceConfigurationInfo.reqGlEsVersion >= 0x30000
+    if (!gles3) {
+        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            Text("The map needs OpenGL ES 3.0, which this device does not offer.", style = MaterialTheme.typography.bodyMedium, color = LocalPalette.current.textSecondary)
+        }
+        return
+    }
+    MapContent(memberMap, canPlace, onOpen, onPlace)
+}
+
+@Composable
+private fun MapContent(memberMap: MemberMap, canPlace: Boolean, onOpen: (String) -> Unit, onPlace: suspend (Double, Double) -> String) {
     var placing by remember { mutableStateOf<LatLng?>(null) }
     var placed by remember { mutableStateOf<String?>(null) }
     val placeScope = androidx.compose.runtime.rememberCoroutineScope()

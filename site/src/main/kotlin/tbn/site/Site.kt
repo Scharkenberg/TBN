@@ -102,20 +102,26 @@ class Site(private val dir: File, private val cacheDir: File? = null) : Account 
         check(r.str("complete") == "1") { "save settings: $r" }
     }
 
-    override suspend fun availableNow(): Boolean =
+    override suspend fun availableNow(): Boolean = session.dispoNow ?: fetchAvailableNow()
+
+    private suspend fun fetchAvailableNow(): Boolean =
         session.post("api/users/update_status", "action" to "u_up3", "date" to 0, "first" to true, "user_uid" to session.myUid, "get_al" to "", "inactif" to 0)
             .str("dispo_now") == "1"
 
     /** The site marks invisible mode as a body class on every page; the own card's presence class depends on the session and is not reliable. */
+    private var invisibleSeen: Pair<Long, Boolean>? = null
+
     override suspend fun invisible(): Boolean {
+        invisibleSeen?.let { (at, v) -> if (System.currentTimeMillis() - at < 300_000) return v }
         val page = session.getAsync("en/edit-profile/reglages")
         val body = Regex("<body[^>]*class=\"([^\"]*)\"").find(page)!!.groupValues[1]
-        return "invisible" in body.split(' ')
+        return ("invisible" in body.split(' ')).also { invisibleSeen = System.currentTimeMillis() to it }
     }
 
     override suspend fun setInvisible(on: Boolean) {
         val r = session.post("actions.php", "action" to if (on) "set_invisible" else "set_visible")
         check(r.str("complete") == "1") { "visibility: $r" }
+        invisibleSeen = System.currentTimeMillis() to on
     }
 
     override suspend fun locationDisplay(): String =
@@ -146,5 +152,6 @@ class Site(private val dir: File, private val cacheDir: File? = null) : Account 
     override suspend fun setAvailableNow(on: Boolean) {
         val r = session.post("actions.php", "action" to "setDispoNow", "status" to if (on) 1 else 0)
         check(r.str("complete") == "1") { "dispo: $r" }
+        session.dispoNow = on
     }
 }

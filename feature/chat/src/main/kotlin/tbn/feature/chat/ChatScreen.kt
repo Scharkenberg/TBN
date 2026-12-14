@@ -174,7 +174,7 @@ fun ChatScreen(
 ) {
     val dao = ChatDb.get(LocalContext.current).dao()
     val list = viewModel { ConversationsViewModel(chat, dao) }
-    LifecycleEventEffect(Lifecycle.Event.ON_START) { list.refresh() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { list.refreshIfStale() }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     var text by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(openWith) {
@@ -197,7 +197,10 @@ fun ChatScreen(
     }
 }
 
-private fun Context.time(t: Long) = DateFormat.getTimeFormat(this).format(t).replace(' ', ' ')
+private var listFormat: java.text.DateFormat? = null
+
+/** One formatter for the conversation list (the 12/24 h setting is read once per process). */
+private fun Context.time(t: Long) = (listFormat ?: DateFormat.getTimeFormat(this).also { listFormat = it }).format(t).replace(' ', ' ')
 
 private fun Context.fullTime(t: Long) =
     DateUtils.formatDateTime(this, t, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_SHOW_TIME)
@@ -306,18 +309,18 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
 }
 
 private sealed interface ChatRow {
-    data class Msg(val m: MessageEntity, val self: Boolean, val firstOfGroup: Boolean, val lastOfGroup: Boolean) : ChatRow
+    data class Msg(val m: MessageEntity, val self: Boolean, val firstOfGroup: Boolean, val lastOfGroup: Boolean, val time: String) : ChatRow
     data class Day(val t: Long) : ChatRow
 }
 
-private fun rows(messages: List<MessageEntity>, me: String): List<ChatRow> {
+/** Day keys and time strings are computed once per list change, not per bubble recomposition. */
+private fun rows(messages: List<MessageEntity>, me: String, format: java.text.DateFormat): List<ChatRow> {
     val out = ArrayList<ChatRow>(messages.size + 8)
+    val days = IntArray(messages.size) { dayOf(messages[it].date) }
     messages.forEachIndexed { i, m ->
-        val newer = messages.getOrNull(i - 1)
-        val older = messages.getOrNull(i + 1)
-        fun joined(o: MessageEntity?) = o != null && o.senderUid == m.senderUid && dayOf(o.date) == dayOf(m.date) && kotlin.math.abs(o.date - m.date) < 5 * 60_000
-        out += ChatRow.Msg(m, m.senderUid == me, firstOfGroup = !joined(older), lastOfGroup = !joined(newer))
-        if (older == null || dayOf(older.date) != dayOf(m.date)) out += ChatRow.Day(m.date)
+        fun joined(j: Int) = j in messages.indices && messages[j].senderUid == m.senderUid && days[j] == days[i] && kotlin.math.abs(messages[j].date - m.date) < 5 * 60_000
+        out += ChatRow.Msg(m, m.senderUid == me, firstOfGroup = !joined(i + 1), lastOfGroup = !joined(i - 1), time = format.format(m.date).replace('\u202F', ' '))
+        if (i == messages.lastIndex || days[i + 1] != days[i]) out += ChatRow.Day(m.date)
     }
     return out
 }
@@ -384,7 +387,8 @@ private fun ThreadScreen(
             .collect { (last, total) -> if (last != null && total > 0 && last >= total - 5) vm.older() }
     }
     LaunchedEffect(messages.firstOrNull()?.postId) { if (list.firstVisibleItemIndex <= 1) list.animateScrollToItem(0) }
-    val rows = remember(messages) { rows(messages, vm.myUid) }
+    val timeFormat = remember { DateFormat.getTimeFormat(context) }
+    val rows = remember(messages) { rows(messages, vm.myUid, timeFormat) }
     HideNav()
     fun open(m: MessageEntity) {
         if (m.deleted || m.mediaRef.isEmpty() || (m.expiring && m.viewed && m.senderUid != vm.myUid)) return
@@ -558,7 +562,7 @@ private fun Bubble(
     val shape = if (r.self) RoundedCornerShape(big, if (r.firstOfGroup) big else small, if (r.lastOfGroup) small else small, big)
     else RoundedCornerShape(if (r.firstOfGroup) big else small, big, big, if (r.lastOfGroup) small else small)
     val meta = buildAnnotatedString {
-        withStyle(SpanStyle(color = p.textSecondary, fontSize = 11.sp)) { append("  " + context.time(m.date)) }
+        withStyle(SpanStyle(color = p.textSecondary, fontSize = 11.sp)) { append("  " + r.time) }
         if (r.self) appendInlineContent(if (m.read) "read" else "sent", if (m.read) "read" else "sent")
     }
     val hiddenForMe = m.expiring && !r.self

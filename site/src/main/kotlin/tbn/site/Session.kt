@@ -80,6 +80,9 @@ class Session(cookieFile: File, cacheDir: File? = null) {
     /** Debug builds set this to log requests and socket state; null in release. */
     @Volatile var log: ((String) -> Unit)? = null
 
+    /** Last dispo_now seen in any update_status reply; saves a request when Settings opens. */
+    @Volatile var dispoNow: Boolean? = null
+
     /** Set when the server answers connection_needed; the UI routes back to login. */
     val expired = kotlinx.coroutines.flow.MutableStateFlow(false)
 

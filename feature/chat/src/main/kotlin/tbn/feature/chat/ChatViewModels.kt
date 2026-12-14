@@ -62,6 +62,13 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao) :
     private var refreshJob: Job? = null
     private var again = false
 
+    private var lastRefresh = 0L
+
+    /** On start: skips when a refresh finished moments ago (the list was just created or the app only blinked). */
+    fun refreshIfStale() {
+        if (System.currentTimeMillis() - lastRefresh > 15_000) refresh()
+    }
+
     /** Single flight: a refresh requested while one runs is folded into one more run afterwards. */
     fun refresh() {
         if (refreshJob?.isActive == true) {
@@ -74,6 +81,7 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao) :
                 again = false
                 fetch()
             } while (again)
+            lastRefresh = System.currentTimeMillis()
             refreshing.value = false
         }
     }
