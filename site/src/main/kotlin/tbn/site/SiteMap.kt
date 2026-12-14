@@ -43,6 +43,8 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
             "pumping" to if (filter.pumpingNarrowed) filter.pumping.sorted().joinToString("/") else "",
             "mobility" to (filter.mobility.singleOrNull() ?: "both"),
         ).getValue("users_list").decode<List<User>>().map { MapUser(it.uid, it.icon, it.lat, it.lng, it.avatar) }
+            // Active: everyone but the plainly offline (online now, boosted, active in the last 24 h, self).
+            .let { all -> if (filter.mode == MemberMode.Active) all.filter { it.icon != "offlineIcon" } else all }
     }
 
     override suspend fun favorites(of: Boolean) = s.listIds("favoris", if (of) "from" else "to", "").toSet()

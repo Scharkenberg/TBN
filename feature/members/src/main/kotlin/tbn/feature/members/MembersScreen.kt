@@ -60,9 +60,16 @@ import tbn.design.*
 /** [stored] keeps the filter (not the keyword) over restarts; the map follows the same filter. */
 class MembersViewModel(private val members: Members, private val stored: UiPrefs.Text) : ViewModel() {
     val filter = MutableStateFlow(memberFilterOf(stored.value))
-    // Online means online now: the site's list carries a few members active earlier today, shown by the other modes.
+    // Online means online now; Active adds members active earlier today. Cards decide, as the site's lists can lag.
     val pager = Pager(viewModelScope, 40, Member::uid, { members.search(filter.value) }, { uids ->
-        members.cards(uids).let { c -> if (filter.value.mode == MemberMode.Online) c.filter { it.presence == Presence.Online } else c }
+        members.cards(uids).let { c ->
+            when (filter.value.mode) {
+                MemberMode.Online -> c.filter { it.presence == Presence.Online }
+                // The site's Online list misses some online members under a keyword: online now goes first in each page.
+                MemberMode.Active -> c.filter { it.presence != Presence.Offline }.sortedBy { it.presence.ordinal }
+                else -> c
+            }
+        }
     })
     val photos = MutableStateFlow<Map<String, List<Photo>>>(emptyMap())
 
@@ -126,6 +133,15 @@ fun MembersScreen(members: Members, onOpen: (String) -> Unit, onMessage: (String
         }
     }
     LaunchedEffect(loading) { if (!loading) pulled = false }
+    // A new search starts at the top, also when it comes from elsewhere (a hashtag on a profile); coming back to the tab does not.
+    var searched by rememberSaveable { mutableStateOf(filter.stored() + "\n" + filter.keyword) }
+    LaunchedEffect(filter) {
+        val now = filter.stored() + "\n" + filter.keyword
+        if (now != searched) {
+            searched = now
+            grid.scrollToItem(0)
+        }
+    }
     OnNearEnd(grid, 12, vm.pager::more)
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     Column(Modifier.fillMaxSize()) {
@@ -157,7 +173,7 @@ fun MembersScreen(members: Members, onOpen: (String) -> Unit, onMessage: (String
                             if (!open) vm.loadPhotos(m.uid)
                         }
                         when {
-                            open -> Expanded(m, photos[m.uid].orEmpty(), toggle, { onOpen(m.uid) }) { onMessage(m.uid) }
+                            open -> Expanded(m, photos[m.uid].orEmpty(), toggle, { onOpen(m.uid) }, { word -> apply(filter.copy(keyword = word)) }) { onMessage(m.uid) }
                             asList -> MemberRow(m, toggle)
                             else -> MemberTile(m, toggle)
                         }
@@ -298,7 +314,7 @@ private fun MemberRow(m: Member, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Expanded(m: Member, photos: List<Photo>, onCollapse: () -> Unit, onProfile: () -> Unit, onMessage: () -> Unit) {
+private fun Expanded(m: Member, photos: List<Photo>, onCollapse: () -> Unit, onProfile: () -> Unit, onTag: (String) -> Unit, onMessage: () -> Unit) {
     val p = LocalPalette.current
     Column(Modifier.fillMaxWidth().padding(vertical = Space.xs).layer(Level.Card, CardShape).animateContentSize(spring(stiffness = 500f))) {
         Column(
@@ -323,7 +339,7 @@ private fun Expanded(m: Member, photos: List<Photo>, onCollapse: () -> Unit, onP
                     listOf(m.city, m.lastSeen.ifEmpty { m.presence.label() }, m.pumping, m.mobility).filter { it.isNotEmpty() }.joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = p.textSecondary,
                 )
-                if (m.presentation.isNotEmpty()) Text(m.presentation, Modifier.padding(top = Space.xxs), style = MaterialTheme.typography.bodyMedium)
+                if (m.presentation.isNotEmpty()) HashtagText(m.presentation, onTag, Modifier.padding(top = Space.xxs), MaterialTheme.typography.bodyMedium)
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = Space.sm, vertical = Space.xs), horizontalArrangement = Arrangement.End) {

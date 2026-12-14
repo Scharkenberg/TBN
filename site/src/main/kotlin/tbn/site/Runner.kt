@@ -56,9 +56,12 @@ private suspend fun run(site: Site, cmd: String, rest: List<String>, dir: File) 
         }
         "members" -> {
             val uids = site.members.search(MemberFilter())
-            val online = site.members.search(MemberFilter(mode = MemberMode.Online))
-            println("${uids.size} uids; online: ${online.size}; presence of 8 per hundred online: " +
-                online.chunked(100).map { c -> site.members.cards(c.take(8)).joinToString("") { it.presence.ordinal.toString() } }.joinToString(" ") + " (" + tbn.core.Presence.entries.joinToString { "${it.ordinal}=${it.name}" } + ")")
+            // Presence of 8 cards per hundred uids in each site list (0 online, 1 today, 2 offline): how each list is ordered.
+            for (mode in listOf(MemberMode.Online, MemberMode.All, MemberMode.Suggested)) {
+                val list = site.members.search(MemberFilter(mode = mode))
+                println("$mode ${list.size}: " + list.chunked(100).map { c -> site.members.cards(c.take(8)).joinToString("") { it.presence.ordinal.toString() } }.joinToString(" "))
+            }
+            println("${uids.size} uids")
             site.members.cards(uids.take(40)).forEach { println("${it.uid} ${it.name} ${it.age} ${it.city} ${it.presence} ${it.pumping} | ${it.lastSeen}") }
         }
         "map" -> {

@@ -33,19 +33,27 @@ class SiteMembers(private val s: Session, private val cache: File) : Members {
         return result.uids
     }
 
-    private suspend fun query(filter: MemberFilter): SearchResult =
-        if (filter.mode == MemberMode.Favorites) {
-            SearchResult(s.listIds("favoris", if (filter.favoritesOf) "from" else "to", filter.keyword))
-        } else {
-            s.post(
-                "api/search/users",
-                "action" to "user_search4", "minAge" to filter.minAge, "maxAge" to filter.maxAge, "city" to filter.city, "country" to COUNTRY,
-                "city_search" to filter.city, "postcode" to "",
-                "pumping" to if (filter.pumpingNarrowed) filter.pumping.sorted().joinToString("/") else "",
-                "mobility" to (filter.mobility.singleOrNull() ?: "both"), "keyword" to filter.keyword,
-                "pseudo" to filter.username, "online" to filter.mode.value!!, "trips" to "", "count" to 1, "display" to "mosaic",
-            ).decode<SearchResult>()
+    private suspend fun query(filter: MemberFilter): SearchResult = when (filter.mode) {
+        MemberMode.Favorites -> SearchResult(s.listIds("favoris", if (filter.favoritesOf) "from" else "to", filter.keyword))
+        // The site has no such list: its Online list (all online now), then Suggested's members active earlier today.
+        MemberMode.Active -> {
+            val now = siteSearch(filter.copy(mode = MemberMode.Online))
+            val suggested = siteSearch(filter.copy(mode = MemberMode.Suggested))
+            val seen = now.uids.toSet()
+            SearchResult(now.uids + suggested.uids.filter { it !in seen }, suggested.has_boosted, suggested.lat, suggested.lng)
         }
+        else -> siteSearch(filter)
+    }
+
+    private suspend fun siteSearch(filter: MemberFilter): SearchResult =
+        s.post(
+            "api/search/users",
+            "action" to "user_search4", "minAge" to filter.minAge, "maxAge" to filter.maxAge, "city" to filter.city, "country" to COUNTRY,
+            "city_search" to filter.city, "postcode" to "",
+            "pumping" to if (filter.pumpingNarrowed) filter.pumping.sorted().joinToString("/") else "",
+            "mobility" to (filter.mobility.singleOrNull() ?: "both"), "keyword" to filter.keyword,
+            "pseudo" to filter.username, "online" to filter.mode.value!!, "trips" to "", "count" to 1, "display" to "mosaic",
+        ).decode<SearchResult>()
 
     override suspend fun cards(uids: List<String>): List<Member> {
         val (filter, result) = last ?: throw SiteError("No search")

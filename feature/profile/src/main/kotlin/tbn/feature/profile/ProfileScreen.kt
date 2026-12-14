@@ -139,6 +139,7 @@ fun ProfileScreen(
     onBack: () -> Unit,
     onMessage: (String) -> Unit,
     onShowOnMap: (Double, Double) -> Unit,
+    onHashtag: (String) -> Unit,
 ) {
     val vm = viewModel(key = "profile$uid") { ProfileViewModel(profiles, uid) }
     val profile by vm.profile.collectAsStateWithLifecycle()
@@ -164,7 +165,7 @@ fun ProfileScreen(
             pr == null -> LoadingState()
             else -> {
                 Notice(e, error = true)
-                ProfileBody(vm, pr, {
+                ProfileBody(vm, pr, onHashtag, {
                     vm.loadLarge()
                     viewing = it
                 }) { prompt = it }
@@ -223,12 +224,12 @@ private fun ProfileTopBar(vm: ProfileViewModel, pr: Profile?, onBack: () -> Unit
 }
 
 @Composable
-private fun ProfileBody(vm: ProfileViewModel, pr: Profile, onView: (Int) -> Unit, onPrompt: (Prompt) -> Unit) {
+private fun ProfileBody(vm: ProfileViewModel, pr: Profile, onHashtag: (String) -> Unit, onView: (Int) -> Unit, onPrompt: (Prompt) -> Unit) {
     val p = LocalPalette.current
     val busy by vm.busy.collectAsStateWithLifecycle()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Space.lg + LocalBottomInset.current)) {
         item { Photos(pr, onView) }
-        item { Details(pr) }
+        item { Details(pr, onHashtag) }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SectionHeader("Testimonials", Modifier.weight(1f))
@@ -273,7 +274,7 @@ private fun Photos(pr: Profile, onView: (Int) -> Unit) {
 }
 
 @Composable
-private fun Details(pr: Profile) {
+private fun Details(pr: Profile, onHashtag: (String) -> Unit) {
     val p = LocalPalette.current
     val m = pr.member
     val invisible = pr.self && m.presence == Presence.Offline
@@ -298,7 +299,7 @@ private fun Details(pr: Profile) {
                 Text(it, Modifier.background(p.surface3, RoundedCornerShape(Radius.sm)).padding(horizontal = 7.dp, vertical = 3.dp), style = MaterialTheme.typography.labelMedium)
             }
         }
-        if (m.presentation.isNotEmpty()) Text(m.presentation, Modifier.padding(top = Space.xs), style = MaterialTheme.typography.bodyMedium)
+        if (m.presentation.isNotEmpty()) HashtagText(m.presentation, onHashtag, Modifier.padding(top = Space.xs), MaterialTheme.typography.bodyMedium)
     }
 }
 

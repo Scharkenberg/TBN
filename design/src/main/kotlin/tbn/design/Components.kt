@@ -106,19 +106,27 @@ fun Presence.color(p: Palette) = when (this) {
     Presence.Offline -> p.offline
 }
 
-/** The premium mark: a white diamond on an accent disc, a badge like the verified seal. */
+/**
+ * The premium mark: a white diamond on an accent disc with a rim in the theme's background, like the presence dots.
+ * The diamond's mass sits in its wide top, so it is set a little low to look centred.
+ */
 @Composable
-fun PremiumBadge(size: Dp = IconSize.xs, modifier: Modifier = Modifier) = Box(
-    modifier.size(size).background(LocalPalette.current.accent, CircleShape),
-    contentAlignment = Alignment.Center,
-) { Icon(Icons.Rounded.Diamond, "Premium", Modifier.size(size * 0.62f), tint = Color.White) }
+fun PremiumBadge(size: Dp = IconSize.xs, modifier: Modifier = Modifier) = BadgeDisc(size, LocalPalette.current.accent, modifier) {
+    Icon(Icons.Rounded.Diamond, "Premium", Modifier.offset(y = size * 0.05f).size(size * 0.74f), tint = Color.White)
+}
 
 /** The verified seal on a photo: white on a dark disc, so it reads on light and dark images alike. */
 @Composable
-fun VerifiedBadge(size: Dp = IconSize.xs, modifier: Modifier = Modifier) = Box(
-    modifier.size(size).background(Color.Black.copy(alpha = 0.35f), CircleShape),
+fun VerifiedBadge(size: Dp = IconSize.xs, modifier: Modifier = Modifier) = BadgeDisc(size, Color.Black.copy(alpha = 0.35f), modifier) {
+    Icon(Icons.Rounded.Verified, "Verified", Modifier.size(size * 0.86f), tint = Color.White)
+}
+
+/** One disc for every badge: [fill] inside a 1 dp rim of the theme's background. */
+@Composable
+private fun BadgeDisc(size: Dp, fill: Color, modifier: Modifier, mark: @Composable () -> Unit) = Box(
+    modifier.size(size).background(LocalPalette.current.background, CircleShape).padding(1.dp).background(fill, CircleShape),
     contentAlignment = Alignment.Center,
-) { Icon(Icons.Rounded.Verified, "Verified", Modifier.size(size * 0.86f), tint = Color.White) }
+) { mark() }
 
 /** Hidden when offline. */
 @Composable

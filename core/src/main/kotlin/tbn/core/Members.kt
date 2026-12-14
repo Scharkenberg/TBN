@@ -24,7 +24,8 @@ data class Member(
 
 /** value: the search's `online` parameter; Favorites uses the favorites list instead. */
 enum class MemberMode(val value: Int?, val label: String) {
-    Suggested(0, "Suggested"), Online(1, "Online"), New(4, "New"), All(2, "All"), Favorites(null, "Favorites"),
+    /** value: the site's list; null where the app builds it (Active: online now, then active earlier today) or asks elsewhere. */
+    Suggested(0, "Suggested"), Online(1, "Online"), Active(null, "Active"), New(4, "New"), All(2, "All"), Favorites(null, "Favorites"),
 }
 
 data class MemberFilter(

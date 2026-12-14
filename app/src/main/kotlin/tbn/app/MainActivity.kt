@@ -293,6 +293,12 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                     profile = null
                     peopleList = null
                     select(Tab.Map)
+                }, onHashtag = { word ->
+                    // A keyword search for the tag in Members; every other filter stays as set.
+                    membersVm.apply(memberFilter.copy(keyword = word))
+                    profile = null
+                    peopleList = null
+                    select(Tab.Members)
                 })
             }
             AnimatedVisibility(showNav, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it }, exit = slideOutVertically { it }) {
