@@ -66,7 +66,7 @@ interface ChatDao {
     suspend fun lastMessageUids(): Map<@MapColumn("uid") String, @MapColumn("lastMessageUid") String>
 
     @Query("SELECT * FROM ConversationEntity WHERE uid = :uid")
-    suspend fun conversation(uid: String): ConversationEntity
+    suspend fun conversation(uid: String): ConversationEntity?
 
     @Query("SELECT * FROM ConversationEntity WHERE userUid = :userUid")
     suspend fun conversationWith(userUid: String): ConversationEntity?

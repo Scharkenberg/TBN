@@ -105,7 +105,10 @@ class ThreadViewModel(private val chat: Chat, private val albums: Albums, privat
 
     init {
         guarded {
-            val c = dao.conversation(uid)
+            val c = dao.conversation(uid) ?: run {
+                chat.heads().firstOrNull { it.uid == uid }?.let { h -> dao.upsertConversations(chat.cards(listOf(h)).map { it.entity() }) }
+                dao.conversation(uid)
+            } ?: throw tbn.core.SiteError("conversation not available")
             conversation.value = c
             reload()
             chat.notifications().filter { it.userUid == c.userUid }.collect { e ->
@@ -174,7 +177,9 @@ class ThreadViewModel(private val chat: Chat, private val albums: Albums, privat
         }
     }
 
-    fun catchUp() = guarded { newer() }
+    fun catchUp() {
+        if (conversation.value != null) guarded { newer() }
+    }
 
     fun onInput() {
         val c = conversation.value ?: return

@@ -172,13 +172,13 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var unread by remember { mutableIntStateOf(0) }
     var profile by rememberSaveable { mutableStateOf<String?>(null) }
-    var chatWith by remember { mutableStateOf<String?>(null) }
+    var chatWith by rememberSaveable { mutableStateOf<String?>(null) }
     var peopleList by rememberSaveable { mutableStateOf<ListKind?>(null) }
     val navHidden = remember { mutableIntStateOf(0) }
     val openProfile = { uid: String -> profile = uid }
     val openChat = { user: String ->
         profile = null
-        chatWith = user
+        chatWith = "$user|${System.nanoTime()}"
         tab = Tab.Chats.ordinal
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -211,7 +211,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
             val content: @Composable (Int) -> Unit = { t ->
                 when (Tab.entries[t]) {
                     Tab.Members -> MembersScreen(site.members, openProfile, openChat)
-                    Tab.Chats -> ChatScreen(site.chat, site.albums, app.mediaSourceFactory, chatWith, pendingShare.value, { pendingShare.value = null }, openProfile)
+                    Tab.Chats -> ChatScreen(site.chat, site.albums, app.mediaSourceFactory, chatWith, { chatWith = null }, pendingShare.value, { pendingShare.value = null }, openProfile)
                     Tab.Map -> MapScreen(site.map, !LocationPrefs(LocalContext.current).system, openProfile, site::setFixedPosition)
                     Tab.Me -> AccountScreen(site, site.albums, { profile = site.session.myUid }, app::setLive, onLogout) { peopleList = it }
                     Tab.Videos -> VideosScreen(site.videos, app.mediaSourceFactory, openProfile)

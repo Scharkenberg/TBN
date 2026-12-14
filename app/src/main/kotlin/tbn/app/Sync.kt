@@ -99,7 +99,7 @@ suspend fun checkAndNotify(app: App) = checking.withLock {
         val heads = site.chat.heads().filter { it.uid in fresh }
         val cards = site.chat.cards(heads)
         dao.upsertConversations(cards.map { it.entity() })
-        if (!inForeground) cards.forEach { showMessage(app, dao.conversation(it.uid), fresh.getValue(it.uid)) }
+        if (!inForeground) cards.forEach { c -> dao.conversation(c.uid)?.let { showMessage(app, it, fresh.getValue(c.uid)) } }
     }
     if (!first && !inForeground && counters.visits > prefs.getInt("visits", 0)) showVisits(app, counters.visits)
     prefs.edit().clear().putBoolean("init", true).putInt("visits", counters.visits).apply { counters.unread.forEach { (uid, n) -> putInt(uid, n) } }.apply()

@@ -1,5 +1,7 @@
 package tbn.feature.chat
 
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.Lifecycle
 import tbn.core.friendly
 import android.content.Context
 import android.text.format.DateFormat
@@ -143,16 +145,21 @@ fun ChatScreen(
     albums: Albums,
     mediaSourceFactory: MediaSource.Factory,
     openWith: String?,
+    onOpenWithUsed: () -> Unit,
     draft: String?,
     onDraftUsed: () -> Unit,
     onOpenProfile: (String) -> Unit,
 ) {
     val dao = ChatDb.get(LocalContext.current).dao()
     val list = viewModel { ConversationsViewModel(chat, dao) }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { list.refresh() }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     var text by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(openWith) {
-        if (openWith != null) open = list.resolve(openWith)
+        if (openWith != null) {
+            open = try { list.resolve(openWith.substringBefore('|')) } catch (e: Exception) { list.error.value = e.friendly(); null }
+            onOpenWithUsed()
+        }
     }
     val current = open
     if (current == null) ConversationList(list, draft != null) {
@@ -173,7 +180,7 @@ private fun Context.time(t: Long) = DateFormat.getTimeFormat(this).format(t).rep
 private fun Context.fullTime(t: Long) =
     DateUtils.formatDateTime(this, t, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_SHOW_TIME)
 
-private fun dayOf(t: Long) = Calendar.getInstance().run { timeInMillis = t; get(Calendar.YEAR) * 1000 + get(Calendar.DAY_OF_YEAR) }
+private fun dayOf(t: Long) = ((t + java.util.TimeZone.getDefault().getOffset(t)) / 86_400_000L).toInt()
 
 private fun Context.dayLabel(t: Long): String = when (dayOf(System.currentTimeMillis()) - dayOf(t)) {
     0 -> "Today"
@@ -310,6 +317,7 @@ private fun ThreadScreen(
     onBack: () -> Unit,
 ) {
     val vm = viewModel(key = uid) { ThreadViewModel(chat, albums, dao, uid) }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { vm.catchUp() }
     val messages by vm.messages.collectAsStateWithLifecycle()
     val conversation by vm.conversation.collectAsStateWithLifecycle()
     val presence by vm.presence.collectAsStateWithLifecycle()

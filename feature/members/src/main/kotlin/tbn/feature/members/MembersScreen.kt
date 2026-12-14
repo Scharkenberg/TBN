@@ -1,5 +1,6 @@
 package tbn.feature.members
 
+import tbn.design.ErrorState
 import tbn.core.friendly
 import android.content.res.Configuration
 import android.location.Geocoder
@@ -161,15 +162,20 @@ class MembersViewModel(private val members: Members) : ViewModel() {
         }
     }
 
+    private var job: kotlinx.coroutines.Job? = null
+
     private fun load(refresh: Boolean) {
+        if (refresh) job?.cancel()
         state.update { it.copy(loading = true, refreshing = refresh, error = null) }
-        viewModelScope.launch {
+        job = viewModelScope.launch {
             try {
                 if (refresh) uids = members.search(filter.value)
                 val start = if (refresh) 0 else state.value.items.size
                 val batch = uids.subList(start, minOf(start + 40, uids.size))
                 val cards = if (batch.isEmpty()) emptyList() else members.cards(batch)
                 state.update { MembersState(items = if (refresh) cards else it.items + cards, end = start + batch.size >= uids.size) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 state.update { it.copy(loading = false, refreshing = false, error = e.friendly()) }
             }
@@ -202,7 +208,7 @@ fun MembersScreen(members: Members, onOpen: (String) -> Unit, onMessage: (String
         Header(filter, vm::apply, asList, theme::toggleMembersLayout) { sheet = true }
         PullToRefreshBox(s.refreshing, vm::refresh, Modifier.fillMaxSize()) {
             when {
-                s.error != null && s.items.isEmpty() -> Text(s.error!!, Modifier.align(Alignment.Center).padding(24.dp), color = LocalPalette.current.error)
+                s.error != null && s.items.isEmpty() -> ErrorState(s.error!!, vm::refresh, Modifier.align(Alignment.Center))
                 s.items.isEmpty() && s.loading -> CircularProgressIndicator(Modifier.align(Alignment.Center).size(28.dp), strokeWidth = 2.5.dp)
                 s.items.isEmpty() -> Text("Nobody matches", Modifier.align(Alignment.Center), color = LocalPalette.current.textSecondary)
                 else -> LazyVerticalGrid(
@@ -226,6 +232,7 @@ fun MembersScreen(members: Members, onOpen: (String) -> Unit, onMessage: (String
                             }
                         }
                     }
+                    if (s.error != null) item(span = { GridItemSpan(maxLineSpan) }) { ErrorState(s.error!!, vm::more) }
                 }
             }
         }
