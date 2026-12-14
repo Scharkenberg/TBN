@@ -142,7 +142,8 @@ fun PeopleScreen(people: People, start: ListKind, onBack: () -> Unit, onOpen: (S
         val l = items
         if (l == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Progress(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
         else LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(top = 4.dp, bottom = 4.dp + LocalBottomInset.current)) {
-            items(l, key = { it.id.ifEmpty { it.uid } }) { m ->
+            // Favourite rows can share id "0"; the pair is unique once exact repeats are dropped.
+            items(l.distinctBy { it.id to it.uid }, key = { "${it.id}/${it.uid}" }) { m ->
                 Row(
                     Modifier.fillMaxWidth().clickable { onOpen(m.uid) }.padding(start = 14.dp, end = Space.xs, top = Space.sm, bottom = Space.sm),
                     verticalAlignment = Alignment.CenterVertically,

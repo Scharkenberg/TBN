@@ -42,6 +42,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
@@ -127,7 +128,14 @@ class MapViewModel(private val map: MemberMap) : ViewModel() {
     private var job: Job? = null
 
     init {
-        guarded { center.value = map.center() }
+        // Started offline: keep trying (5 s doubling to 1 min) so the map appears once the network is back.
+        viewModelScope.launch(Dispatchers.Default) {
+            var wait = 5_000L
+            while (center.value == null) {
+                guarded { center.value = map.center() }.join()
+                if (center.value == null) { delay(wait); wait = (wait * 2).coerceAtMost(60_000) }
+            }
+        }
     }
 
     private fun guarded(block: suspend () -> Unit) = viewModelScope.launch(Dispatchers.Default) {

@@ -10,7 +10,8 @@ class SiteMap(private val s: Session, private val cacheDir: java.io.File? = null
     override suspend fun style(dark: Boolean): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val file = cacheDir?.let { java.io.File(it, if (dark) "map_dark.json" else "map_light.json") }
         if (file != null && file.exists() && System.currentTimeMillis() - file.lastModified() < 86_400_000) return@withContext file.readText()
-        s.get(styleUrl(dark).removePrefix("https://www.theblowers.com/")).also { file?.writeText(it) }
+        runCatching { s.get(styleUrl(dark).removePrefix("https://www.theblowers.com/")).also { file?.writeText(it) } }
+            .getOrElse { e -> if (file != null && file.exists()) file.readText() else throw e } // offline: an old style beats none
     }
 
     @Serializable
