@@ -1,5 +1,7 @@
 package tbn.feature.map
 
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.foundation.shape.CircleShape
 import tbn.core.friendly
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -265,9 +267,10 @@ fun MapScreen(memberMap: MemberMap, canPlace: Boolean, onOpen: (String) -> Unit,
                         circleColor(match(get("icon"), color(palette.offline.toArgb()),
                             stop(literal("onlineIcon"), color(palette.online.toArgb())),
                             stop(literal("offline24Icon"), color(palette.recent.toArgb())),
-                            stop(literal("boostedIcon"), color(palette.online.toArgb())))),
-                        circleStrokeWidth(1f),
-                        circleStrokeColor(color(palette.background.toArgb())),
+                            stop(literal("boostedIcon"), color(palette.online.toArgb())),
+                            stop(literal("selfIcon"), color(palette.accent.toArgb())))),
+                        circleStrokeWidth(match(get("icon"), literal(1f), stop(literal("selfIcon"), literal(3f)))),
+                        circleStrokeColor(match(get("icon"), color(palette.background.toArgb()), stop(literal("selfIcon"), color(palette.onAccent.toArgb())))),
                     )
                 )
                 style.addLayer(
@@ -297,7 +300,7 @@ fun MapScreen(memberMap: MemberMap, canPlace: Boolean, onOpen: (String) -> Unit,
                 async {
                     val r = loader.execute(ImageRequest.Builder(context).data(u.avatar).size(photoPx).allowHardware(false).build())
                     (r as? SuccessResult)?.image?.toBitmap()?.let { b ->
-                        val ring = when (u.icon) { "onlineIcon", "boostedIcon" -> palette.online; "offline24Icon" -> palette.recent; else -> palette.surface3 }
+                        val ring = when (u.icon) { "onlineIcon", "boostedIcon" -> palette.online; "offline24Icon" -> palette.recent; "selfIcon" -> palette.accent; else -> palette.surface3 }
                         u.uid to ringed(b, photoPx, ring.toArgb())
                     }
                 }
@@ -310,6 +313,14 @@ fun MapScreen(memberMap: MemberMap, canPlace: Boolean, onOpen: (String) -> Unit,
 
     Box(Modifier.fillMaxSize()) {
         AndroidView({ mapView }, Modifier.fillMaxSize())
+        IconAction(
+            Icons.Rounded.MyLocation, "Show my position", {
+                val me = users.firstOrNull { it.icon == "selfIcon" }?.let { LatLng(it.lat, it.lng) } ?: center?.let { LatLng(it.first, it.second) }
+                if (me != null) mapView.getMapAsync { it.animateCamera(CameraUpdateFactory.newLatLngZoom(me, 14.0)) }
+            },
+            Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp + LocalBottomInset.current + if (selected != null) 96.dp else 0.dp)
+                .glass(CircleShape, hairlineBottom = false),
+        )
         (error ?: placed)?.let { Text(it, Modifier.align(Alignment.TopCenter).padding(12.dp).glass(RoundedCornerShape(10.dp), hairlineBottom = false).padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall) }
         androidx.compose.animation.AnimatedVisibility(
             selected != null, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalBottomInset.current),

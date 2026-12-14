@@ -102,7 +102,9 @@ suspend fun checkAndNotify(app: App) = checking.withLock {
         if (!inForeground) cards.forEach { c -> dao.conversation(c.uid)?.let { showMessage(app, it, fresh.getValue(c.uid)) } }
     }
     if (!first && !inForeground && counters.visits > prefs.getInt("visits", 0)) showVisits(app, counters.visits)
-    prefs.edit().clear().putBoolean("init", true).putInt("visits", counters.visits).apply { counters.unread.forEach { (uid, n) -> putInt(uid, n) } }.apply()
+    if (!first && !inForeground && counters.comments > prefs.getInt("comments", 0)) showCount(app, "comments", if (counters.comments == 1) "New testimonial" else "${counters.comments} new testimonials")
+    if (!first && !inForeground && counters.videoComments > prefs.getInt("vcomments", 0)) showCount(app, "vcomments", if (counters.videoComments == 1) "New comment on your video" else "${counters.videoComments} new comments on your videos")
+    prefs.edit().clear().putBoolean("init", true).putInt("visits", counters.visits).putInt("comments", counters.comments).putInt("vcomments", counters.videoComments).apply { counters.unread.forEach { (uid, n) -> putInt(uid, n) } }.apply()
     if (fresh.isNotEmpty() && !app.live.value) scheduleBurst(app)
 }
 
@@ -167,13 +169,16 @@ private suspend fun showMessage(context: Context, c: ConversationEntity, count: 
     )
 }
 
-private fun showVisits(context: Context, visits: Int) {
+private fun showVisits(context: Context, visits: Int) = showCount(context, "visits", if (visits == 1) "1 new visit" else "$visits new visits")
+
+/** One summary notification per kind (visits, testimonials, video comments), replaced on each change. */
+private fun showCount(context: Context, kind: String, title: String) {
     if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
     NotificationManagerCompat.from(context).notify(
-        "visits".hashCode(),
+        kind.hashCode(),
         NotificationCompat.Builder(context, MESSAGES)
             .setSmallIcon(android.R.drawable.ic_menu_myplaces)
-            .setContentTitle(if (visits == 1) "1 new visit" else "$visits new visits")
+            .setContentTitle(title)
             .setCategory(NotificationCompat.CATEGORY_SOCIAL)
             .setAutoCancel(true)
             .setContentIntent(PendingIntent.getActivity(context, 7, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
@@ -222,7 +227,7 @@ class LiveService : Service() {
             if (app.site.session.myUid.isEmpty()) runCatching { app.site.resume(active = false) }
             app.site.socket.start()
             app.site.chat.notifications()
-                .filter { it.type == "chat_message_sent" || it.type == "visit" }
+                .filter { it.type in setOf("chat_message_sent", "flash_sent", "visit", "comment_sent", "video_comment_sent") }
                 .debounce(1500)
                 .collect { runCatching { checkAndNotify(app) } }
         }

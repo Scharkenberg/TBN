@@ -50,7 +50,7 @@ class Thread(val messages: List<Message>, val hasMore: Boolean, val presence: Pr
 
 data class ChatEvent(val type: String, val userUid: String, val lastMessageId: Long, val postId: String)
 
-class Counters(val chat: Int, val visits: Int, val unread: Map<String, Int>)
+class Counters(val chat: Int, val visits: Int, val unread: Map<String, Int>, val comments: Int = 0, val videoComments: Int = 0)
 
 interface Chat {
     val myUid: String

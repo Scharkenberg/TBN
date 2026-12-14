@@ -22,7 +22,8 @@ import tbn.core.Presence
 
 data class Pending(val id: Long, val text: String, val replyTo: MessageEntity?, val failed: Boolean = false)
 
-private val quietEvents = setOf("chat_writing", "chat_read", "chat_short_read")
+/** Socket types that change the conversation list (flashes arrive as chat messages). */
+private val listEvents = setOf("chat_message_sent", "flash_sent", "chat_message_deleted")
 
 @OptIn(FlowPreview::class)
 class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao) : ViewModel() {
@@ -32,7 +33,7 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao) :
 
     init {
         refresh()
-        viewModelScope.launch { chat.notifications().filter { it.type !in quietEvents }.debounce(400).collect { refresh() } }
+        viewModelScope.launch { chat.notifications().filter { it.type in listEvents }.debounce(400).collect { refresh() } }
         viewModelScope.launch { chat.connected.drop(1).filter { it }.collect { refresh() } }
     }
 

@@ -51,7 +51,7 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
     private class StatusConv(val uid: String, val notifications: Int)
 
     @Serializable
-    private class Status(val visits_notify: Int, val chat_notify_total: Int, val conversations: List<StatusConv>)
+    private class Status(val visits_notify: Int, val chat_notify_total: Int, val conversations: List<StatusConv>, val comments_notify: Int = 0, val videos_comments_notify: Int = 0)
 
     override suspend fun heads(): List<ConversationHead> =
         s.decode<List<Head>>(s.post("api/chat/get_conversations", "action" to "get_conversations", "order" to "date", "keyword" to "").getValue("conversations"))
@@ -178,7 +178,7 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
         val st = s.decode<Status>(
             s.post("api/users/update_status", "action" to "u_up3", "date" to 0, "first" to false, "user_uid" to s.myUid, "get_al" to "", "inactif" to if (active) 0 else 1)
         )
-        return Counters(st.chat_notify_total, st.visits_notify, st.conversations.associate { it.uid to it.notifications })
+        return Counters(st.chat_notify_total, st.visits_notify, st.conversations.associate { it.uid to it.notifications }, st.comments_notify, st.videos_comments_notify)
     }
 
     override suspend fun typing(userUid: String) = socket.notify(userUid, "chat_writing")
