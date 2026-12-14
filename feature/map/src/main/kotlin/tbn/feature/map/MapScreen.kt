@@ -39,6 +39,8 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
+import android.util.Log
+import android.view.View
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -109,6 +111,9 @@ class MapViewModel(private val map: MemberMap) : ViewModel() {
     val error = MutableStateFlow<String?>(null)
     private var loadJob: Job? = null
     private var selectJob: Job? = null
+    /** south, west, north, east of the last request, and its whole zoom level. */
+    private var region: DoubleArray? = null
+    private var regionZoom = -1
 
     suspend fun loadCenter() {
         if (centerLoaded.value) return
@@ -125,9 +130,19 @@ class MapViewModel(private val map: MemberMap) : ViewModel() {
 
     suspend fun style(dark: Boolean) = map.style(dark)
 
-    fun load(b: LatLngBounds) {
+    /** Requests 1.5× the visible area; a pan or zoom that stays inside it and on the same whole zoom level asks for nothing. */
+    fun load(b: LatLngBounds, zoom: Double, force: Boolean = false) {
+        val r = region
+        if (!force && r != null && zoom.toInt() == regionZoom &&
+            b.latitudeSouth >= r[0] && b.longitudeWest >= r[1] && b.latitudeNorth <= r[2] && b.longitudeEast <= r[3]
+        ) return
+        val dLat = (b.latitudeNorth - b.latitudeSouth) / 4
+        val dLng = (b.longitudeEast - b.longitudeWest) / 4
+        val next = doubleArrayOf(b.latitudeSouth - dLat, b.longitudeWest - dLng, b.latitudeNorth + dLat, b.longitudeEast + dLng)
+        region = next
+        regionZoom = zoom.toInt()
         loadJob?.cancel()
-        loadJob = guarded(error) { users.value = map.users(b.latitudeSouth, b.longitudeWest, b.latitudeNorth, b.longitudeEast) }
+        loadJob = guarded(error) { users.value = map.users(next[0], next[1], next[2], next[3]) }
     }
 
     fun select(uid: String?) {
@@ -141,11 +156,12 @@ private const val PHOTO_ZOOM = 11.0
 private const val MAX_IMAGES = 240
 private val FRANCE = 46.6 to 2.4
 
-private fun features(users: List<MapUser>, images: Set<String>) = FeatureCollection.fromFeatures(users.map {
+/** Every feature names its avatar image; the style asks for the ones it is about to draw. */
+private fun features(users: List<MapUser>) = FeatureCollection.fromFeatures(users.map {
     Feature.fromGeometry(Point.fromLngLat(it.lng, it.lat)).apply {
         addStringProperty("uid", it.uid)
         addStringProperty("icon", it.icon)
-        if (it.uid in images) addStringProperty("img", it.uid)
+        addStringProperty("img", it.uid)
     }
 })
 
@@ -181,7 +197,8 @@ fun MapScreen(
     trimmed: Int,
 ) {
     // MapLibre needs OpenGL ES 3.0; without it the native renderer crashes the process.
-    val gles3 = LocalContext.current.getSystemService(ActivityManager::class.java).deviceConfigurationInfo.reqGlEsVersion >= 0x30000
+    val context = LocalContext.current
+    val gles3 = remember { context.getSystemService(ActivityManager::class.java).deviceConfigurationInfo.reqGlEsVersion >= 0x30000 }
     if (!gles3) {
         Box(Modifier.fillMaxSize().padding(Space.xxl), contentAlignment = Alignment.Center) {
             Text("The map needs OpenGL ES 3", style = MaterialTheme.typography.bodyMedium, color = LocalPalette.current.textSecondary)
@@ -220,9 +237,10 @@ private fun MapContent(
     var mapStyle by remember { mutableStateOf<Style?>(null) }
     // Access-ordered: an LRU of the avatar images the style holds.
     val images = remember { LinkedHashMap<String, Unit>(256, 0.75f, true) }
+    val loading = remember { HashSet<String>() }
     val gate = remember { Semaphore(8) }
-    var imagesVersion by remember { mutableIntStateOf(0) }
-    var zoomLevel by remember { mutableDoubleStateOf(0.0) }
+    val currentUsers by rememberUpdatedState(users)
+    val currentPalette by rememberUpdatedState(palette)
     val photoPx = with(density) { 30.dp.roundToPx() }
     val slop = with(density) { 12.dp.toPx() }
     val bottom = with(density) { (LocalBottomInset.current + Space.sm).roundToPx() }
@@ -232,7 +250,8 @@ private fun MapContent(
     LaunchedEffect(vm) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.loadCenter() } }
 
     // The map stays composed while its tab is hidden (camera, style and sources survive); it renders only while shown and started.
-    val life by lifecycle.currentStateFlow.collectAsStateWithLifecycle()
+    // Not collectAsStateWithLifecycle: that stops collecting below STARTED, so the map would never see the app leave.
+    val life by lifecycle.currentStateFlow.collectAsState()
     val run = visible && life.isAtLeast(Lifecycle.State.STARTED)
     DisposableEffect(run) {
         if (run) {
@@ -243,6 +262,7 @@ private fun MapContent(
             if (run) {
                 mapView.onPause()
                 mapView.onStop()
+                Log.d("TBN", "MAP stopped")
             }
         }
     }
@@ -256,10 +276,7 @@ private fun MapContent(
             map.uiSettings.setLogoMargins(edge, 0, 0, bottom)
             map.uiSettings.setAttributionMargins(edge + attribution, 0, 0, bottom)
             map.cameraPosition = CameraPosition.Builder().target(LatLng(c.first, c.second)).zoom(if (center == null) 5.5 else 12.5).build()
-            map.addOnCameraIdleListener {
-                zoomLevel = map.cameraPosition.zoom
-                vm.load(map.projection.visibleRegion.latLngBounds)
-            }
+            map.addOnCameraIdleListener { vm.load(map.projection.visibleRegion.latLngBounds, map.cameraPosition.zoom) }
             map.addOnMapClickListener { p ->
                 val at = map.projection.toScreenLocation(p)
                 val box = RectF(at.x - slop, at.y - slop, at.x + slop, at.y + slop)
@@ -292,51 +309,63 @@ private fun MapContent(
         }
         mapView.getMapAsync { map -> map.setStyle(Style.Builder().fromJson(json)) { style -> addLayers(style, palette) { src ->
             images.clear()
+            loading.clear()
             source = src
             mapStyle = style
-            vm.load(map.projection.visibleRegion.latLngBounds)
+            vm.load(map.projection.visibleRegion.latLngBounds, map.cameraPosition.zoom, force = true)
         } } }
     }
-    LaunchedEffect(source, users, imagesVersion) { source?.setGeoJson(features(users, images.keys)) }
-    val photos = zoomLevel >= PHOTO_ZOOM
-    LaunchedEffect(mapStyle, users, photos) {
-        val st = mapStyle ?: return@LaunchedEffect
-        if (!photos) return@LaunchedEffect
-        users.forEach { if (it.uid in images) images[it.uid] }
+    LaunchedEffect(source, users) {
+        val src = source ?: return@LaunchedEffect
+        val fc = withContext(Dispatchers.Default) { features(users) }
+        src.setGeoJson(fc)
+    }
+    // The style asks for an avatar the first time it would draw it (zoom 11 and up); a full feature rebuild is never needed.
+    DisposableEffect(mapView) {
         val loader = context.imageLoader
-        users.filter { it.avatar.isNotEmpty() && it.uid !in images }.take(MAX_IMAGES / 2).forEach { u ->
-            launch {
-                val bitmap = gate.withPermit {
-                    withContext(Dispatchers.IO) {
+        val missing = MapView.OnStyleImageMissingListener { id ->
+            val st = mapStyle
+            val u = currentUsers.firstOrNull { it.uid == id }
+            if (st == null || u == null || u.avatar.isEmpty() || !loading.add(id)) return@OnStyleImageMissingListener
+            val p = currentPalette
+            scope.launch {
+                try {
+                    val bitmap = gate.withPermit {
                         val r = loader.execute(ImageRequest.Builder(context).data(u.avatar).size(photoPx).allowHardware(false).build())
                         val ring = when (u.icon) {
-                            "onlineIcon", "boostedIcon" -> palette.online
-                            "offline24Icon" -> palette.recent
-                            "selfIcon" -> palette.accent
-                            else -> palette.surface3
+                            "onlineIcon", "boostedIcon" -> p.online
+                            "offline24Icon" -> p.recent
+                            "selfIcon" -> p.accent
+                            else -> p.surface3
                         }
-                        (r as? SuccessResult)?.image?.toBitmap()?.let { ringed(it, photoPx, ring.toArgb()) }
+                        val src = (r as? SuccessResult)?.image?.toBitmap() ?: return@withPermit null
+                        withContext(Dispatchers.Default) { ringed(src, photoPx, ring.toArgb()) }
+                    } ?: return@launch
+                    if (st !== mapStyle) return@launch
+                    st.addImage(id, bitmap)
+                    images[id] = Unit
+                    while (images.size > MAX_IMAGES) {
+                        val oldest = images.keys.first()
+                        images.remove(oldest)
+                        st.removeImage(oldest)
                     }
-                } ?: return@launch
-                st.addImage(u.uid, bitmap)
-                images[u.uid] = Unit
-                while (images.size > MAX_IMAGES) {
-                    val oldest = images.keys.first()
-                    images.remove(oldest)
-                    st.removeImage(oldest)
+                } finally {
+                    loading.remove(id)
                 }
-                imagesVersion++
             }
         }
+        mapView.addOnStyleImageMissingListener(missing)
+        onDispose { mapView.removeOnStyleImageMissingListener(missing) }
     }
     LaunchedEffect(trimmed) {
         mapStyle?.let { st -> images.keys.forEach(st::removeImage) }
         images.clear()
-        imagesVersion++
+        mapView.onLowMemory()
     }
 
     Box(Modifier.fillMaxSize()) {
-        AndroidView({ mapView }, Modifier.fillMaxSize())
+        // Gone while another tab shows: the GL surface is released, camera, style and sources stay.
+        AndroidView({ mapView }, Modifier.fillMaxSize(), update = { it.visibility = if (visible) View.VISIBLE else View.GONE })
         Column(Modifier.align(Alignment.TopCenter).padding(Space.lg)) {
             Notice(error, error = true)
             Notice(placed) { placed = null }
@@ -407,10 +436,11 @@ private fun addLayers(style: Style, palette: tbn.design.Palette, onReady: (GeoJs
     style.addLayer(
         CircleLayer("clusters", "users").withFilter(has("point_count")).withProperties(
             circleRadius(step(get("point_count"), literal(11f), stop(20, 13f), stop(100, 16f), stop(500, 20f))),
-            circleColor(color(palette.surface2.toArgb())),
-            circleOpacity(0.92f),
-            circleStrokeWidth(1.5f),
-            circleStrokeColor(color(palette.textSecondary.toArgb())),
+            // Clusters carry the accent, like every highlight in the app; a background ring lifts them off the tiles.
+            circleColor(color(palette.accent.toArgb())),
+            circleOpacity(0.9f),
+            circleStrokeWidth(2f),
+            circleStrokeColor(color(palette.background.toArgb())),
         )
     )
     style.addLayer(
@@ -418,7 +448,7 @@ private fun addLayers(style: Style, palette: tbn.design.Palette, onReady: (GeoJs
             textField(toString(get("point_count_abbreviated"))),
             textFont(arrayOf("Noto Sans Bold")),
             textSize(12f),
-            textColor(color(palette.text.toArgb())),
+            textColor(color(palette.onAccent.toArgb())),
             textAllowOverlap(true),
             textIgnorePlacement(true),
         )
