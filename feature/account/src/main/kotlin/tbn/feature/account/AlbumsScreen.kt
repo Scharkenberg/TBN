@@ -1,5 +1,6 @@
 package tbn.feature.account
 
+import tbn.design.LocalBottomInset
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -51,6 +52,14 @@ import kotlinx.coroutines.withContext
 import tbn.core.AlbumData
 import tbn.core.AlbumItem
 import tbn.core.Albums
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import tbn.design.CompactMenu
+import tbn.design.HideNav
+import tbn.design.MenuItem
+import tbn.design.TopBar
 import tbn.design.Level
 import tbn.design.LocalPalette
 import tbn.design.layer
@@ -59,6 +68,7 @@ import tbn.design.layer
 @Composable
 fun AlbumsScreen(albums: Albums, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
+    HideNav()
     val p = LocalPalette.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -87,16 +97,13 @@ fun AlbumsScreen(albums: Albums, onBack: () -> Unit) {
     }
     Box(Modifier.fillMaxSize().background(p.background)) {
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().layer(Level.Raised, RectangleShape, border = false).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-                Text("Photos and videos", style = MaterialTheme.typography.titleMedium)
-            }
+            TopBar("Photos and videos", onBack)
             status?.let { Text(it, Modifier.padding(12.dp), color = p.textSecondary) }
             val d = data
             if (d == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             else LazyVerticalGrid(
                 GridCells.Adaptive(104.dp),
-                contentPadding = PaddingValues(8.dp),
+                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp + LocalBottomInset.current),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -110,10 +117,10 @@ fun AlbumsScreen(albums: Albums, onBack: () -> Unit) {
                                 "Profile", Modifier.align(Alignment.BottomStart).padding(4.dp).background(p.accent, MaterialTheme.shapes.small).padding(horizontal = 4.dp),
                                 color = p.onAccent, style = MaterialTheme.typography.labelSmall,
                             )
-                            DropdownMenu(menu == item, { menu = null }) {
-                                if (!item.private && !item.video) DropdownMenuItem({ Text("Use as profile photo") }, { menu = null; run { albums.setAvatar(item) } })
-                                DropdownMenuItem({ Text(if (item.private) "Make public" else "Make private") }, { menu = null; run { albums.move(item) } })
-                                DropdownMenuItem({ Text("Delete") }, { menu = null; run { albums.remove(item) } })
+                            CompactMenu(menu == item, { menu = null }) {
+                                if (!item.private && !item.video) MenuItem("Use as profile photo", Icons.Rounded.AccountCircle, { menu = null; run { albums.setAvatar(item) } })
+                                MenuItem(if (item.private) "Make public" else "Make private", if (item.private) Icons.Rounded.LockOpen else Icons.Rounded.Lock, { menu = null; run { albums.move(item) } })
+                                MenuItem("Delete", Icons.Rounded.Delete, { menu = null; run { albums.remove(item) } }, destructive = true)
                             }
                         }
                     }

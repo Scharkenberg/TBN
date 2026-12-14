@@ -31,4 +31,5 @@ data class MemberFilter(
 interface Members {
     suspend fun search(filter: MemberFilter): List<String>
     suspend fun cards(uids: List<String>): List<Member>
+    suspend fun photos(uid: String): List<Photo>
 }

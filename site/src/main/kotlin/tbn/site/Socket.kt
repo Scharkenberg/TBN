@@ -4,6 +4,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -24,6 +25,7 @@ private const val SITE_NAME = "lespompeurs"
 
 class Socket(private val s: Session) {
     val events = MutableSharedFlow<ChatEvent>(extraBufferCapacity = 16)
+    val connected = MutableStateFlow(false)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var ws: WebSocket? = null
     private var token = ""
@@ -63,7 +65,7 @@ class Socket(private val s: Session) {
                 when {
                     text == "2" -> webSocket.send("3")
                     text.startsWith("0") -> webSocket.send("40")
-                    text.startsWith("40") -> scope.launch { emit("subscribeChannel", s.myUid) }
+                    text.startsWith("40") -> scope.launch { emit("subscribeChannel", s.myUid) }.also { connected.value = true }
                     text.startsWith("42") -> {
                         val a = json.parseToJsonElement(text.substring(2)).jsonArray
                         if (a[0].jsonPrimitive.content == "notificationsUpdated") {
@@ -74,6 +76,7 @@ class Socket(private val s: Session) {
                                     d.getValue("type").jsonPrimitive.content,
                                     d["memberUID"]?.jsonPrimitive?.content.orEmpty(),
                                     vars?.get("last_message_id")?.jsonPrimitive?.longOrNull ?: 0,
+                                    vars?.get("post_id")?.jsonPrimitive?.content.orEmpty(),
                                 )
                             )
                         }
@@ -83,6 +86,12 @@ class Socket(private val s: Session) {
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 ws = null
+                connected.value = false
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                ws = null
+                connected.value = false
             }
         })
     }
@@ -90,5 +99,6 @@ class Socket(private val s: Session) {
     fun stop() {
         ws?.close(1000, null)
         ws = null
+        connected.value = false
     }
 }

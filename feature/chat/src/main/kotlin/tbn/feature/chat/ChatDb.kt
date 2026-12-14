@@ -5,6 +5,7 @@ import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
 import androidx.room.Index
+import androidx.room.MapColumn
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
@@ -26,26 +27,32 @@ data class ConversationEntity(
     val lastDate: Long,
     val unread: Int,
     val online: Boolean,
+    val lastFromMe: Boolean,
+    val lastRead: Boolean,
 )
 
-@Entity(indices = [Index("conversationUid", "id")])
+@Entity(indices = [Index("conversationUid", "date")])
 data class MessageEntity(
-    @PrimaryKey val id: Long,
+    @PrimaryKey val postId: String,
+    val id: Long,
     val conversationUid: String,
     val senderUid: String,
     val date: Long,
     val text: String,
     val type: String,
     val read: Boolean,
-    val postId: String,
     val photoUrl: String,
     val quote: String,
     val deleted: Boolean,
+    val mediaRef: String,
+    val video: Boolean,
+    val expiring: Boolean,
+    val viewed: Boolean,
 )
 
-fun Conversation.entity() = ConversationEntity(uid, userUid, name, age, avatar, preview, lastMessageUid, lastDate, unread, online)
-fun Message.entity() = MessageEntity(id, conversationUid, senderUid, date, text, type, read, postId, photoUrl, quote, deleted)
-fun MessageEntity.core() = Message(id, conversationUid, senderUid, date, text, type, read, postId, photoUrl, quote, deleted)
+fun Conversation.entity() = ConversationEntity(uid, userUid, name, age, avatar, preview, lastMessageUid, lastDate, unread, online, lastFromMe, lastRead)
+fun Message.entity() = MessageEntity(postId, id, conversationUid, senderUid, date, text, type, read, photoUrl, quote, deleted, mediaRef, video, expiring, viewed)
+fun MessageEntity.core() = Message(id, conversationUid, senderUid, date, text, type, read, postId, photoUrl, quote, deleted, mediaRef, video, expiring, viewed)
 
 @Dao
 interface ChatDao {
@@ -56,7 +63,7 @@ interface ChatDao {
     fun conversations(): Flow<List<ConversationEntity>>
 
     @Query("SELECT uid, lastMessageUid FROM ConversationEntity")
-    suspend fun lastMessageUids(): Map<@androidx.room.MapColumn("uid") String, @androidx.room.MapColumn("lastMessageUid") String>
+    suspend fun lastMessageUids(): Map<@MapColumn("uid") String, @MapColumn("lastMessageUid") String>
 
     @Query("SELECT * FROM ConversationEntity WHERE uid = :uid")
     suspend fun conversation(uid: String): ConversationEntity
@@ -70,7 +77,10 @@ interface ChatDao {
     @Query("UPDATE ConversationEntity SET unread = :unread, online = :online, lastDate = :lastDate WHERE uid = :uid")
     suspend fun updateHead(uid: String, unread: Int, online: Boolean, lastDate: Long)
 
-    @Query("SELECT * FROM MessageEntity WHERE conversationUid = :uid ORDER BY id DESC")
+    @Query("UPDATE ConversationEntity SET online = :online WHERE userUid = :userUid")
+    suspend fun setOnline(userUid: String, online: Boolean)
+
+    @Query("SELECT * FROM MessageEntity WHERE conversationUid = :uid ORDER BY date DESC, id DESC")
     fun messages(uid: String): Flow<List<MessageEntity>>
 
     @Upsert
@@ -78,9 +88,12 @@ interface ChatDao {
 
     @Query("UPDATE MessageEntity SET read = 1 WHERE conversationUid = :uid AND senderUid = :sender AND id <= :upTo")
     suspend fun markRead(uid: String, sender: String, upTo: Long)
+
+    @Query("UPDATE MessageEntity SET viewed = 1 WHERE postId = :postId")
+    suspend fun markViewed(postId: String)
 }
 
-@Database(entities = [ConversationEntity::class, MessageEntity::class], version = 2, exportSchema = false)
+@Database(entities = [ConversationEntity::class, MessageEntity::class], version = 3, exportSchema = false)
 abstract class ChatDb : RoomDatabase() {
     abstract fun dao(): ChatDao
 

@@ -75,7 +75,14 @@ import tbn.core.MapUser
 import tbn.core.Member
 import tbn.core.MemberMap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import tbn.design.Avatar
+import tbn.design.IconAction
+import tbn.design.LocalBottomInset
+import tbn.design.NameAge
+import tbn.design.glass
 import tbn.design.Level
 import tbn.design.LocalPalette
 import tbn.design.layer
@@ -120,7 +127,10 @@ private fun FeatureCollection(users: List<MapUser>) = FeatureCollection.fromFeat
 })
 
 @Composable
-fun MapScreen(memberMap: MemberMap, onOpen: (String) -> Unit) {
+fun MapScreen(memberMap: MemberMap, canPlace: Boolean, onOpen: (String) -> Unit, onPlace: suspend (Double, Double) -> String) {
+    var placing by remember { mutableStateOf<LatLng?>(null) }
+    var placed by remember { mutableStateOf<String?>(null) }
+    val placeScope = androidx.compose.runtime.rememberCoroutineScope()
     val vm = viewModel { MapViewModel(memberMap) }
     val center by vm.center.collectAsStateWithLifecycle()
     val users by vm.users.collectAsStateWithLifecycle()
@@ -165,6 +175,10 @@ fun MapScreen(memberMap: MemberMap, onOpen: (String) -> Unit) {
                     map.animateCamera(CameraUpdateFactory.newLatLngZoom(p, zoom))
                 } else vm.select(map.queryRenderedFeatures(at, "users").firstOrNull()?.getStringProperty("uid"))
                 true
+            }
+            map.addOnMapLongClickListener { p ->
+                if (canPlace) placing = p
+                canPlace
             }
         }
     }
@@ -216,26 +230,45 @@ fun MapScreen(memberMap: MemberMap, onOpen: (String) -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         AndroidView({ mapView }, Modifier.fillMaxSize())
-        error?.let { Text(it, Modifier.align(Alignment.TopCenter).padding(16.dp), color = MaterialTheme.colorScheme.error) }
-        selected?.let { m ->
+        (error ?: placed)?.let { Text(it, Modifier.align(Alignment.TopCenter).padding(12.dp).glass(RoundedCornerShape(10.dp), hairlineBottom = false).padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall) }
+        androidx.compose.animation.AnimatedVisibility(
+            selected != null, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalBottomInset.current),
+            enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
+            exit = androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut(),
+        ) {
+            val m = selected ?: return@AnimatedVisibility
             Row(
                 Modifier
-                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(12.dp)
-                    .layer(Level.Overlay)
+                    .padding(10.dp)
+                    .layer(Level.Overlay, RoundedCornerShape(14.dp))
                     .clickable { onOpen(m.uid) }
-                    .padding(12.dp)
+                    .padding(10.dp)
                     .clearAndSetSemantics { contentDescription = "${m.name}, ${m.age}, ${m.city}, ${m.presence.label()}" },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Avatar(m.avatar, m.presence, 64.dp)
-                Column(Modifier.padding(start = 12.dp)) {
-                    Text("${m.name} ${m.age}", style = MaterialTheme.typography.titleMedium)
-                    Text(m.city, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(listOf(m.pumping, m.mobility).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                Avatar(m.avatar, m.presence, 52.dp)
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                    NameAge(m.name, m.age)
+                    Text(listOf(m.city, m.lastSeen).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = palette.textSecondary, maxLines = 1)
+                    Text(listOf(m.pumping, m.mobility).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.labelMedium, maxLines = 1)
                 }
+                IconAction(Icons.Rounded.Close, "Close", { vm.select(null) }, tint = palette.textSecondary)
             }
+        }
+        placing?.let { pos ->
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { placing = null },
+                containerColor = palette.surface3,
+                title = { Text("Set your position here?", style = MaterialTheme.typography.titleMedium) },
+                confirmButton = {
+                    androidx.compose.material3.TextButton({
+                        placing = null
+                        placeScope.launch { placed = try { "Position set: " + onPlace(pos.latitude, pos.longitude) } catch (e: Exception) { e.toString() } }
+                    }) { Text("Set") }
+                },
+                dismissButton = { androidx.compose.material3.TextButton({ placing = null }) { Text("Cancel") } },
+            )
         }
     }
 }

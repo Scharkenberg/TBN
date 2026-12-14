@@ -9,6 +9,7 @@ import tbn.core.Conversation
 import tbn.core.ConversationHead
 import tbn.core.Counters
 import tbn.core.Message
+import tbn.core.Presence
 import tbn.core.Thread
 import java.util.Calendar
 import java.util.TimeZone
@@ -21,6 +22,8 @@ fun serverTime(s: String): Long = Calendar.getInstance(paris).run {
         s.substring(11, 13).toInt(), s.substring(14, 16).toInt(), s.substring(17, 19).toInt())
     timeInMillis
 }
+
+private val mediaMarkup = Regex("\\[(photo|short|video|shortVideo):([\\w.\\-]+)\\s*\\|([\\w.\\-]+)\\s*]")
 
 class SiteChat(private val s: Session, private val socket: Socket) : Chat {
     override val myUid get() = s.myUid
@@ -37,17 +40,17 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
     @Serializable
     private class Msg(
         val id: Long, val user_uid: String, val date: String, val message: String, val type: String, val read: Int,
-        val post_id: String, val photo_url: String = "", val deleted: Int = 0,
+        val post_id: String, val photo_url: String = "", val deleted: Int = 0, val status: String = "",
     )
 
     @Serializable
-    private class Messages(val messages_list: List<Msg>, val haveMoreMessage: Int = 0)
+    private class Messages(val messages_list: List<Msg>, val haveMoreMessage: Int = 0, val other_user_status: String = "")
 
     @Serializable
     private class StatusConv(val uid: String, val notifications: Int)
 
     @Serializable
-    private class Status(val total_notify: Int, val chat_notify_total: Int, val conversations: List<StatusConv>)
+    private class Status(val visits_notify: Int, val chat_notify_total: Int, val conversations: List<StatusConv>)
 
     override suspend fun heads(): List<ConversationHead> =
         s.decode<List<Head>>(s.post("api/chat/get_conversations", "action" to "get_conversations", "order" to "date", "keyword" to "").getValue("conversations"))
@@ -69,6 +72,7 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
         cards.map { card ->
             val h = byUid.getValue(card.uid)
             val e = Jsoup.parseBodyFragment(card.html).selectFirst(".di_card")!!
+            val receipt = e.select(".dic_read_infos")
             Conversation(
                 uid = h.uid,
                 userUid = h.userUid,
@@ -80,25 +84,42 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
                 lastDate = h.lastDate,
                 unread = h.unread,
                 online = h.online,
+                lastFromMe = h.lastSenderUid == s.myUid,
+                lastRead = receipt.isNotEmpty() && !receipt.hasClass("not_read"),
             )
         }
     }
 
     private fun Msg.toMessage(conversationUid: String): Message {
-        val body = Jsoup.parseBodyFragment(message.replace(Regex("\\[(photo|short|audio):[^\\]]*]"), "")).body()
+        val media = mediaMarkup.find(message)
+        val body = Jsoup.parseBodyFragment(message.replace(mediaMarkup, "").replace(Regex("\\[audio:[^\\]]*]"), "")).body()
         val quote = body.select("q").text()
         body.select("q").remove()
-        return Message(id, conversationUid, user_uid, serverTime(date), body.text(), type, read == 1, post_id, photo_url, quote, deleted == 1)
+        val kind = media?.groupValues?.get(1).orEmpty()
+        return Message(
+            id, conversationUid, user_uid, serverTime(date), body.text(), type, read == 1, post_id, photo_url, quote, deleted == 1,
+            mediaRef = media?.let { "${it.groupValues[2]}|${it.groupValues[3]}" }.orEmpty(),
+            video = kind.endsWith("ideo"),
+            expiring = kind.startsWith("short"),
+            viewed = status == "read",
+        )
     }
 
-    private fun Messages.toThread(uid: String) = Thread(messages_list.map { it.toMessage(uid) }, haveMoreMessage == 1)
+    private fun Messages.toThread(uid: String) = Thread(
+        messages_list.map { it.toMessage(uid) }, haveMoreMessage == 1,
+        when (other_user_status) {
+            "online" -> Presence.Online
+            "24h_online" -> Presence.Recent
+            else -> Presence.Offline
+        },
+    )
 
     override suspend fun base(conversationUid: String) =
         s.decode<Messages>(s.post("api/chat/load_base_messages", "uid" to conversationUid, "base" to 1)).toThread(conversationUid)
 
     override suspend fun previous(conversationUid: String, oldest: Message) =
         s.decode<Messages>(
-            s.post("api/chat/load_previous_messages", "uid" to conversationUid, "previous" to 1, "last_message_id" to oldest.id, "last_message_post_id" to "")
+            s.post("api/chat/load_previous_messages", "uid" to conversationUid, "previous" to 1, "last_message_id" to oldest.id, "last_message_post_id" to oldest.postId)
         ).toThread(conversationUid)
 
     override suspend fun newer(conversationUid: String, newest: Message) =
@@ -110,6 +131,30 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
         val r = s.post("api/chat/send_message", "uid" to conversationUid, "message" to message, "type" to "text", "post_id" to 0)
         check(r.str("complete") == "1") { "send: ${r["errors_list"]}" }
         socket.notify(userUid, "chat_message_sent")
+    }
+
+    override suspend fun sendMedia(conversationUid: String, userUid: String, mediaUids: List<String>, expiring: Boolean) {
+        val r = s.post("api/chat/send_medias", "uid" to conversationUid, "isShorts" to if (expiring) 1 else 0, "medias" to mediaUids)
+        check(r.str("complete") == "1") { "send media: $r" }
+        socket.notify(userUid, "chat_message_sent")
+    }
+
+    override suspend fun mediaUrl(conversationUid: String, userUid: String, message: Message): String {
+        val id = message.mediaRef.substringAfter('|')
+        if (message.video) return videoSource(s, id)
+        val fileUid = when {
+            id.startsWith("9kojin7-") -> id.substringAfterLast('-')
+            id.startsWith("mdm55555mdm") -> id.substringAfterLast('_')
+            else -> id
+        }
+        val self = if (message.senderUid == s.myUid) 1 else 0
+        val html = s.getAsync(
+            "version5/popins/user_galerie.php?conversation_uid=$conversationUid&file_id=${message.postId}&files_uids=$fileUid" +
+                "&shorts=${if (message.expiring) 1 else 0}&ids=${message.postId}&self=$self"
+        )
+        val url = Jsoup.parse(html).selectFirst("[data-post_id=${message.postId}][data-filePath]")!!.attr("data-filePath")
+        if (message.expiring && self == 0) socket.notify(userUid, "chat_short_read", buildJsonObject { put("post_id", message.postId) })
+        return url
     }
 
     override suspend fun delete(conversationUid: String, userUid: String, message: Message) {
@@ -131,7 +176,7 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
         val st = s.decode<Status>(
             s.post("api/users/update_status", "action" to "u_up3", "date" to 0, "first" to true, "user_uid" to s.myUid, "get_al" to "", "inactif" to 0)
         )
-        return Counters(st.total_notify, st.chat_notify_total, st.conversations.associate { it.uid to it.notifications })
+        return Counters(st.chat_notify_total, st.visits_notify, st.conversations.associate { it.uid to it.notifications })
     }
 
     override suspend fun typing(userUid: String) = socket.notify(userUid, "chat_writing")

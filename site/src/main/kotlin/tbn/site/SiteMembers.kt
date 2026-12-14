@@ -6,6 +6,7 @@ import org.jsoup.nodes.Element
 import tbn.core.Member
 import tbn.core.MemberFilter
 import tbn.core.Members
+import tbn.core.Photo
 import tbn.core.Presence
 
 class SiteMembers(private val s: Session) : Members {
@@ -34,6 +35,8 @@ class SiteMembers(private val s: Session) : Members {
         )
         return Jsoup.parseBodyFragment(r.str("h")).select(".u_card[data-user-uid]").map(::parseMember)
     }
+
+    override suspend fun photos(uid: String): List<Photo> = memberPhotos(s, uid)
 }
 
 fun backgroundUrl(style: String) = Regex("url\\(\"?([^\")]+)").find(style)!!.groupValues[1]

@@ -23,6 +23,8 @@ data class Conversation(
     val lastDate: Long,
     val unread: Int,
     val online: Boolean,
+    val lastFromMe: Boolean,
+    val lastRead: Boolean,
 )
 
 data class Message(
@@ -37,13 +39,17 @@ data class Message(
     val photoUrl: String,
     val quote: String,
     val deleted: Boolean,
+    val mediaRef: String,
+    val video: Boolean,
+    val expiring: Boolean,
+    val viewed: Boolean,
 )
 
-class Thread(val messages: List<Message>, val hasMore: Boolean)
+class Thread(val messages: List<Message>, val hasMore: Boolean, val presence: Presence)
 
-data class ChatEvent(val type: String, val userUid: String, val lastMessageId: Long)
+data class ChatEvent(val type: String, val userUid: String, val lastMessageId: Long, val postId: String)
 
-class Counters(val total: Int, val chat: Int, val unread: Map<String, Int>)
+class Counters(val chat: Int, val visits: Int, val unread: Map<String, Int>)
 
 interface Chat {
     val myUid: String
@@ -53,6 +59,8 @@ interface Chat {
     suspend fun previous(conversationUid: String, oldest: Message): Thread
     suspend fun newer(conversationUid: String, newest: Message): List<Message>
     suspend fun send(conversationUid: String, userUid: String, text: String, replyTo: Message?)
+    suspend fun sendMedia(conversationUid: String, userUid: String, mediaUids: List<String>, expiring: Boolean)
+    suspend fun mediaUrl(conversationUid: String, userUid: String, message: Message): String
     suspend fun delete(conversationUid: String, userUid: String, message: Message)
     suspend fun archive(conversationUid: String)
     suspend fun openWith(userUid: String): String

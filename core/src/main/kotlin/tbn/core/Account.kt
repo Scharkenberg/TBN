@@ -18,4 +18,11 @@ interface Account {
     suspend fun saveSettings(values: Map<String, String>)
     suspend fun availableNow(): Boolean
     suspend fun setAvailableNow(on: Boolean)
+    suspend fun invisible(): Boolean
+    suspend fun setInvisible(on: Boolean)
+    suspend fun locationDisplay(): String
+    suspend fun setLocationDisplay(mode: String)
+    suspend fun updateGeoloc(lat: Double, lng: Double, accuracy: Float): String
+    suspend fun disableGeoloc()
+    suspend fun setFixedPosition(lat: Double, lng: Double): String
 }

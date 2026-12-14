@@ -1,29 +1,25 @@
 package tbn.feature.account
 
+import tbn.design.LocalBottomInset
+import androidx.compose.foundation.layout.imePadding
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,17 +31,25 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import tbn.core.Field
+import tbn.design.CompactField
+import tbn.design.CompactMenu
+import tbn.design.HideNav
+import tbn.design.IconAction
 import tbn.design.Level
+import tbn.design.ListRow
 import tbn.design.LocalPalette
+import tbn.design.MenuItem
+import tbn.design.SectionHeader
+import tbn.design.TopBar
 import tbn.design.layer
 
 @Composable
 fun FormScreen(title: String, load: suspend () -> List<Field>, save: suspend (Map<String, String>) -> Unit, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
+    HideNav()
     val p = LocalPalette.current
     var fields by remember { mutableStateOf<List<Field>?>(null) }
     val values = remember { mutableStateMapOf<String, String>() }
@@ -62,43 +66,43 @@ fun FormScreen(title: String, load: suspend () -> List<Field>, save: suspend (Ma
         }
     }
     Column(Modifier.fillMaxSize().background(p.background)) {
-        Row(Modifier.fillMaxWidth().layer(Level.Raised, RectangleShape, border = false).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-            Text(title, style = MaterialTheme.typography.titleMedium)
+        TopBar(title, onBack) {
+            if (busy) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }
+            else IconAction(Icons.Rounded.Check, "Save", {
+                busy = true
+                scope.launch {
+                    status = try {
+                        save(values.toMap())
+                        "Saved"
+                    } catch (e: Exception) {
+                        e.toString()
+                    }
+                    busy = false
+                }
+            }, tint = p.accent, enabled = fields != null)
         }
         val list = fields
-        if (list == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { if (status == null) CircularProgressIndicator() else Text(status!!, color = p.error) }
-        else Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Column(Modifier.fillMaxWidth().layer(Level.Card).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                list.filter { it.editable }.forEach { f ->
-                    if (f.options.isEmpty()) OutlinedTextField(
-                        values.getValue(f.name), { values[f.name] = it }, Modifier.fillMaxWidth(),
-                        label = { Text(f.label) }, shape = MaterialTheme.shapes.large,
-                        singleLine = !f.multiline, minLines = if (f.multiline) 4 else 1,
-                    )
-                    else Select(f, values.getValue(f.name)) { values[f.name] = it }
+        if (list == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            if (status == null) CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) else Text(status!!, color = p.error)
+        }
+        else Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp + LocalBottomInset.current)) {
+            status?.let { Text(it, Modifier.padding(8.dp), color = if (it == "Saved") p.online else p.error, style = MaterialTheme.typography.bodySmall) }
+            val (texts, selects) = list.filter { it.editable }.partition { it.options.isEmpty() }
+            if (texts.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                texts.forEach { f ->
+                    SectionHeader(f.label)
+                    CompactField(values.getValue(f.name), { values[f.name] = it }, f.label, Modifier.fillMaxWidth(), singleLine = !f.multiline, maxLines = if (f.multiline) 8 else 1)
                 }
             }
-            status?.let { Text(it, color = if (it == "Saved") p.online else p.error) }
-            Button(
-                {
-                    busy = true
-                    scope.launch {
-                        status = try {
-                            save(values.toMap())
-                            "Saved"
-                        } catch (e: Exception) {
-                            e.toString()
-                        }
-                        busy = false
+            if (selects.isNotEmpty()) {
+                SectionHeader("Options")
+                Column(Modifier.fillMaxWidth().layer(Level.Card)) {
+                    selects.forEachIndexed { i, f ->
+                        if (i > 0) HorizontalDivider(Modifier.padding(start = 14.dp), thickness = 0.5.dp, color = p.border)
+                        Select(f, values.getValue(f.name)) { values[f.name] = it }
                     }
-                },
-                Modifier.align(Alignment.End),
-                enabled = !busy,
-            ) { Text("Save") }
+                }
+            }
         }
     }
 }
@@ -106,15 +110,13 @@ fun FormScreen(title: String, load: suspend () -> List<Field>, save: suspend (Ma
 @Composable
 private fun Select(f: Field, value: String, onChange: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
+    val p = LocalPalette.current
     Box {
-        OutlinedTextField(
-            f.options.firstOrNull { it.first == value }?.second ?: value, {}, Modifier.fillMaxWidth(),
-            readOnly = true, label = { Text(f.label) }, shape = MaterialTheme.shapes.large,
-            trailingIcon = { Icon(Icons.Filled.ArrowDropDown, null) },
-        )
-        Box(Modifier.matchParentSize().clickable(onClickLabel = f.label) { open = true })
-        DropdownMenu(open, { open = false }) {
-            f.options.forEach { (v, label) -> DropdownMenuItem({ Text(label) }, { onChange(v); open = false }) }
+        ListRow(f.label.trimEnd(':'), null, { open = true }, value = f.options.firstOrNull { it.first == value }?.second ?: value, trailing = {
+            Icon(Icons.Rounded.UnfoldMore, null, Modifier.padding(start = 4.dp).size(16.dp), tint = p.textSecondary)
+        })
+        CompactMenu(open, { open = false }) {
+            f.options.forEach { (v, label) -> MenuItem(label, if (v == value) Icons.Rounded.Check else null, { onChange(v); open = false }) }
         }
     }
 }

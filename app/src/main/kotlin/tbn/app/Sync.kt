@@ -3,103 +3,233 @@ package tbn.app
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.Person
 import androidx.core.app.RemoteInput
+import androidx.core.app.ServiceCompat
+import androidx.core.content.LocusIdCompat
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
+import coil3.request.transformations
+import coil3.toBitmap
+import coil3.transform.CircleCropTransformation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import tbn.feature.chat.ChatDb
+import tbn.feature.chat.ConversationEntity
 import tbn.feature.chat.entity
+import tbn.site.Site
 import java.util.concurrent.TimeUnit
 
-private const val CHANNEL = "messages"
+private const val MESSAGES = "messages"
+private const val SERVICE = "live"
 private const val KEY_REPLY = "reply"
+private const val GROUP = "chats"
+private val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+private val checking = Mutex()
 
 fun scheduleSync(context: Context) {
-    if (Build.VERSION.SDK_INT >= 26) context.getSystemService(NotificationManager::class.java)
-        .createNotificationChannel(NotificationChannel(CHANNEL, "Messages", NotificationManager.IMPORTANCE_HIGH))
-    WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-        "sync",
-        ExistingPeriodicWorkPolicy.KEEP,
-        PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES)
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .build(),
+    if (Build.VERSION.SDK_INT >= 26) context.getSystemService(NotificationManager::class.java).createNotificationChannels(
+        listOf(
+            NotificationChannel(MESSAGES, "Messages", NotificationManager.IMPORTANCE_HIGH),
+            NotificationChannel(SERVICE, "Live connection", NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) },
+        )
     )
+    WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+        "sync", ExistingPeriodicWorkPolicy.KEEP,
+        PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES).setConstraints(network).build(),
+    )
+}
+
+fun scheduleBurst(context: Context) {
+    val step = { minutes: Long -> OneTimeWorkRequestBuilder<SyncWorker>().setInitialDelay(minutes, TimeUnit.MINUTES).setConstraints(network).build() }
+    WorkManager.getInstance(context).beginUniqueWork("burst", ExistingWorkPolicy.REPLACE, step(2)).then(step(4)).then(step(8)).enqueue()
 }
 
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        val site = (applicationContext as App).site
-        if (site.session.myUid.isEmpty() && !site.resume()) return Result.success()
-        val prefs = applicationContext.getSharedPreferences("sync", Context.MODE_PRIVATE)
-        val dao = ChatDb.get(applicationContext).dao()
-        val unread = site.chat.counters().unread
-        val fresh = if (!prefs.contains("init")) emptyMap() else unread.filter { (uid, n) -> n > prefs.getInt(uid, 0) }
-        if (fresh.isNotEmpty()) {
-            val heads = site.chat.heads().filter { it.uid in fresh }
-            dao.upsertConversations(site.chat.cards(heads).map { it.entity() })
-            heads.forEach { h -> notifyMessage(applicationContext, h.uid, h.userUid, dao.conversation(h.uid).name, fresh.getValue(h.uid)) }
-        }
-        prefs.edit().clear().putBoolean("init", true).apply { unread.forEach { (uid, n) -> putInt(uid, n) } }.apply()
+        val app = applicationContext as App
+        if (app.site.session.myUid.isEmpty() && !app.site.resume()) return Result.success()
+        checkAndNotify(app)
         return Result.success()
     }
 }
 
-fun notifyMessage(context: Context, conversationUid: String, userUid: String, name: String, count: Int) {
-    val id = conversationUid.hashCode()
-    val open = PendingIntent.getActivity(
-        context, id,
-        Intent(context, MainActivity::class.java).putExtra("chat_with", userUid).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+suspend fun checkAndNotify(app: App) = checking.withLock {
+    val site = app.site
+    val prefs = app.getSharedPreferences("sync", Context.MODE_PRIVATE)
+    val counters = site.chat.counters()
+    val first = !prefs.contains("init")
+    val fresh = if (first) emptyMap() else counters.unread.filter { (uid, n) -> n > prefs.getInt(uid, 0) }
+    val inForeground = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+    if (fresh.isNotEmpty()) {
+        val dao = ChatDb.get(app).dao()
+        val heads = site.chat.heads().filter { it.uid in fresh }
+        val cards = site.chat.cards(heads)
+        dao.upsertConversations(cards.map { it.entity() })
+        if (!inForeground) cards.forEach { showMessage(app, dao.conversation(it.uid), fresh.getValue(it.uid)) }
+    }
+    if (!first && !inForeground && counters.visits > prefs.getInt("visits", 0)) showVisits(app, counters.visits)
+    prefs.edit().clear().putBoolean("init", true).putInt("visits", counters.visits).apply { counters.unread.forEach { (uid, n) -> putInt(uid, n) } }.apply()
+    if (fresh.isNotEmpty() && !app.live.value) scheduleBurst(app)
+}
+
+private suspend fun avatar(context: Context, url: String): IconCompat? {
+    val r = SingletonImageLoader.get(context).execute(
+        ImageRequest.Builder(context).data(url).size(144).transformations(CircleCropTransformation()).allowHardware(false).build()
     )
-    val reply = PendingIntent.getBroadcast(
-        context, id,
-        Intent(context, ReplyReceiver::class.java).putExtra("conversation", conversationUid).putExtra("user", userUid),
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+    return (r as? SuccessResult)?.image?.toBitmap()?.let { IconCompat.createWithBitmap(it) }
+}
+
+private fun openChat(context: Context, userUid: String) =
+    Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW).putExtra("chat_with", userUid).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+
+private suspend fun showMessage(context: Context, c: ConversationEntity, count: Int) {
+    if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+    val id = c.uid.hashCode()
+    val icon = avatar(context, c.avatar)
+    val sender = Person.Builder().setName(c.name).setKey(c.userUid).setIcon(icon).build()
+    ShortcutManagerCompat.pushDynamicShortcut(
+        context,
+        ShortcutInfoCompat.Builder(context, c.uid)
+            .setShortLabel(c.name).setPerson(sender).setLongLived(true).setIcon(icon ?: IconCompat.createWithResource(context, android.R.drawable.sym_action_chat))
+            .setLocusId(LocusIdCompat(c.uid)).setCategories(setOf("android.shortcut.conversation"))
+            .setIntent(openChat(context, c.userUid))
+            .build(),
     )
-    val notification = NotificationCompat.Builder(context, CHANNEL)
+    fun broadcast(action: String, mutable: Boolean) = PendingIntent.getBroadcast(
+        context, id + action.hashCode(),
+        Intent(context, ChatActionReceiver::class.java).setAction(action).putExtra("conversation", c.uid).putExtra("user", c.userUid),
+        PendingIntent.FLAG_UPDATE_CURRENT or if (mutable) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE,
+    )
+    val style = NotificationCompat.MessagingStyle(Person.Builder().setName("You").build())
+        .addMessage(if (count > 1) "${c.preview} (+${count - 1})" else c.preview, c.lastDate, sender)
+    val n = NotificationCompat.Builder(context, MESSAGES)
         .setSmallIcon(android.R.drawable.stat_notify_chat)
-        .setContentTitle(name)
-        .setContentText(if (count == 1) "New message" else "$count new messages")
+        .setStyle(style)
+        .setShortcutId(c.uid)
+        .setLocusId(LocusIdCompat(c.uid))
         .setCategory(NotificationCompat.CATEGORY_MESSAGE)
         .setPriority(NotificationCompat.PRIORITY_HIGH)
+        .setGroup(GROUP)
         .setAutoCancel(true)
-        .setContentIntent(open)
+        .setOnlyAlertOnce(true)
+        .setContentIntent(PendingIntent.getActivity(context, id, openChat(context, c.userUid), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
         .addAction(
-            NotificationCompat.Action.Builder(android.R.drawable.ic_menu_send, "Reply", reply)
+            NotificationCompat.Action.Builder(IconCompat.createWithResource(context, android.R.drawable.ic_menu_send), "Reply", broadcast("reply", true))
                 .addRemoteInput(RemoteInput.Builder(KEY_REPLY).setLabel("Reply").build())
-                .setAllowGeneratedReplies(true)
+                .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY).setShowsUserInterface(false).setAllowGeneratedReplies(true)
+                .build()
+        )
+        .addAction(
+            NotificationCompat.Action.Builder(IconCompat.createWithResource(context, android.R.drawable.ic_menu_view), "Mark read", broadcast("read", false))
+                .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ).setShowsUserInterface(false)
                 .build()
         )
         .build()
-    if (NotificationManagerCompat.from(context).areNotificationsEnabled()) NotificationManagerCompat.from(context).notify(id, notification)
+    val manager = NotificationManagerCompat.from(context)
+    manager.notify(id, n)
+    manager.notify(
+        GROUP.hashCode(),
+        NotificationCompat.Builder(context, MESSAGES).setSmallIcon(android.R.drawable.stat_notify_chat).setGroup(GROUP).setGroupSummary(true).setAutoCancel(true).build(),
+    )
 }
 
-class ReplyReceiver : BroadcastReceiver() {
+private fun showVisits(context: Context, visits: Int) {
+    if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+    NotificationManagerCompat.from(context).notify(
+        "visits".hashCode(),
+        NotificationCompat.Builder(context, MESSAGES)
+            .setSmallIcon(android.R.drawable.ic_menu_myplaces)
+            .setContentTitle(if (visits == 1) "1 new visit" else "$visits new visits")
+            .setCategory(NotificationCompat.CATEGORY_SOCIAL)
+            .setAutoCancel(true)
+            .setContentIntent(PendingIntent.getActivity(context, 7, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+            .build(),
+    )
+}
+
+class ChatActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val text = RemoteInput.getResultsFromIntent(intent)!!.getCharSequence(KEY_REPLY).toString()
         val conversation = intent.getStringExtra("conversation")!!
         val user = intent.getStringExtra("user")!!
-        val site = (context.applicationContext as App).site
+        val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(KEY_REPLY)?.toString()
+        val app = context.applicationContext as App
         val pending = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
-            if (site.session.myUid.isEmpty()) site.resume()
-            site.socket.start()
-            site.chat.send(conversation, user, text, null)
+        app.scope.launch(Dispatchers.IO) {
+            runCatching {
+                if (app.site.session.myUid.isEmpty()) app.site.resume()
+                val incoming = app.site.chat.base(conversation).messages.filter { it.senderUid != app.site.session.myUid }
+                if (incoming.isNotEmpty()) app.site.chat.markRead(user, incoming.maxOf { it.id })
+                if (text != null) app.site.chat.send(conversation, user, text, null)
+            }
             NotificationManagerCompat.from(context).cancel(conversation.hashCode())
             pending.finish()
         }
+    }
+}
+
+class LiveService : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    @OptIn(FlowPreview::class)
+    override fun onCreate() {
+        super.onCreate()
+        val n = NotificationCompat.Builder(this, SERVICE)
+            .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
+            .setContentTitle("Live messages on")
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setOngoing(true)
+            .setContentIntent(PendingIntent.getActivity(this, 9, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+            .build()
+        ServiceCompat.startForeground(this, 1, n, if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING else 0)
+        val app = application as App
+        scope.launch {
+            if (app.site.session.myUid.isEmpty()) runCatching { app.site.resume() }
+            app.site.socket.start()
+            app.site.chat.notifications()
+                .filter { it.type == "chat_message_sent" || it.type == "visit" }
+                .debounce(1500)
+                .collect { runCatching { checkAndNotify(app) } }
+        }
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
     }
 }

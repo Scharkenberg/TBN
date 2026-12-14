@@ -9,9 +9,12 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import tbn.core.AlbumItem
+import tbn.core.Albums
 import tbn.core.Chat
+import tbn.core.Presence
 
-private val quietEvents = setOf("chat_writing", "chat_read")
+private val quietEvents = setOf("chat_writing", "chat_read", "chat_short_read")
 
 class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao) : ViewModel() {
     val conversations = dao.conversations().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
@@ -37,7 +40,7 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao) :
         val uid = chat.openWith(userUid)
         val head = chat.heads().firstOrNull { it.uid == uid }
         if (head != null) dao.upsertConversations(chat.cards(listOf(head)).map { it.entity() })
-        else dao.upsertConversations(listOf(ConversationEntity(uid, userUid, "", "", "", "", "", System.currentTimeMillis(), 0, false)))
+        else dao.upsertConversations(listOf(ConversationEntity(uid, userUid, "", "", "", "", "", System.currentTimeMillis(), 0, false, false, false)))
         return uid
     }
 
@@ -59,13 +62,16 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao) :
     }
 }
 
-class ThreadViewModel(private val chat: Chat, private val dao: ChatDao, private val uid: String) : ViewModel() {
+class ThreadViewModel(private val chat: Chat, private val albums: Albums, private val dao: ChatDao, private val uid: String) : ViewModel() {
     val myUid = chat.myUid
     val messages = dao.messages(uid).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val conversation = MutableStateFlow<ConversationEntity?>(null)
+    val presence = MutableStateFlow(Presence.Offline)
     val hasMore = MutableStateFlow(false)
     val typing = MutableStateFlow(false)
+    val busy = MutableStateFlow(false)
     val error = MutableStateFlow<String?>(null)
+    val privateAlbum = MutableStateFlow<List<AlbumItem>?>(null)
     private var loadingOlder = false
     private var typingReset: Job? = null
     private var lastTypingSent = 0L
@@ -77,10 +83,12 @@ class ThreadViewModel(private val chat: Chat, private val dao: ChatDao, private 
             val t = chat.base(uid)
             dao.upsertMessages(t.messages.map { it.entity() })
             hasMore.value = t.hasMore
+            presence.value = t.presence
             chat.notifications().filter { it.userUid == c.userUid }.collect { e ->
                 when (e.type) {
                     "chat_writing" -> showTyping()
                     "chat_read" -> dao.markRead(uid, myUid, e.lastMessageId)
+                    "chat_short_read" -> dao.markViewed(e.postId)
                     else -> newer()
                 }
             }
@@ -110,6 +118,7 @@ class ThreadViewModel(private val chat: Chat, private val dao: ChatDao, private 
         val incoming = fresh.filter { it.senderUid != myUid }
         if (incoming.isNotEmpty()) {
             typing.value = false
+            presence.value = Presence.Online
             chat.markRead(conversation.value!!.userUid, incoming.maxOf { it.id })
         }
     }
@@ -128,7 +137,7 @@ class ThreadViewModel(private val chat: Chat, private val dao: ChatDao, private 
     fun onInput() {
         val c = conversation.value ?: return
         val now = System.currentTimeMillis()
-        if (!c.online || now - lastTypingSent < 4000) return
+        if (presence.value != Presence.Online || now - lastTypingSent < 4000) return
         lastTypingSent = now
         guarded { chat.typing(c.userUid) }
     }
@@ -141,5 +150,34 @@ class ThreadViewModel(private val chat: Chat, private val dao: ChatDao, private 
     fun delete(m: MessageEntity) = guarded {
         chat.delete(uid, conversation.value!!.userUid, m.core())
         dao.upsertMessages(listOf(m.copy(deleted = true)))
+    }
+
+    suspend fun mediaUrl(m: MessageEntity): String {
+        val url = chat.mediaUrl(uid, conversation.value!!.userUid, m.core())
+        if (m.expiring && m.senderUid != myUid) dao.markViewed(m.postId)
+        return url
+    }
+
+    fun loadAlbum() = guarded { privateAlbum.value = albums.albums().items.filter { it.private } }
+
+    fun sendFromAlbum(uids: List<String>, expiring: Boolean) = withBusy {
+        chat.sendMedia(uid, conversation.value!!.userUid, uids, expiring)
+    }
+
+    fun sendFromDevice(bytes: ByteArray, name: String, mime: String, expiring: Boolean) = withBusy {
+        val before = albums.albums().items.map { it.uid }.toSet()
+        albums.upload(bytes, name, mime, private = true)
+        val added = albums.albums().items.filter { it.private && it.uid !in before }.map { it.uid }
+        chat.sendMedia(uid, conversation.value!!.userUid, added, expiring)
+    }
+
+    private fun withBusy(block: suspend () -> Unit) = guarded {
+        busy.value = true
+        try {
+            block()
+            newer()
+        } finally {
+            busy.value = false
+        }
     }
 }

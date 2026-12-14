@@ -25,10 +25,11 @@ suspend fun main(args: Array<String>) {
         "thread" -> {
             val t = site.chat.base(rest[0])
             println("more=${t.hasMore}")
-            t.messages.forEach { println("${it.id} ${it.senderUid == s.myUid} ${java.util.Date(it.date)} ${it.type} ${it.text}") }
+            t.messages.forEach { println("${it.id} self=${it.senderUid == s.myUid} ${it.type} media=${it.mediaRef.isNotEmpty()} video=${it.video} expiring=${it.expiring} viewed=${it.viewed} | ${it.text.take(30)}") }
+            t.messages.firstOrNull { it.expiring && it.senderUid == s.myUid }?.let { println("own short url: " + site.chat.mediaUrl(rest[0], "", it).substringBefore('?')) }
             if (t.hasMore) site.chat.previous(rest[0], t.messages.last()).messages.forEach { println("old ${it.id} ${it.text.take(40)}") }
         }
-        "counters" -> site.chat.counters().let { println("total=${it.total} chat=${it.chat} convs=${it.unread.size}") }
+        "counters" -> site.chat.counters().let { println("chat=${it.chat} visits=${it.visits} convs=${it.unread.size}") }
         "socket" -> {
             site.socket.start()
             println("waiting for notificationsUpdated…")
@@ -66,7 +67,7 @@ suspend fun main(args: Array<String>) {
         "forms" -> {
             site.profileForm().forEach { println("profile ${it.name} [${it.label}] options=${it.options.size} " + if (it.name in setOf("pumping", "mobility", "serologie", "age", "city")) it.value else "<${it.value.length}>") }
             site.settingsForm().forEach { println("settings ${it.name} [${it.label}] = ${it.value} options=${it.options.size}") }
-            println("available now: ${site.availableNow()}")
+            println("available now: ${site.availableNow()}, invisible: ${site.invisible()}, location display: ${site.locationDisplay()}")
             site.albums.albums().let { a -> println("albums: ${a.items.count { !it.private }} public, ${a.items.count { it.private }} private, videos ${a.items.count { it.video }}, profile=${a.items.count { it.profile }}") }
         }
         "save" -> {

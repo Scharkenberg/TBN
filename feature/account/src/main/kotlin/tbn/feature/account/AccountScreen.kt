@@ -1,20 +1,33 @@
 package tbn.feature.account
 
-import androidx.compose.foundation.clickable
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ListAlt
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,91 +37,134 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import tbn.core.Account
 import tbn.core.Albums
 import tbn.core.ListKind
+import tbn.design.HideNav
 import tbn.design.Level
+import tbn.design.ListRow
+import tbn.design.LocalBottomInset
 import tbn.design.LocalPalette
 import tbn.design.LocalThemeState
+import tbn.design.SectionHeader
 import tbn.design.ThemeChoice
+import tbn.design.TopBar
 import tbn.design.layer
 
-private enum class Page { Edit, Albums, Settings }
+private enum class Page { Edit, Albums, Settings, Location, Theme }
 
 @Composable
-fun AccountScreen(account: Account, albums: Albums, onMyProfile: () -> Unit, onList: (ListKind) -> Unit) {
+private fun Group(content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().layer(Level.Card)) { content() }
+}
+
+@Composable
+private fun Divider() = HorizontalDivider(Modifier.padding(start = 46.dp), thickness = 0.5.dp, color = LocalPalette.current.border)
+
+@Composable
+private fun Toggle(on: Boolean?, onChange: (Boolean) -> Unit) {
+    val p = LocalPalette.current
+    Switch(
+        on == true, onChange, enabled = on != null,
+        modifier = Modifier.padding(start = 8.dp),
+        colors = SwitchDefaults.colors(checkedTrackColor = p.accent, uncheckedTrackColor = p.surface3, uncheckedBorderColor = p.border),
+    )
+}
+
+@Composable
+fun AccountScreen(account: Account, albums: Albums, onMyProfile: () -> Unit, onLive: (Boolean) -> Unit, onList: (ListKind) -> Unit) {
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
     when (page) {
         Page.Edit -> return FormScreen("Edit profile", account::profileForm, account::saveProfile) { page = null }
-        Page.Settings -> return FormScreen("Settings", account::settingsForm, account::saveSettings) { page = null }
+        Page.Settings -> return FormScreen("Site settings", account::settingsForm, account::saveSettings) { page = null }
         Page.Albums -> return AlbumsScreen(albums) { page = null }
+        Page.Location -> return LocationScreen(account) { page = null }
+        Page.Theme -> return ThemeScreen { page = null }
         null -> {}
     }
     val theme = LocalThemeState.current
     val p = LocalPalette.current
     val scope = rememberCoroutineScope()
     var available by remember { mutableStateOf<Boolean?>(null) }
+    var invisible by remember { mutableStateOf<Boolean?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) {
-        available = try {
-            account.availableNow()
+    fun run(block: suspend () -> Unit) = scope.launch {
+        try {
+            block()
         } catch (e: Exception) {
             error = e.toString()
-            null
         }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
-        Column(Modifier.fillMaxWidth().layer(Level.Card)) {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(available == true, enabled = available != null, role = Role.Switch) { on ->
-                    available = on
-                    scope.launch {
-                        try {
-                            account.setAvailableNow(on)
-                        } catch (e: Exception) {
-                            available = !on
-                            error = e.toString()
-                        }
-                    }
-                }.padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Available now", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                Switch(available == true, null, enabled = available != null)
-            }
-            error?.let { Text(it, Modifier.padding(horizontal = 14.dp), color = p.error, style = MaterialTheme.typography.bodySmall) }
+    LaunchedEffect(Unit) {
+        run {
+            available = account.availableNow()
+            invisible = account.invisible()
         }
-        Column(Modifier.padding(top = 10.dp).fillMaxWidth().layer(Level.Card)) {
-            listOf<Pair<String, () -> Unit>>(
-                "My profile" to onMyProfile,
-                "Edit profile" to { page = Page.Edit },
-                "Photos and videos" to { page = Page.Albums },
-                "Visits" to { onList(ListKind.Visits) },
-                "Favourites" to { onList(ListKind.Favorites) },
-                "Blocklist" to { onList(ListKind.Blocked) },
-                "Settings" to { page = Page.Settings },
-            ).forEach { (label, action) ->
-                Text(label, Modifier.fillMaxWidth().clickable(onClick = action).heightIn(min = 48.dp).padding(14.dp), style = MaterialTheme.typography.titleSmall)
+    }
+    Column(Modifier.fillMaxSize()) {
+        TopBar("Me")
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 12.dp + LocalBottomInset.current)) {
+            error?.let { Text(it, Modifier.padding(8.dp), color = p.error) }
+            SectionHeader("Status")
+            Group {
+                ListRow("Available now", Icons.Rounded.Bolt, { available?.let { v -> available = !v; run { account.setAvailableNow(!v) } } }, trailing = {
+                    Toggle(available) { v -> available = v; run { account.setAvailableNow(v) } }
+                })
+                Divider()
+                ListRow("Invisible", Icons.Rounded.VisibilityOff, { invisible?.let { v -> invisible = !v; run { account.setInvisible(!v) } } }, trailing = {
+                    Toggle(invisible) { v -> invisible = v; run { account.setInvisible(v) } }
+                })
+            }
+            SectionHeader("Profile")
+            Group {
+                ListRow("My profile", Icons.Rounded.AccountCircle, onMyProfile)
+                Divider()
+                ListRow("Edit profile", Icons.Rounded.Edit, { page = Page.Edit })
+                Divider()
+                ListRow("Photos and videos", Icons.Rounded.PhotoLibrary, { page = Page.Albums })
+                Divider()
+                ListRow("Location", Icons.Rounded.LocationOn, { page = Page.Location })
+            }
+            SectionHeader("People")
+            Group {
+                ListRow("Visits", Icons.AutoMirrored.Rounded.ListAlt, { onList(ListKind.Visits) })
+                Divider()
+                ListRow("Favourites", Icons.Rounded.Favorite, { onList(ListKind.Favorites) })
+                Divider()
+                ListRow("Blocklist", Icons.Rounded.Block, { onList(ListKind.Blocked) })
+            }
+            SectionHeader("App")
+            Group {
+                ListRow("Theme", Icons.Rounded.Palette, { page = Page.Theme }, value = theme.choice.label)
+                Divider()
+                ListRow("Live messages", Icons.Rounded.NotificationsActive, { theme.toggleLive(!theme.live); onLive(theme.live) }, trailing = {
+                    Toggle(theme.live) { theme.toggleLive(it); onLive(it) }
+                })
+                Divider()
+                ListRow("UI effects", Icons.Rounded.AutoAwesome, { theme.toggleEffects(!theme.effects) }, trailing = { Toggle(theme.effects) { theme.toggleEffects(it) } })
+                Divider()
+                ListRow("Site settings", Icons.Rounded.Settings, { page = Page.Settings })
             }
         }
-        Text("Theme", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(4.dp, 12.dp, 4.dp, 8.dp))
-        Column(Modifier.fillMaxWidth().layer(Level.Card).selectableGroup()) {
-            ThemeChoice.entries.forEach { c ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .selectable(theme.choice == c, role = Role.RadioButton) { theme.set(c) }
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(theme.choice == c, null)
-                    Text(c.label, Modifier.padding(start = 12.dp))
+    }
+}
+
+@Composable
+private fun ThemeScreen(onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    HideNav()
+    val theme = LocalThemeState.current
+    val p = LocalPalette.current
+    Column(Modifier.fillMaxSize().background(p.background)) {
+        TopBar("Theme", onBack)
+        Column(Modifier.padding(12.dp)) {
+            Group {
+                ThemeChoice.entries.forEachIndexed { i, c ->
+                    if (i > 0) HorizontalDivider(Modifier.padding(start = 14.dp), thickness = 0.5.dp, color = p.border)
+                    ListRow(c.label, null, { theme.set(c) }, trailing = { if (theme.choice == c) Icon(Icons.Rounded.Check, "selected", tint = p.accent) })
                 }
             }
         }

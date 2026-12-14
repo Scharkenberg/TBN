@@ -73,6 +73,41 @@ class Site(dir: File) : Account {
         session.post("api/users/update_status", "action" to "u_up3", "date" to 0, "first" to true, "user_uid" to session.myUid, "get_al" to "", "inactif" to 0)
             .str("dispo_now") == "1"
 
+    override suspend fun invisible(): Boolean {
+        val h = session.post("api/search/ucards", "action" to "user_search4_get_cards", "currentIndex" to 0, "has_boosted" to 0, "first_uid" to "", "uids" to listOf(session.myUid)).str("h")
+        return Jsoup.parseBodyFragment(h).selectFirst(".u_card")!!.hasClass("offline")
+    }
+
+    override suspend fun setInvisible(on: Boolean) {
+        val r = session.post("actions.php", "action" to if (on) "set_invisible" else "set_visible")
+        check(r.str("complete") == "1") { "visibility: $r" }
+    }
+
+    override suspend fun locationDisplay(): String =
+        Jsoup.parse(session.getAsync("version5/popins/mapSelfDisplaySetting.php")).select(".map_display_option.selected").first()!!
+            .classNames().first { it in setOf("real", "approximative", "ghost") }
+
+    override suspend fun setLocationDisplay(mode: String) {
+        val r = session.post("api/map/update_self_display_mode", "mode" to mode)
+        check(r.str("complete") == "1") { "display mode: $r" }
+    }
+
+    override suspend fun updateGeoloc(lat: Double, lng: Double, accuracy: Float): String {
+        val r = session.post("api/users/update_geoloc", "action" to "updateGeoloc", "lat" to lat, "lng" to lng, "accuracy" to accuracy, "set_use_geoloc" to 1)
+        check(r.str("complete") == "1") { "geoloc: $r" }
+        return r.str("displayCity")
+    }
+
+    override suspend fun disableGeoloc() {
+        session.post("actions.php", "action" to "disableGeoloc")
+    }
+
+    override suspend fun setFixedPosition(lat: Double, lng: Double): String {
+        val r = session.post("actions.php", "action" to "map_record_position", "latitude" to lat, "longitude" to lng)
+        check(r.str("complete") == "1") { "position: $r" }
+        return r.str("city")
+    }
+
     override suspend fun setAvailableNow(on: Boolean) {
         val r = session.post("actions.php", "action" to "setDispoNow", "status" to if (on) 1 else 0)
         check(r.str("complete") == "1") { "dispo: $r" }

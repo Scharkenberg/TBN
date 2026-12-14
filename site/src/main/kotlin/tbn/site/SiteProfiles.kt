@@ -8,6 +8,13 @@ import tbn.core.Photo
 import tbn.core.Profile
 import tbn.core.Profiles
 
+@Serializable
+private class P(val path: String, val uid: String, val type: String)
+
+suspend fun memberPhotos(s: Session, uid: String): List<Photo> =
+    s.decode<List<P>>(s.post("api/medias/get_photos_list", "action" to "v5_get_photos_list", "user_uid" to uid).getValue("list"))
+        .map { Photo(it.uid, it.path, it.type == "video") }
+
 fun parseComments(root: Element) = root.select(".comment_card").map {
     Comment(
         id = it.attr("data-id"),
@@ -22,18 +29,14 @@ fun parseComments(root: Element) = root.select(".comment_card").map {
 }
 
 class SiteProfiles(private val s: Session) : Profiles {
-    @Serializable
-    private class P(val path: String, val uid: String, val type: String)
-
     override suspend fun profile(uid: String): Profile {
         val html = s.getAsync("version5/user_profil.php?overlay&uid=$uid&v=1")
         val card = Jsoup.parseBodyFragment(html).selectFirst(".u_card")!!
-        val photos = s.decode<List<P>>(s.post("api/medias/get_photos_list", "action" to "v5_get_photos_list", "user_uid" to uid).getValue("list"))
         return Profile(
             member = parseMember(card).copy(uid = uid),
             serology = card.select(".uc_pref.serologie").text(),
             socials = card.select(".uc_sns a").map { it.attr("href") },
-            photos = photos.map { Photo(it.uid, it.path, it.type == "video") },
+            photos = memberPhotos(s, uid),
             comments = parseComments(card),
             moreComments = card.hasClass("hasComments") && !card.hasClass("noMore"),
             self = card.hasClass("self"),

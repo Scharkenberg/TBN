@@ -7,6 +7,10 @@ import tbn.core.VideoDetails
 import tbn.core.VideoFilter
 import tbn.core.Videos
 
+suspend fun videoSource(s: Session, uuid: String): String =
+    Jsoup.parseBodyFragment(s.post("api/videos/get_html_player", "action" to "video_getHTMLplayer", "uuid" to uuid).str("html"))
+        .selectFirst("video source")!!.attr("src")
+
 class SiteVideos(private val s: Session, private val socket: Socket) : Videos {
     @Serializable
     private class Card(val uid: String, val html: String)
@@ -38,9 +42,7 @@ class SiteVideos(private val s: Session, private val socket: Socket) : Videos {
                 )
             }
 
-    override suspend fun source(uuid: String): String =
-        Jsoup.parseBodyFragment(s.post("api/videos/get_html_player", "action" to "video_getHTMLplayer", "uuid" to uuid).str("html"))
-            .selectFirst("video source")!!.attr("src")
+    override suspend fun source(uuid: String): String = videoSource(s, uuid)
 
     override suspend fun details(uid: String): VideoDetails {
         val r = s.post("api/videos/get_comments", "action" to "user_video_get_comments", "uid" to uid)

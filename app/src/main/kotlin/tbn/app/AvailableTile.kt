@@ -5,6 +5,7 @@ import android.service.quicksettings.TileService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 class AvailableTile : TileService() {
@@ -22,6 +23,11 @@ class AvailableTile : TileService() {
             if (site.session.myUid.isEmpty() && !site.resume()) return@launch
             show(site.availableNow())
         }
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
     }
 
     override fun onClick() {

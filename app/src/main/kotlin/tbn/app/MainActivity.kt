@@ -4,34 +4,49 @@ import android.Manifest
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.runtime.MutableState
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
+import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.People
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -42,19 +57,29 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.merge
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import tbn.design.Level
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.launch
+import tbn.core.ListKind
+import tbn.design.LocalBottomInset
+import tbn.design.LocalEffects
+import tbn.design.LocalNavHidden
 import tbn.design.LocalPalette
 import tbn.design.TbnTheme
-import tbn.design.layer
+import tbn.design.glass
 import tbn.feature.account.AccountScreen
+import tbn.feature.account.LocationPrefs
 import tbn.feature.account.LoginScreen
 import tbn.feature.chat.ChatScreen
 import tbn.feature.map.MapScreen
-import tbn.core.ListKind
 import tbn.feature.members.MembersScreen
 import tbn.feature.members.PeopleScreen
 import tbn.feature.profile.ProfileScreen
@@ -62,18 +87,18 @@ import tbn.feature.videos.VideosScreen
 import tbn.site.Site
 
 private enum class Tab(val label: String, val icon: ImageVector) {
-    Members("Members", Icons.Filled.Person),
-    Map("Map", Icons.Filled.Place),
-    Chats("Chats", Icons.Filled.Email),
-    Videos("Videos", Icons.Filled.PlayArrow),
-    Me("Me", Icons.Filled.AccountCircle),
+    Members("Members", Icons.Rounded.People),
+    Map("Map", Icons.Rounded.Map),
+    Chats("Chats", Icons.AutoMirrored.Rounded.Chat),
+    Videos("Videos", Icons.Rounded.PlayCircle),
+    Me("Me", Icons.Rounded.AccountCircle),
 }
 
 private sealed interface Start {
     data object Loading : Start
     data object Login : Start
     data object Ready : Start
-    class Failed(val message: String?) : Start
+    class Failed(val message: String) : Start
 }
 
 class MainActivity : ComponentActivity() {
@@ -89,8 +114,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         read(intent)
-        val site = (application as App).site
-        setContent { TbnTheme { Root(site, pendingChat, pendingShare) } }
+        val app = application as App
+        setContent { TbnTheme { Root(app, pendingChat, pendingShare) } }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -100,88 +125,111 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Root(site: Site, pendingChat: MutableState<String?>, pendingShare: MutableState<String?>) {
+private fun Root(app: App, pendingChat: MutableState<String?>, pendingShare: MutableState<String?>) {
     var start by remember { mutableStateOf<Start>(Start.Loading) }
     LaunchedEffect(Unit) {
         start = try {
-            if (site.resume()) Start.Ready else Start.Login
+            if (app.site.resume()) Start.Ready else Start.Login
         } catch (e: Exception) {
             Start.Failed(e.toString())
         }
     }
+    val p = LocalPalette.current
     when (val s = start) {
-        Start.Loading -> Box(Modifier.fillMaxSize().background(LocalPalette.current.background), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        Start.Login -> LoginScreen(site) { start = Start.Ready }
-        is Start.Failed -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(s.message ?: "error") }
-        Start.Ready -> Main(site, pendingChat, pendingShare)
+        Start.Loading -> Box(Modifier.fillMaxSize().background(p.background), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
+        Start.Login -> LoginScreen(app.site) { start = Start.Ready }
+        is Start.Failed -> Box(Modifier.fillMaxSize().background(p.background), contentAlignment = Alignment.Center) { Text(s.message, Modifier.padding(24.dp), color = p.error) }
+        Start.Ready -> Main(app, pendingChat, pendingShare)
     }
 }
 
 @Composable
-private fun Main(site: Site, pendingChat: MutableState<String?>, pendingShare: MutableState<String?>) {
+private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: MutableState<String?>) {
+    val site = app.site
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var unread by remember { mutableIntStateOf(0) }
     var profile by rememberSaveable { mutableStateOf<String?>(null) }
     var chatWith by remember { mutableStateOf<String?>(null) }
     var peopleList by rememberSaveable { mutableStateOf<ListKind?>(null) }
+    val navHidden = remember { mutableIntStateOf(0) }
     val openProfile = { uid: String -> profile = uid }
+    val openChat = { user: String ->
+        profile = null
+        chatWith = user
+        tab = Tab.Chats.ordinal
+    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        if (app.live.value) app.setLive(true)
     }
-    LaunchedEffect(pendingShare.value) {
-        if (pendingShare.value != null) tab = Tab.Chats.ordinal
-    }
+    LaunchedEffect(pendingShare.value) { if (pendingShare.value != null) tab = Tab.Chats.ordinal }
     LaunchedEffect(pendingChat.value) {
         pendingChat.value?.let {
-            chatWith = it
-            tab = Tab.Chats.ordinal
+            openChat(it)
             pendingChat.value = null
         }
     }
-    LaunchedEffect(Unit) {
-        site.socket.start()
-        merge(flowOf(Unit), site.chat.notifications()).collect {
-            unread = runCatching { site.chat.counters().chat }.getOrDefault(unread)
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            site.socket.start()
+            launch { site.chat.notifications().filter { it.type == "chat_message_sent" }.collect { runCatching { unread = site.chat.counters().chat } } }
+            while (true) {
+                runCatching { unread = site.chat.counters().chat }
+                delay(90_000)
+            }
         }
     }
-    Scaffold(
-        bottomBar = {
-            NavigationBar(Modifier.layer(Level.Raised, RectangleShape), containerColor = LocalPalette.current.surface2, tonalElevation = 0.dp) {
-                Tab.entries.forEach {
-                    NavigationBarItem(
-                        selected = tab == it.ordinal,
-                        onClick = { tab = it.ordinal },
-                        icon = {
-                            if (it == Tab.Chats && unread > 0) BadgedBox({ Badge { Text("$unread") } }) { Icon(it.icon, null) }
-                            else Icon(it.icon, null)
-                        },
-                        label = { Text(it.label) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = LocalPalette.current.accent,
-                            selectedTextColor = LocalPalette.current.text,
-                            indicatorColor = LocalPalette.current.surface3,
-                        ),
+    val sysNav = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
+    val showNav = navHidden.intValue == 0
+    CompositionLocalProvider(LocalNavHidden provides navHidden, LocalBottomInset provides if (showNav) 56.dp + sysNav else sysNav) {
+        Box(Modifier.fillMaxSize().background(LocalPalette.current.background).statusBarsPadding()) {
+            val content: @Composable (Int) -> Unit = { t ->
+                when (Tab.entries[t]) {
+                    Tab.Members -> MembersScreen(site.members, openProfile, openChat)
+                    Tab.Chats -> ChatScreen(site.chat, site.albums, app.mediaSourceFactory, chatWith, pendingShare.value, { pendingShare.value = null }, openProfile)
+                    Tab.Map -> MapScreen(site.map, !LocationPrefs(LocalContext.current).system, openProfile, site::setFixedPosition)
+                    Tab.Me -> AccountScreen(site, site.albums, { profile = site.session.myUid }, app::setLive) { peopleList = it }
+                    Tab.Videos -> VideosScreen(site.videos, app.mediaSourceFactory, openProfile)
+                }
+            }
+            if (LocalEffects.current) Crossfade(tab, animationSpec = tween(160), label = "tab") { content(it) } else content(tab)
+            peopleList?.let { k -> PeopleScreen(site.people, k, onBack = { peopleList = null }, onOpen = openProfile) }
+            profile?.let { uid -> ProfileScreen(site.profiles, uid, onBack = { profile = null }, onMessage = openChat) }
+            AnimatedVisibility(showNav, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it }, exit = slideOutVertically { it }) {
+                NavBar(tab, unread) { tab = it }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavBar(selected: Int, unread: Int, onSelect: (Int) -> Unit) {
+    val p = LocalPalette.current
+    Row(Modifier.fillMaxWidth().glass(hairlineTop = true, hairlineBottom = false).navigationBarsPadding().height(56.dp)) {
+        Tab.entries.forEach { t ->
+            val on = selected == t.ordinal
+            val tint by animateColorAsState(if (on) p.accent else p.textSecondary, tween(150), label = "tint")
+            val pill by animateColorAsState(if (on) p.accentSoft else p.accentSoft.copy(alpha = 0f), tween(150), label = "pill")
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxSize()
+                    .clickable(remember { MutableInteractionSource() }, ripple(bounded = false, radius = 32.dp), role = Role.Tab) { onSelect(t.ordinal) }
+                    .semantics { contentDescription = t.label + if (t == Tab.Chats && unread > 0) ", $unread unread" else "" },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Box {
+                    Box(Modifier.background(pill, CircleShape).padding(horizontal = 14.dp, vertical = 3.dp)) { Icon(t.icon, null, Modifier.size(22.dp), tint = tint) }
+                    if (t == Tab.Chats && unread > 0) Text(
+                        if (unread > 99) "99+" else "$unread",
+                        Modifier.align(Alignment.TopEnd).background(p.accent, CircleShape).padding(horizontal = 4.dp),
+                        color = p.onAccent, style = MaterialTheme.typography.labelSmall,
                     )
                 }
-            }
-        },
-    ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-            when (Tab.entries[tab]) {
-                Tab.Members -> MembersScreen(site.members, openProfile)
-                Tab.Chats -> ChatScreen(site.chat, chatWith, pendingShare.value, { pendingShare.value = null }, openProfile)
-                Tab.Map -> MapScreen(site.map, openProfile)
-                Tab.Me -> AccountScreen(site, site.albums, { profile = site.session.myUid }) { peopleList = it }
-                Tab.Videos -> VideosScreen(site.videos, (LocalContext.current.applicationContext as App).mediaSourceFactory, openProfile)
-            }
-            peopleList?.let { k -> PeopleScreen(site.people, k, onBack = { peopleList = null }, onOpen = openProfile) }
-            profile?.let { uid ->
-                ProfileScreen(site.profiles, uid, onBack = { profile = null }) { user ->
-                    profile = null
-                    chatWith = user
-                    tab = Tab.Chats.ordinal
-                }
+                Text(t.label, style = MaterialTheme.typography.labelSmall, color = if (on) p.text else p.textSecondary)
             }
         }
     }

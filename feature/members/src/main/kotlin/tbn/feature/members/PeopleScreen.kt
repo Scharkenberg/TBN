@@ -1,5 +1,6 @@
 package tbn.feature.members
 
+import tbn.design.LocalBottomInset
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -51,7 +52,15 @@ import kotlinx.coroutines.launch
 import tbn.core.ListKind
 import tbn.core.Listed
 import tbn.core.People
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.LockOpen
 import tbn.design.Avatar
+import tbn.design.HideNav
+import tbn.design.IconAction
+import tbn.design.NameAge
+import tbn.design.Pill
+import tbn.design.TopBar
+import tbn.design.glass
 import tbn.design.Level
 import tbn.design.LocalPalette
 import tbn.design.label
@@ -120,38 +129,35 @@ fun PeopleScreen(people: People, start: ListKind, onBack: () -> Unit, onOpen: (S
         snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index to list.layoutInfo.totalItemsCount }
             .collect { (last, total) -> if (last != null && total > 0 && last >= total - 6) vm.more() }
     }
+    HideNav()
     Column(Modifier.fillMaxSize().background(p.background)) {
-        Column(Modifier.fillMaxWidth().layer(Level.Raised, RectangleShape, border = false)) {
-            Row(Modifier.height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-                Text(if (start == ListKind.Visits || start == ListKind.Blocked) start.label else "Favourites", style = MaterialTheme.typography.titleMedium)
-            }
-            if (start == ListKind.Favorites || start == ListKind.FavoriteOf) Row(Modifier.padding(start = 12.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(ListKind.Favorites, ListKind.FavoriteOf).forEach { k -> FilterChip(kind == k, { vm.show(k) }, { Text(k.label) }) }
-            }
+        TopBar(if (start == ListKind.Visits || start == ListKind.Blocked) start.label else "Favourites", onBack)
+        if (start == ListKind.Favorites || start == ListKind.FavoriteOf) Row(Modifier.fillMaxWidth().glass().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(ListKind.Favorites, ListKind.FavoriteOf).forEach { k -> Pill(kind == k, k.label, { vm.show(k) }) }
         }
-        error?.let { Text(it, Modifier.padding(12.dp), color = p.error) }
+        error?.let { Text(it, Modifier.padding(12.dp), color = p.error, style = MaterialTheme.typography.bodySmall) }
         val l = items
-        if (l == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        else LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (l == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
+        else LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(top = 4.dp, bottom = 4.dp + LocalBottomInset.current)) {
             items(l, key = { it.id.ifEmpty { it.uid } }) { m ->
                 Row(
-                    Modifier.fillMaxWidth().layer(Level.Card).clickable { onOpen(m.uid) }.padding(10.dp),
+                    Modifier.fillMaxWidth().clickable { onOpen(m.uid) }.padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Avatar(m.avatar, m.presence, 48.dp)
+                    Avatar(m.avatar, m.presence, 44.dp)
                     Column(
-                        Modifier.weight(1f).padding(start = 10.dp).clearAndSetSemantics {
+                        Modifier.weight(1f).padding(start = 11.dp).clearAndSetSemantics {
                             contentDescription = listOf(m.name, m.age, m.city, m.presence.label(), m.ago).filter { it.isNotEmpty() }.joinToString(", ")
                         },
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("${m.name} ${m.age}", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
-                            if (kind == ListKind.Visits && m.unread) Box(Modifier.padding(start = 6.dp).size(8.dp).background(p.accent, CircleShape))
+                            NameAge(m.name, m.age, Modifier.weight(1f, false))
+                            if (kind == ListKind.Visits && m.unread) Box(Modifier.padding(start = 6.dp).size(7.dp).background(p.accent, CircleShape))
                         }
                         Text(listOf(m.city, m.ago).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
                     }
-                    if (kind != ListKind.FavoriteOf) TextButton({ confirm = m }) { Text(if (kind == ListKind.Blocked) "Unblock" else "Remove") }
+                    if (kind == ListKind.Blocked) IconAction(Icons.Rounded.LockOpen, "Unblock ${m.name}", { confirm = m }, tint = p.textSecondary)
+                    else if (kind != ListKind.FavoriteOf) IconAction(Icons.Rounded.Close, "Remove ${m.name}", { confirm = m }, tint = p.textSecondary)
                 }
             }
         }
