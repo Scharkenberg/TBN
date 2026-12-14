@@ -29,7 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -51,6 +50,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import tbn.core.Video
 import tbn.core.Videos
+import tbn.design.LocalPalette
 
 class VideosViewModel(private val videos: Videos) : ViewModel() {
     val items = MutableStateFlow<List<Video>>(emptyList())
@@ -94,6 +94,7 @@ fun VideosScreen(videos: Videos, mediaSourceFactory: MediaSource.Factory) {
     val error by vm.error.collectAsStateWithLifecycle()
     val source by vm.source.collectAsStateWithLifecycle()
     var playing by rememberSaveable { mutableStateOf(false) }
+    val p = LocalPalette.current
     val grid = rememberLazyGridState()
     LaunchedEffect(grid) {
         snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index to grid.layoutInfo.totalItemsCount }
@@ -117,11 +118,11 @@ fun VideosScreen(videos: Videos, mediaSourceFactory: MediaSource.Factory) {
                             .clearAndSetSemantics { contentDescription = "Video ${v.duration} by ${v.userName} ${v.userAge}. ${v.title}" },
                     ) {
                         Box {
-                            AsyncImage(v.thumb, null, Modifier.fillMaxWidth().aspectRatio(0.7f).background(Color.Black, MaterialTheme.shapes.medium), contentScale = ContentScale.Crop)
+                            AsyncImage(v.thumb, null, Modifier.fillMaxWidth().aspectRatio(0.7f).background(p.media, MaterialTheme.shapes.medium), contentScale = ContentScale.Crop)
                             Text(
                                 v.duration,
-                                Modifier.align(Alignment.BottomEnd).padding(4.dp).background(Color(0x99000000), MaterialTheme.shapes.small).padding(horizontal = 4.dp),
-                                color = Color.White, style = MaterialTheme.typography.labelSmall,
+                                Modifier.align(Alignment.BottomEnd).padding(4.dp).background(p.scrim, MaterialTheme.shapes.small).padding(horizontal = 4.dp),
+                                color = p.onMedia, style = MaterialTheme.typography.labelSmall,
                             )
                         }
                         Text("${v.userName} ${v.userAge}", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -131,7 +132,7 @@ fun VideosScreen(videos: Videos, mediaSourceFactory: MediaSource.Factory) {
         }
         if (playing) {
             BackHandler { playing = false; vm.play(null) }
-            Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxSize().background(p.media), contentAlignment = Alignment.Center) {
                 source?.let { (uuid, url) -> Player(uuid, url, mediaSourceFactory) } ?: CircularProgressIndicator()
             }
         }

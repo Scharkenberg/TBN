@@ -27,4 +27,5 @@ dependencies {
     api(libs.compose.material3)
     api(libs.compose.icons)
     api(libs.coil.compose)
+    implementation(libs.core.ktx)
 }

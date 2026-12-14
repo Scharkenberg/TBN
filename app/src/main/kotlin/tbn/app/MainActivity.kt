@@ -19,6 +19,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,7 +36,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.merge
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.unit.dp
+import tbn.design.Level
+import tbn.design.LocalPalette
 import tbn.design.TbnTheme
+import tbn.design.layer
+import tbn.feature.account.AccountScreen
 import tbn.feature.account.LoginScreen
 import tbn.feature.chat.ChatScreen
 import tbn.feature.map.MapScreen
@@ -97,7 +104,7 @@ private fun Main(site: Site) {
     }
     Scaffold(
         bottomBar = {
-            NavigationBar {
+            NavigationBar(Modifier.layer(Level.Raised, RectangleShape), containerColor = LocalPalette.current.surface2, tonalElevation = 0.dp) {
                 Tab.entries.forEach {
                     NavigationBarItem(
                         selected = tab == it.ordinal,
@@ -107,6 +114,11 @@ private fun Main(site: Site) {
                             else Icon(it.icon, null)
                         },
                         label = { Text(it.label) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = LocalPalette.current.accent,
+                            selectedTextColor = LocalPalette.current.text,
+                            indicatorColor = LocalPalette.current.surface3,
+                        ),
                     )
                 }
             }
@@ -117,6 +129,7 @@ private fun Main(site: Site) {
                 Tab.Members -> MembersScreen(site.members)
                 Tab.Chats -> ChatScreen(site.chat)
                 Tab.Map -> MapScreen(site.map)
+                Tab.Me -> AccountScreen()
                 Tab.Videos -> VideosScreen(site.videos, (LocalContext.current.applicationContext as App).mediaSourceFactory)
                 else -> Text(Tab.entries[tab].label, Modifier.align(Alignment.Center))
             }

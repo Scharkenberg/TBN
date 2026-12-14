@@ -1,8 +1,6 @@
 package tbn.feature.map
 
-import android.graphics.Color
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -59,7 +57,9 @@ import org.maplibre.geojson.Point
 import tbn.core.MapUser
 import tbn.core.Member
 import tbn.core.MemberMap
+import androidx.compose.ui.graphics.toArgb
 import tbn.design.Avatar
+import tbn.design.LocalPalette
 import tbn.design.label
 
 class MapViewModel(private val map: MemberMap) : ViewModel() {
@@ -107,7 +107,8 @@ fun MapScreen(memberMap: MemberMap) {
     val users by vm.users.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
-    val dark = isSystemInDarkTheme()
+    val palette = LocalPalette.current
+    val dark = palette.dark
     val context = LocalContext.current
     val mapView = remember { MapView(context).apply { onCreate(null) } }
     var source by remember { mutableStateOf<GeoJsonSource?>(null) }
@@ -142,13 +143,13 @@ fun MapScreen(memberMap: MemberMap) {
                     CircleLayer("users", "users").withProperties(
                         circleRadius(7f),
                         circleSortKey(match(get("icon"), literal(0f), stop(literal("offline24Icon"), literal(1f)), stop(literal("onlineIcon"), literal(2f)), stop(literal("boostedIcon"), literal(3f)))),
-                        circleColor(match(get("icon"), color(Color.parseColor("#8A8A8A")),
-                            stop(literal("onlineIcon"), color(Color.parseColor("#2E9E4F"))),
-                            stop(literal("offline24Icon"), color(Color.parseColor("#E0A100"))),
-                            stop(literal("boostedIcon"), color(Color.parseColor("#C8102E"))))),
+                        circleColor(match(get("icon"), color(palette.offline.toArgb()),
+                            stop(literal("onlineIcon"), color(palette.online.toArgb())),
+                            stop(literal("offline24Icon"), color(palette.recent.toArgb())),
+                            stop(literal("boostedIcon"), color(palette.accent.toArgb())))),
                         circleOpacity(match(get("icon"), literal(1f), stop(literal("offlineIcon"), literal(0f)))),
                         circleStrokeWidth(2f),
-                        circleStrokeColor(match(get("icon"), color(Color.WHITE), stop(literal("offlineIcon"), color(Color.parseColor("#8A8A8A"))))),
+                        circleStrokeColor(match(get("icon"), color(palette.surface1.toArgb()), stop(literal("offlineIcon"), color(palette.offline.toArgb())))),
                     )
                 )
                 source = src
