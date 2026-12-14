@@ -253,8 +253,8 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
                 list.isNullOrEmpty() && error != null -> Text(error!!, Modifier.align(Alignment.Center).padding(24.dp), color = p.error)
                 list == null -> CircularProgressIndicator(Modifier.align(Alignment.Center).size(28.dp), strokeWidth = 2.5.dp)
                 else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 8.dp + LocalBottomInset.current)) {
-                    items(list, key = { it.uid }) { c ->
-                        Box(Modifier.listItem(this)) {
+                    items(list, key = { it.uid }, contentType = { 0 }) { c ->
+                        Box {
                             Row(
                                 Modifier
                                     .fillMaxWidth()
@@ -448,7 +448,7 @@ private fun ThreadScreen(
                     Box(Modifier.layer(Level.Card, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 10.dp)) { TypingDots() }
                 }
             }
-            items(rows, key = { r -> if (r is ChatRow.Msg) r.m.postId else "day${(r as ChatRow.Day).t}" }) { r ->
+            items(rows, key = { r -> if (r is ChatRow.Msg) r.m.postId else "day${(r as ChatRow.Day).t}" }, contentType = { r -> if (r is ChatRow.Msg) if (r.m.mediaRef.isNotEmpty()) 1 else 0 else 2 }) { r ->
                 when (r) {
                     is ChatRow.Day -> Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
                         Text(

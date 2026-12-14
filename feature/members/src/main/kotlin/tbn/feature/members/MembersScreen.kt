@@ -227,13 +227,13 @@ fun MembersScreen(members: Members, onOpen: (String) -> Unit, onMessage: (String
                     horizontalArrangement = Arrangement.spacedBy(if (asList) 0.dp else 2.dp),
                     verticalArrangement = Arrangement.spacedBy(if (asList) 0.dp else 2.dp),
                 ) {
-                    items(s.items, key = { it.uid }, span = { if (it.uid == expanded) GridItemSpan(maxLineSpan) else GridItemSpan(1) }) { m ->
+                    items(s.items, key = { it.uid }, span = { if (it.uid == expanded) GridItemSpan(maxLineSpan) else GridItemSpan(1) }, contentType = { if (it.uid == expanded) 1 else 0 }) { m ->
                         val open = m.uid == expanded
                         val toggle = {
                             expanded = if (open) null else m.uid
                             if (!open) vm.loadPhotos(m.uid)
                         }
-                        Box(Modifier.gridItem(this)) {
+                        Box {
                             when {
                                 open -> Expanded(m, photos[m.uid].orEmpty(), toggle, { onOpen(m.uid) }, { onMessage(m.uid) })
                                 asList -> MemberRow(m, toggle)
@@ -250,11 +250,6 @@ fun MembersScreen(members: Members, onOpen: (String) -> Unit, onMessage: (String
     if (sheet) FilterSheet(filter, { vm.apply(it); sheet = false; focus.clearFocus() }) { sheet = false; focus.clearFocus() }
 }
 
-@Composable
-private fun Modifier.gridItem(scope: LazyGridItemScope): Modifier = with(scope) {
-    if (LocalEffects.current) animateItem(fadeInSpec = spring(stiffness = 600f), placementSpec = spring(stiffness = 500f, visibilityThreshold = androidx.compose.ui.unit.IntOffset(1, 1)), fadeOutSpec = null)
-    else this@gridItem
-}
 
 @Composable
 private fun Header(filter: MemberFilter, onApply: (MemberFilter) -> Unit, asList: Boolean, onToggleLayout: () -> Unit, onFilters: () -> Unit) {
@@ -293,13 +288,11 @@ private fun Header(filter: MemberFilter, onApply: (MemberFilter) -> Unit, asList
 @Composable
 private fun MemberTile(m: Member, onClick: () -> Unit) {
     val p = LocalPalette.current
-    val interaction = remember { MutableInteractionSource() }
     Box(
         Modifier
-            .pressScale(interaction)
             .aspectRatio(0.8f)
             .background(p.surface3)
-            .clickable(interaction, null, onClick = onClick)
+            .clickable(onClick = onClick)
             .clearAndSetSemantics { contentDescription = m.description(); stateDescription = "collapsed" },
     ) {
         AsyncImage(m.avatar, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)

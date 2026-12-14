@@ -1,5 +1,10 @@
 package tbn.app
 
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
 import tbn.design.windowBackground
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import tbn.design.motion
@@ -272,11 +277,14 @@ private fun NavBar(selected: Int, unread: Int, onSelect: (Int) -> Unit) {
             ) {
                 Box {
                     Box(Modifier.background(pill, CircleShape).padding(horizontal = 14.dp, vertical = 3.dp)) { Icon(t.icon, null, Modifier.size(22.dp), tint = tint) }
-                    if (t == Tab.Chats && unread > 0) Text(
-                        if (unread > 99) "99+" else "$unread",
-                        Modifier.align(Alignment.TopEnd).background(p.accent, CircleShape).padding(horizontal = 4.dp),
-                        color = p.onAccent, style = MaterialTheme.typography.labelSmall,
-                    )
+                    if (t == Tab.Chats) androidx.compose.animation.AnimatedVisibility(unread > 0, Modifier.align(Alignment.TopEnd), enter = scaleIn(motion()) + fadeIn(motion()), exit = scaleOut(motion()) + fadeOut(motion())) {
+                        androidx.compose.animation.AnimatedContent(
+                            if (unread > 99) "99+" else "$unread", label = "badge",
+                            transitionSpec = { (slideInVertically(motion()) { it / 2 } + fadeIn(motion())) togetherWith fadeOut(motion(120)) },
+                        ) { n ->
+                            Text(n, Modifier.background(p.accent, CircleShape).padding(horizontal = 4.dp), color = p.onAccent, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
                 }
                 Text(t.label, style = MaterialTheme.typography.labelSmall, color = if (on) p.text else p.textSecondary)
             }

@@ -1,5 +1,6 @@
 package tbn.feature.videos
 
+import androidx.compose.ui.draw.clip
 import tbn.design.Pushed
 import kotlinx.coroutines.Dispatchers
 import tbn.design.VideoView
@@ -208,7 +209,7 @@ fun VideosScreen(videos: Videos, mediaSourceFactory: MediaSource.Factory, onOpen
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(items, key = { it.uid }) { v -> VideoTile(v) { vm.play(v) } }
+                    items(items, key = { it.uid }, contentType = { 0 }) { v -> VideoTile(v) { vm.play(v) } }
                     if (error != null) item(span = { GridItemSpan(maxLineSpan) }) { ErrorState(error!!, vm::more) }
                 }
             }
@@ -220,14 +221,12 @@ fun VideosScreen(videos: Videos, mediaSourceFactory: MediaSource.Factory, onOpen
 @Composable
 private fun VideoTile(v: Video, onClick: () -> Unit) {
     val p = LocalPalette.current
-    val interaction = remember { MutableInteractionSource() }
     Column(
         Modifier
-            .pressScale(interaction)
-            .clickable(interaction, null, onClick = onClick)
+            .clickable(onClick = onClick)
             .clearAndSetSemantics { contentDescription = "${v.title.ifEmpty { "Video" }}, ${v.duration}, by ${v.userName} ${v.userAge}" },
     ) {
-        Box(Modifier.layer(Level.Card)) {
+        Box(Modifier.clip(RoundedCornerShape(8.dp))) {
             AsyncImage(v.thumb, null, Modifier.fillMaxWidth().aspectRatio(0.72f).background(p.media), contentScale = ContentScale.Crop)
             Text(
                 v.duration,

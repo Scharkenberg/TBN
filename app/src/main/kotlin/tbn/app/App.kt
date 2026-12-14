@@ -14,6 +14,7 @@ import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import coil3.ImageLoader
+import coil3.request.crossfade
 import kotlinx.coroutines.withContext
 import tbn.core.Storage
 import tbn.core.StorageItem
@@ -143,6 +144,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
     /** Sizes are explicit: memory 15 % of the app heap, disk 96 MB of the server's compressed WebP bytes. */
     override fun newImageLoader(context: Context) = ImageLoader.Builder(context)
         .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.15).build() }
+        .crossfade(120)
         .diskCache { DiskCache.Builder().directory(cacheDir.resolve("image_cache").toOkioPath()).maxSizeBytes(96L shl 20).build() }
         .components {
             add(StableImageKey)

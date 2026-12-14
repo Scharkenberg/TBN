@@ -208,7 +208,7 @@ fun MediaViewer(pages: List<MediaPage>, start: Int, mediaSources: (Boolean) -> M
         val pager = rememberPagerState(start) { pages.size }
         var zoomed by remember { mutableStateOf(false) }
         Box(Modifier.fillMaxSize().background(p.media)) {
-            HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoomed, beyondViewportPageCount = 0) { i ->
+            HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoomed, beyondViewportPageCount = 1) { i ->
                 val page = pages[i]
                 if (page.video) {
                     var url by remember { mutableStateOf<String?>(null) }
