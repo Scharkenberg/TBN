@@ -18,6 +18,8 @@ JNIEXPORT jlong JNICALL Java_tbn_feature_chat_Mp3_open(JNIEnv *env, jclass cls, 
     // 7 = LAME's fast mode; voice gains nothing audible from the slower psychoacoustic search.
     lame_set_quality(g, 7);
     lame_set_write_id3tag_automatic(g, 0);
+    // No Xing frame: it would be written as a silent first frame that is never rewritten.
+    lame_set_bWriteVbrTag(g, 0);
     if (lame_init_params(g) < 0) {
         lame_close(g);
         return 0;

@@ -9,11 +9,12 @@ import androidx.room.MapColumn
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
-import androidx.room.Transaction
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 import tbn.core.Conversation
+import tbn.core.ConversationHead
 import tbn.core.Message
 
 @Entity
@@ -30,14 +31,14 @@ data class ConversationEntity(
     val online: Boolean,
     val lastFromMe: Boolean,
     val lastRead: Boolean,
-    val flash: Boolean = false,
+    val flash: Boolean,
 )
 
-/** When a thread was last opened; kept apart so server upserts of the conversation row do not reset it. */
+/** Kept apart so server upserts of the conversation row do not reset it. */
 @Entity
 data class OpenedEntity(@PrimaryKey val uid: String, val at: Long)
 
-@Entity(indices = [Index("conversationUid", "date")])
+@Entity(indices = [Index("conversationUid", "id")])
 data class MessageEntity(
     @PrimaryKey val postId: String,
     val id: Long,
@@ -54,22 +55,22 @@ data class MessageEntity(
     val video: Boolean,
     val expiring: Boolean,
     val viewed: Boolean,
-    val audio: String = "",
-    val reacts: String = "",
-    val position: String = "",
+    val audio: String,
+    val reacts: String,
+    val location: String,
 )
 
-fun Conversation.entity() = ConversationEntity(uid, userUid, name, age, avatar, preview, lastMessageUid, lastDate, unread, online, lastFromMe, lastRead, flash)
-fun Message.entity() = MessageEntity(postId, id, conversationUid, senderUid, date, text, type, read, photoUrl, quote, deleted, mediaRef, video, expiring, viewed, audio, reacts, position)
-fun MessageEntity.core() = Message(id, conversationUid, senderUid, date, text, type, read, postId, photoUrl, quote, deleted, mediaRef, video, expiring, viewed, audio, reacts, position)
+fun Conversation.toEntity() = ConversationEntity(uid, userUid, name, age, avatar, preview, lastMessageUid, lastDate, unread, online, lastFromMe, lastRead, flash)
+fun Message.toEntity() = MessageEntity(postId, id, conversationUid, senderUid, date, text, type, read, photoUrl, quote, deleted, mediaRef, video, expiring, viewed, audio, reacts, location)
+fun MessageEntity.toMessage() = Message(id, conversationUid, senderUid, date, text, type, read, postId, photoUrl, quote, deleted, mediaRef, video, expiring, viewed, audio, reacts, location)
 
 @Dao
 interface ChatDao {
-    @Query("DELETE FROM ConversationEntity WHERE uid = :uid")
-    suspend fun deleteConversation(uid: String)
-
     @Query("SELECT * FROM ConversationEntity ORDER BY lastDate DESC")
     fun conversations(): Flow<List<ConversationEntity>>
+
+    @Query("SELECT * FROM ConversationEntity WHERE uid = :uid")
+    fun conversationFlow(uid: String): Flow<ConversationEntity?>
 
     @Query("SELECT uid, lastMessageUid FROM ConversationEntity")
     suspend fun lastMessageUids(): Map<@MapColumn("uid") String, @MapColumn("lastMessageUid") String>
@@ -86,9 +87,38 @@ interface ChatDao {
     @Query("UPDATE ConversationEntity SET unread = :unread, online = :online, lastDate = :lastDate WHERE uid = :uid AND (unread != :unread OR online != :online OR lastDate != :lastDate)")
     suspend fun updateHead(uid: String, unread: Int, online: Boolean, lastDate: Long)
 
-    /** One transaction, so observers see a single change; rows whose values match are not written. */
+    /** One transaction, one observer update. */
     @Transaction
-    suspend fun updateHeads(heads: List<tbn.core.ConversationHead>) = heads.forEach { updateHead(it.uid, it.unread, it.online, it.lastDate) }
+    suspend fun updateHeads(heads: List<ConversationHead>) = heads.forEach { updateHead(it.uid, it.unread, it.online, it.lastDate) }
+
+    @Query("SELECT uid FROM ConversationEntity WHERE uid NOT IN (:keep)")
+    suspend fun missing(keep: List<String>): List<String>
+
+    @Query("DELETE FROM ConversationEntity WHERE uid = :uid")
+    suspend fun deleteConversationRow(uid: String)
+
+    @Query("DELETE FROM MessageEntity WHERE conversationUid = :uid")
+    suspend fun deleteMessages(uid: String)
+
+    @Query("DELETE FROM OpenedEntity WHERE uid = :uid")
+    suspend fun deleteOpened(uid: String)
+
+    @Transaction
+    suspend fun deleteConversation(uid: String) {
+        deleteConversationRow(uid)
+        deleteMessages(uid)
+        deleteOpened(uid)
+    }
+
+    /** Drops conversations the server no longer lists. */
+    @Transaction
+    suspend fun keepOnly(uids: List<String>) = missing(uids).forEach { deleteConversation(it) }
+
+    @Query("UPDATE ConversationEntity SET unread = 0 WHERE uid = :uid")
+    suspend fun clearUnread(uid: String)
+
+    @Query("UPDATE ConversationEntity SET lastRead = 1 WHERE uid = :uid")
+    suspend fun markListRead(uid: String)
 
     @Upsert
     suspend fun opened(o: OpenedEntity)
@@ -97,32 +127,65 @@ interface ChatDao {
     @Query("DELETE FROM MessageEntity WHERE conversationUid NOT IN (SELECT uid FROM OpenedEntity WHERE at >= :before)")
     suspend fun pruneMessages(before: Long)
 
-    @Query("UPDATE ConversationEntity SET online = :online WHERE userUid = :userUid")
-    suspend fun setOnline(userUid: String, online: Boolean)
-
-    @Query("SELECT * FROM MessageEntity WHERE conversationUid = :uid ORDER BY date DESC, id DESC LIMIT :limit")
+    @Query("SELECT * FROM MessageEntity WHERE conversationUid = :uid ORDER BY id DESC LIMIT :limit")
     fun messages(uid: String, limit: Int): Flow<List<MessageEntity>>
 
+    @Query("SELECT * FROM MessageEntity WHERE conversationUid = :uid AND mediaRef != '' AND deleted = 0 ORDER BY id DESC")
+    suspend fun media(uid: String): List<MessageEntity>
+
+    @Query("SELECT COUNT(*) FROM MessageEntity WHERE conversationUid = :uid")
+    suspend fun count(uid: String): Int
+
+    @Query("SELECT * FROM MessageEntity WHERE conversationUid = :uid ORDER BY id DESC LIMIT 1")
+    suspend fun newest(uid: String): MessageEntity?
+
+    @Query("SELECT * FROM MessageEntity WHERE conversationUid = :uid ORDER BY id ASC LIMIT 1")
+    suspend fun oldest(uid: String): MessageEntity?
+
+    @Query("SELECT COUNT(*) FROM MessageEntity WHERE postId = :postId")
+    suspend fun has(postId: String): Int
+
+    @Query("DELETE FROM MessageEntity WHERE conversationUid = :uid AND id < :id")
+    suspend fun deleteOlder(uid: String, id: Long)
+
+    @Query("SELECT postId FROM MessageEntity WHERE postId IN (:postIds) AND viewed = 1")
+    suspend fun viewedAmong(postIds: List<String>): List<String>
+
     @Upsert
-    suspend fun upsertMessages(m: List<MessageEntity>)
+    suspend fun upsertRaw(m: List<MessageEntity>)
+
+    /** Server copies never lower a local "viewed". */
+    @Transaction
+    suspend fun upsertMessages(m: List<MessageEntity>) {
+        val viewed = viewedAmong(m.map { it.postId }).toSet()
+        upsertRaw(m.map { if (it.postId in viewed) it.copy(viewed = true) else it })
+    }
 
     @Query("UPDATE MessageEntity SET read = 1 WHERE conversationUid = :uid AND senderUid = :sender AND id <= :upTo")
     suspend fun markRead(uid: String, sender: String, upTo: Long)
 
     @Query("UPDATE MessageEntity SET viewed = 1 WHERE postId = :postId")
     suspend fun markViewed(postId: String)
+
+    @Query("UPDATE MessageEntity SET deleted = 1 WHERE postId = :postId")
+    suspend fun setDeleted(postId: String)
+
+    @Query("UPDATE MessageEntity SET reacts = :reacts WHERE postId = :postId")
+    suspend fun setReacts(postId: String, reacts: String)
 }
 
-@Database(entities = [ConversationEntity::class, MessageEntity::class, OpenedEntity::class], version = 6, exportSchema = false)
+@Database(entities = [ConversationEntity::class, MessageEntity::class, OpenedEntity::class], version = 7, exportSchema = false)
 abstract class ChatDb : RoomDatabase() {
     abstract fun dao(): ChatDao
 
     companion object {
+        const val NAME = "chat.db"
+
         @Volatile
         private var db: ChatDb? = null
 
         fun get(context: Context) = db ?: synchronized(this) {
-            db ?: Room.databaseBuilder(context.applicationContext, ChatDb::class.java, "chat.db").fallbackToDestructiveMigration(true).build().also { db = it }
+            db ?: Room.databaseBuilder(context.applicationContext, ChatDb::class.java, NAME).fallbackToDestructiveMigration(true).build().also { db = it }
         }
     }
 }

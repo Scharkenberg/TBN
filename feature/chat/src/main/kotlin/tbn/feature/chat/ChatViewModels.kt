@@ -1,83 +1,123 @@
 package tbn.feature.chat
 
+import java.io.File
+import java.util.Calendar
+import java.util.TimeZone
+import kotlin.math.abs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import tbn.core.Upload
-import tbn.core.friendly
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import tbn.core.AlbumItem
 import tbn.core.Albums
 import tbn.core.Chat
+import tbn.core.ChatEvent
+import tbn.core.Event
 import tbn.core.Presence
+import tbn.core.Profiles
+import tbn.core.Rejected
+import tbn.core.SiteError
+import tbn.core.Upload
+import tbn.core.friendly
+import tbn.core.myReaction
+import tbn.core.reactions
+import tbn.design.guarded
 
 private const val PAGE = 60
+private const val STALE_MS = 15_000L
 
-data class Pending(val id: Long, val text: String, val replyTo: MessageEntity?, val failed: Boolean = false)
+/** text, or the voice message file to send. */
+data class Pending(val id: Long, val text: String, val replyTo: MessageEntity?, val audio: File? = null, val failed: Boolean = false)
 
-/** Socket types that change the conversation list (flashes arrive as chat messages). */
-private val listEvents = setOf("chat_message_sent", "flash_sent", "chat_message_deleted")
+sealed interface ChatRow {
+    data class Msg(val m: MessageEntity, val self: Boolean, val firstOfGroup: Boolean, val lastOfGroup: Boolean, val time: String, val reacted: List<String>, val myReaction: Int) : ChatRow
+    data class Day(val t: Long) : ChatRow
+}
+
+fun dayOf(t: Long) = ((t + TimeZone.getDefault().getOffset(t)) / 86_400_000L).toInt()
+
+/** Newest first, with day separators; one Calendar for the whole list. */
+private fun rows(messages: List<MessageEntity>, me: String): List<ChatRow> {
+    val out = ArrayList<ChatRow>(messages.size + 8)
+    val days = IntArray(messages.size) { dayOf(messages[it].date) }
+    val c = Calendar.getInstance()
+    messages.forEachIndexed { i, m ->
+        fun joined(j: Int) = j in messages.indices && messages[j].senderUid == m.senderUid && days[j] == days[i] && abs(messages[j].date - m.date) < 5 * 60_000
+        c.timeInMillis = m.date
+        val h = c[Calendar.HOUR_OF_DAY]
+        val min = c[Calendar.MINUTE]
+        val time = "${if (h < 10) "0" else ""}$h:${if (min < 10) "0" else ""}$min"
+        val self = m.senderUid == me
+        val reacted = m.reacts.split(',').mapNotNull { id -> reactions.firstOrNull { it.first.toString() == id }?.second }
+        out += ChatRow.Msg(m, self, firstOfGroup = !joined(i + 1), lastOfGroup = !joined(i - 1), time = time, reacted = reacted, myReaction = myReaction(m.reacts, self))
+        if (i == messages.lastIndex || days[i + 1] != days[i]) out += ChatRow.Day(m.date)
+    }
+    return out
+}
 
 @OptIn(FlowPreview::class)
 class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao) : ViewModel() {
     val conversations = dao.conversations().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     val refreshing = MutableStateFlow(false)
     val error = MutableStateFlow<String?>(null)
+    private var refreshJob: Job? = null
+    private var again = false
+    private var lastRefresh = 0L
 
     init {
         refresh()
-        viewModelScope.launch(Dispatchers.Default) { chat.notifications().filter { it.type in listEvents }.debounce(400).collect { refresh() } }
-        viewModelScope.launch(Dispatchers.Default) { chat.connected.drop(1).filter { it }.collect { refresh() } }
+        viewModelScope.launch { chat.events.filter { it.type in setOf(Event.MESSAGE, Event.FLASH, Event.DELETED) }.debounce(400).collect { refresh() } }
+        viewModelScope.launch { chat.connected.drop(1).filter { it }.collect { refresh() } }
     }
 
-    fun archive(uid: String) = viewModelScope.launch(Dispatchers.Default) {
-        try {
-            chat.archive(uid)
-            dao.deleteConversation(uid)
-        } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
-            error.value = e.friendly()
-        }
+    fun archive(uid: String) = guarded(error) {
+        chat.archive(uid)
+        dao.deleteConversation(uid)
     }
 
     suspend fun resolve(userUid: String): String {
         dao.conversationWith(userUid)?.let { return it.uid }
         val uid = chat.openWith(userUid)
         val head = chat.heads().firstOrNull { it.uid == uid }
-        if (head != null) dao.upsertConversations(chat.cards(listOf(head)).map { it.entity() })
-        else dao.upsertConversations(listOf(ConversationEntity(uid, userUid, "", "", "", "", "", System.currentTimeMillis(), 0, false, false, false)))
+        if (head != null) dao.upsertConversations(chat.cards(listOf(head)).map { it.toEntity() })
+        else dao.upsertConversations(listOf(ConversationEntity(uid, userUid, "", "", "", "", "", System.currentTimeMillis(), 0, false, false, false, false)))
         return uid
     }
 
-    private var refreshJob: Job? = null
-    private var again = false
-
-    private var lastRefresh = 0L
-
-    /** On start: skips when a refresh finished moments ago (the list was just created or the app only blinked). */
+    /** Skips when a refresh runs or just finished. */
     fun refreshIfStale() {
-        if (System.currentTimeMillis() - lastRefresh > 15_000) refresh()
+        if (refreshJob?.isActive != true && System.currentTimeMillis() - lastRefresh > STALE_MS) refresh()
     }
 
-    /** Single flight: a refresh requested while one runs is folded into one more run afterwards. */
+    /** Single flight; a request during a run queues one more. */
     fun refresh() {
         if (refreshJob?.isActive == true) {
             again = true
             return
         }
         refreshing.value = true
-        refreshJob = viewModelScope.launch(Dispatchers.Default) {
+        refreshJob = viewModelScope.launch {
             do {
                 again = false
                 fetch()
@@ -88,209 +128,276 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao) :
     }
 
     private suspend fun fetch() {
-        run {
-            try {
-                val heads = chat.heads()
-                val cached = dao.lastMessageUids()
-                val (same, changed) = heads.partition { cached[it.uid] == it.lastMessageUid }
-                dao.updateHeads(same)
-                changed.chunked(30).forEach { batch -> dao.upsertConversations(chat.cards(batch).map { it.entity() }) }
-                error.value = null
-            } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                error.value = e.friendly()
-            }
+        try {
+            val heads = chat.heads()
+            dao.keepOnly(heads.map { it.uid })
+            val cached = dao.lastMessageUids()
+            val (same, changed) = heads.partition { cached[it.uid] == it.lastMessageUid }
+            dao.updateHeads(same)
+            if (changed.isNotEmpty()) dao.upsertConversations(chat.cards(changed).map { it.toEntity() })
+            error.value = null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error.value = e.friendly()
         }
     }
 }
 
-class ThreadViewModel(private val chat: Chat, private val albums: Albums, private val dao: ChatDao, private val uid: String) : ViewModel() {
+@OptIn(ExperimentalCoroutinesApi::class)
+class ThreadViewModel(
+    private val chat: Chat,
+    private val albums: Albums,
+    private val profiles: Profiles,
+    private val dao: ChatDao,
+    private val uid: String,
+) : ViewModel() {
     val myUid = chat.myUid
     private val window = MutableStateFlow(PAGE)
-
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    val messages = window.flatMapLatest { dao.messages(uid, it) }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-    val conversation = MutableStateFlow<ConversationEntity?>(null)
+    val rows = window.flatMapLatest { dao.messages(uid, it) }.map { rows(it, myUid) }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val conversation = dao.conversationFlow(uid).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     val presence = MutableStateFlow(Presence.Offline)
-    val hasMore = MutableStateFlow(false)
     val typing = MutableStateFlow(false)
     val busy = MutableStateFlow(false)
     val error = MutableStateFlow<String?>(null)
-    val privateAlbum = MutableStateFlow<List<AlbumItem>?>(null)
+    val notice = MutableStateFlow<String?>(null)
     val pending = MutableStateFlow<List<Pending>>(emptyList())
     val progress = MutableStateFlow<Float?>(null)
+    val privateAlbum = MutableStateFlow<List<AlbumItem>?>(null)
+    /** Shown, not stored. */
+    val translations = MutableStateFlow<Map<String, String>>(emptyMap())
+    val predefined = MutableStateFlow<List<Pair<String, String>>?>(null)
+    val favorite = MutableStateFlow<Boolean?>(null)
+    private var hasMore = false
     private var loadingOlder = false
     private var typingReset: Job? = null
     private var lastTypingSent = 0L
+    private val sendLock = Mutex()
+    /** Serialises fetches from socket events, reconnects, sends and starts. */
+    private val trigger = Channel<Unit>(Channel.CONFLATED)
 
-    init {
-        guarded {
-            val c = dao.conversation(uid) ?: run {
-                chat.heads().firstOrNull { it.uid == uid }?.let { h -> dao.upsertConversations(chat.cards(listOf(h)).map { it.entity() }) }
-                dao.conversation(uid)
-            } ?: throw tbn.core.SiteError("conversation not available")
-            conversation.value = c
-            dao.opened(OpenedEntity(uid, System.currentTimeMillis()))
+    private suspend fun userUid() = conversation.filterNotNull().first().userUid
+
+    /** Runs while the thread is on screen: read receipts and fetches happen only then. */
+    suspend fun live() = coroutineScope {
+        dao.opened(OpenedEntity(uid, System.currentTimeMillis()))
+        try {
+            if (dao.conversation(uid) == null) {
+                val head = chat.heads().firstOrNull { it.uid == uid } ?: throw SiteError("Chat not found")
+                dao.upsertConversations(chat.cards(listOf(head)).map { it.toEntity() })
+            }
             reload()
-            chat.notifications().filter { it.userUid == c.userUid }.collect { e ->
-                runCatching {
-                    when (e.type) {
-                        "chat_writing" -> showTyping()
-                        "chat_read" -> dao.markRead(uid, myUid, e.lastMessageId)
-                        "chat_short_read" -> dao.markViewed(e.postId)
-                        "chat_new_react" -> reload()
-                        else -> newer()
-                    }
-                }.onFailure { error.value = it.friendly() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error.value = e.friendly()
+        }
+        val user = userUid()
+        launch {
+            for (x in trigger) try {
+                newer()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error.value = e.friendly()
             }
         }
-        viewModelScope.launch(Dispatchers.Default) { chat.connected.drop(1).filter { it }.collect { runCatching { newer() } } }
+        launch { chat.connected.drop(1).filter { it }.collect { trigger.trySend(Unit) } }
+        chat.events.filter { it.userUid == user }.collect { handle(it) }
+    }
+
+    private suspend fun handle(e: ChatEvent) {
+        presence.value = Presence.Online
+        when (e.type) {
+            Event.WRITING -> showTyping()
+            Event.READ -> {
+                dao.markRead(uid, myUid, if (e.lastMessageId == 0L) Long.MAX_VALUE else e.lastMessageId)
+                dao.markListRead(uid)
+            }
+            Event.SHORT_READ -> dao.markViewed(e.postId)
+            Event.REACT -> if (e.postId.isNotEmpty()) dao.setReacts(e.postId, e.reacts.takeIf { it != "0,0" }.orEmpty())
+            Event.DELETED -> if (e.postId.isNotEmpty()) dao.setDeleted(e.postId) else trigger.trySend(Unit)
+            Event.MESSAGE, Event.FLASH -> trigger.trySend(Unit)
+        }
     }
 
     private suspend fun reload() {
-        val t = chat.base(uid)
-        dao.upsertMessages(t.messages.map { it.entity() })
-        hasMore.value = t.hasMore
-        presence.value = t.presence
+        val page = chat.base(uid)
+        val oldest = page.messages.minByOrNull { it.id }
+        // A gap between the cache and the newest page: drop the older cache instead of showing a silent hole.
+        if (oldest != null && dao.has(oldest.postId) == 0) dao.deleteOlder(uid, oldest.id)
+        dao.upsertMessages(page.messages.map { it.toEntity() })
+        dao.clearUnread(uid)
+        hasMore = page.hasMore
+        presence.value = page.presence
         error.value = null
-    }
-
-    private fun guarded(block: suspend () -> Unit) = viewModelScope.launch(Dispatchers.Default) {
-        try {
-            block()
-        } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
-            error.value = e.friendly()
-        }
     }
 
     private fun showTyping() {
         typing.value = true
         typingReset?.cancel()
-        typingReset = viewModelScope.launch(Dispatchers.Default) {
+        typingReset = viewModelScope.launch {
             delay(11_000)
             typing.value = false
         }
     }
 
     private suspend fun newer() {
-        val newest = messages.value.firstOrNull() ?: return reload()
-        val fresh = chat.newer(uid, newest.core())
+        val newest = dao.newest(uid) ?: return reload()
+        val fresh = chat.newer(uid, newest.toMessage())
         error.value = null
-        dao.upsertMessages(fresh.map { it.entity() })
+        dao.upsertMessages(fresh.map { it.toEntity() })
+        dao.clearUnread(uid)
         val incoming = fresh.filter { it.senderUid != myUid }
         if (incoming.isNotEmpty()) {
             typing.value = false
             presence.value = Presence.Online
-            chat.markRead(conversation.value!!.userUid, incoming.maxOf { it.id })
+            chat.markRead(userUid(), incoming.maxOf { it.id })
         }
     }
 
     fun older() {
-        if (loadingOlder || (!hasMore.value && messages.value.size < window.value)) return
+        if (loadingOlder) return
         loadingOlder = true
-        guarded {
+        guarded(error) {
             try {
-                if (messages.value.size >= window.value) {
-                    window.value += PAGE
-                    return@guarded
+                if (dao.count(uid) <= window.value) {
+                    if (!hasMore) return@guarded
+                    val oldest = dao.oldest(uid) ?: return@guarded
+                    val page = chat.previous(uid, oldest.toMessage())
+                    dao.upsertMessages(page.messages.map { it.toEntity() })
+                    hasMore = page.hasMore
                 }
-                val t = chat.previous(uid, messages.value.last().core())
-                dao.upsertMessages(t.messages.map { it.entity() })
                 window.value += PAGE
-                hasMore.value = t.hasMore
             } finally {
                 loadingOlder = false
             }
         }
     }
 
-    fun catchUp() {
-        if (conversation.value != null) guarded { newer() }
-    }
-
     fun onInput() {
-        val c = conversation.value ?: return
         val now = System.currentTimeMillis()
         if (presence.value != Presence.Online || now - lastTypingSent < 4000) return
         lastTypingSent = now
-        guarded { chat.typing(c.userUid) }
+        guarded(error) { chat.typing(userUid()) }
     }
 
     fun send(text: String, replyTo: MessageEntity?) = deliver(Pending(System.nanoTime(), text, replyTo))
 
-    fun retry(p: Pending) = deliver(p.copy(failed = false))
+    fun retry(p: Pending) {
+        if (!p.failed) return
+        deliver(p.copy(failed = false))
+    }
 
-    fun discard(p: Pending) = pending.update { l -> l.filter { it.id != p.id } }
+    fun discard(p: Pending) {
+        pending.update { l -> l.filter { it.id != p.id } }
+        p.audio?.delete()
+    }
 
-    private fun deliver(p: Pending) = viewModelScope.launch(Dispatchers.Default) {
+    private fun deliver(p: Pending) {
         pending.update { l -> l.filter { it.id != p.id } + p }
-        try {
-            chat.send(uid, conversation.value!!.userUid, p.text, p.replyTo?.core())
-            pending.update { l -> l.filter { it.id != p.id } }
-            runCatching { newer() }
-        } catch (e: Exception) {
-            pending.update { l -> l.map { if (it.id == p.id) it.copy(failed = true) else it } }
-        }
-    }
-
-    fun delete(m: MessageEntity) = guarded {
-        chat.delete(uid, conversation.value!!.userUid, m.core())
-        dao.upsertMessages(listOf(m.copy(deleted = true)))
-    }
-
-    suspend fun mediaUrl(m: MessageEntity): String {
-        val url = chat.mediaUrl(uid, conversation.value!!.userUid, m.core())
-        if (m.expiring && m.senderUid != myUid) dao.markViewed(m.postId)
-        return url
-    }
-
-    /** Translations are shown, not stored: the site translates on demand too. */
-    val translations = MutableStateFlow<Map<String, String>>(emptyMap())
-    val predefined = MutableStateFlow<List<Pair<String, String>>?>(null)
-
-    /** A reaction already on the message is taken back (react id 0), as the site's selected entry does. */
-    fun react(m: MessageEntity, id: Int) = guarded {
-        val on = m.reacts.split(',').contains("$id")
-        val reacts = chat.react(uid, conversation.value!!.userUid, m.core(), if (on) 0 else id)
-        dao.upsertMessages(listOf(m.copy(reacts = reacts)))
-    }
-
-    fun translate(m: MessageEntity) = guarded {
-        val t = chat.translate(uid, m.core(), m.senderUid == myUid)
-        translations.update { it + (m.postId to t) }
-    }
-
-    fun loadPredefined() {
-        if (predefined.value == null) guarded {
-            predefined.value = try {
-                chat.predefined()
-            } catch (e: tbn.core.SiteError) {
-                error.value = "The site does not offer predefined messages to this account"
-                emptyList()
+        viewModelScope.launch {
+            sendLock.withLock {
+                try {
+                    if (p.audio != null) chat.sendAudio(uid, userUid(), p.audio) else chat.send(uid, userUid(), p.text, p.replyTo?.toMessage())
+                    newer()
+                    pending.update { l -> l.filter { it.id != p.id } }
+                    p.audio?.delete()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // A timeout can come after the server accepted the message.
+                    val arrived = try {
+                        newer()
+                        p.audio == null && dao.newest(uid)?.let { it.senderUid == myUid && it.text == p.text } == true
+                    } catch (e2: Exception) {
+                        false
+                    }
+                    pending.update { l -> if (arrived) l.filter { it.id != p.id } else l.map { if (it.id == p.id) it.copy(failed = true) else it } }
+                    if (!arrived) error.value = e.friendly()
+                }
             }
         }
     }
 
-    suspend fun usePredefined(id: String) = chat.usePredefined(id, conversation.value!!.userUid)
+    fun delete(m: MessageEntity) = guarded(error) {
+        chat.delete(uid, userUid(), m.toMessage())
+        dao.setDeleted(m.postId)
+    }
 
-    fun sendPosition(lat: Double, lng: Double) = withBusy { chat.sendPosition(uid, conversation.value!!.userUid, lat, lng) }
+    fun archive(onDone: () -> Unit) = guarded(error) {
+        chat.archive(uid)
+        dao.deleteConversation(uid)
+        onDone()
+    }
 
-    fun sendAudio(file: java.io.File) = withBusy {
-        try {
-            chat.sendAudio(uid, conversation.value!!.userUid, file)
-        } finally {
-            file.delete()
+    fun block(onDone: () -> Unit) = guarded(error) {
+        profiles.block(userUid())
+        onDone()
+    }
+
+    fun report(type: String, message: String, mine: Boolean?) = guarded(error) {
+        profiles.report(userUid(), type, message, mine)
+        notice.value = "Report sent"
+    }
+
+    suspend fun media() = dao.media(uid)
+
+    fun toggleFavorite() = guarded(error) {
+        val on = profiles.toggleFavorite(userUid())
+        favorite.value = on
+        notice.value = if (on) "Added to favorites" else "Removed from favorites"
+    }
+
+    /** Taking back my own reaction sends 0. */
+    fun react(m: MessageEntity, id: Int, mine: Int) = guarded(error) {
+        val reacts = chat.react(uid, userUid(), m.toMessage(), if (mine == id) 0 else id)
+        dao.setReacts(m.postId, reacts.takeIf { it != "0,0" }.orEmpty())
+    }
+
+    fun translate(m: MessageEntity) = guarded(error) {
+        val t = chat.translate(uid, m.toMessage(), m.senderUid == myUid)
+        translations.update { it + (m.postId to t) }
+    }
+
+    fun loadPredefined() {
+        predefined.value = null
+        guarded(error) {
+            predefined.value = try {
+                chat.predefined()
+            } catch (e: Rejected) {
+                error.value = e.friendly()
+                null
+            }
         }
     }
 
-    fun loadAlbum() = guarded { privateAlbum.value = albums.albums().items.filter { it.private } }
+    suspend fun usePredefined(id: String) = chat.usePredefined(id, userUid())
 
-    fun sendFromAlbum(uids: List<String>, expiring: Boolean) = withBusy {
-        chat.sendMedia(uid, conversation.value!!.userUid, uids, expiring)
+    fun sendLocation(lat: Double, lng: Double) = withBusy { chat.sendLocation(uid, userUid(), lat, lng) }
+
+    fun sendAudio(file: File) = deliver(Pending(System.nanoTime(), "", null, audio = file))
+
+    suspend fun mediaUrl(m: MessageEntity): String = chat.mediaUrl(uid, userUid(), m.toMessage())
+
+    /** View-once counts as viewed only once it is on screen. */
+    fun shown(m: MessageEntity) {
+        if (!m.expiring || m.senderUid == myUid || m.viewed) return
+        guarded(error) {
+            dao.markViewed(m.postId)
+            chat.markViewed(userUid(), m.toMessage())
+        }
     }
 
-    /** The add call returns no id, so the new item is found by diffing the private album (as the site does). */
+    fun loadAlbum() {
+        privateAlbum.value = null
+        guarded(error) { privateAlbum.value = albums.albums().items.filter { it.private } }
+    }
+
+    fun sendFromAlbum(uids: List<String>, expiring: Boolean) = withBusy { chat.sendMedia(uid, userUid(), uids, expiring) }
+
+    /** The add call returns no id, so the new item is found by diffing the private album. */
     fun sendFromDevice(file: Upload, expiring: Boolean) = withBusy {
         val before = albums.albums().items.map { it.uid }.toSet()
         try {
@@ -299,14 +406,14 @@ class ThreadViewModel(private val chat: Chat, private val albums: Albums, privat
             progress.value = null
         }
         val added = albums.albums().items.filter { it.private && it.uid !in before }.map { it.uid }
-        chat.sendMedia(uid, conversation.value!!.userUid, added, expiring)
+        chat.sendMedia(uid, userUid(), added, expiring)
     }
 
-    private fun withBusy(block: suspend () -> Unit) = guarded {
+    private fun withBusy(block: suspend () -> Unit) = guarded(error) {
         busy.value = true
         try {
             block()
-            newer()
+            trigger.trySend(Unit)
         } finally {
             busy.value = false
         }

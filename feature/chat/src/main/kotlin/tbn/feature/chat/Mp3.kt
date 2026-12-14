@@ -10,8 +10,7 @@ import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** LAME 3.100 through JNI (libtbmp3.so), loaded the first time a voice message is recorded. */
-@androidx.annotation.Keep
+/** LAME via JNI (libtbmp3.so). */
 internal object Mp3 {
     init {
         System.loadLibrary("tbmp3")
@@ -23,15 +22,12 @@ internal object Mp3 {
     @JvmStatic external fun close(handle: Long)
 }
 
-/** 44.1 kHz is the one rate every device must record; mono 64 kbit/s CBR matches the site's .mp3 voice messages at half their size. */
+/** 44.1 kHz: the one rate every device records. 64 kbit/s mono CBR. */
 private const val RATE = 44_100
 private const val KBPS = 64
-private const val MAX_SECONDS = 300
+const val MAX_SECONDS = 300
 
-/**
- * Microphone straight to MP3: PCM16 mono from AudioRecord is encoded in 100 ms blocks on one audio-priority thread and written
- * as it comes, so nothing larger than a block is held and there is no intermediate WAV. Starts on construction.
- */
+/** Mic to MP3 in 100 ms blocks on one thread; starts on construction. */
 @SuppressLint("MissingPermission")
 internal class Mp3Recorder(private val file: File) {
     private val block = RATE / 10
@@ -46,7 +42,7 @@ internal class Mp3Recorder(private val file: File) {
     @Volatile private var failure: Throwable? = null
 
     private val worker = Thread({
-        Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
+        Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
         try {
             val pcm = ByteBuffer.allocateDirect(block * 2).order(ByteOrder.nativeOrder())
             // LAME's documented worst case for one call: 1.25 × samples + 7200 bytes.
@@ -74,8 +70,6 @@ internal class Mp3Recorder(private val file: File) {
         }
     }, "mp3")
 
-    private var released = false
-
     init {
         if (started) worker.start() else release()
     }
@@ -94,11 +88,7 @@ internal class Mp3Recorder(private val file: File) {
         file.delete()
     }
 
-    /** Once only: a second lame_close would free the encoder twice. */
-    @Synchronized
     private fun release() {
-        if (released) return
-        released = true
         record.release()
         if (handle != 0L) Mp3.close(handle)
     }
