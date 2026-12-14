@@ -1,5 +1,6 @@
 package tbn.app
 
+import java.io.File
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -57,7 +58,7 @@ private const val MESSAGES = "messages"
 private const val SERVICE = "live"
 private const val KEY_REPLY = "reply"
 private const val GROUP = "chats"
-private val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+private val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).setRequiresBatteryNotLow(true).build()
 private val checking = Mutex()
 
 fun scheduleSync(context: Context) {
@@ -73,15 +74,18 @@ fun scheduleSync(context: Context) {
     )
 }
 
-fun scheduleBurst(context: Context) {
+/** Checks 2, 4 and 8 minutes after leaving the app ([restart]) or after a new message (kept if a burst already runs, so chains never stack or re-arm endlessly). */
+fun scheduleBurst(context: Context, restart: Boolean = true) {
     val step = { minutes: Long -> OneTimeWorkRequestBuilder<SyncWorker>().setInitialDelay(minutes, TimeUnit.MINUTES).setConstraints(network).build() }
-    WorkManager.getInstance(context).beginUniqueWork("burst", ExistingWorkPolicy.REPLACE, step(2)).then(step(4)).then(step(8)).enqueue()
+    WorkManager.getInstance(context).beginUniqueWork("burst", if (restart) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP, step(2)).then(step(4)).then(step(8)).enqueue()
 }
 
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val app = applicationContext as App
-        if (app.site.session.myUid.isEmpty() && !app.site.resume(active = false)) return Result.success()
+        // Nothing to show when notifications are off; nothing to check when signed out.
+        if (!NotificationManagerCompat.from(app).areNotificationsEnabled()) return Result.success()
+        if (app.site.session.myUid.isEmpty() && (!File(app.filesDir, "uid").exists() || !app.site.resume(active = false))) return Result.success()
         checkAndNotify(app)
         return Result.success()
     }
@@ -105,7 +109,7 @@ suspend fun checkAndNotify(app: App) = checking.withLock {
     if (!first && !inForeground && counters.comments > prefs.getInt("comments", 0)) showCount(app, "comments", if (counters.comments == 1) "New testimonial" else "${counters.comments} new testimonials")
     if (!first && !inForeground && counters.videoComments > prefs.getInt("vcomments", 0)) showCount(app, "vcomments", if (counters.videoComments == 1) "New comment on your video" else "${counters.videoComments} new comments on your videos")
     prefs.edit().clear().putBoolean("init", true).putInt("visits", counters.visits).putInt("comments", counters.comments).putInt("vcomments", counters.videoComments).apply { counters.unread.forEach { (uid, n) -> putInt(uid, n) } }.apply()
-    if (fresh.isNotEmpty() && !app.live.value) scheduleBurst(app)
+    if (fresh.isNotEmpty() && !app.live.value) scheduleBurst(app, restart = false)
 }
 
 private suspend fun avatar(context: Context, url: String): IconCompat? {

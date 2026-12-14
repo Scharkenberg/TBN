@@ -126,9 +126,14 @@ class Socket(private val s: Session) {
         lastPing = System.currentTimeMillis()
         watchdog?.cancel()
         watchdog = scope.launch {
+            // Sleeps until the ping deadline instead of waking every few seconds (matters with Live messages and the screen off).
             while (isActive && webSocket === ws) {
-                delay(5_000)
-                if (System.currentTimeMillis() - lastPing > windowMs) {
+                val left = lastPing + windowMs - System.currentTimeMillis()
+                if (left > 0) {
+                    delay(left + 1_000)
+                    continue
+                }
+                run {
                     s.log?.invoke("SOCKET no ping for ${windowMs} ms, dropping")
                     webSocket.cancel()
                     gone(webSocket)

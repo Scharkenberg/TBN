@@ -74,7 +74,7 @@ fun LocationScreen(account: Account, onBack: () -> Unit) {
             city = prefs.city
         } else status = "Location permission denied"
     }
-    LaunchedEffect(Unit) { run { display = account.locationDisplay() } }
+    LaunchedEffect(Unit) { run { display = account.locationDisplay().also { prefs.display = it } } }
     Column(Modifier.fillMaxSize().background(p.background)) {
         TopBar("Location", onBack)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = Space.lg, end = Space.lg, bottom = Space.lg + LocalBottomInset.current)) {
@@ -104,7 +104,7 @@ fun LocationScreen(account: Account, onBack: () -> Unit) {
             Column(Modifier.fillMaxWidth().layer(Level.Card).padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.md)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                     displays.forEach { (mode, label) ->
-                        Pill(display == mode, label, { display = mode; run { account.setLocationDisplay(mode) } },
+                        Pill(display == mode, label, { display = mode; prefs.display = mode; run { account.setLocationDisplay(mode) } },
                             icon = when (mode) { "real" -> Icons.Rounded.GpsFixed; "approximative" -> Icons.Rounded.BlurOn; else -> Icons.Rounded.VisibilityOff })
                     }
                 }

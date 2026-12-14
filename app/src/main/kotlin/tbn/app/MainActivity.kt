@@ -1,5 +1,9 @@
+@file:OptIn(kotlinx.coroutines.FlowPreview::class)
+
 package tbn.app
 
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
@@ -240,10 +244,14 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             site.socket.start()
-            launch { site.chat.notifications().filter { it.type == "chat_message_sent" || it.type == "flash_sent" }.collect { runCatching { unread = site.chat.counters(active = true).chat } } }
-            while (true) {
-                runCatching { unread = site.chat.counters(active = true).chat }
-                delay(90_000)
+            runCatching { unread = site.chat.counters(active = true).chat }
+            launch { site.chat.notifications().filter { it.type == "chat_message_sent" || it.type == "flash_sent" }.debounce(1_000).collect { runCatching { unread = site.chat.counters(active = true).chat } } }
+            // Poll only while the socket is down; when subscribed, events drive the badge.
+            site.socket.connected.collectLatest { up ->
+                while (!up) {
+                    delay(90_000)
+                    runCatching { unread = site.chat.counters(active = true).chat }
+                }
             }
         }
     }

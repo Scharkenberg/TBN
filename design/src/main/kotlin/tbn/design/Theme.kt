@@ -74,7 +74,7 @@ private val LightPlain = Palette(
     border = Color(0xFFD6D6DB), text = Color(0xFF18181B), textSecondary = Color(0xFF52525B),
     accent = Color(0xFF27272A), onAccent = Color.White, accentSoft = Color(0xFFE4E4E7),
     online = Color(0xFF15803D), recent = Color(0xFFA16207), offline = Color(0xFF71717A), error = Color(0xFFB91C1C),
-    bubbleSelf = Color(0xFFE9E9EC), bubbleOther = Color(0xFFFFFFFF), shadow = 2.dp, glassAlpha = 0.86f,
+    bubbleSelf = Color(0xFFE9E9EC), bubbleOther = Color(0xFFFFFFFF), shadow = 4.dp, glassAlpha = 0.97f,
 )
 
 private val LightColorful = Palette(
@@ -83,7 +83,7 @@ private val LightColorful = Palette(
     border = Color(0xFFD8D4DC), text = Color(0xFF17151A), textSecondary = Color(0xFF57525E),
     accent = Color(0xFFD1193E), onAccent = Color.White, accentSoft = Color(0xFFFCE4EA),
     online = Color(0xFF16A34A), recent = Color(0xFFA16207), offline = Color(0xFF8B8792), error = Color(0xFFB91C1C),
-    bubbleSelf = Color(0xFFFBE1E7), bubbleOther = Color(0xFFFFFFFF), shadow = 2.dp, glassAlpha = 0.84f,
+    bubbleSelf = Color(0xFFFBE1E7), bubbleOther = Color(0xFFFFFFFF), shadow = 4.dp, glassAlpha = 0.97f,
 )
 
 private val LightSolarized = Palette(
@@ -92,7 +92,7 @@ private val LightSolarized = Palette(
     border = Color(0xFFD3C9AE), text = Color(0xFF073642), textSecondary = Color(0xFF4F6369),
     accent = Color(0xFFB42825), onAccent = Color(0xFFFDF6E3), accentSoft = Color(0xFFF5DDD0),
     online = Color(0xFF5F6E00), recent = Color(0xFF8A6800), offline = Color(0xFF66736F), error = Color(0xFFB42825),
-    bubbleSelf = Color(0xFFF3E3C3), bubbleOther = Color(0xFFFDF6E3), shadow = 1.dp, glassAlpha = 0.88f,
+    bubbleSelf = Color(0xFFF3E3C3), bubbleOther = Color(0xFFFDF6E3), shadow = 3.dp, glassAlpha = 0.97f,
 )
 
 private val DarkSolarized = Palette(
@@ -101,7 +101,7 @@ private val DarkSolarized = Palette(
     border = Color(0xFF235664), text = Color(0xFFEEE8D5), textSecondary = Color(0xFFADB9B9),
     accent = Color(0xFFEF6A65), onAccent = Color(0xFF002B36), accentSoft = Color(0xFF3B2A2C),
     online = Color(0xFF859900), recent = Color(0xFFB58900), offline = Color(0xFF839496), error = Color(0xFFF47B76),
-    bubbleSelf = Color(0xFF1C4A55), bubbleOther = Color(0xFF073642), shadow = 1.dp, glassAlpha = 0.86f,
+    bubbleSelf = Color(0xFF1C4A55), bubbleOther = Color(0xFF073642), shadow = 1.dp, glassAlpha = 0.97f,
 )
 
 private val DarkColorful = Palette(
@@ -110,7 +110,7 @@ private val DarkColorful = Palette(
     border = Color(0xFF33333B), text = Color(0xFFF4F4F5), textSecondary = Color(0xFFA1A1AA),
     accent = Color(0xFFE11D48), onAccent = Color.White, accentSoft = Color(0xFF3A1621),
     online = Color(0xFF34D399), recent = Color(0xFFFBBF24), offline = Color(0xFF8B8B94), error = Color(0xFFF87171),
-    bubbleSelf = Color(0xFF3B1622), bubbleOther = Color(0xFF1D1D22), shadow = 1.dp, glassAlpha = 0.82f,
+    bubbleSelf = Color(0xFF3B1622), bubbleOther = Color(0xFF1D1D22), shadow = 1.dp, glassAlpha = 0.97f,
 )
 
 private val DarkAmoled = Palette(
@@ -119,7 +119,7 @@ private val DarkAmoled = Palette(
     border = Color(0xFF26262B), text = Color(0xFFFAFAFA), textSecondary = Color(0xFFA1A1AA),
     accent = Color(0xFFE11D48), onAccent = Color.White, accentSoft = Color(0xFF2A0D16),
     online = Color(0xFF34D399), recent = Color(0xFFFBBF24), offline = Color(0xFF8B8B94), error = Color(0xFFF87171),
-    bubbleSelf = Color(0xFF2E0F19), bubbleOther = Color(0xFF111113), shadow = 0.dp, glassAlpha = 0.8f,
+    bubbleSelf = Color(0xFF2E0F19), bubbleOther = Color(0xFF111113), shadow = 0.dp, glassAlpha = 0.97f,
 )
 
 private fun paletteFor(choice: ThemeChoice, systemDark: Boolean, oled: Boolean) = when (choice) {

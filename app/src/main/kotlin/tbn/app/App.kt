@@ -3,6 +3,8 @@ package tbn.app
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -112,8 +114,14 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
                 if (!live.value) scheduleBurst(this@App)
             }
         })
+        // Reconnects only while a network is up; losing it stops the backoff loop, regaining it restarts at 2 s.
+        val network = MutableStateFlow(false)
+        getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(n: Network) { network.value = true }
+            override fun onLost(n: Network) { network.value = false }
+        })
         scope.launch {
-            combine(foreground, live, site.socket.connected) { fg, lv, up -> (fg || lv) to up }.collectLatest { (wanted, up) ->
+            combine(foreground, live, site.socket.connected, network) { fg, lv, up, net -> (fg || lv) to (up || !net) }.collectLatest { (wanted, up) ->
                 if (wanted && site.session.myUid.isNotEmpty()) {
                     var wait = 2_000L
                     while (!site.socket.connected.value) {

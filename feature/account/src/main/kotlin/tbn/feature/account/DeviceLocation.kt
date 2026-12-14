@@ -24,6 +24,10 @@ class LocationPrefs(context: Context) {
     var updated: Long
         get() = prefs.getLong("updated", 0)
         set(v) = prefs.edit().putLong("updated", v).apply()
+    /** Last known map display mode; "ghost" means the position is never sent. */
+    var display: String
+        get() = prefs.getString("display", "")!!
+        set(v) = prefs.edit().putString("display", v).apply()
 }
 
 fun hasLocationPermission(context: Context) =
@@ -48,9 +52,10 @@ suspend fun deviceLocation(context: Context): Location? {
 
 suspend fun syncDeviceLocation(context: Context, account: Account, force: Boolean = false) {
     val prefs = LocationPrefs(context)
-    if (!prefs.system || !hasLocationPermission(context)) return
+    if (!prefs.system || prefs.display == "ghost" || !hasLocationPermission(context)) return
     if (!force && System.currentTimeMillis() - prefs.updated < 15 * 60_000) return
     val l = deviceLocation(context) ?: return
+    if ((context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) android.util.Log.d("TBN", "LOCATION sent (foreground start, ≥15 min since last)")
     prefs.city = account.updateGeoloc(l.latitude, l.longitude, l.accuracy)
     prefs.updated = System.currentTimeMillis()
 }

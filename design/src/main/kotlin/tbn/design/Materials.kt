@@ -44,7 +44,7 @@ fun Modifier.layer(level: Level, shape: Shape = androidx.compose.material3.Mater
         Level.Overlay -> p.surface3
     }
     return this
-        .shadow(p.shadow * level.step, shape, clip = false, ambientColor = p.media.copy(alpha = 0.18f), spotColor = p.media.copy(alpha = 0.22f))
+        .shadow(p.shadow * level.step, shape, clip = false, ambientColor = p.media.copy(alpha = 0.14f), spotColor = p.media.copy(alpha = 0.16f))
         .then(if (border) Modifier.border(1.dp, p.border, shape) else Modifier)
         .background(surface, shape)
         .clip(shape)
