@@ -26,7 +26,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.compose.ui.window.Dialog
 import androidx.media3.exoplayer.source.MediaSource
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
@@ -37,6 +36,7 @@ import tbn.core.Photo
 import tbn.core.Presence
 import tbn.core.Profile
 import tbn.core.Profiles
+import tbn.core.SiteError
 import tbn.core.friendly
 import tbn.design.*
 
@@ -116,6 +116,10 @@ class ProfileViewModel(private val profiles: Profiles, private val uid: String) 
 
     suspend fun videoUrl(photo: Photo) = profiles.videoUrl(photo)
 
+    /** What Save downloads: the MP4, or the gallery's full-size photo, never the shown fallback. */
+    suspend fun fullUrl(photo: Photo): String = if (photo.video) profiles.videoUrl(photo)
+    else (large.value ?: profiles.largePhotos(uid).also { large.value = it })[photo.uid] ?: throw SiteError("Not available")
+
     fun loadLarge() {
         if (large.value == null) guarded(error) { large.value = profiles.largePhotos(uid) }
     }
@@ -183,11 +187,9 @@ private fun ProfileTopBar(vm: ProfileViewModel, pr: Profile?, onBack: () -> Unit
     var sharing by remember { mutableStateOf(false) }
     if (sharing) LaunchedEffect(Unit) {
         try {
-            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, vm.shareLink()), null))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            vm.error.value = e.friendly()
+            attempt({ vm.error.value = it }) {
+                context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, vm.shareLink()), null))
+            }
         } finally {
             sharing = false
         }
@@ -309,9 +311,11 @@ private fun Viewer(vm: ProfileViewModel, pr: Profile, start: Int, mediaSources: 
     val error by vm.error.collectAsStateWithLifecycle()
     val l = large
     when {
-        l != null -> MediaViewer(pr.photos.map { MediaPage(l[it.uid] ?: it.url, it.video) }, start, mediaSources, onDismiss, resolveVideo = { vm.videoUrl(pr.photos[it]) })
-        error != null -> MediaViewer(pr.photos.map { MediaPage(it.url, it.video) }, start, mediaSources, onDismiss, resolveVideo = { vm.videoUrl(pr.photos[it]) })
-        else -> Dialog(onDismiss) { Progress() }
+        l != null || error != null -> MediaViewer(
+            pr.photos.map { MediaPage(l?.get(it.uid) ?: it.url, it.video) }, start, mediaSources, onDismiss,
+            resolveVideo = { vm.videoUrl(pr.photos[it]) }, saveUrl = { vm.fullUrl(pr.photos[it]) },
+        )
+        else -> LoadingDialog(onDismiss)
     }
 }
 

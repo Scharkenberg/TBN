@@ -193,7 +193,7 @@ private fun PlayerScreen(vm: VideosViewModel, v: Video, sources: MediaSource.Fac
     val error by vm.error.collectAsStateWithLifecycle()
     var reporting by remember { mutableStateOf(false) }
     var full by rememberSaveable { mutableStateOf(false) }
-    val save = rememberSaveMedia()
+    val save = rememberSaveMedia { vm.notice.value = it }
     val p = LocalPalette.current
     val player = source?.let { url -> rememberPlayer(url, sources) { MediaItem.Builder().setUri(url).setCustomCacheKey(v.uuid).build() } }
     FullScreen(full)

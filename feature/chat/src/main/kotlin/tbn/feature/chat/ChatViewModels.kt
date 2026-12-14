@@ -42,6 +42,7 @@ import tbn.core.Upload
 import tbn.core.friendly
 import tbn.core.myReaction
 import tbn.core.reactions
+import tbn.design.attempt
 import tbn.design.guarded
 
 private const val PAGE = 60
@@ -134,7 +135,7 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, t
     }
 
     private suspend fun fetch() {
-        try {
+        attempt({ error.value = it }) {
             val heads = chat.heads()
             dao.keepOnly(heads.map { it.uid })
             val cached = dao.lastMessageUids()
@@ -142,10 +143,6 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, t
             dao.updateHeads(same)
             if (changed.isNotEmpty()) dao.upsertConversations(chat.cards(changed).map { it.toEntity() })
             error.value = null
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            error.value = e.friendly()
         }
     }
 }
@@ -188,26 +185,16 @@ class ThreadViewModel(
     /** Runs while the thread is on screen: read receipts and fetches happen only then. */
     suspend fun live() = coroutineScope {
         dao.opened(OpenedEntity(uid, System.currentTimeMillis()))
-        try {
+        attempt({ error.value = it }) {
             if (dao.conversation(uid) == null) {
                 val head = chat.heads().firstOrNull { it.uid == uid } ?: throw SiteError("Chat not found")
                 dao.upsertConversations(chat.cards(listOf(head)).map { it.toEntity() })
             }
             reload()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            error.value = e.friendly()
         }
         val user = userUid()
         launch {
-            for (x in trigger) try {
-                newer()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                error.value = e.friendly()
-            }
+            for (x in trigger) attempt({ error.value = it }) { newer() }
         }
         launch { chat.connected.drop(1).filter { it }.collect { trigger.trySend(Unit) } }
         chat.events.filter { it.userUid == user }.collect { handle(it) }
@@ -305,24 +292,22 @@ class ThreadViewModel(
         pending.update { l -> l.filter { it.id != p.id } + p }
         viewModelScope.launch {
             sendLock.withLock {
-                try {
+                var failure: String? = null
+                attempt({ failure = it }) {
                     if (p.audio != null) chat.sendAudio(uid, userUid(), p.audio) else chat.send(uid, userUid(), p.text, p.replyTo?.toMessage())
                     newer()
                     pending.update { l -> l.filter { it.id != p.id } }
                     p.audio?.delete()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    // A timeout can come after the server accepted the message.
-                    val arrived = try {
-                        newer()
-                        p.audio == null && dao.newest(uid)?.let { it.senderUid == myUid && it.text == p.text } == true
-                    } catch (e2: Exception) {
-                        false
-                    }
-                    pending.update { l -> if (arrived) l.filter { it.id != p.id } else l.map { if (it.id == p.id) it.copy(failed = true) else it } }
-                    if (!arrived) error.value = e.friendly()
                 }
+                val message = failure ?: return@withLock
+                // A timeout can come after the server accepted the message.
+                var arrived = false
+                attempt({}) {
+                    newer()
+                    arrived = p.audio == null && dao.newest(uid)?.let { it.senderUid == myUid && it.text == p.text } == true
+                }
+                pending.update { l -> if (arrived) l.filter { it.id != p.id } else l.map { if (it.id == p.id) it.copy(failed = true) else it } }
+                if (!arrived) error.value = message
             }
         }
     }

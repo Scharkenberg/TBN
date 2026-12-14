@@ -84,13 +84,9 @@ class MembersViewModel(private val members: Members) : ViewModel() {
         if (uid in photos.value) return
         photos.update { it + (uid to emptyList()) }
         viewModelScope.launch {
-            try {
+            attempt({ photos.update { it - uid } }) {
                 val list = members.photos(uid)
                 photos.update { it + (uid to list) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                photos.update { it - uid }
             }
         }
     }
@@ -134,7 +130,8 @@ fun MembersScreen(members: Members, onOpen: (String) -> Unit, onMessage: (String
         val l = items
         val e = error
         if (l != null && e != null) ErrorState(e, vm.pager::retry)
-        PullToRefreshBox(pulled && loading, {
+        // One spinner: the pull indicator over a list, the page spinner when there is none.
+        PullToRefreshBox(pulled && loading && !l.isNullOrEmpty(), {
             pulled = true
             vm.pager.refresh()
         }, Modifier.fillMaxSize()) {
@@ -292,7 +289,7 @@ private fun MemberRow(m: Member, onClick: () -> Unit) {
             if (m.presentation.isNotEmpty()) Text(m.presentation, style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
-    HorizontalDivider(Modifier.padding(start = 76.dp), 0.5.dp, p.border)
+    Divider(76.dp)
 }
 
 @Composable

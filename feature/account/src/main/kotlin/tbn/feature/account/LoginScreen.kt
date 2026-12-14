@@ -48,14 +48,12 @@ fun LoginScreen(account: Account, onDone: () -> Unit) {
         error = null
         scope.launch {
             try {
-                account.login(email.trim(), password)
-                // Ends the autofill session as a successful sign-in, so password managers offer to save the pair.
-                if (Build.VERSION.SDK_INT >= 26) context.getSystemService(AutofillManager::class.java)?.commit()
-                onDone()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                error = e.friendly()
+                attempt({ error = it }) {
+                    account.login(email.trim(), password)
+                    // Ends the autofill session as a successful sign-in, so password managers offer to save the pair.
+                    if (Build.VERSION.SDK_INT >= 26) context.getSystemService(AutofillManager::class.java)?.commit()
+                    onDone()
+                }
             } finally {
                 busy = false
             }

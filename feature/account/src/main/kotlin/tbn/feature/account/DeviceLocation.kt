@@ -16,8 +16,11 @@ import tbn.core.Account
 private const val FIX_MAX_AGE_MS = 10 * 60_000L
 private const val SYNC_EVERY_MS = 15 * 60_000L
 
+/** The location preferences file; the app clears it on sign-out. */
+const val LOCATION_PREFS = "location"
+
 class LocationPrefs(context: Context) {
-    private val prefs = context.getSharedPreferences("location", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences(LOCATION_PREFS, Context.MODE_PRIVATE)
     /** Off until the user picks the device location. */
     var system: Boolean
         get() = prefs.getBoolean("system", false)

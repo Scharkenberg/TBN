@@ -30,21 +30,17 @@ fun FormScreen(title: String, load: suspend () -> List<Field>, save: suspend (Ma
     var saved by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var discard by remember { mutableStateOf(false) }
-    var attempt by remember { mutableIntStateOf(0) }
+    var tries by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val dirty = fields != null && values.toMap() != initial
-    LaunchedEffect(attempt) {
+    LaunchedEffect(tries) {
         error = null
-        try {
+        attempt({ error = it }) {
             val f = load()
             f.forEach { values[it.name] = it.value }
             initial = values.toMap()
             fields = f
             onValues(initial)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            error = e.friendly()
         }
     }
     fun submit() {
@@ -57,18 +53,16 @@ fun FormScreen(title: String, load: suspend () -> List<Field>, save: suspend (Ma
         error = null
         scope.launch {
             try {
-                save(values.filterKeys { !it.endsWith(CONFIRM) })
-                list.filter { it.secret }.forEach {
-                    values[it.name] = ""
-                    values.remove(it.name + CONFIRM)
+                attempt({ error = it }) {
+                    save(values.filterKeys { !it.endsWith(CONFIRM) })
+                    list.filter { it.secret }.forEach {
+                        values[it.name] = ""
+                        values.remove(it.name + CONFIRM)
+                    }
+                    initial = values.toMap()
+                    onValues(initial)
+                    saved = true
                 }
-                initial = values.toMap()
-                onValues(initial)
-                saved = true
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                error = e.friendly()
             } finally {
                 busy = false
             }
@@ -82,7 +76,7 @@ fun FormScreen(title: String, load: suspend () -> List<Field>, save: suspend (Ma
         val list = fields
         val e = error
         when {
-            list == null && e != null -> ErrorState(e, { attempt++ })
+            list == null && e != null -> ErrorState(e, { tries++ })
             list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Progress() }
             else -> Column(
                 Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())

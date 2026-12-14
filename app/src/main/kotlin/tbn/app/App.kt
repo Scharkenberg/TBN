@@ -11,6 +11,8 @@ import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import okhttp3.Request
 import tbn.design.MediaKind
+import tbn.design.UI_PREFS
+import tbn.feature.account.LOCATION_PREFS
 import android.net.ConnectivityManager
 import android.net.Network
 import android.util.Log
@@ -58,8 +60,8 @@ import tbn.feature.chat.ChatDb
 import tbn.site.Site
 
 private const val LOG_TAG = "TBN"
-private const val UI_PREFS = "ui"
 private const val LIVE = "live"
+private const val MAP_TILES = "maptiles.theblowers.com"
 
 private object StableImageKey : Interceptor {
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
@@ -86,7 +88,16 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
     val online: StateFlow<Boolean> = network
 
     /** No HTTP disk cache: Coil, Media3 and MapLibre keep their own. */
-    private val mediaClient by lazy { site.session.client.newBuilder().cache(null).build() }
+    private val mediaClient by lazy {
+        site.session.client.newBuilder().cache(null)
+            // The tile server marks tiles and glyphs short-lived, so MapLibre revalidated them on every start; a week is fine for them.
+            .addNetworkInterceptor { chain ->
+                val r = chain.proceed(chain.request())
+                if (chain.request().url.host != MAP_TILES || !r.isSuccessful) r
+                else r.newBuilder().header("Cache-Control", "max-age=604800").removeHeader("Expires").removeHeader("Pragma").build()
+            }
+            .build()
+    }
 
     private val videoCache by lazy { SimpleCache(File(cacheDir, "video"), LeastRecentlyUsedCacheEvictor(128L shl 20), StandaloneDatabaseProvider(this)) }
 
@@ -268,7 +279,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
         withContext(Dispatchers.IO) {
             ChatDb.get(this@App).clearAllTables()
             getSharedPreferences(SYNC_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
-            getSharedPreferences("location", Context.MODE_PRIVATE).edit().clear().commit()
+            getSharedPreferences(LOCATION_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
             // Caches with an open owner are cleared through it; everything else in the cache folder goes.
             cacheDir.listFiles()?.filter { it.name !in setOf("video", "http", "image_cache") }?.forEach { it.deleteRecursively() }
             videoCache.keys.toList().forEach(videoCache::removeResource)

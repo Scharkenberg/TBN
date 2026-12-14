@@ -92,6 +92,11 @@ suspend fun memberPhotos(s: Session, uid: String): List<Photo> =
     s.post("api/medias/get_photos_list", "action" to "v5_get_photos_list", "user_uid" to uid).getValue("list").decode<List<PhotoJson>>()
         .map { Photo(it.uid, it.path, it.type == "video") }
 
+/** The gallery popin's full-size ("large") signed URLs by photo uid; [query] as the site sends it, e.g. "uid=self&type=private". */
+suspend fun largePhotos(s: Session, query: String): Map<String, String> =
+    Jsoup.parse(s.get("version5/popins/user_galerie.php?$query")).select("[data-uid][data-filePath]")
+        .associate { it.attr("data-uid") to it.attr("data-filePath") }
+
 suspend fun videoSource(s: Session, uuid: String): String =
     Jsoup.parseBodyFragment(s.post("api/videos/get_html_player", "action" to "video_getHTMLplayer", "uuid" to uuid).str("html"))
         .selectFirst("video source").need("Video").attr("src")

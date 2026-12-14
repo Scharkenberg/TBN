@@ -40,9 +40,8 @@ class SiteProfiles(private val s: Session, private val socket: Socket) : Profile
 
     override suspend fun videoUrl(photo: Photo): String = videoSource(s, Regex("video-thumb/([A-Za-z0-9-]+)_").need(photo.url, "Video"))
 
-    override suspend fun largePhotos(uid: String): Map<String, String> =
-        Jsoup.parse(s.get("version5/popins/user_galerie.php?uid=$uid")).select("[data-uid][data-filePath]")
-            .associate { it.attr("data-uid") to it.attr("data-filePath") }
+    /** The photo list names the avatar "profile"; the popin lists it first under its file uid. */
+    override suspend fun largePhotos(uid: String) = largePhotos(s, "uid=$uid").let { m -> m.values.firstOrNull()?.let { m + ("profile" to it) } ?: m }
 
     private suspend fun flashForm(uid: String) = Jsoup.parse(s.get("version5/popins/confirm_flash.php?uid=$uid"))
 

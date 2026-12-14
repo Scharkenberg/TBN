@@ -63,7 +63,6 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.*
-import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import androidx.core.os.CancellationSignal
@@ -133,11 +132,7 @@ fun ThreadScreen(
         opening = true
         scope.launch {
             try {
-                viewing = Viewing(MediaPage(vm.mediaUrl(m), m.video), m.expiring, m)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                vm.error.value = e.friendly()
+                attempt({ vm.error.value = it }) { viewing = Viewing(MediaPage(vm.mediaUrl(m), m.video), m.expiring, m) }
             } finally {
                 opening = false
             }
@@ -235,7 +230,7 @@ private fun MessageList(
     val translations by vm.translations.collectAsStateWithLifecycle()
     val name = vm.conversation.collectAsStateWithLifecycle().value?.name.orEmpty()
     // One saver for the list: a menu's own would go when the menu closes, mid-download.
-    val save = rememberSaveMedia()
+    val save = rememberSaveMedia { vm.notice.value = it }
     val p = LocalPalette.current
     val list = rememberLazyListState()
     OnNearEnd(list, 5, vm::older)
@@ -489,13 +484,12 @@ private fun Composer(vm: ThreadViewModel, initialText: String, replyTo: MessageE
     var showPredefined by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
     var location by remember { mutableStateOf<Location?>(null) }
-    fun granted(permission: String) = context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
     fun locate() = scope.launch {
         location = currentLocation(context)
         if (location == null) vm.error.value = "No location yet"
     }
-    val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) recording = true else vm.error.value = "Microphone access needed" }
-    val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) locate() else vm.error.value = "Location access needed" }
+    val mic = rememberPermission(Manifest.permission.RECORD_AUDIO) { vm.error.value = "Microphone access needed" }
+    val coarse = rememberPermission(Manifest.permission.ACCESS_COARSE_LOCATION) { vm.error.value = "Location access needed" }
     val pickDevice = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u ->
         if (u != null) scope.launch { vm.sendFromDevice(withContext(Dispatchers.IO) { context.uploadOf(u) }, expiring) }
     }
@@ -528,9 +522,9 @@ private fun Composer(vm: ThreadViewModel, initialText: String, replyTo: MessageE
                         vm.loadAlbum()
                         showAlbum = true
                     })
-                    MenuItem("Voice message", null, pick { if (granted(Manifest.permission.RECORD_AUDIO)) recording = true else askMic.launch(Manifest.permission.RECORD_AUDIO) })
+                    MenuItem("Voice message", null, pick { mic { recording = true } })
                     MenuItem("Send location", null, pick {
-                        if (granted(Manifest.permission.ACCESS_COARSE_LOCATION)) locate() else askLocation.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                        coarse { locate() }
                     })
                     MenuItem("Quick replies", null, pick {
                         vm.loadPredefined()
@@ -565,13 +559,7 @@ private fun Composer(vm: ThreadViewModel, initialText: String, replyTo: MessageE
     if (showPredefined) PredefinedPicker(vm, { showPredefined = false }) { id ->
         showPredefined = false
         scope.launch {
-            try {
-                text += vm.usePredefined(id)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                vm.error.value = e.friendly()
-            }
+            attempt({ vm.error.value = it }) { text += vm.usePredefined(id) }
         }
     }
     if (recording) Recorder(vm) { recording = false }
@@ -597,22 +585,16 @@ private suspend fun currentLocation(context: Context): Location? {
     }
 }
 
-/** Title, loading, empty line or [content]; the one frame for the thread's pickers. */
+/** Loading, empty line or [content] inside the shared dialog frame; the thread's pickers. */
 @Composable
-private fun <T> PickerDialog(title: String, items: List<T>?, empty: String, onDismiss: () -> Unit, action: @Composable () -> Unit = {}, content: @Composable (List<T>) -> Unit) {
-    val p = LocalPalette.current
-    Dialog(onDismiss) {
-        Column(Modifier.holdFocus().fillMaxWidth().layer(Level.Overlay, PanelShape).padding(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, Modifier.weight(1f).padding(Space.xs), style = MaterialTheme.typography.titleMedium)
-                action()
-            }
-            when {
-                items == null -> Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { Progress(small = true) }
-                items.isEmpty() -> Text(empty, Modifier.padding(Space.lg), color = p.textSecondary)
-                else -> content(items)
-            }
-        }
+private fun <T> PickerDialog(
+    title: String, items: List<T>?, empty: String, onDismiss: () -> Unit,
+    confirm: String? = null, confirmEnabled: Boolean = true, onConfirm: () -> Unit = {}, content: @Composable (List<T>) -> Unit,
+) = TbnDialog(title, onDismiss, confirm, onConfirm, confirmEnabled = confirmEnabled, dismiss = "Close") {
+    when {
+        items == null -> Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { Progress(small = true) }
+        items.isEmpty() -> Text(empty, color = LocalPalette.current.textSecondary)
+        else -> content(items)
     }
 }
 
@@ -648,9 +630,10 @@ private fun AlbumPicker(vm: ThreadViewModel, onDismiss: () -> Unit, onSend: (Lis
     val p = LocalPalette.current
     val selected = remember { mutableStateListOf<String>() }
     LaunchedEffect(error) { if (error != null && items == null) onDismiss() }
-    PickerDialog("Private album", items, "No private media", onDismiss, action = {
-        TbnTextButton({ onSend(selected.toList()) }, enabled = selected.isNotEmpty()) { Text(if (selected.isEmpty()) "Send" else "Send ${selected.size}") }
-    }) { list ->
+    PickerDialog(
+        "Private album", items, "No private media", onDismiss,
+        confirm = if (selected.isEmpty()) "Send" else "Send ${selected.size}", confirmEnabled = selected.isNotEmpty(), onConfirm = { onSend(selected.toList()) },
+    ) { list ->
         TileGrid(list, { it.uid }) { item ->
             val on = item.uid in selected
             AsyncImage(

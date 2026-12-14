@@ -20,7 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -29,12 +29,12 @@ import kotlinx.coroutines.withContext
 import tbn.core.AlbumData
 import tbn.core.AlbumItem
 import tbn.core.Albums
-import tbn.core.friendly
+import tbn.core.SiteError
 import tbn.design.*
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun AlbumsScreen(albums: Albums, onBack: () -> Unit) {
+fun AlbumsScreen(albums: Albums, mediaSources: (Boolean) -> MediaSource.Factory, onBack: () -> Unit) {
     val p = LocalPalette.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -46,7 +46,8 @@ fun AlbumsScreen(albums: Albums, onBack: () -> Unit) {
     var deleting by remember { mutableStateOf<AlbumItem?>(null) }
     var viewing by remember { mutableStateOf<AlbumItem?>(null) }
     var uploadPrivate by rememberSaveable { mutableStateOf(false) }
-    var attempt by remember { mutableIntStateOf(0) }
+    var tries by remember { mutableIntStateOf(0) }
+    var large by remember { mutableStateOf<Map<String, String>?>(null) }
     // The site rotates in place under the same thumbnail URL; a fragment gives the image cache a new key.
     var rotated by remember { mutableStateOf(emptyMap<String, Long>()) }
     fun run(block: suspend () -> Unit) {
@@ -55,27 +56,18 @@ fun AlbumsScreen(albums: Albums, onBack: () -> Unit) {
         error = null
         scope.launch {
             try {
-                block()
-                data = albums.albums()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                error = e.friendly()
+                attempt({ error = it }) {
+                    block()
+                    data = albums.albums()
+                    large = null
+                }
             } finally {
                 busy = false
                 progress = null
             }
         }
     }
-    LaunchedEffect(attempt) {
-        try {
-            data = albums.albums()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            error = e.friendly()
-        }
-    }
+    LaunchedEffect(tries) { attempt({ error = it }) { data = albums.albums() } }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) run {
             progress = 0f
@@ -92,7 +84,7 @@ fun AlbumsScreen(albums: Albums, onBack: () -> Unit) {
         when {
             d == null && e != null -> ErrorState(e, {
                 error = null
-                attempt++
+                tries++
             })
             d == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Progress() }
             else -> {
@@ -117,7 +109,7 @@ fun AlbumsScreen(albums: Albums, onBack: () -> Unit) {
                         items(d.items.filter { it.private == private }, key = { it.uid }) { item ->
                             Box(
                                 Modifier.aspectRatio(1f).background(p.media, CardShape)
-                                    .combinedClickable(onClick = { if (item.video) menu = item else viewing = item }, onLongClick = { menu = item }),
+                                    .combinedClickable(onClick = { viewing = item }, onLongClick = { menu = item }),
                             ) {
                                 AsyncImage(thumb(item), if (item.video) "Video" else "Photo", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                                 if (item.video) Icon(Icons.Rounded.PlayArrow, null, Modifier.align(Alignment.Center).background(p.scrim, CircleShape), tint = p.onMedia)
@@ -154,7 +146,19 @@ fun AlbumsScreen(albums: Albums, onBack: () -> Unit) {
         })
     }
     viewing?.let { item ->
-        val photos = data?.items.orEmpty().filter { !it.video && it.private == item.private }
-        MediaViewer(photos.map { MediaPage(thumb(it), false) }, photos.indexOf(item).coerceAtLeast(0), { DefaultMediaSourceFactory(context) }, { viewing = null })
+        // Full-size URLs of the own album (public and private) before the viewer opens; the thumbnail only if that fails.
+        var failed by remember { mutableStateOf(false) }
+        LaunchedEffect(item) { if (large == null) attempt({ failed = true }) { large = albums.largePhotos() } }
+        val l = large
+        if (l == null && !failed) return@let LoadingDialog { viewing = null }
+        val section = data?.items.orEmpty().filter { it.private == item.private }
+        MediaViewer(
+            section.map { MediaPage(l?.get(it.uid) ?: thumb(it), it.video) }, section.indexOf(item).coerceAtLeast(0), mediaSources, { viewing = null },
+            resolveVideo = { albums.videoUrl(section[it]) },
+            saveUrl = { i ->
+                val it = section[i]
+                if (it.video) albums.videoUrl(it) else (large ?: albums.largePhotos().also { m -> large = m })[it.uid] ?: throw SiteError("Not available")
+            },
+        )
     }
 }

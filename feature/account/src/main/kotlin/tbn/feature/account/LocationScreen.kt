@@ -34,12 +34,10 @@ fun LocationScreen(account: Account, onBack: () -> Unit) {
         busy = true
         error = null
         try {
-            block()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            onFail()
-            error = e.friendly()
+            attempt({
+                onFail()
+                error = it
+            }) { block() }
         } finally {
             busy = false
         }
@@ -53,12 +51,8 @@ fun LocationScreen(account: Account, onBack: () -> Unit) {
         if (!syncDeviceLocation(context, account, force = true)) error = "No location yet"
         city = prefs.city
     }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) useDevice() else error = "Location access needed"
-    }
-    fun pickDevice() {
-        if (hasLocationPermission(context)) useDevice() else ask.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
-    }
+    val coarse = rememberPermission(Manifest.permission.ACCESS_COARSE_LOCATION) { error = "Location access needed" }
+    fun pickDevice() = coarse { useDevice() }
     LaunchedEffect(Unit) { run { display = account.locationDisplay().also { prefs.display = it } } }
     Column(Modifier.fillMaxSize().background(p.background)) {
         TopBar("Location", onBack, loading = busy)

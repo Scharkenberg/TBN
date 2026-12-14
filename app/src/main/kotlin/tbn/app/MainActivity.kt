@@ -199,12 +199,12 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
         tab = t
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-    val uiPrefs = remember { context.getSharedPreferences("ui", Context.MODE_PRIVATE) }
+    val notifications = rememberPermission(Manifest.permission.POST_NOTIFICATIONS) {}
+    val uiPrefs = remember { context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE) }
     fun askNotificationsOnce(force: Boolean = false) {
         if (Build.VERSION.SDK_INT < 33 || (!force && uiPrefs.getBoolean(ASKED_NOTIFICATIONS, false))) return
         uiPrefs.edit().putBoolean(ASKED_NOTIFICATIONS, true).apply()
-        askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        notifications {}
     }
     LaunchedEffect(Unit) {
         askNotificationsOnce()
@@ -256,7 +256,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                             Tab.Members -> MembersScreen(site.members, openProfile, openChat, showFavorites)
                             Tab.Chats -> ChatScreen(site.chat, site.albums, site.profiles, app::mediaSources, chatWith, { chatWith = null }, pendingShare.value, { pendingShare.value = null }, openProfile)
                             Tab.Settings -> SettingsScreen(
-                                site, site.albums, app, BuildConfig.VERSION_NAME, live,
+                                site, site.albums, app::mediaSources, app, BuildConfig.VERSION_NAME, live,
                                 onLive = {
                                     if (it) askNotificationsOnce(force = true)
                                     app.setLive(it)

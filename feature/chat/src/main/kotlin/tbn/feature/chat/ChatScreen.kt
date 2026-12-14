@@ -62,14 +62,8 @@ fun ChatScreen(
     LaunchedEffect(openWith) {
         if (openWith != null) {
             initialText = ""
-            open = try {
-                list.resolve(openWith.userUid)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                list.error.value = e.friendly()
-                null
-            }
+            open = null
+            attempt({ list.error.value = it }) { open = list.resolve(openWith.userUid) }
             onOpenWithUsed()
         }
     }
@@ -133,8 +127,8 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
                 IconAction(Icons.Rounded.MarkChatUnread, if (unreadOnly) "All" else "Unread", { unreadOnly = !unreadOnly }, tint = if (unreadOnly) p.accent else p.textSecondary)
             }
         }
-        // No pull indicator on first load.
-        PullToRefreshBox(refreshing && items != null, vm::refresh, Modifier.fillMaxSize()) {
+        // One spinner: the pull indicator over a list, the page spinner when there is none.
+        PullToRefreshBox(refreshing && !list.isNullOrEmpty(), vm::refresh, Modifier.fillMaxSize()) {
             when {
                 list.isNullOrEmpty() && refreshing -> Progress(Modifier.align(Alignment.Center))
                 list.isNullOrEmpty() && error != null -> Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {

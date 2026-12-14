@@ -82,6 +82,15 @@ suspend fun main(args: Array<String>) {
             File(dir, rest[1]).writeText(s.get(rest[0]))
             println("saved ${rest[0]} → captures/${rest[1]}")
         }
+        "album" -> {
+            val items = site.albums.albums().items
+            val large = site.albums.largePhotos()
+            items.forEach { println("${it.uid} private=${it.private} video=${it.video} uuid=${it.videoUuid} large=${large[it.uid]?.substringBefore('?')?.substringAfterLast('/') ?: "-"}") }
+            println("large entries: ${large.size}")
+            val profileLarge = site.profiles.largePhotos(s.myUid)
+            site.profiles.profile(s.myUid).photos.forEach { println("profile ${it.uid} video=${it.video} large=${profileLarge[it.uid]?.substringBefore('?')?.substringAfterLast('/') ?: "-"} thumb=${it.url.substringBefore('?').substringAfterLast('/')}") }
+            println("profile large keys: ${profileLarge.keys.take(3)}")
+        }
         "post" -> {
             val raw = s.postRaw(rest[0], rest.drop(1).map { it.substringBefore('=') to it.substringAfter('=') })
             File(dir, "last.json").writeText(raw)

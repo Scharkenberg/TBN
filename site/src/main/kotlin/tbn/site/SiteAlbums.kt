@@ -19,14 +19,19 @@ private const val CHUNK = 1 shl 20
 
 class SiteAlbums(private val s: Session) : Albums {
     @Serializable
-    private class Item(val uid: String, val thumbnail: String, val type: String)
+    private class Item(val uid: String, val thumbnail: String, val type: String, val video_uuid: String = "")
 
     override suspend fun albums(): AlbumData {
         val r = s.post("actions.php", "action" to "v5_getAlbumsDatas")
         fun list(key: String, private: Boolean) = r.getValue(key).decode<List<Item>>().filter { it.uid.isNotEmpty() }
-            .map { AlbumItem(it.uid, it.thumbnail, it.type == "video", private) }
+            .map { AlbumItem(it.uid, it.thumbnail, it.video_uuid.isNotEmpty(), private, it.video_uuid) }
         return AlbumData(r.str("avatar_uid"), list("photos_public", false) + list("photos_private", true))
     }
+
+    override suspend fun videoUrl(item: AlbumItem) = videoSource(s, item.videoUuid)
+
+    /** The own album as the album page opens it: public and private separately. */
+    override suspend fun largePhotos() = largePhotos(s, "uid=self&type=public") + largePhotos(s, "uid=self&type=private")
 
     private suspend fun fileAction(action: String, uid: String) {
         s.post("actions.php", "action" to action, "file_uid" to uid).done()

@@ -115,7 +115,8 @@ private val DarkAmoled = Palette(
     bubbleSelf = Color(0xFF2E0F19), bubbleOther = Color(0xFF111113), shadow = 0.dp,
 )
 
-private const val PREFS = "ui"
+/** The app's UI preferences file: theme, effects, layout, colorblind, Live and notification prompts. */
+const val UI_PREFS = "ui"
 private const val THEME = "theme"
 
 /** System follows the device, with the black palette on OLED panels. */
@@ -142,7 +143,7 @@ fun isOledPanel(context: Context): Boolean {
 
 /** The concrete theme the window shows before Compose draws. */
 fun launchTheme(context: Context): ThemeChoice {
-    val choice = ThemeChoice.valueOf(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(THEME, ThemeChoice.System.name)!!)
+    val choice = ThemeChoice.valueOf(context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE).getString(THEME, ThemeChoice.System.name)!!)
     val dark = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     return concrete(choice, dark, isOledPanel(context))
 }
@@ -202,7 +203,7 @@ private val TbnShapes = Shapes(
 
 /** Look and layout preferences; every setter persists. */
 class UiPrefs(context: Context) {
-    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
     var choice by mutableStateOf(ThemeChoice.valueOf(prefs.getString(THEME, ThemeChoice.System.name)!!))
         private set
     var effects by mutableStateOf(prefs.getBoolean("effects", true))
@@ -255,9 +256,10 @@ fun TbnTheme(content: @Composable () -> Unit) {
     SideEffect {
         val window = (view.context as Activity).window
         window.setBackgroundDrawable(ColorDrawable(p.background.toArgb()))
-        // Below API 29 the edge-to-edge scrim follows the system night mode, not the app theme.
+        // Below API 29 the edge-to-edge scrim follows the system night mode, not the app theme. Dark nav icons exist only
+        // from API 26, so a light theme there gets the text colour as the bar, keeping the white buttons visible.
         @Suppress("DEPRECATION")
-        if (Build.VERSION.SDK_INT < 29) window.navigationBarColor = p.background.toArgb()
+        if (Build.VERSION.SDK_INT < 29) window.navigationBarColor = (if (Build.VERSION.SDK_INT < 26 && !p.dark) p.text else p.background).toArgb()
         WindowCompat.getInsetsController(window, view).run {
             isAppearanceLightStatusBars = !p.dark
             isAppearanceLightNavigationBars = !p.dark

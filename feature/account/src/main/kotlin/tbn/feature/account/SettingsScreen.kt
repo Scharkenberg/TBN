@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import androidx.media3.exoplayer.source.MediaSource
 import tbn.core.Account
 import tbn.core.Albums
 import tbn.core.ListKind
@@ -48,6 +49,7 @@ private fun Body(content: @Composable ColumnScope.() -> Unit) = Column(
 fun SettingsScreen(
     account: Account,
     albums: Albums,
+    mediaSources: (Boolean) -> MediaSource.Factory,
     storage: Storage,
     version: String,
     live: Boolean,
@@ -70,14 +72,10 @@ fun SettingsScreen(
     var signOut by remember { mutableStateOf(false) }
     fun run(onFail: () -> Unit = {}, block: suspend () -> Unit) = scope.launch {
         error = null
-        try {
-            block()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        attempt({
             onFail()
-            error = e.friendly()
-        }
+            error = it
+        }) { block() }
     }
     /** Shows the change at once and rolls it back on failure. */
     fun set(v: Boolean, show: (Boolean?) -> Unit, save: suspend (Boolean) -> Unit) {
@@ -159,7 +157,7 @@ fun SettingsScreen(
         when (pg) {
             Page.Edit -> FormScreen("Edit profile", account::profileForm, account::saveProfile) { page = null }
             Page.SiteSettings -> FormScreen("Site settings", account::settingsForm, account::saveSettings, { v -> v["daltonien"]?.let { prefs.setColorblind(it == "1") } }) { page = null }
-            Page.Albums -> AlbumsScreen(albums) { page = null }
+            Page.Albums -> AlbumsScreen(albums, mediaSources) { page = null }
             Page.Location -> LocationScreen(account) { page = null }
             Page.Theme -> ThemeScreen { page = null }
             Page.Delete -> DeleteAccountScreen(account, { page = null }, onSignOut)
@@ -207,12 +205,10 @@ private fun DeleteAccountScreen(account: Account, onBack: () -> Unit, onDeleted:
                     error = null
                     scope.launch {
                         try {
-                            account.deleteAccount(reason.trim())
-                            onDeleted()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            error = e.friendly()
+                            attempt({ error = it }) {
+                                account.deleteAccount(reason.trim())
+                                onDeleted()
+                            }
                         } finally {
                             busy = false
                         }

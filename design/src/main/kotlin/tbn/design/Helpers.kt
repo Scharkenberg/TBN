@@ -1,6 +1,10 @@
 package tbn.design
 
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.*
 import androidx.lifecycle.ViewModel
@@ -14,16 +18,21 @@ import kotlinx.coroutines.launch
 import tbn.core.Member
 import tbn.core.friendly
 
-/** Runs [block] on the main thread; a failure (not a cancellation) lands in [error], which is cleared first. */
-fun ViewModel.guarded(error: MutableStateFlow<String?>, block: suspend CoroutineScope.() -> Unit): Job = viewModelScope.launch {
-    error.value = null
+/** The one failure handler: a cancellation goes on, any other failure becomes its user message. */
+suspend fun attempt(onError: (String) -> Unit, block: suspend () -> Unit) {
     try {
         block()
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        error.value = e.friendly()
+        onError(e.friendly())
     }
+}
+
+/** Runs [block] on the main thread; a failure (not a cancellation) lands in [error], which is cleared first. */
+fun ViewModel.guarded(error: MutableStateFlow<String?>, block: suspend CoroutineScope.() -> Unit): Job = viewModelScope.launch {
+    error.value = null
+    attempt({ error.value = it }) { block() }
 }
 
 /**
@@ -70,18 +79,16 @@ class Pager<T>(
         loading.value = true
         error.value = null
         try {
-            if (reset) {
-                uids = ids()
-                next = 0
+            attempt({ error.value = it }) {
+                if (reset) {
+                    uids = ids()
+                    next = 0
+                }
+                val slice = uids.subList(next, minOf(next + batch, uids.size))
+                val page = if (slice.isEmpty()) emptyList() else cards(slice)
+                next += slice.size
+                items.update { old -> ((if (reset) emptyList() else old.orEmpty()) + page).distinctBy(key) }
             }
-            val slice = uids.subList(next, minOf(next + batch, uids.size))
-            val page = if (slice.isEmpty()) emptyList() else cards(slice)
-            next += slice.size
-            items.update { old -> ((if (reset) emptyList() else old.orEmpty()) + page).distinctBy(key) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            error.value = e.friendly()
         } finally {
             loading.value = false
         }
@@ -90,21 +97,36 @@ class Pager<T>(
 
 /** Calls [action] when the last visible item is within [n] of the end. */
 @Composable
-fun OnNearEnd(state: LazyGridState, n: Int, action: () -> Unit) {
+private fun OnNearEnd(key: Any, last: () -> Int, total: () -> Int, n: Int, action: () -> Unit) {
     val current = rememberUpdatedState(action)
-    LaunchedEffect(state) {
-        snapshotFlow { state.layoutInfo.let { (it.visibleItemsInfo.lastOrNull()?.index ?: -1) to it.totalItemsCount } }
-            .collect { (last, total) -> if (total > 0 && last >= total - n) current.value() }
+    LaunchedEffect(key) {
+        snapshotFlow { last() to total() }.collect { (l, t) -> if (t > 0 && l >= t - n) current.value() }
     }
 }
 
 @Composable
-fun OnNearEnd(state: LazyListState, n: Int, action: () -> Unit) {
-    val current = rememberUpdatedState(action)
-    LaunchedEffect(state) {
-        snapshotFlow { state.layoutInfo.let { (it.visibleItemsInfo.lastOrNull()?.index ?: -1) to it.totalItemsCount } }
-            .collect { (last, total) -> if (total > 0 && last >= total - n) current.value() }
+fun OnNearEnd(state: LazyGridState, n: Int, action: () -> Unit) =
+    OnNearEnd(state, { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }, { state.layoutInfo.totalItemsCount }, n, action)
+
+@Composable
+fun OnNearEnd(state: LazyListState, n: Int, action: () -> Unit) =
+    OnNearEnd(state, { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }, { state.layoutInfo.totalItemsCount }, n, action)
+
+/** The one way to ask for a runtime permission: runs [onGranted] at once when held, after the prompt when granted. */
+@Composable
+fun rememberPermission(permission: String, onDenied: () -> Unit): (onGranted: () -> Unit) -> Unit {
+    val context = LocalContext.current
+    val pending = remember { arrayOfNulls<() -> Unit>(1) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) pending[0]?.invoke() else onDenied()
+        pending[0] = null
+    }
+    return { onGranted ->
+        if (context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) onGranted()
+        else {
+            pending[0] = onGranted
+            ask.launch(permission)
+        }
     }
 }
-
 fun Member.description() = listOf(name, age, city, presence.label().lowercase()).filter { it.isNotEmpty() }.joinToString(", ")

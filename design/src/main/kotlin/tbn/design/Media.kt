@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -30,6 +31,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -204,7 +207,10 @@ fun VideoView(player: ExoPlayer, modifier: Modifier = Modifier, fullscreen: Bool
 
 class MediaPage(val url: String, val video: Boolean)
 
-/** [cache] false keeps view-once media out of every cache and off screenshots; [onShown] fires once a page is visible. */
+/**
+ * [cache] false keeps view-once media out of every cache and off screenshots; [onShown] fires once a page is visible.
+ * [saveUrl] gives the largest variant the site offers for a page, which is what Save downloads.
+ */
 @Composable
 fun MediaViewer(
     pages: List<MediaPage>,
@@ -214,14 +220,27 @@ fun MediaViewer(
     cache: Boolean = true,
     onShown: () -> Unit = {},
     resolveVideo: suspend (Int) -> String = { pages[it].url },
+    saveUrl: suspend (Int) -> String = { if (pages[it].video) resolveVideo(it) else pages[it].url },
 ) {
     val p = LocalPalette.current
     val secure = if (cache) SecureFlagPolicy.Inherit else SecureFlagPolicy.SecureOn
     Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, securePolicy = secure)) {
         val pager = rememberPagerState(start) { pages.size }
-        val save = rememberSaveMedia()
+        var notice by remember { mutableStateOf<String?>(null) }
+        val save = rememberSaveMedia { notice = it }
         var zoomed by remember { mutableStateOf(false) }
-        Box(Modifier.fillMaxSize().background(p.media)) {
+        // Its own window: dark bars with light icons over the media colour; nothing is drawn under them.
+        val view = LocalView.current
+        SideEffect {
+            val window = ((view as? DialogWindowProvider) ?: (view.parent as? DialogWindowProvider))?.window ?: return@SideEffect
+            @Suppress("DEPRECATION")
+            if (Build.VERSION.SDK_INT < 29) window.navigationBarColor = p.media.toArgb()
+            WindowCompat.getInsetsController(window, view).run {
+                isAppearanceLightStatusBars = false
+                isAppearanceLightNavigationBars = false
+            }
+        }
+        Box(Modifier.fillMaxSize().background(p.media).safeDrawingPadding()) {
             HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoomed, beyondViewportPageCount = 1) { i ->
                 val page = pages[i]
                 val label = if (pages.size > 1) "${if (page.video) "Video" else "Photo"} ${i + 1} of ${pages.size}" else null
@@ -232,15 +251,19 @@ fun MediaViewer(
             }
             if (pages.size > 1) Text(
                 "${pager.currentPage + 1} / ${pages.size}",
-                Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = Space.row),
+                Modifier.align(Alignment.TopCenter).padding(top = Space.row),
                 color = p.onMedia, style = MaterialTheme.typography.labelLarge,
             )
-            Row(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(Space.xs)) {
+            Row(Modifier.align(Alignment.TopEnd).padding(Space.xs)) {
                 val i = pager.currentPage
                 IconAction(Icons.Rounded.Download, "Save to gallery", {
-                    save(if (pages[i].video) MediaKind.Video else MediaKind.Image) { if (pages[i].video) resolveVideo(i) else pages[i].url }
+                    save(if (pages[i].video) MediaKind.Video else MediaKind.Image) { saveUrl(i) }
                 }, tint = p.onMedia)
                 IconAction(Icons.Rounded.Close, "Close", onDismiss, tint = p.onMedia)
+            }
+            // The viewer is its own window, so it carries its own notice line.
+            if (notice != null) Box(Modifier.align(Alignment.BottomCenter).padding(Space.lg).bar(CardShape, hairlineBottom = false)) {
+                Notice(notice) { notice = null }
             }
         }
     }
@@ -251,17 +274,10 @@ private fun VideoPage(i: Int, resolve: suspend (Int) -> String, sources: MediaSo
     val p = LocalPalette.current
     var url by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    var attempt by remember { mutableIntStateOf(0) }
-    LaunchedEffect(i, attempt) {
+    var tries by remember { mutableIntStateOf(0) }
+    LaunchedEffect(i, tries) {
         error = null
-        url = try {
-            resolve(i)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            error = e.friendly()
-            null
-        }
+        attempt({ error = it }) { url = resolve(i) }
     }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val u = url
@@ -278,7 +294,7 @@ private fun VideoPage(i: Int, resolve: suspend (Int) -> String, sources: MediaSo
                 }
                 VideoView(player, Modifier.fillMaxSize().navigationBarsPadding())
             }
-            error != null -> Box(Modifier.background(p.surface3, CardShape)) { ErrorState(error!!, { attempt++ }) }
+            error != null -> Box(Modifier.background(p.surface3, CardShape)) { ErrorState(error!!, { tries++ }) }
             else -> Progress(color = p.onMedia)
         }
     }

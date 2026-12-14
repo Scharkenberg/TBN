@@ -39,9 +39,7 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
-import android.util.Log
 import android.view.View
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,6 +51,7 @@ import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression.color
@@ -117,14 +116,10 @@ class MapViewModel(private val map: MemberMap) : ViewModel() {
 
     suspend fun loadCenter() {
         if (centerLoaded.value) return
-        try {
+        attempt({ error.value = it }) {
             center.value = map.center()
             centerLoaded.value = true
             error.value = null
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            error.value = e.friendly()
         }
     }
 
@@ -239,13 +234,47 @@ private fun MapContent(
     val images = remember { LinkedHashMap<String, Unit>(256, 0.75f, true) }
     val loading = remember { HashSet<String>() }
     val gate = remember { Semaphore(8) }
-    val currentUsers by rememberUpdatedState(users)
+    // Looked up per image request; a map, not a scan per id.
+    val byUid by rememberUpdatedState(remember(users) { users.associateBy { it.uid } })
+    var mapRef by remember { mutableStateOf<MapLibreMap?>(null) }
     val currentPalette by rememberUpdatedState(palette)
     val photoPx = with(density) { 30.dp.roundToPx() }
     val slop = with(density) { 12.dp.toPx() }
     val bottom = with(density) { (LocalBottomInset.current + Space.sm).roundToPx() }
     val edge = with(density) { Space.md.roundToPx() }
     val attribution = with(density) { 96.dp.roundToPx() }
+
+    /** One avatar into the style: 8 at a time, kept in the LRU, skipped when present or already loading. */
+    fun loadAvatar(u: MapUser) {
+        val st = mapStyle ?: return
+        if (u.avatar.isEmpty() || u.uid in images || !loading.add(u.uid)) return
+        val p = currentPalette
+        scope.launch {
+            try {
+                val bitmap = gate.withPermit {
+                    val r = context.imageLoader.execute(ImageRequest.Builder(context).data(u.avatar).size(photoPx).allowHardware(false).build())
+                    val ring = when (u.icon) {
+                        "onlineIcon", "boostedIcon" -> p.online
+                        "offline24Icon" -> p.recent
+                        "selfIcon" -> p.accent
+                        else -> p.surface3
+                    }
+                    val src = (r as? SuccessResult)?.image?.toBitmap() ?: return@withPermit null
+                    withContext(Dispatchers.Default) { ringed(src, photoPx, ring.toArgb()) }
+                } ?: return@launch
+                if (st !== mapStyle) return@launch
+                st.addImage(u.uid, bitmap)
+                images[u.uid] = Unit
+                while (images.size > MAX_IMAGES) {
+                    val oldest = images.keys.first()
+                    images.remove(oldest)
+                    st.removeImage(oldest)
+                }
+            } finally {
+                loading.remove(u.uid)
+            }
+        }
+    }
 
     LaunchedEffect(vm) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.loadCenter() } }
 
@@ -262,7 +291,6 @@ private fun MapContent(
             if (run) {
                 mapView.onPause()
                 mapView.onStop()
-                Log.d("TBN", "MAP stopped")
             }
         }
     }
@@ -276,7 +304,12 @@ private fun MapContent(
             map.uiSettings.setLogoMargins(edge, 0, 0, bottom)
             map.uiSettings.setAttributionMargins(edge + attribution, 0, 0, bottom)
             map.cameraPosition = CameraPosition.Builder().target(LatLng(c.first, c.second)).zoom(if (center == null) 5.5 else 12.5).build()
-            map.addOnCameraIdleListener { vm.load(map.projection.visibleRegion.latLngBounds, map.cameraPosition.zoom) }
+            mapRef = map
+            map.addOnCameraIdleListener {
+                val bounds = map.projection.visibleRegion.latLngBounds
+                vm.load(bounds, map.cameraPosition.zoom)
+                if (map.cameraPosition.zoom >= PHOTO_ZOOM) byUid.values.forEach { if (bounds.contains(LatLng(it.lat, it.lng))) loadAvatar(it) }
+            }
             map.addOnMapClickListener { p ->
                 val at = map.projection.toScreenLocation(p)
                 val box = RectF(at.x - slop, at.y - slop, at.x + slop, at.y + slop)
@@ -299,15 +332,10 @@ private fun MapContent(
 
     LaunchedEffect(loaded, palette) {
         if (!loaded) return@LaunchedEffect
-        val json = try {
-            vm.style(palette.dark)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            vm.error.value = e.friendly()
-            return@LaunchedEffect
-        }
-        mapView.getMapAsync { map -> map.setStyle(Style.Builder().fromJson(json)) { style -> addLayers(style, palette) { src ->
+        var json: String? = null
+        attempt({ vm.error.value = it }) { json = vm.style(palette.dark) }
+        val styleJson = json ?: return@LaunchedEffect
+        mapView.getMapAsync { map -> map.setStyle(Style.Builder().fromJson(styleJson)) { style -> addLayers(style, palette) { src ->
             images.clear()
             loading.clear()
             source = src
@@ -320,39 +348,12 @@ private fun MapContent(
         val fc = withContext(Dispatchers.Default) { features(users) }
         src.setGeoJson(fc)
     }
-    // The style asks for an avatar the first time it would draw it (zoom 11 and up); a full feature rebuild is never needed.
+    // The style asks for an avatar when it would draw a member (zoom 11 and up); only members on screen are loaded.
     DisposableEffect(mapView) {
-        val loader = context.imageLoader
         val missing = MapView.OnStyleImageMissingListener { id ->
-            val st = mapStyle
-            val u = currentUsers.firstOrNull { it.uid == id }
-            if (st == null || u == null || u.avatar.isEmpty() || !loading.add(id)) return@OnStyleImageMissingListener
-            val p = currentPalette
-            scope.launch {
-                try {
-                    val bitmap = gate.withPermit {
-                        val r = loader.execute(ImageRequest.Builder(context).data(u.avatar).size(photoPx).allowHardware(false).build())
-                        val ring = when (u.icon) {
-                            "onlineIcon", "boostedIcon" -> p.online
-                            "offline24Icon" -> p.recent
-                            "selfIcon" -> p.accent
-                            else -> p.surface3
-                        }
-                        val src = (r as? SuccessResult)?.image?.toBitmap() ?: return@withPermit null
-                        withContext(Dispatchers.Default) { ringed(src, photoPx, ring.toArgb()) }
-                    } ?: return@launch
-                    if (st !== mapStyle) return@launch
-                    st.addImage(id, bitmap)
-                    images[id] = Unit
-                    while (images.size > MAX_IMAGES) {
-                        val oldest = images.keys.first()
-                        images.remove(oldest)
-                        st.removeImage(oldest)
-                    }
-                } finally {
-                    loading.remove(id)
-                }
-            }
+            val u = byUid[id] ?: return@OnStyleImageMissingListener
+            val bounds = mapRef?.projection?.visibleRegion?.latLngBounds ?: return@OnStyleImageMissingListener
+            if (bounds.contains(LatLng(u.lat, u.lng))) loadAvatar(u)
         }
         mapView.addOnStyleImageMissingListener(missing)
         onDispose { mapView.removeOnStyleImageMissingListener(missing) }
@@ -394,15 +395,7 @@ private fun MapContent(
         placing?.let { pos ->
             TbnDialog("Set your location here?", { placing = null }, confirm = "Set", onConfirm = {
                 placing = null
-                scope.launch {
-                    placed = try {
-                        onPlace(pos.latitude, pos.longitude)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        e.friendly()
-                    }
-                }
+                scope.launch { attempt({ placed = it }) { placed = onPlace(pos.latitude, pos.longitude) } }
             })
         }
     }

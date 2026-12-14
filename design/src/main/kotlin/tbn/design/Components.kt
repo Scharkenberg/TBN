@@ -505,20 +505,28 @@ fun TbnDialog(
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val p = LocalPalette.current
-    Dialog(onDismiss) {
-        Column(Modifier.holdFocus().widthIn(280.dp, 360.dp).layer(Level.Overlay, PanelShape).padding(start = 20.dp, end = Space.lg, top = Space.xl, bottom = Space.md)) {
-            Text(title, Modifier.padding(end = Space.md), style = MaterialTheme.typography.titleMedium)
-            if (text != null) Text(text, Modifier.padding(top = Space.sm, end = Space.md), style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
-            if (content != null) Column(Modifier.padding(top = Space.lg, end = Space.md), content = content)
-            Row(Modifier.fillMaxWidth().padding(top = if (text == null && content == null) Space.md else Space.lg), horizontalArrangement = Arrangement.End) {
-                TbnTextButton(onDismiss, color = p.textSecondary) { Text(dismiss) }
-                if (confirm != null) TbnTextButton(onConfirm, enabled = confirmEnabled, color = if (destructive) p.error else p.text) {
-                    Text(confirm, fontWeight = FontWeight.SemiBold)
-                }
+    DialogFrame(onDismiss, PaddingValues(start = 20.dp, end = Space.lg, top = Space.xl, bottom = Space.md)) {
+        Text(title, Modifier.padding(end = Space.md), style = MaterialTheme.typography.titleMedium)
+        if (text != null) Text(text, Modifier.padding(top = Space.sm, end = Space.md), style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
+        if (content != null) Column(Modifier.padding(top = Space.lg, end = Space.md), content = content)
+        Row(Modifier.fillMaxWidth().padding(top = if (text == null && content == null) Space.md else Space.lg), horizontalArrangement = Arrangement.End) {
+            TbnTextButton(onDismiss, color = p.textSecondary) { Text(dismiss) }
+            if (confirm != null) TbnTextButton(onConfirm, enabled = confirmEnabled, color = if (destructive) p.error else p.text) {
+                Text(confirm, fontWeight = FontWeight.SemiBold)
             }
         }
     }
 }
+
+/** The one dialog window: initial focus on the frame, overlay surface, panel shape, width. */
+@Composable
+private fun DialogFrame(onDismiss: () -> Unit, padding: PaddingValues, content: @Composable ColumnScope.() -> Unit) = Dialog(onDismiss) {
+    Column(Modifier.holdFocus().widthIn(280.dp, 360.dp).layer(Level.Overlay, PanelShape).padding(padding), content = content)
+}
+
+/** A wait that must hold the screen (the viewer's full-size lookup): the dialog frame with one Progress. */
+@Composable
+fun LoadingDialog(onDismiss: () -> Unit) = DialogFrame(onDismiss, PaddingValues(Space.xxl)) { Progress(Modifier.align(Alignment.CenterHorizontally)) }
 
 @Composable
 fun TbnTextButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, color: Color = LocalPalette.current.text, content: @Composable RowScope.() -> Unit) {
