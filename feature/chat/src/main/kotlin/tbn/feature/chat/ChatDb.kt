@@ -91,8 +91,8 @@ interface ChatDao {
     @Transaction
     suspend fun updateHeads(heads: List<ConversationHead>) = heads.forEach { updateHead(it.uid, it.unread, it.online, it.lastDate) }
 
-    @Query("SELECT uid FROM ConversationEntity WHERE uid NOT IN (:keep)")
-    suspend fun missing(keep: List<String>): List<String>
+    @Query("SELECT uid FROM ConversationEntity")
+    suspend fun uids(): List<String>
 
     @Query("DELETE FROM ConversationEntity WHERE uid = :uid")
     suspend fun deleteConversationRow(uid: String)
@@ -112,7 +112,8 @@ interface ChatDao {
 
     /** Drops conversations the server no longer lists. */
     @Transaction
-    suspend fun keepOnly(uids: List<String>) = missing(uids).forEach { deleteConversation(it) }
+    // The difference is taken in Kotlin: NOT IN (:keep) binds one variable each and fails past 999 on Android 10 and older.
+    suspend fun keepOnly(keep: List<String>) = (uids() - keep.toSet()).forEach { deleteConversation(it) }
 
     @Query("UPDATE ConversationEntity SET unread = 0 WHERE uid = :uid")
     suspend fun clearUnread(uid: String)

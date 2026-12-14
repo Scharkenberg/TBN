@@ -54,7 +54,8 @@ fun ChatScreen(
     onOpenProfile: (String) -> Unit,
 ) {
     val dao = ChatDb.get(LocalContext.current).dao()
-    val list = viewModel { ConversationsViewModel(chat, dao) }
+    val appContext = LocalContext.current.applicationContext
+    val list = viewModel { ConversationsViewModel(chat, dao, appContext::listTime) }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { list.refreshIfStale() }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     var initialText by remember { mutableStateOf("") }
@@ -119,7 +120,7 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
     var unreadOnly by rememberSaveable { mutableStateOf(false) }
     var archiving by remember { mutableStateOf<ConversationEntity?>(null) }
     val list = remember(items, query, unreadOnly) {
-        items?.filter { (query.isBlank() || it.name.contains(query.trim(), ignoreCase = true)) && (!unreadOnly || it.unread > 0) }
+        items?.filter { (query.isBlank() || it.c.name.contains(query.trim(), ignoreCase = true)) && (!unreadOnly || it.c.unread > 0) }
     }
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().bar().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = Space.lg, vertical = Space.md)) {
@@ -144,7 +145,7 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
                 }
                 else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Space.md + LocalBottomInset.current)) {
                     if (error != null) item(key = "error") { ErrorState(error!!, vm::refresh) }
-                    items(list.orEmpty(), key = { it.uid }, contentType = { 0 }) { c -> ConversationRow(c, { onOpen(c.uid) }, { archiving = c }) }
+                    items(list.orEmpty(), key = { it.c.uid }, contentType = { 0 }) { row -> ConversationRow(row.c, row.time, { onOpen(row.c.uid) }, { archiving = row.c }) }
                 }
             }
         }
@@ -159,7 +160,7 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ConversationRow(c: ConversationEntity, onOpen: () -> Unit, onArchive: () -> Unit) {
+private fun ConversationRow(c: ConversationEntity, time: String, onOpen: () -> Unit, onArchive: () -> Unit) {
     val p = LocalPalette.current
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -187,7 +188,7 @@ private fun ConversationRow(c: ConversationEntity, onOpen: () -> Unit, onArchive
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     NameAge(c.name, c.age, Modifier.weight(1f))
                     Text(
-                        context.listTime(c.lastDate), Modifier.padding(start = Space.sm),
+                        time, Modifier.padding(start = Space.sm),
                         style = MaterialTheme.typography.labelSmall, color = if (c.unread > 0) p.accent else p.textSecondary,
                     )
                 }

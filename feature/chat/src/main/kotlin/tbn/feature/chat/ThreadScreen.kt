@@ -40,6 +40,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.CacheDrawScope
+import androidx.compose.ui.draw.DrawResult
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ClipEntry
@@ -228,6 +233,9 @@ private fun MessageList(
     val pending by vm.pending.collectAsStateWithLifecycle()
     val typing by vm.typing.collectAsStateWithLifecycle()
     val translations by vm.translations.collectAsStateWithLifecycle()
+    val name = vm.conversation.collectAsStateWithLifecycle().value?.name.orEmpty()
+    // One saver for the list: a menu's own would go when the menu closes, mid-download.
+    val save = rememberSaveMedia()
     val p = LocalPalette.current
     val list = rememberLazyListState()
     OnNearEnd(list, 5, vm::older)
@@ -266,7 +274,7 @@ private fun MessageList(
         ) { r ->
             when (r) {
                 is ChatRow.Day -> Box(Modifier.fillMaxWidth().padding(vertical = Space.md), contentAlignment = Alignment.Center) { DayLabel(r.t) }
-                is ChatRow.Msg -> Bubble(vm, r, Modifier.listItem(this), translations[r.m.postId], mediaSources(true), { onOpen(r.m) }, { onReply(r.m) }) { onDelete(r.m) }
+                is ChatRow.Msg -> Bubble(vm, r, name, save, Modifier.listItem(this), translations[r.m.postId], mediaSources(true), { onOpen(r.m) }, { onReply(r.m) }) { onDelete(r.m) }
             }
         }
     }
@@ -277,16 +285,24 @@ private fun Palette.incoming() = if (dark) surface2 else surface1
 
 /** One material for every bubble: fill, a soft sheen at the top and a rim that catches the light. */
 @Composable
-private fun Modifier.bubble(shape: Shape, fill: Color, rim: Color? = null): Modifier {
-    val p = LocalPalette.current
-    val highlight = Color.White.copy(alpha = if (p.dark) 0.16f else 0.9f)
-    val edge = rim ?: if (p.dark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.08f)
-    val sheen = Color.White.copy(alpha = if (p.dark) 0.05f else 0.3f)
-    return shadow(if (p.dark) 0.dp else 1.dp, shape)
-        .background(fill, shape)
-        .background(Brush.verticalGradient(0f to sheen, 0.6f to Color.Transparent), shape)
-        .border(Hairline, Brush.verticalGradient(listOf(highlight, edge)), shape)
-        .clip(shape)
+private fun Modifier.bubble(shape: Shape, fill: Color, rim: Color? = null, clip: Boolean = false): Modifier {
+    val dark = LocalPalette.current.dark
+    // Outline and brushes are built once per size and inputs, then fill, sheen and rim are drawn in one pass.
+    val draw: CacheDrawScope.() -> DrawResult = remember(shape, fill, rim, dark) {
+        {
+            val outline = shape.createOutline(size, layoutDirection, this)
+            val sheen = Brush.verticalGradient(0f to Color.White.copy(alpha = if (dark) 0.05f else 0.3f), 0.6f to Color.Transparent)
+            val edge = rim ?: if (dark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.08f)
+            val rimBrush = Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.16f else 0.9f), edge))
+            val stroke = Stroke(Hairline.toPx())
+            onDrawBehind {
+                drawOutline(outline, fill)
+                drawOutline(outline, sheen)
+                drawOutline(outline, rimBrush, style = stroke)
+            }
+        }
+    }
+    return (if (dark) this else shadow(1.dp, shape)).drawWithCache(draw).then(if (clip) Modifier.clip(shape) else Modifier)
 }
 
 private val ticksContent = mapOf(
@@ -308,6 +324,8 @@ private fun MessageEntity.kind() = when {
 private fun Bubble(
     vm: ThreadViewModel,
     r: ChatRow.Msg,
+    name: String,
+    save: (MediaKind, suspend () -> String) -> Unit,
     modifier: Modifier,
     translation: String?,
     audioSources: MediaSource.Factory,
@@ -318,7 +336,6 @@ private fun Bubble(
     val p = LocalPalette.current
     val m = r.m
     val haptic = LocalHapticFeedback.current
-    val name = vm.conversation.collectAsStateWithLifecycle().value?.name.orEmpty()
     var menu by remember { mutableStateOf(false) }
     val flash = m.type == "flash"
     val media = m.photoUrl.isNotEmpty() && !m.deleted
@@ -333,7 +350,7 @@ private fun Bubble(
             Column(
                 Modifier
                     .widthIn(max = 290.dp)
-                    .bubble(shape, if (flash) p.accentSoft else if (r.self) p.bubbleSelf else p.incoming(), if (flash) p.accent.copy(alpha = 0.5f) else null)
+                    .bubble(shape, if (flash) p.accentSoft else if (r.self) p.bubbleSelf else p.incoming(), if (flash) p.accent.copy(alpha = 0.5f) else null, clip = media)
                     .semantics(mergeDescendants = true) {
                         contentDescription = listOf(
                             if (r.self) "You" else name, if (flash) "flash" else "", m.kind(), if (m.deleted) "" else m.text,
@@ -351,7 +368,7 @@ private fun Bubble(
                     )
                     .padding(horizontal = if (media) Space.xs else 10.dp, vertical = if (media) Space.xs else Space.sm),
             ) { BubbleContent(r, media, flash, translation, audioSources) }
-            BubbleMenu(vm, r, menu, translation, { menu = false }, onReply, onDelete)
+            BubbleMenu(vm, r, menu, translation, save, { menu = false }, onReply, onDelete)
         }
         if (r.reacted.isNotEmpty() && !m.deleted) Text(
             r.reacted.joinToString(" "),
@@ -424,7 +441,8 @@ private fun BubbleContent(r: ChatRow.Msg, media: Boolean, flash: Boolean, transl
 }
 
 @Composable
-private fun BubbleMenu(vm: ThreadViewModel, r: ChatRow.Msg, open: Boolean, translation: String?, onDismiss: () -> Unit, onReply: () -> Unit, onDelete: () -> Unit) {
+private fun BubbleMenu(
+    vm: ThreadViewModel, r: ChatRow.Msg, open: Boolean, translation: String?, save: (MediaKind, suspend () -> String) -> Unit, onDismiss: () -> Unit, onReply: () -> Unit, onDelete: () -> Unit) {
     val p = LocalPalette.current
     val m = r.m
     val context = LocalContext.current
@@ -450,6 +468,8 @@ private fun BubbleMenu(vm: ThreadViewModel, r: ChatRow.Msg, open: Boolean, trans
         MenuItem("Reply", Icons.AutoMirrored.Rounded.Reply, pick(onReply))
         if (m.text.isNotEmpty()) MenuItem("Copy", Icons.Rounded.ContentCopy, pick { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("message", m.text))) } })
         if (m.text.isNotEmpty() && translation == null) MenuItem("Translate", Icons.Rounded.Translate, pick { vm.translate(m) })
+        if (m.mediaRef.isNotEmpty()) MenuItem("Save to gallery", Icons.Rounded.Download, pick { save(if (m.video) MediaKind.Video else MediaKind.Image) { vm.mediaUrl(m) } })
+        if (m.audio.isNotEmpty()) MenuItem("Save to gallery", Icons.Rounded.Download, pick { save(MediaKind.Audio) { m.audio } })
         if (r.self) MenuItem("Delete", Icons.Rounded.Delete, pick(onDelete), destructive = true)
     }
 }
@@ -729,7 +749,7 @@ private fun AudioClip(url: String, sources: MediaSource.Factory) {
             Text("Voice message", style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
             return@Row
         }
-        val player = rememberPlayer(url, sources, video = false) { MediaItem.fromUri(url) }
+        val player = rememberPlayer(url, sources, video = false) { MediaItem.fromUri(url) } ?: return@Row Progress(small = true)
         var playing by remember { mutableStateOf(true) }
         DisposableEffect(player) {
             val l = object : Player.Listener {

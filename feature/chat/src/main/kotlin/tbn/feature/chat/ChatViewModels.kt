@@ -77,8 +77,14 @@ private fun rows(messages: List<MessageEntity>, me: String): List<ChatRow> {
 }
 
 @OptIn(FlowPreview::class)
-class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao) : ViewModel() {
-    val conversations = dao.conversations().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+/** A conversation with its list time formatted once, off the main thread. */
+class ChatItem(val c: ConversationEntity, val time: String)
+
+private val listEvents = setOf(Event.MESSAGE, Event.FLASH, Event.DELETED)
+
+class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, time: (Long) -> String) : ViewModel() {
+    val conversations = dao.conversations().map { l -> l.map { ChatItem(it, time(it.lastDate)) } }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     val refreshing = MutableStateFlow(false)
     val error = MutableStateFlow<String?>(null)
     private var refreshJob: Job? = null
@@ -87,7 +93,7 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao) :
 
     init {
         refresh()
-        viewModelScope.launch { chat.events.filter { it.type in setOf(Event.MESSAGE, Event.FLASH, Event.DELETED) }.debounce(400).collect { refresh() } }
+        viewModelScope.launch { chat.events.filter { it.type in listEvents }.debounce(400).collect { refresh() } }
         viewModelScope.launch { chat.connected.drop(1).filter { it }.collect { refresh() } }
     }
 
