@@ -197,9 +197,9 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             site.socket.start()
-            launch { site.chat.notifications().filter { it.type == "chat_message_sent" }.collect { runCatching { unread = site.chat.counters().chat } } }
+            launch { site.chat.notifications().filter { it.type == "chat_message_sent" }.collect { runCatching { unread = site.chat.counters(active = true).chat } } }
             while (true) {
-                runCatching { unread = site.chat.counters().chat }
+                runCatching { unread = site.chat.counters(active = true).chat }
                 delay(90_000)
             }
         }

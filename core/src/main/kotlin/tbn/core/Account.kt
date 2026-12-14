@@ -10,7 +10,7 @@ data class Field(
 )
 
 interface Account {
-    suspend fun resume(): Boolean
+    suspend fun resume(active: Boolean = true): Boolean
     suspend fun login(email: String, password: String)
     suspend fun logout()
     suspend fun profileForm(): List<Field>

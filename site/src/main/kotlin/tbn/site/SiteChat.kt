@@ -172,9 +172,9 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
     override suspend fun openWith(userUid: String): String =
         Jsoup.parse(s.getAsync("version5/chat_conversation.php?overlay&vars=0|$userUid")).selectFirst("form.chat_conversation_form")!!.attr("data-uid")
 
-    override suspend fun counters(): Counters {
+    override suspend fun counters(active: Boolean): Counters {
         val st = s.decode<Status>(
-            s.post("api/users/update_status", "action" to "u_up3", "date" to 0, "first" to true, "user_uid" to s.myUid, "get_al" to "", "inactif" to 0)
+            s.post("api/users/update_status", "action" to "u_up3", "date" to 0, "first" to false, "user_uid" to s.myUid, "get_al" to "", "inactif" to if (active) 0 else 1)
         )
         return Counters(st.chat_notify_total, st.visits_notify, st.conversations.associate { it.uid to it.notifications })
     }

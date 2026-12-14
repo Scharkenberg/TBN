@@ -64,7 +64,8 @@ interface Chat {
     suspend fun delete(conversationUid: String, userUid: String, message: Message)
     suspend fun archive(conversationUid: String)
     suspend fun openWith(userUid: String): String
-    suspend fun counters(): Counters
+    /** active = the user is looking at the app; background callers pass false so the site does not see activity. */
+    suspend fun counters(active: Boolean): Counters
     suspend fun typing(userUid: String)
     suspend fun markRead(userUid: String, lastMessageId: Long)
     fun notifications(): Flow<ChatEvent>

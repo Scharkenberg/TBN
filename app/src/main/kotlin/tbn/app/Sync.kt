@@ -81,7 +81,7 @@ fun scheduleBurst(context: Context) {
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val app = applicationContext as App
-        if (app.site.session.myUid.isEmpty() && !app.site.resume()) return Result.success()
+        if (app.site.session.myUid.isEmpty() && !app.site.resume(active = false)) return Result.success()
         checkAndNotify(app)
         return Result.success()
     }
@@ -90,10 +90,10 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 suspend fun checkAndNotify(app: App) = checking.withLock {
     val site = app.site
     val prefs = app.getSharedPreferences("sync", Context.MODE_PRIVATE)
-    val counters = site.chat.counters()
+    val inForeground = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+    val counters = site.chat.counters(active = inForeground)
     val first = !prefs.contains("init")
     val fresh = if (first) emptyMap() else counters.unread.filter { (uid, n) -> n > prefs.getInt(uid, 0) }
-    val inForeground = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
     if (fresh.isNotEmpty()) {
         val dao = ChatDb.get(app).dao()
         val heads = site.chat.heads().filter { it.uid in fresh }
@@ -219,7 +219,7 @@ class LiveService : Service() {
         ServiceCompat.startForeground(this, 1, n, if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING else 0)
         val app = application as App
         scope.launch {
-            if (app.site.session.myUid.isEmpty()) runCatching { app.site.resume() }
+            if (app.site.session.myUid.isEmpty()) runCatching { app.site.resume(active = false) }
             app.site.socket.start()
             app.site.chat.notifications()
                 .filter { it.type == "chat_message_sent" || it.type == "visit" }

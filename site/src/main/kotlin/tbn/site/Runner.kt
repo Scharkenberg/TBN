@@ -29,7 +29,7 @@ suspend fun main(args: Array<String>) {
             t.messages.firstOrNull { it.expiring && it.senderUid == s.myUid }?.let { println("own short url: " + site.chat.mediaUrl(rest[0], "", it).substringBefore('?')) }
             if (t.hasMore) site.chat.previous(rest[0], t.messages.last()).messages.forEach { println("old ${it.id} ${it.text.take(40)}") }
         }
-        "counters" -> site.chat.counters().let { println("chat=${it.chat} visits=${it.visits} convs=${it.unread.size}") }
+        "counters" -> site.chat.counters(active = false).let { println("chat=${it.chat} visits=${it.visits} convs=${it.unread.size}") }
         "socket" -> {
             site.socket.start()
             println("waiting for notificationsUpdated…")

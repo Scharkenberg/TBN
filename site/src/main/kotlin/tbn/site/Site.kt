@@ -38,10 +38,10 @@ class Site(private val dir: File) : Account {
     private val uidFile = File(dir, "uid")
 
     /** Offline with a stored session: start on cached data with the last known uid. */
-    override suspend fun resume(): Boolean {
+    override suspend fun resume(active: Boolean): Boolean {
         try {
             session.refreshTokens()
-            session.myUid = session.post("api/users/update_status", "action" to "u_up3", "date" to 0, "first" to true, "user_uid" to "", "get_al" to "", "inactif" to 0)
+            session.myUid = session.post("api/users/update_status", "action" to "u_up3", "date" to 0, "first" to active, "user_uid" to "", "get_al" to "", "inactif" to if (active) 0 else 1)
                 .str("user_uid")
         } catch (e: SessionExpired) {
             session.myUid = ""
