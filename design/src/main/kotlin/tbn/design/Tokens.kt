@@ -7,8 +7,9 @@ import androidx.compose.ui.unit.dp
 object Radius {
     val xs = 4.dp // badges, ticks
     val sm = 6.dp // chips inside cards, thumbnails
-    val md = 10.dp // cards, fields, groups, menus, bubbles
+    val md = 10.dp // cards, fields, groups, menus, tiles
     val lg = 14.dp // dialogs, sheets, floating panels
+    val bubble = 20.dp // chat bubbles; 4 dp (xs) where a bubble joins its neighbour
 }
 
 object Space {
@@ -23,6 +24,7 @@ object Space {
 }
 
 object IconSize {
+    val xs = 14.dp // inline with text: badges, stars
     val sm = 16.dp
     val md = 20.dp
     val lg = 22.dp

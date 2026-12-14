@@ -7,29 +7,9 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -38,9 +18,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -50,26 +28,31 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.RangeSlider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ripple
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.ui.semantics.setProgress
+import kotlin.math.abs
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -89,8 +72,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Dialog
 import coil3.compose.AsyncImage
 import kotlin.math.PI
@@ -237,21 +219,22 @@ fun CompactField(
                     .heightIn(min = RowHeight.compact)
                     .background(p.surface3, CardShape)
                     .border(Hairline, if (focused) p.accent else p.border, CardShape)
-                    .padding(horizontal = 10.dp, vertical = Space.md),
+                    .padding(start = 10.dp, end = if (trailing != null) 0.dp else 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (leading != null) {
                     Icon(leading, null, Modifier.size(IconSize.sm), tint = p.textSecondary)
                     Spacer(Modifier.width(Space.md))
                 }
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f).padding(vertical = Space.md)) {
                     if (label != null) Text(label, style = MaterialTheme.typography.labelSmall, color = p.textSecondary)
                     Box {
                         if (value.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = p.textSecondary, maxLines = 1)
                         inner()
                     }
                 }
-                trailing?.invoke()
+                // A fixed slot, so the field keeps its height whether or not the button shows.
+                if (trailing != null) Box(Modifier.size(RowHeight.compact), contentAlignment = Alignment.Center) { trailing() }
             }
         },
     )
@@ -484,7 +467,7 @@ fun Group(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 fun Divider(inset: Dp = Space.row) = HorizontalDivider(Modifier.padding(start = inset), thickness = Hairline, color = LocalPalette.current.border)
 
-/** Title, optional one-line text, optional content, then Cancel and the action. */
+/** Title, optional text, optional content, then Cancel and the action at the end; without a body the buttons sit 12 dp under the title. */
 @Composable
 fun TbnDialog(
     title: String,
@@ -503,7 +486,7 @@ fun TbnDialog(
             Text(title, Modifier.padding(end = Space.md), style = MaterialTheme.typography.titleMedium)
             if (text != null) Text(text, Modifier.padding(top = Space.sm, end = Space.md), style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
             if (content != null) Column(Modifier.padding(top = Space.lg, end = Space.md), content = content)
-            Row(Modifier.fillMaxWidth().padding(top = Space.lg), horizontalArrangement = Arrangement.End) {
+            Row(Modifier.fillMaxWidth().padding(top = if (text == null && content == null) Space.md else Space.lg), horizontalArrangement = Arrangement.End) {
                 TbnTextButton(onDismiss, color = p.textSecondary) { Text(dismiss) }
                 if (confirm != null) TbnTextButton(onConfirm, enabled = confirmEnabled, color = if (destructive) p.error else p.text) {
                     Text(confirm, fontWeight = FontWeight.SemiBold)
@@ -541,13 +524,84 @@ fun TbnSheet(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
     ) { content() }
 }
 
-/** Material's range slider in the palette's colours. */
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * A 3 dp track with small ring thumbs: one value for seeking, two for a range. A touch moves the nearer thumb and drags it;
+ * each thumb is its own focusable node with progress semantics, so TalkBack and arrow keys can set it.
+ */
 @Composable
-fun TbnRangeSlider(value: ClosedFloatingPointRange<Float>, onValueChange: (ClosedFloatingPointRange<Float>) -> Unit, valueRange: ClosedFloatingPointRange<Float>, modifier: Modifier = Modifier) {
-    val p = LocalPalette.current
-    RangeSlider(
-        value, onValueChange, modifier.fillMaxWidth(), valueRange = valueRange,
-        colors = SliderDefaults.colors(activeTrackColor = p.accent, inactiveTrackColor = p.border, thumbColor = p.accent),
-    )
+fun TbnSlider(
+    values: List<Float>,
+    onChange: (List<Float>) -> Unit,
+    range: ClosedFloatingPointRange<Float>,
+    modifier: Modifier = Modifier,
+    onDone: () -> Unit = {},
+    active: Color = LocalPalette.current.accent,
+    inactive: Color = LocalPalette.current.border,
+    thumbFill: Color = LocalPalette.current.surface1,
+) {
+    val current by rememberUpdatedState(values)
+    val change by rememberUpdatedState(onChange)
+    val done by rememberUpdatedState(onDone)
+    val span = (range.endInclusive - range.start).coerceAtLeast(1e-6f)
+    fun fraction(v: Float) = ((v - range.start) / span).coerceIn(0f, 1f)
+    /** Moves thumb [i] to [v], keeping a range ordered. */
+    fun set(i: Int, v: Float) {
+        val next = current.toMutableList()
+        next[i] = v.coerceIn(range)
+        if (next.size == 2) next[i] = if (i == 0) minOf(next[0], next[1]) else maxOf(next[1], next[0])
+        change(next)
+    }
+    val thumb = 14.dp
+    BoxWithConstraints(
+        modifier.fillMaxWidth().height(RowHeight.compact).pointerInput(range) {
+            val pad = (thumb / 2).toPx()
+            val width = size.width - 2 * pad
+            fun valueAt(x: Float) = range.start + ((x - pad) / width).coerceIn(0f, 1f) * span
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                val i = current.indices.minBy { abs(pad + fraction(current[it]) * width - down.position.x) }
+                set(i, valueAt(down.position.x))
+                drag(down.id) {
+                    set(i, valueAt(it.position.x))
+                    it.consume()
+                }
+                done()
+            }
+        },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        val width = maxWidth - thumb
+        Canvas(Modifier.fillMaxWidth().height(3.dp).padding(horizontal = thumb / 2)) {
+            val r = CornerRadius(size.height / 2)
+            drawRoundRect(inactive, cornerRadius = r)
+            val from = if (current.size == 2) fraction(current[0]) else 0f
+            drawRoundRect(active, Offset(from * size.width, 0f), Size((fraction(current.last()) - from) * size.width, size.height), r)
+        }
+        current.forEachIndexed { i, v ->
+            Box(
+                Modifier.offset(x = width * fraction(v)).size(thumb).background(thumbFill, CircleShape).border(2.dp, active, CircleShape)
+                    .progressSemantics(v, range)
+                    .semantics {
+                        setProgress { target ->
+                            set(i, target)
+                            done()
+                            true
+                        }
+                    }
+                    .focusable()
+                    .onKeyEvent { e ->
+                        val step = when (e.key) {
+                            Key.DirectionRight, Key.DirectionUp -> span / 20
+                            Key.DirectionLeft, Key.DirectionDown -> -span / 20
+                            else -> return@onKeyEvent false
+                        }
+                        if (e.type == KeyEventType.KeyDown) {
+                            set(i, v + step)
+                            done()
+                        }
+                        true
+                    },
+            )
+        }
+    }
 }

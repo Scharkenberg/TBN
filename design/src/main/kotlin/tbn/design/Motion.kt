@@ -1,28 +1,12 @@
 package tbn.design
 
 import androidx.activity.compose.PredictiveBackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.*
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -32,6 +16,7 @@ import androidx.compose.ui.semantics.traversalIndex
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.CancellationException
 
 val MotionEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
@@ -41,6 +26,7 @@ fun <T> motion(ms: Int = MOTION_MS) = tween<T>(ms, easing = MotionEasing)
 
 /**
  * A screen over the current one. Follows predictive back; no animation with effects off.
+ * It hides the nav bar and gets its own bottom inset, so the screen underneath keeps its layout and scroll.
  * Each value gets its own ViewModel store, cleared when it leaves.
  */
 @Composable
@@ -73,7 +59,9 @@ fun <T : Any> Pushed(value: T?, onBack: () -> Unit, fullWidth: Boolean = false, 
             Box(if (fullWidth) Modifier.fillMaxSize() else Modifier.widthIn(max = ReadableWidth).fillMaxSize()) {
                 @Suppress("UNCHECKED_CAST")
                 val current = last[0] as T?
-                if (current != null) key(current) { WithOwnStore { content(current) } }
+                HideNav()
+                val inset = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
+                if (current != null) key(current) { WithOwnStore { CompositionLocalProvider(LocalBottomInset provides inset) { content(current) } } }
             }
         }
     }

@@ -1,20 +1,10 @@
 package tbn.design
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import tbn.core.STOLEN_PHOTOS
@@ -31,7 +21,6 @@ fun ReportDialog(onDismiss: () -> Unit, onSend: (String, String, Boolean?) -> Un
         onDismiss = onDismiss,
         confirm = "Send",
         onConfirm = { onSend(type!!, message.trim(), mine) },
-        destructive = true,
         confirmEnabled = type != null && message.isNotBlank() && (type != STOLEN_PHOTOS || mine != null),
     ) {
         Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
