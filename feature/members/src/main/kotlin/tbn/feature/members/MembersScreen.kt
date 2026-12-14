@@ -1,5 +1,6 @@
 package tbn.feature.members
 
+import androidx.compose.ui.platform.LocalFocusManager
 import tbn.design.ErrorState
 import tbn.core.friendly
 import android.content.res.Configuration
@@ -237,7 +238,8 @@ fun MembersScreen(members: Members, onOpen: (String) -> Unit, onMessage: (String
             }
         }
     }
-    if (sheet) FilterSheet(filter, { vm.apply(it); sheet = false }) { sheet = false }
+    val focus = LocalFocusManager.current
+    if (sheet) FilterSheet(filter, { vm.apply(it); sheet = false; focus.clearFocus() }) { sheet = false; focus.clearFocus() }
 }
 
 @Composable

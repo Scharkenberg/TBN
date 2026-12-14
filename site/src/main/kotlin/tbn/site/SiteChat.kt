@@ -1,5 +1,6 @@
 package tbn.site
 
+import org.jsoup.parser.Parser
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -76,10 +77,10 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
             Conversation(
                 uid = h.uid,
                 userUid = h.userUid,
-                name = e.select(".pseudo").text(),
+                name = Parser.unescapeEntities(e.select(".pseudo").text(), false),
                 age = e.select(".age").text(),
                 avatar = backgroundUrl(e.select(".dic_avatar").attr("style")),
-                preview = e.selectFirst(".dic_message")!!.apply { select(".dic_read_infos").remove() }.text(),
+                preview = Parser.unescapeEntities(e.selectFirst(".dic_message")!!.apply { select(".dic_read_infos").remove() }.text(), false),
                 lastMessageUid = h.lastMessageUid,
                 lastDate = h.lastDate,
                 unread = h.unread,

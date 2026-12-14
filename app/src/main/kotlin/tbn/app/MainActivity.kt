@@ -1,5 +1,10 @@
 package tbn.app
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.withContext
@@ -207,7 +212,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     val sysNav = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
     val showNav = navHidden.intValue == 0
     CompositionLocalProvider(LocalNavHidden provides navHidden, LocalBottomInset provides if (showNav) 56.dp + sysNav else sysNav) {
-        Box(Modifier.fillMaxSize().background(LocalPalette.current.background).statusBarsPadding()) {
+        Box(Modifier.fillMaxSize().background(LocalPalette.current.background).statusBarsPadding().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal))) {
             val content: @Composable (Int) -> Unit = { t ->
                 when (Tab.entries[t]) {
                     Tab.Members -> MembersScreen(site.members, openProfile, openChat)
