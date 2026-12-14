@@ -211,7 +211,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
             val content: @Composable (Int) -> Unit = { t ->
                 when (Tab.entries[t]) {
                     Tab.Members -> MembersScreen(site.members, openProfile, openChat)
-                    Tab.Chats -> ChatScreen(site.chat, site.albums, app::mediaSources, chatWith, { chatWith = null }, pendingShare.value, { pendingShare.value = null }, openProfile)
+                    Tab.Chats -> ChatScreen(site.chat, site.albums, site.profiles, app::mediaSources, chatWith, { chatWith = null }, pendingShare.value, { pendingShare.value = null }, openProfile)
                     Tab.Map -> MapScreen(site.map, !LocationPrefs(LocalContext.current).system, openProfile, site::setFixedPosition)
                     Tab.Me -> AccountScreen(site, site.albums, { profile = site.session.myUid }, app::setLive, onLogout) { peopleList = it }
                     Tab.Videos -> VideosScreen(site.videos, app.mediaSourceFactory, openProfile)

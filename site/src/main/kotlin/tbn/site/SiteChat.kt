@@ -102,6 +102,7 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
             video = kind.endsWith("ideo"),
             expiring = kind.startsWith("short"),
             viewed = status == "read",
+            audio = Regex("\\[audio:[^|\\]]*\\|([\\w.\\-]+)\\s*]").find(message)?.let { "https://www.theblowers.com/files/chat_audio_messages/${it.groupValues[1]}.mp3" }.orEmpty(),
         )
     }
 

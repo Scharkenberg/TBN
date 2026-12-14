@@ -43,6 +43,7 @@ data class Message(
     val video: Boolean,
     val expiring: Boolean,
     val viewed: Boolean,
+    val audio: String = "",
 )
 
 class Thread(val messages: List<Message>, val hasMore: Boolean, val presence: Presence)

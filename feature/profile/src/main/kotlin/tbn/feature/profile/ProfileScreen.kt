@@ -1,12 +1,12 @@
 package tbn.feature.profile
 
+import tbn.design.ReportDialog
 import androidx.media3.exoplayer.source.MediaSource
 import tbn.design.MediaViewer
 import tbn.design.MediaPage
 import tbn.design.CompactMenu
 import tbn.design.MenuItem
 import tbn.design.Pill
-import tbn.core.reportTypes
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Block
@@ -291,27 +291,3 @@ private fun CommentRow(c: Comment) {
     }
 }
 
-@Composable
-private fun ReportDialog(onDismiss: () -> Unit, onSend: (String, String, Boolean?) -> Unit) {
-    val p = LocalPalette.current
-    var type by remember { mutableStateOf<String?>(null) }
-    var message by remember { mutableStateOf("") }
-    var mine by remember { mutableStateOf<Boolean?>(null) }
-    AlertDialog(
-        onDismissRequest = onDismiss, containerColor = p.surface3,
-        title = { Text("Report", style = MaterialTheme.typography.titleMedium) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text("Only for dangerous people or serious facts. Abusive reports can get you banned; for disagreements use Block.", style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
-                reportTypes.forEach { (v, l) -> MenuItem(l, if (type == v) Icons.Rounded.Check else null, { type = v }) }
-                if (type == "usurpation") Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Pill(mine == true, "They are my photos", { mine = true })
-                    Pill(mine == false, "Someone else's", { mine = false })
-                }
-                CompactField(message, { message = it }, "Details", Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = false, maxLines = 5)
-            }
-        },
-        confirmButton = { TextButton({ onSend(type!!, message.trim(), mine) }, enabled = type != null && message.isNotBlank() && (type != "usurpation" || mine != null)) { Text("Send", color = p.error) } },
-        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
-    )
-}

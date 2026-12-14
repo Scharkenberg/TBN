@@ -48,11 +48,12 @@ data class MessageEntity(
     val video: Boolean,
     val expiring: Boolean,
     val viewed: Boolean,
+    val audio: String = "",
 )
 
 fun Conversation.entity() = ConversationEntity(uid, userUid, name, age, avatar, preview, lastMessageUid, lastDate, unread, online, lastFromMe, lastRead)
-fun Message.entity() = MessageEntity(postId, id, conversationUid, senderUid, date, text, type, read, photoUrl, quote, deleted, mediaRef, video, expiring, viewed)
-fun MessageEntity.core() = Message(id, conversationUid, senderUid, date, text, type, read, postId, photoUrl, quote, deleted, mediaRef, video, expiring, viewed)
+fun Message.entity() = MessageEntity(postId, id, conversationUid, senderUid, date, text, type, read, photoUrl, quote, deleted, mediaRef, video, expiring, viewed, audio)
+fun MessageEntity.core() = Message(id, conversationUid, senderUid, date, text, type, read, postId, photoUrl, quote, deleted, mediaRef, video, expiring, viewed, audio)
 
 @Dao
 interface ChatDao {
@@ -93,7 +94,7 @@ interface ChatDao {
     suspend fun markViewed(postId: String)
 }
 
-@Database(entities = [ConversationEntity::class, MessageEntity::class], version = 3, exportSchema = false)
+@Database(entities = [ConversationEntity::class, MessageEntity::class], version = 4, exportSchema = false)
 abstract class ChatDb : RoomDatabase() {
     abstract fun dao(): ChatDao
 

@@ -1,5 +1,15 @@
 package tbn.feature.chat
 
+import androidx.compose.material.icons.rounded.MarkChatUnread
+import tbn.core.Profiles
+import tbn.design.ReportDialog
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Flag
+import tbn.design.rememberProgress
+import tbn.design.formatTime
+import androidx.compose.material.icons.rounded.Pause
 import tbn.design.MediaViewer
 import tbn.design.MediaPage
 import tbn.design.rememberPlayer
@@ -154,6 +164,7 @@ import java.util.Calendar
 fun ChatScreen(
     chat: Chat,
     albums: Albums,
+    profiles: Profiles,
     mediaSources: (cached: Boolean) -> MediaSource.Factory,
     openWith: String?,
     onOpenWithUsed: () -> Unit,
@@ -182,7 +193,7 @@ fun ChatScreen(
     }
     else {
         BackHandler { open = null; text = "" }
-        ThreadScreen(chat, albums, mediaSources, dao, current, text, { text = it }, onOpenProfile) { open = null; text = "" }
+        ThreadScreen(chat, albums, profiles, mediaSources, dao, current, text, { text = it }, onOpenProfile) { open = null; text = "" }
     }
 }
 
@@ -221,17 +232,21 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
     val context = LocalContext.current
     val p = LocalPalette.current
     var query by rememberSaveable { mutableStateOf("") }
+    var unreadOnly by rememberSaveable { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().glass().padding(horizontal = 12.dp, vertical = 8.dp)) {
             if (sharing) Text("Share to…", Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.titleSmall, color = p.accent)
-            CompactField(
-                query, { query = it }, "Search", Modifier.fillMaxWidth(), leading = Icons.Rounded.Search,
-                trailing = { if (query.isNotEmpty()) IconAction(Icons.Rounded.Close, "Clear", { query = "" }) },
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CompactField(
+                    query, { query = it }, "Search", Modifier.weight(1f), leading = Icons.Rounded.Search,
+                    trailing = { if (query.isNotEmpty()) IconAction(Icons.Rounded.Close, "Clear", { query = "" }) },
+                )
+                IconAction(Icons.Rounded.MarkChatUnread, if (unreadOnly) "Show all" else "Unread only", { unreadOnly = !unreadOnly }, tint = if (unreadOnly) p.accent else p.textSecondary)
+            }
         }
         PullToRefreshBox(refreshing, vm::refresh, Modifier.fillMaxSize()) {
-            val list = items?.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
+            val list = items?.filter { (query.isBlank() || it.name.contains(query.trim(), ignoreCase = true)) && (!unreadOnly || it.unread > 0) }
             when {
                 list.isNullOrEmpty() && error != null -> Text(error!!, Modifier.align(Alignment.Center).padding(24.dp), color = p.error)
                 list == null -> CircularProgressIndicator(Modifier.align(Alignment.Center).size(28.dp), strokeWidth = 2.5.dp)
@@ -319,6 +334,7 @@ private class Viewing(val url: String, val video: Boolean, val once: Boolean)
 private fun ThreadScreen(
     chat: Chat,
     albums: Albums,
+    profiles: Profiles,
     mediaSources: (cached: Boolean) -> MediaSource.Factory,
     dao: ChatDao,
     uid: String,
@@ -348,6 +364,18 @@ private fun ThreadScreen(
     var attach by remember { mutableStateOf(false) }
     var expiring by rememberSaveable { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
+    var threadMenu by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    fun act(done: String, after: () -> Unit = {}, block: suspend () -> Unit) = scope.launch {
+        try {
+            block()
+            notice = done
+            after()
+        } catch (e: Exception) {
+            vm.error.value = e.friendly()
+        }
+    }
     val pickDevice = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u ->
         if (u != null) scope.launch { vm.sendFromDevice(withContext(Dispatchers.IO) { context.upload(u) }, expiring) }
     }
@@ -376,8 +404,19 @@ private fun ThreadScreen(
             subtitle = if (typing) null else presence.label(),
             leading = { if (c != null) Avatar(c.avatar, presence, 34.dp) },
             onTitleClick = { if (c != null) onOpenProfile(c.userUid) },
-        )
+        ) {
+            if (c != null) Box {
+                IconAction(Icons.Rounded.MoreVert, "More", { threadMenu = true })
+                CompactMenu(threadMenu, { threadMenu = false }) {
+                    MenuItem("Add to favourites", Icons.Rounded.FavoriteBorder, { threadMenu = false; act("Favourite updated") { profiles.toggleFavorite(c.userUid) } })
+                    MenuItem("Block", Icons.Rounded.Block, { threadMenu = false; confirm = "block" })
+                    MenuItem("Report", Icons.Rounded.Flag, { threadMenu = false; confirm = "report" })
+                    MenuItem("Delete discussion", Icons.Rounded.Delete, { threadMenu = false; confirm = "delete" }, destructive = true)
+                }
+            }
+        }
         error?.let { Text(it, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = p.error, style = MaterialTheme.typography.bodySmall) }
+        notice?.let { Text(it, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = p.online, style = MaterialTheme.typography.bodySmall) }
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
             state = list,
@@ -424,6 +463,7 @@ private fun ThreadScreen(
                         onReply = { replyTo = r.m; menu = null },
                         onCopy = { scope.launch { clipboard.setClipEntry(ClipEntry(android.content.ClipData.newPlainText("message", r.m.text))) }; menu = null },
                         onDelete = { vm.delete(r.m); menu = null },
+                        audioSources = mediaSources(true),
                     )
                 }
             }
@@ -476,6 +516,23 @@ private fun ThreadScreen(
         }
     }
     if (picking) AlbumPicker(vm, onDismiss = { picking = false }) { uids -> vm.sendFromAlbum(uids, expiring); picking = false }
+    val other = conversation
+    when (confirm) {
+        "block" -> androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirm = null }, containerColor = p.surface3,
+            title = { Text("Block ${other?.name.orEmpty()}?", style = MaterialTheme.typography.titleMedium) },
+            confirmButton = { androidx.compose.material3.TextButton({ confirm = null; act("Blocked") { profiles.block(other!!.userUid) } }) { Text("Block", color = p.error) } },
+            dismissButton = { androidx.compose.material3.TextButton({ confirm = null }) { Text("Cancel") } },
+        )
+        "report" -> ReportDialog({ confirm = null }) { type, message, mine -> confirm = null; act("Report sent") { profiles.report(other!!.userUid, type, message, mine) } }
+        "delete" -> androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirm = null }, containerColor = p.surface3,
+            title = { Text("Delete this discussion?", style = MaterialTheme.typography.titleMedium) },
+            text = { Text("It is removed from your list; the site calls this archiving.", style = MaterialTheme.typography.bodyMedium) },
+            confirmButton = { androidx.compose.material3.TextButton({ confirm = null; act("Deleted", onBack) { chat.archive(uid); dao.deleteConversation(uid) } }) { Text("Delete", color = p.error) } },
+            dismissButton = { androidx.compose.material3.TextButton({ confirm = null }) { Text("Cancel") } },
+        )
+    }
     viewing?.let { v -> MediaViewer(listOf(MediaPage(v.url, v.video)), 0, mediaSources, { viewing = null }, cache = !v.once) }
 }
 
@@ -492,6 +549,7 @@ private fun Bubble(
     onReply: () -> Unit,
     onCopy: () -> Unit,
     onDelete: () -> Unit,
+    audioSources: MediaSource.Factory,
 ) {
     val p = LocalPalette.current
     val m = r.m
@@ -556,7 +614,8 @@ private fun Bubble(
                         }
                     }
                 }
-                val body = when {
+                if (m.audio.isNotEmpty() && !m.deleted) AudioClip(m.audio, audioSources)
+            val body = when {
                     m.deleted -> AnnotatedString("Message deleted", SpanStyle(fontStyle = FontStyle.Italic, color = p.textSecondary))
                     else -> AnnotatedString(m.text)
                 }
@@ -612,3 +671,29 @@ private fun AlbumPicker(vm: ThreadViewModel, onDismiss: () -> Unit, onSend: (Lis
 }
 
 
+
+@Composable
+private fun AudioClip(url: String, sources: MediaSource.Factory) {
+    val p = LocalPalette.current
+    var started by remember { mutableStateOf(false) }
+    Row(Modifier.width(220.dp).padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!started) {
+            IconAction(Icons.Rounded.PlayArrow, "Play audio message", { started = true }, tint = p.accent)
+            Text("Audio message", style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
+            return@Row
+        }
+        val player = rememberPlayer(url, sources) { MediaItem.fromUri(url) }
+        var playing by remember { mutableStateOf(true) }
+        val (position, duration) = rememberProgress(player)
+        IconAction(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play", {
+            playing = !playing
+            if (playing && player.playbackState == androidx.media3.common.Player.STATE_ENDED) player.seekTo(0)
+            player.playWhenReady = playing
+        }, tint = p.accent)
+        androidx.compose.material3.LinearProgressIndicator(
+            { if (duration > 0) position.toFloat() / duration else 0f }, Modifier.weight(1f).height(3.dp),
+            color = p.accent, trackColor = p.border,
+        )
+        Text(formatTime(if (playing) position else duration), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelSmall, color = p.textSecondary)
+    }
+}
