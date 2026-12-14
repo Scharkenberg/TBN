@@ -1,12 +1,20 @@
 package tbn.site
 
-import kotlinx.coroutines.flow.first
 import java.io.File
+import java.util.Date
+import kotlinx.coroutines.flow.first
+import tbn.core.ListKind
+import tbn.core.MemberFilter
+import tbn.core.MemberMode
+import tbn.core.VideoFilter
+
+private const val USAGE = "commands: login, conversations, thread <uid>, unread, socket, members, map, videos, profile, people, forms, " +
+    "save <path> <file>, post <path> k=v..."
 
 suspend fun main(args: Array<String>) {
     val dir = File("captures").apply { mkdirs() }
     val props = File("local.properties").readLines().filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }
-    val site = Site(dir)
+    val site = Site(dir, File(dir, "cache").apply { mkdirs() })
     val s = site.session
     val rest = args.drop(1)
     val cmd = args.firstOrNull()
@@ -20,61 +28,58 @@ suspend fun main(args: Array<String>) {
         "conversations" -> {
             val heads = site.chat.heads()
             println("${heads.size} conversations")
-            site.chat.cards(heads.take(10)).forEach { println("${it.uid} ${it.name} ${it.age} unread=${it.unread} online=${it.online} ${java.util.Date(it.lastDate)} | ${it.preview}") }
+            site.chat.cards(heads.take(10)).forEach { println("${it.uid} ${it.name} ${it.age} unread=${it.unread} online=${it.online} ${Date(it.lastDate)} | ${it.preview}") }
         }
         "thread" -> {
             val t = site.chat.base(rest[0])
             println("more=${t.hasMore}")
-            t.messages.forEach { println("${it.id} self=${it.senderUid == s.myUid} ${it.type} media=${it.mediaRef.isNotEmpty()} video=${it.video} expiring=${it.expiring} viewed=${it.viewed} | ${it.text.take(30)}") }
-            t.messages.firstOrNull { it.expiring && it.senderUid == s.myUid }?.let { println("own short url: " + site.chat.mediaUrl(rest[0], "", it).substringBefore('?')) }
+            t.messages.forEach {
+                println("${it.id} self=${it.senderUid == s.myUid} ${it.type} media=${it.mediaRef.isNotEmpty()} video=${it.video} expiring=${it.expiring} viewed=${it.viewed} | ${it.text.take(30)}")
+            }
             if (t.hasMore) site.chat.previous(rest[0], t.messages.last()).messages.forEach { println("old ${it.id} ${it.text.take(40)}") }
         }
-        "counters" -> site.chat.counters(active = false).let { println("chat=${it.chat} visits=${it.visits} convs=${it.unread.size}") }
+        "unread" -> site.chat.unread(active = false).let { println("chat=${it.chat} visits=${it.visits} convs=${it.byConversation.size}") }
         "socket" -> {
             site.socket.start()
-            println("waiting for notificationsUpdated…")
-            println("notificationsUpdated: " + site.chat.notifications().first())
+            println("waiting for notificationsUpdated")
+            println("notificationsUpdated: " + site.chat.events.first())
             site.socket.stop()
         }
         "members" -> {
-            val uids = site.members.search(tbn.core.MemberFilter())
-            println("${uids.size} uids; online: ${site.members.search(tbn.core.MemberFilter(mode = tbn.core.MemberMode.Online)).size}; blowee+host in Berlin: ${site.members.search(tbn.core.MemberFilter(pumping = setOf("pumped", "both"), mobility = setOf("recieve"), city = "Berlin", country = "DE")).size}")
-            site.members.cards(uids.take(40)).forEach { println("${it.uid} ${it.name} ${it.age} ${it.city} ${it.presence} photos=${it.photos} ${it.pumping} | ${it.lastSeen} | ${it.avatar.substringBefore('?')}") }
+            val uids = site.members.search(MemberFilter())
+            println("${uids.size} uids; online: ${site.members.search(MemberFilter(mode = MemberMode.Online)).size}")
+            site.members.search(MemberFilter())
+            site.members.cards(uids.take(40)).forEach { println("${it.uid} ${it.name} ${it.age} ${it.city} ${it.presence} ${it.pumping} | ${it.lastSeen}") }
         }
         "map" -> {
             val users = site.map.users(50.95, 13.6, 51.15, 13.9)
-            println("${users.size} users: " + users.groupingBy { it.icon }.eachCount() + " avatar: " + users.first { it.avatar.isNotEmpty() }.avatar.substringBefore('?'))
-            site.map.info(users.first().uid).let { println("${it.uid} ${it.name} ${it.age} ${it.city} ${it.presence} ${it.avatar.substringBefore('?')}") }
+            println("${users.size} users: " + users.groupingBy { it.icon }.eachCount() + " center: ${site.map.center()}")
+            site.map.info(users.first().uid).let { println("${it.uid} ${it.name} ${it.age} ${it.city} ${it.presence}") }
         }
         "videos" -> {
-            val uids = site.videos.search(tbn.core.VideoFilter())
+            val uids = site.videos.search(VideoFilter())
             println("${uids.size} videos")
             val cards = site.videos.cards(uids.take(10))
-            cards.forEach { println("${it.uid} ${it.uuid} ${it.duration} ${it.userName} ${it.userAge} online=${it.online} | ${it.title}") }
+            cards.forEach { println("${it.uid} ${it.uuid} ${it.duration} ${it.userName} ${it.userAge} | ${it.title}") }
             println(site.videos.source(cards.first().uuid).substringAfterLast('_'))
-            site.videos.details("KkVZebl8tKF8ln2ioSPU").let { d -> println("${d.summary} | ${d.commentsTitle} | " + d.comments.joinToString { "${it.rating}* ${it.ago}" }) }
+            site.videos.details(cards.first().uid).let { d -> println("${d.summary} | ${d.commentsTitle} | " + d.comments.joinToString { "${it.rating}* ${it.ago}" }) }
         }
         "profile" -> {
             val p = site.profiles.profile(s.myUid)
-            println("${p.member.name} ${p.member.age} ${p.member.city} self=${p.self} ${p.serology} photos=${p.photos.size} videos=${p.photos.count { it.video }} comments=${p.comments.size} more=${p.moreComments} socials=${p.socials.size}")
-            println("more: " + site.profiles.moreComments(s.myUid, p.comments.size).let { "${it.first.size} has_more=${it.second}" })
+            println("${p.member.name} ${p.member.age} ${p.member.city} self=${p.self} ${p.serology} photos=${p.photos.size} comments=${p.comments.size} more=${p.moreComments}")
             println("flash texts: " + site.profiles.flashTexts(s.myUid))
-            site.profiles.largePhotos(s.myUid).let { m -> println("large: ${m.size} " + m.values.firstOrNull()?.substringBefore('?')?.substringAfterLast('/')) }
-            p.photos.firstOrNull { it.video }?.let { println("video: " + site.profiles.videoUrl(it).substringAfterLast('_')) }
         }
-        "people" -> tbn.core.ListKind.entries.forEach { k ->
+        "people" -> ListKind.entries.forEach { k ->
             val ids = site.people.ids(k)
-            val cards = site.people.cards(k, ids.take(10))
-            println("$k ${ids.size} ids, ${cards.size} cards: " + cards.take(3).joinToString { "${it.presence} ${it.ago} unread=${it.unread} avatar=${it.avatar.isNotEmpty()}" })
+            println("$k ${ids.size} ids, ${site.people.cards(k, ids.take(10)).size} cards")
         }
         "forms" -> {
-            site.profileForm().forEach { println("profile ${it.name} [${it.label}] options=${it.options.size} " + if (it.name in setOf("pumping", "mobility", "serologie", "age", "city")) it.value else "<${it.value.length}>") }
+            site.profileForm().forEach { println("profile ${it.name} [${it.label}] options=${it.options.size}") }
             site.settingsForm().forEach { println("settings ${it.name} [${it.label}] = ${it.value} options=${it.options.size}") }
             println("available now: ${site.availableNow()}, invisible: ${site.invisible()}, location display: ${site.locationDisplay()}")
-            site.albums.albums().let { a -> println("albums: ${a.items.count { !it.private }} public, ${a.items.count { it.private }} private, videos ${a.items.count { it.video }}, profile=${a.items.count { it.profile }}") }
         }
         "save" -> {
-            File(dir, rest[1]).writeText(s.getAsync(rest[0]))
+            File(dir, rest[1]).writeText(s.get(rest[0]))
             println("saved ${rest[0]} → captures/${rest[1]}")
         }
         "post" -> {
@@ -82,9 +87,8 @@ suspend fun main(args: Array<String>) {
             File(dir, "last.json").writeText(raw)
             println(raw.take(3000))
         }
-        else -> println("commands: login, conversations, thread <uid>, counters, socket, members, save <path> <file>, post <path> k=v...")
+        else -> println(USAGE)
     }
     s.client.dispatcher.executorService.shutdown()
     s.client.connectionPool.evictAll()
 }
-

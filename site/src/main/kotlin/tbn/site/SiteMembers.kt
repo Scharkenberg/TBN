@@ -1,84 +1,74 @@
 package tbn.site
 
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import org.jsoup.Jsoup
-import org.jsoup.nodes.Element
 import tbn.core.Member
 import tbn.core.MemberFilter
+import tbn.core.MemberMode
 import tbn.core.Members
 import tbn.core.Photo
-import tbn.core.Presence
+import tbn.core.SiteError
 
-class SiteMembers(private val s: Session, private val cache: java.io.File? = null) : Members {
-    private var defaultSearch = true
+/** Any non-empty country is accepted; the city alone decides. */
+private const val COUNTRY = "FR"
 
-    override suspend fun cached(): List<Member> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        if (cache?.exists() != true) emptyList() else Jsoup.parseBodyFragment(cache.readText()).select(".u_card[data-user-uid]").map(::parseMember)
-    }
-
+class SiteMembers(private val s: Session, private val cache: File) : Members {
     @Serializable
-    private class SearchResult(val uids: List<String>, val has_boosted: Int)
+    private class SearchResult(val uids: List<String>, val has_boosted: Int = 0, val lat: Double? = null, val lng: Double? = null)
 
-    private var last = SearchResult(emptyList(), 0)
+    /** Assigned once per finished search and read once per cards() call, so the two never mix. */
+    @Volatile
+    private var last: Pair<MemberFilter, SearchResult>? = null
+
+    override suspend fun cached(): List<Member> = withContext(Dispatchers.IO) {
+        if (!cache.exists()) emptyList() else Jsoup.parseBodyFragment(cache.readText()).select(".u_card[data-user-uid]").map(::parseMember)
+    }
 
     override suspend fun search(filter: MemberFilter): List<String> {
-        // Favourites mode as the site's favourites list: ids from v5_favoritesDisplay_getList (to = mine, from = of me), cards as usual.
-        if (filter.mode == tbn.core.MemberMode.Favorites) {
-            defaultSearch = false
-            val ids = s.post("actions.php", "action" to "v5_favoritesDisplay_getList", "type" to "favoris", "filter" to if (filter.favoritesOf) "from" else "to", "keyword" to filter.keyword)
-                .str("resultList").split(',').filter { it.isNotEmpty() }
-            last = SearchResult(ids, 0)
-            return ids
-        }
-        defaultSearch = filter == MemberFilter()
-        last = s.decode(
-            s.post(
-                "api/search/users",
-                "action" to "user_search4", "minAge" to filter.minAge, "maxAge" to filter.maxAge, "city" to filter.city, "country" to filter.country,
-                "city_search" to filter.city, "postcode" to "",
-                "pumping" to if (filter.pumping.size in 1..2) filter.pumping.sorted().joinToString("/") else "",
-                "mobility" to (filter.mobility.singleOrNull() ?: "both"), "keyword" to filter.keyword,
-                "pseudo" to filter.username, "online" to filter.mode.value, "trips" to "", "count" to 1, "display" to "mosaic",
-            )
-        )
-        return last.uids
+        val result = query(filter)
+        last = filter to result
+        return result.uids
     }
 
+    private suspend fun query(filter: MemberFilter): SearchResult =
+        if (filter.mode == MemberMode.Favorites) {
+            SearchResult(s.listIds("favoris", if (filter.favoritesOf) "from" else "to", filter.keyword))
+        } else {
+            s.post(
+                "api/search/users",
+                "action" to "user_search4", "minAge" to filter.minAge, "maxAge" to filter.maxAge, "city" to filter.city, "country" to COUNTRY,
+                "city_search" to filter.city, "postcode" to "",
+                "pumping" to if (filter.pumpingNarrowed) filter.pumping.sorted().joinToString("/") else "",
+                "mobility" to (filter.mobility.singleOrNull() ?: "both"), "keyword" to filter.keyword,
+                "pseudo" to filter.username, "online" to filter.mode.value!!, "trips" to "", "count" to 1, "display" to "mosaic",
+            ).decode<SearchResult>()
+        }
+
     override suspend fun cards(uids: List<String>): List<Member> {
+        val (filter, result) = last ?: throw SiteError("No search")
         val r = s.post(
             "api/search/ucards",
-            "action" to "user_search4_get_cards", "currentIndex" to last.uids.indexOf(uids.first()),
-            "uids" to uids, "has_boosted" to last.has_boosted, "first_uid" to last.uids.getOrElse(1) { "" },
+            "action" to "user_search4_get_cards", "currentIndex" to result.uids.indexOf(uids.first()).coerceAtLeast(0),
+            "uids" to uids, "has_boosted" to result.has_boosted, "first_uid" to result.uids.getOrElse(1) { "" },
         )
         val html = r.str("h")
-        if (defaultSearch && uids.first() == last.uids.firstOrNull()) cache?.writeText(html)
-        return Jsoup.parseBodyFragment(html).select(".u_card[data-user-uid]").map(::parseMember)
+        if (filter == MemberFilter() && uids.first() == result.uids.firstOrNull()) withContext(Dispatchers.IO) { cache.writeText(html) }
+        return withContext(Dispatchers.Default) { Jsoup.parseBodyFragment(html).select(".u_card[data-user-uid]").map(::parseMember) }
     }
 
     override suspend fun photos(uid: String): List<Photo> = memberPhotos(s, uid)
+
+    /** Own location from the last search; one default search (not kept) when that has none. */
+    suspend fun center(): Pair<Double, Double>? {
+        val r = last?.second?.takeIf { it.lat != null } ?: query(MemberFilter())
+        return (r.lat ?: return null) to (r.lng ?: return null)
+    }
+
+    fun reset() {
+        last = null
+        cache.delete()
+    }
 }
-
-fun backgroundUrl(style: String) = Regex("url\\(\"?([^\")]+)").find(style)!!.groupValues[1]
-
-fun parseMember(e: Element) = Member(
-    uid = e.attr("data-user-uid"),
-    name = e.selectFirst(".uc_name")!!.select(".pseudo").text(),
-    age = e.selectFirst(".uc_name")!!.select(".age").text(),
-    city = e.select(".uc_loc .uc_city").text(),
-    avatar = e.select(".uc_avatar img").attr("src").ifEmpty { backgroundUrl(e.select(".ac_avatar").attr("style")) },
-    photos = e.select(".uc_nbPhotos").text().toIntOrNull() ?: 0,
-    presence = when {
-        e.hasClass("online") -> Presence.Online
-        e.hasClass("last24h") -> Presence.Recent
-        else -> Presence.Offline
-    },
-    premium = e.hasClass("is_premium") || e.hasClass("true_premium"),
-    certified = e.hasClass("is_certified"),
-    favorite = e.hasClass("is_favorite"),
-    pumping = e.select(".uc_pref.pumping").text(),
-    mobility = e.select(".uc_pref.mobility").text(),
-    presentation = e.select(".uc_presentation .pTxt").text(),
-    lastSeen = e.select(".last_connection_date").text(),
-    availableNow = e.hasClass("dispo_now"),
-    isNew = e.hasClass("is_new"),
-)

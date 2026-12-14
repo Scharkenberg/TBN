@@ -1,13 +1,23 @@
 package tbn.site
 
+import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.jsoup.Jsoup
-import kotlinx.serialization.json.jsonPrimitive
-import tbn.core.SessionExpired
 import tbn.core.Account
 import tbn.core.Field
-import java.io.File
+import tbn.core.SessionExpired
+import tbn.core.SiteError
+import tbn.core.locationModes
 
-private fun readForm(html: String, selector: String): List<Field> =
+private const val SETTINGS_PAGE = "en/edit-profile/reglages"
+private const val COOKIES = "cookies.txt"
+private const val UID = "uid"
+
+private suspend fun readForm(html: String, selector: String): List<Field> = withContext(Dispatchers.Default) {
     Jsoup.parse(html).select("$selector input[name], $selector textarea[name], $selector select[name]")
         .filter { it.attr("type") !in setOf("submit", "checkbox", "radio") }
         .map { e ->
@@ -15,7 +25,7 @@ private fun readForm(html: String, selector: String): List<Field> =
                 name = e.attr("name"),
                 label = e.closest(".line")?.selectFirst("label")?.text() ?: e.attr("placeholder").ifEmpty { e.attr("name") },
                 value = when (e.tagName()) {
-                    "select" -> e.selectFirst("option[selected]")?.attr("value") ?: e.selectFirst("option")!!.attr("value")
+                    "select" -> (e.selectFirst("option[selected]") ?: e.selectFirst("option")).need("Option").attr("value")
                     "textarea" -> e.wholeText()
                     else -> e.attr("value")
                 },
@@ -25,161 +35,155 @@ private fun readForm(html: String, selector: String): List<Field> =
                 secret = e.attr("type") == "password",
             )
         }
+}
 
-class Site(private val dir: File, private val cacheDir: File? = null) : Account {
-    val session = Session(File(dir, "cookies.txt"), cacheDir)
+class Site(private val dir: File, cacheDir: File) : Account {
+    private val cookieFile = File(dir, COOKIES)
+    private val uidFile = File(dir, UID)
+    val session = Session(cookieFile, cacheDir)
     val socket = Socket(session)
-    val members = SiteMembers(session, cacheDir?.let { File(it, "members.html") })
+    val members = SiteMembers(session, File(cacheDir, "members.html"))
     val chat = SiteChat(session, socket)
-    val map = SiteMap(session, cacheDir)
+    val map = SiteMap(session, cacheDir, members)
     val videos = SiteVideos(session, socket)
     val profiles = SiteProfiles(session, socket)
     val people = SitePeople(session)
     val albums = SiteAlbums(session)
 
-    private val uidFile = File(dir, "uid")
-
-    /** Stored uid from the last successful resume: lets the UI paint from cache before the network answers. */
+    /** Lets the UI paint from cache first. */
     fun cachedUid(): Boolean {
-        if (!uidFile.exists() || !File(dir, "cookies.txt").exists()) return false
+        if (!uidFile.exists() || !cookieFile.exists()) return false
         session.myUid = uidFile.readText()
         return session.myUid.isNotEmpty()
     }
 
-    /** Offline with a stored session: start on cached data with the last known uid. */
-    override suspend fun resume(active: Boolean): Boolean {
+    override suspend fun resume(active: Boolean): Boolean = withContext(Dispatchers.IO) {
         try {
             session.refreshTokens()
-            session.myUid = session.post("api/users/update_status", "action" to "u_up3", "date" to 0, "first" to active, "user_uid" to "", "get_al" to "", "inactif" to if (active) 0 else 1)
-                .str("user_uid")
+            session.myUid = session.status(first = active, active = active).str("user_uid")
         } catch (e: SessionExpired) {
             session.myUid = ""
-        } catch (e: tbn.core.SiteError) {
-            // update_status answers {"error":1} without a signed-in session (fresh install, or a jar missing the login cookie).
-            if (e.message != "1") throw e
+        } catch (e: SiteError) {
+            // {"error":1} = not signed in.
+            if (e.code != "1") throw e
             session.myUid = ""
-        } catch (e: java.io.IOException) {
+        } catch (e: IOException) {
+            // Offline: last known uid.
             session.myUid = if (uidFile.exists()) uidFile.readText() else throw e
         }
         if (session.myUid.isEmpty()) uidFile.delete() else uidFile.writeText(session.myUid)
-        return session.myUid.isNotEmpty()
+        session.myUid.isNotEmpty()
     }
 
-    /** actions.php unsubscribe with the one-time t from the confirm_delete2 popin, as settings.js does. */
+    /** t is one-time, from the confirm_delete2 popin. */
     override suspend fun deleteAccount(reason: String) {
-        val js = Jsoup.parse(session.getAsync("version5/popins/confirm_delete2.php")).select("script").joinToString("\n") { it.data() }
-        fun literal(key: String) = Regex("datas\\.$key\\s*=\\s*[\"']?([^\"';]*)").find(js)?.groupValues?.get(1)?.trim().orEmpty()
-        session.post("actions.php", "action" to "unsubscribe", "t" to literal("t"), "raison" to reason, "precision" to "", "deleted" to literal("deleted").ifEmpty { "1" })
+        val js = Jsoup.parse(session.get("version5/popins/confirm_delete2.php")).select("script").joinToString("\n") { it.data() }
+        fun value(key: String) = Regex("datas\\.$key\\s*=\\s*[\"']?([^\"';]+)").need(js, "Delete").trim()
+        session.post("actions.php", "action" to "unsubscribe", "t" to value("t"), "raison" to reason, "precision" to "", "deleted" to value("deleted")).done()
     }
 
-    override suspend fun logout() {
+    override suspend fun logout() = withContext(Dispatchers.IO) {
+        try {
+            session.get("disconnect?disconnect=1")
+        } catch (e: IOException) {
+            // Best effort: the local session goes either way.
+        }
         socket.stop()
-        session.cookies.clear()
-        session.myUid = ""
+        session.reset()
+        members.reset()
+        bodyClasses = null
         uidFile.delete()
+        Unit
     }
 
     override suspend fun login(email: String, password: String) {
         session.login(email, password)
-        check(resume())
+        if (!resume()) throw SiteError("Sign-in failed")
     }
 
-    override suspend fun profileForm() = readForm(session.getAsync("en/edit-profile"), "#inscription_form")
+    override suspend fun profileForm() = readForm(session.get("en/edit-profile"), "#inscription_form")
 
     override suspend fun saveProfile(values: Map<String, String>) {
         val keys = listOf(
             "pseudo", "email", "city", "country", "postcode", "pumping", "mobility", "serologie", "presentation", "age",
             "twitter_name", "snapchat_name", "instagram_name",
         )
-        val r = session.post(
+        val password = values.getValue("new_abango")
+        session.post(
             "api/users/update",
-            listOf<Pair<String, Any>>("action" to "user_informations_update", "new_abango" to values["new_abango"].orEmpty(), "new_abango_confirm" to values["new_abango"].orEmpty(), "phone" to "", "mobile" to "") +
+            listOf<Pair<String, Any>>("action" to "user_informations_update", "new_abango" to password, "new_abango_confirm" to password, "phone" to "", "mobile" to "") +
                 keys.map { it to values.getValue(it) } + session.proof(),
-        )
-        check(r.str("complete") == "1") { "save profile: $r" }
+        ).done()
     }
 
-    override suspend fun settingsForm() = readForm(session.getAsync("en/edit-profile/reglages"), "#reglages_form")
+    override suspend fun settingsForm(): List<Field> {
+        val page = session.get(SETTINGS_PAGE)
+        bodyLock.withLock { bodyClasses = System.currentTimeMillis() to parseBodyClasses(page) }
+        return readForm(page, "#reglages_form")
+    }
 
     override suspend fun saveSettings(values: Map<String, String>) {
         val keys = listOf("notify", "show_premium", "can_relance", "daltonien", "lang_id", "chat_sound", "third_party_cookies")
-        val r = session.post("actions.php", listOf<Pair<String, Any>>("action" to "user_reglages_update", "can_mail" to 0) + keys.filter { it in values }.map { it to values.getValue(it) })
-        check(r.str("complete") == "1") { "save settings: $r" }
+        session.post("actions.php", listOf<Pair<String, Any>>("action" to "user_reglages_update", "can_mail" to 0) + keys.mapNotNull { k -> values[k]?.let { k to it } })
+            .done()
     }
 
-    override suspend fun availableNow(): Boolean = session.dispoNow ?: fetchAvailableNow()
+    override suspend fun availableNow(): Boolean = session.dispoNow ?: (session.status(first = false, active = false).str("dispo_now") == "1")
 
-    private suspend fun fetchAvailableNow(): Boolean =
-        session.post("api/users/update_status", "action" to "u_up3", "date" to 0, "first" to true, "user_uid" to session.myUid, "get_al" to "", "inactif" to 0)
-            .str("dispo_now") == "1"
+    /** Invisible and discreet are body classes on every page; cached 5 min. */
+    private var bodyClasses: Pair<Long, Set<String>>? = null
+    private val bodyLock = Mutex()
 
-    /**
-     * The site marks invisible and discreet mode as body classes on every page (the own card's presence class depends on the
-     * session and is not reliable); one page read serves both for five minutes.
-     */
-    private var bodySeen: Pair<Long, Set<String>>? = null
-
-    private suspend fun bodyClasses(): Set<String> {
-        bodySeen?.let { (at, v) -> if (System.currentTimeMillis() - at < 300_000) return v }
-        val page = session.getAsync("en/edit-profile/reglages")
-        val body = Regex("<body[^>]*class=\"([^\"]*)\"").find(page)!!.groupValues[1]
-        return body.split(' ').toSet().also { bodySeen = System.currentTimeMillis() to it }
+    private suspend fun parseBodyClasses(page: String) = withContext(Dispatchers.Default) {
+        Regex("<body[^>]*class=\"([^\"]*)\"").need(page, "Settings").split(' ').toSet()
     }
 
-    private fun remember(name: String, on: Boolean) {
-        bodySeen = bodySeen?.let { (at, v) -> at to if (on) v + name else v - name }
+    private suspend fun currentBodyClasses(): Set<String> = bodyLock.withLock {
+        bodyClasses?.let { (at, v) -> if (System.currentTimeMillis() - at < 300_000) return@withLock v }
+        parseBodyClasses(session.get(SETTINGS_PAGE)).also { bodyClasses = System.currentTimeMillis() to it }
     }
 
-    override suspend fun invisible(): Boolean = "invisible" in bodyClasses()
+    private suspend fun setBodyClass(name: String, on: Boolean) = bodyLock.withLock {
+        bodyClasses = bodyClasses?.let { (at, v) -> at to if (on) v + name else v - name }
+    }
+
+    override suspend fun invisible(): Boolean = "invisible" in currentBodyClasses()
 
     override suspend fun setInvisible(on: Boolean) {
-        val r = session.post("actions.php", "action" to if (on) "set_invisible" else "set_visible")
-        check(r.str("complete") == "1") { "visibility: $r" }
-        remember("invisible", on)
+        session.post("actions.php", "action" to if (on) "set_invisible" else "set_visible").done()
+        setBodyClass("invisible", on)
     }
 
-    override suspend fun discreet(): Boolean = "discretMode" in bodyClasses()
+    override suspend fun discreet(): Boolean = "discretMode" in currentBodyClasses()
 
-    /** setDiscretMode as the site's menu sends it; the site then serves censored photo variants. */
     override suspend fun setDiscreet(on: Boolean) {
-        session.post("actions.php", "action" to "setDiscretMode", "dstatus" to if (on) 1 else 0)
-        remember("discretMode", on)
+        session.post("actions.php", "action" to "setDiscretMode", "dstatus" to if (on) 1 else 0).done()
+        setBodyClass("discretMode", on)
     }
 
-    override suspend fun toggleHideAge(): String {
-        val r = session.post("actions.php", "action" to "switch_hideAge")
-        check(r["complete"]?.jsonPrimitive?.content == "1") { r["error_message"]?.jsonPrimitive?.content ?: "Premium only" }
-        return r.str("show_age_message")
-    }
+    override suspend fun toggleHideAge(): String = session.post("actions.php", "action" to "switch_hideAge").done().str("show_age_message")
 
     override suspend fun locationDisplay(): String =
-        Jsoup.parse(session.getAsync("version5/popins/mapSelfDisplaySetting.php")).select(".map_display_option.selected").first()!!
-            .classNames().first { it in setOf("real", "approximative", "ghost") }
+        Jsoup.parse(session.get("version5/popins/mapSelfDisplaySetting.php")).selectFirst(".map_display_option.selected").need("Location setting")
+            .classNames().firstOrNull { it in locationModes } ?: locationModes.first()
 
     override suspend fun setLocationDisplay(mode: String) {
-        val r = session.post("api/map/update_self_display_mode", "mode" to mode)
-        check(r.str("complete") == "1") { "display mode: $r" }
+        session.post("api/map/update_self_display_mode", "mode" to mode).done()
     }
 
-    override suspend fun updateGeoloc(lat: Double, lng: Double, accuracy: Float): String {
-        val r = session.post("api/users/update_geoloc", "action" to "updateGeoloc", "lat" to lat, "lng" to lng, "accuracy" to accuracy, "set_use_geoloc" to 1)
-        check(r.str("complete") == "1") { "geoloc: $r" }
-        return r.str("displayCity")
-    }
+    override suspend fun updateGeoloc(lat: Double, lng: Double, accuracy: Float): String =
+        session.post("api/users/update_geoloc", "action" to "updateGeoloc", "lat" to lat, "lng" to lng, "accuracy" to accuracy, "set_use_geoloc" to 1)
+            .done().str("displayCity")
 
     override suspend fun disableGeoloc() {
-        session.post("actions.php", "action" to "disableGeoloc")
+        session.post("actions.php", "action" to "disableGeoloc").done()
     }
 
-    override suspend fun setFixedPosition(lat: Double, lng: Double): String {
-        val r = session.post("actions.php", "action" to "map_record_position", "latitude" to lat, "longitude" to lng)
-        check(r.str("complete") == "1") { "position: $r" }
-        return r.str("city")
-    }
+    override suspend fun setFixedPosition(lat: Double, lng: Double): String =
+        session.post("actions.php", "action" to "map_record_position", "latitude" to lat, "longitude" to lng).done().str("city")
 
     override suspend fun setAvailableNow(on: Boolean) {
-        val r = session.post("actions.php", "action" to "setDispoNow", "status" to if (on) 1 else 0)
-        check(r.str("complete") == "1") { "dispo: $r" }
+        session.post("actions.php", "action" to "setDispoNow", "status" to if (on) 1 else 0).done()
         session.dispoNow = on
     }
 }

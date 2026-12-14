@@ -2,14 +2,17 @@ package tbn.core
 
 import java.io.IOException
 
-class SessionExpired : IllegalStateException("Signed out")
+class SessionExpired : IllegalStateException()
 
-class SiteError(message: String) : IllegalStateException(message)
+/** code: the site's raw error value ("1" = not signed in). */
+open class SiteError(message: String, val code: String = "") : IllegalStateException(message)
 
-/** One line for the user; the raw exception stays in logcat via the caller if needed. */
+/** connection_needed with error_fields: only this call is rejected, not the session. */
+class Rejected : SiteError("Not available")
+
 fun Throwable.friendly(): String = when (this) {
-    is SessionExpired -> "You were signed out"
-    is SiteError -> "The site said: $message"
+    is SessionExpired -> "Signed out"
+    is SiteError -> message!!
     is IOException -> "No connection"
-    else -> "Something went wrong"
+    else -> "Failed"
 }

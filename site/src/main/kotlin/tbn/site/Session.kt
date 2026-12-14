@@ -1,61 +1,87 @@
 package tbn.site
 
+import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.TimeZone
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import tbn.core.SessionExpired
-import tbn.core.SiteError
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Cache
+import okhttp3.CacheControl
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.Cookie
-import okhttp3.brotli.BrotliInterceptor
-import java.util.concurrent.TimeUnit
 import okhttp3.CookieJar
 import okhttp3.FormBody
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.RequestBody.Companion.toRequestBody
-import java.io.File
-import java.security.MessageDigest
-import java.util.TimeZone
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.Response
+import okhttp3.brotli.BrotliInterceptor
+import org.jsoup.nodes.Element
+import tbn.core.Rejected
+import tbn.core.SessionExpired
+import tbn.core.SiteError
 
 const val USER_AGENT =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0"
 
-val BASE = "https://www.theblowers.com/".toHttpUrl()
+const val ORIGIN = "https://www.theblowers.com"
 
-fun JsonObject.str(key: String) = getValue(key).jsonPrimitive.content
+val BASE = "$ORIGIN/".toHttpUrl()
 
 val json = Json {
     ignoreUnknownKeys = true
-    isLenient = true
     coerceInputValues = true
-    explicitNulls = false
 }
+
+fun JsonObject.str(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull.orEmpty()
+
+fun JsonObject.done() = apply { if (str("complete") != "1") throw SiteError(str("error_message").ifEmpty { "Not accepted" }) }
+
+inline fun <reified T> JsonElement.decode(): T = json.decodeFromJsonElement(this)
+
+fun Element?.need(what: String) = this ?: throw SiteError("$what not available")
 
 class FileCookieJar(private val file: File) : CookieJar {
     private val cookies = mutableMapOf<String, Cookie>()
 
     init {
-        if (file.exists()) file.readLines().forEach { line ->
-            Cookie.parse(BASE, line)?.let { cookies[key(it)] = it }
-        }
+        if (file.exists()) file.readLines().forEach { line -> Cookie.parse(BASE, line)?.let { cookies[key(it)] = it } }
     }
 
     private fun key(c: Cookie) = "${c.domain}|${c.path}|${c.name}"
 
+    /** Written to a temp file and renamed, so a kill mid-write cannot lose the session. */
     @Synchronized
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+        val now = System.currentTimeMillis()
         cookies.forEach { this.cookies[key(it)] = it }
-        file.writeText(this.cookies.values.joinToString("\n") { "$it; domain=${it.domain}" })
+        this.cookies.values.removeAll { it.expiresAt <= now }
+        val tmp = File(file.path + ".tmp")
+        tmp.writeText(this.cookies.values.joinToString("\n") { "$it; domain=${it.domain}" })
+        if (!tmp.renameTo(file)) {
+            file.delete()
+            tmp.renameTo(file)
+        }
     }
 
     @Synchronized
@@ -71,143 +97,179 @@ class FileCookieJar(private val file: File) : CookieJar {
     }
 }
 
-class Session(cookieFile: File, cacheDir: File? = null) {
+/** Cancelling the coroutine cancels the request. */
+private suspend fun Call.text(): String = suspendCancellableCoroutine { c ->
+    c.invokeOnCancellation { cancel() }
+    enqueue(object : Callback {
+        override fun onFailure(call: Call, e: IOException) = c.resumeWithException(e)
+
+        override fun onResponse(call: Call, response: Response) = response.use {
+            if (!it.isSuccessful) c.resumeWithException(IOException("${call.request().method} ${call.request().url.encodedPath} → ${it.code}"))
+            else try {
+                c.resume(it.body!!.string())
+            } catch (e: IOException) {
+                c.resumeWithException(e)
+            }
+        }
+    })
+}
+
+class Session(cookieFile: File, cacheDir: File) {
     val cookies = FileCookieJar(cookieFile)
 
     @Volatile
     private var csrf = ""
+    private var tokensAt = 0L
+    private val tokenLock = Mutex()
 
-    var myUid = ""
+    /** Empty when signed out. */
+    val uid = MutableStateFlow("")
+    var myUid: String
+        get() = uid.value
+        set(v) {
+            uid.value = v
+        }
 
-    /** Debug builds set this to log requests and socket state; null in release. */
+    /** Set in debug builds. */
     @Volatile var log: ((String) -> Unit)? = null
 
-    /** Last dispo_now seen in any update_status reply; saves a request when Settings opens. */
+    /** dispo_now from the last update_status reply. */
     @Volatile var dispoNow: Boolean? = null
 
-    /** Set when the server answers connection_needed; the UI routes back to login. */
-    val expired = kotlinx.coroutines.flow.MutableStateFlow(false)
+    /** Set on connection_needed. */
+    val expired = MutableStateFlow(false)
 
     val client: OkHttpClient = OkHttpClient.Builder()
         .cookieJar(cookies)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
-        // Honours the server's cache headers only; one-time-token popins and API posts are not cacheable.
-        .apply { if (cacheDir != null) cache(Cache(File(cacheDir, "http"), 8L shl 20)) }
+        // A send must never be repeated by the client.
+        .retryOnConnectionFailure(false)
+        // Server cache headers only.
+        .cache(Cache(File(cacheDir, "http"), 8L shl 20))
         .addInterceptor(BrotliInterceptor)
         .addInterceptor { chain ->
             val req = chain.request()
             val b = req.newBuilder().header("User-Agent", USER_AGENT)
             if (req.url.host == BASE.host) {
-                b.header("Origin", "https://www.theblowers.com")
-                    .header("Referer", "https://www.theblowers.com/")
+                b.header("Origin", ORIGIN).header("Referer", "$ORIGIN/")
                 if (req.method == "POST" || req.url.encodedPath.startsWith("/version5/popins/")) b.header("X-Requested-With", "XMLHttpRequest")
                 if (csrf.isNotEmpty()) b.header("X-CSRF-TOKEN", csrf)
             }
             val res = chain.proceed(b.build())
-            log?.invoke("HTTP ${req.method} ${req.url.host}${req.url.encodedPath} ${res.code} ${if (res.networkResponse == null) "cache" else res.networkResponse!!.header("Content-Encoding") ?: "identity"}")
+            log?.let { log ->
+                val encoding = res.networkResponse?.header("Content-Encoding") ?: if (res.networkResponse == null) "cache" else "identity"
+                log("HTTP ${req.method} ${req.url.host}${req.url.encodedPath} ${res.code} $encoding")
+            }
             res
         }
         .build()
 
-    fun get(path: String): String = client.newCall(Request.Builder().url(BASE.resolve(path)!!).build()).execute().use {
-        check(it.isSuccessful) { "GET $path → ${it.code}" }
-        it.body!!.string()
-    }
-
-    suspend fun getAsync(path: String) = withContext(Dispatchers.IO) { get(path) }
-
-    fun postRaw(path: String, fields: List<Pair<String, String>>): String {
-        val body = FormBody.Builder().apply { fields.forEach { (k, v) -> add(k, v) } }.build()
-        val req = Request.Builder().url(BASE.resolve(path)!!).post(body).build()
-        return client.newCall(req).execute().use {
-            check(it.isSuccessful) { "POST $path → ${it.code}" }
-            it.body!!.string()
-        }
-    }
-
-    /** Raw body POST (the site's audio upload sends the file itself as the body). */
-    suspend fun postBytes(path: String, bytes: ByteArray, mime: String): JsonObject = withContext(Dispatchers.IO) {
-        if (csrf.isEmpty()) refreshTokens()
-        val req = Request.Builder().url(BASE.resolve(path)!!).post(bytes.toRequestBody(mime.toMediaType())).build()
-        client.newCall(req).execute().use {
-            check(it.isSuccessful) { "POST $path → ${it.code}" }
-            json.parseToJsonElement(it.body!!.string()).jsonObject["results"] as? JsonObject ?: throw SiteError("unexpected reply")
-        }
+    suspend fun get(path: String, network: Boolean = false): String {
+        val req = Request.Builder().url(BASE.resolve(path)!!)
+        if (network) req.cacheControl(CacheControl.FORCE_NETWORK)
+        return client.newCall(req.build()).text()
     }
 
     suspend fun post(path: String, vararg fields: Pair<String, Any>): JsonObject = post(path, fields.toList())
 
-    suspend fun post(path: String, fields: List<Pair<String, Any>>): JsonObject = withContext(Dispatchers.IO) {
+    suspend fun post(path: String, fields: List<Pair<String, Any>>): JsonObject = call(path, form(fields))
+
+    /** The audio upload sends the file as the body. */
+    suspend fun postFile(path: String, file: File, mime: String): JsonObject = call(path, file.asRequestBody(mime.toMediaType()))
+
+    /** Multipart upload chunks; the raw reply. */
+    suspend fun postBody(path: String, body: RequestBody): String = send(path, body)
+
+    /** For the command-line runner: the raw reply. */
+    suspend fun postRaw(path: String, fields: List<Pair<String, Any>>): String = send(path, form(fields))
+
+    private fun form(fields: List<Pair<String, Any>>) = FormBody.Builder().apply {
+        fields.forEach { (k, v) -> if (v is List<*>) v.forEach { add("$k[]", it.toString()) } else add(k, v.toString()) }
+    }.build()
+
+    private suspend fun send(path: String, body: RequestBody) =
+        client.newCall(Request.Builder().url(BASE.resolve(path)!!).post(body).build()).text()
+
+    private suspend fun call(path: String, body: RequestBody): JsonObject {
         if (csrf.isEmpty()) refreshTokens()
-        val flat = fields.flatMap { (k, v) ->
-            if (v is List<*>) v.map { "$k[]" to it.toString() } else listOf(k to v.toString())
-        }
-        val results = json.parseToJsonElement(postRaw(path, flat)).jsonObject["results"] as? JsonObject ?: throw SiteError("unexpected reply")
-        val error = (results["error"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull.orEmpty()
-        // With error_fields the site rejects this one call's parameters (getPredefMessages does so); the session itself is fine.
-        if (error == "connection_needed" && "error_fields" in results) throw SiteError("not available")
-        if (error == "connection_needed") {
-            expired.value = true
-            throw SessionExpired()
-        }
-        if (error.isNotEmpty() && error != "0" && error != "false") log?.invoke("SITE error on $path: ${results.toString().take(200)}")
-        if (error.isNotEmpty() && error != "0" && error != "false") throw SiteError((results["error_message"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull ?: error)
-        results
-    }
-
-    inline fun <reified T> decode(e: JsonElement): T = json.decodeFromJsonElement(e)
-
-    private fun tokens(): Map<String, String> =
-        Regex("\"(\\w+)\":\"([^\"]*)\"").findAll(get("runtime_tokens?v=3")).associate { it.groupValues[1] to it.groupValues[2] }
-
-    private val tokenLock = kotlinx.coroutines.sync.Mutex()
-    private var tokensAt = 0L
-
-    /** Concurrent callers (resume and the first POST at cold start) share one fetch. */
-    suspend fun refreshTokens() = withContext(Dispatchers.IO) {
-        tokenLock.lock()
-        try {
-            if (csrf.isNotEmpty() && System.currentTimeMillis() - tokensAt < 5_000) return@withContext
-            csrf = tokens().getValue("csrf_token")
-            tokensAt = System.currentTimeMillis()
-        } finally {
-            tokenLock.unlock()
+        return try {
+            results(path, send(path, body))
+        } catch (e: SessionExpired) {
+            // A rotated CSRF token also answers connection_needed: renew it once before giving up.
+            csrf = ""
+            refreshTokens()
+            try {
+                results(path, send(path, body))
+            } catch (e: SessionExpired) {
+                expired.value = true
+                throw e
+            }
         }
     }
 
-    suspend fun login(email: String, password: String) = withContext(Dispatchers.IO) {
-        cookies.clear()
-        csrf = ""
-        get("en/login")
-        val t = tokens()
-        csrf = t.getValue("csrf_token")
-        val r = post(
+    private fun results(path: String, body: String): JsonObject {
+        val r = json.parseToJsonElement(body).jsonObject["results"] as? JsonObject ?: throw SiteError("Unexpected reply")
+        val error = r.str("error")
+        if (error == "connection_needed") throw if ("error_fields" in r) Rejected() else SessionExpired()
+        if (error.isEmpty() || error == "0" || error == "false") return r
+        log?.invoke("SITE error on $path: $error")
+        throw SiteError(r.str("error_message").ifEmpty { "Failed" }, error)
+    }
 
-            "api/users/login",
-            "action" to "connection",
-            "connection" to 1,
-            "email" to email,
-            "password" to password,
-            "auto" to 1,
-            "sig" to t.getValue("login_sig"),
-            *proof().toTypedArray(),
-        )
-        if (r["complete"]?.jsonPrimitive?.content != "1") throw SiteError(r["error_message"]?.jsonPrimitive?.content ?: "login failed")
-        expired.value = false
+    /** One status post for every caller; also keeps [dispoNow]. */
+    suspend fun status(first: Boolean, active: Boolean): JsonObject {
+        val r = post("api/users/update_status", "action" to "u_up3", "date" to 0, "first" to first, "user_uid" to myUid, "get_al" to "", "inactif" to if (active) 0 else 1)
+        if ("dispo_now" in r) dispoNow = r.str("dispo_now") == "1"
+        return r
+    }
+
+    private suspend fun tokens(): Map<String, String> =
+        Regex("\"(\\w+)\":\"([^\"]*)\"").findAll(get("runtime_tokens?v=3", network = true)).associate { it.groupValues[1] to it.groupValues[2] }
+
+    /** Concurrent callers share one fetch. */
+    suspend fun refreshTokens() = tokenLock.withLock {
+        if (csrf.isNotEmpty() && System.currentTimeMillis() - tokensAt < 5_000) return@withLock
+        csrf = tokens()["csrf_token"] ?: throw SiteError("No token")
+        tokensAt = System.currentTimeMillis()
+    }
+
+    /** Under the token lock, so no background post can replace the login token. */
+    suspend fun login(email: String, password: String) {
+        tokenLock.withLock {
+            cookies.clear()
+            csrf = ""
+            get("en/login")
+            val t = tokens()
+            csrf = t["csrf_token"] ?: throw SiteError("No token")
+            val fields = listOf<Pair<String, Any>>(
+                "action" to "connection", "connection" to 1, "email" to email, "password" to password, "auto" to 1,
+                "sig" to (t["login_sig"] ?: throw SiteError("No token")),
+            ) + proof()
+            val r = try {
+                results("api/users/login", send("api/users/login", form(fields)))
+            } catch (e: SessionExpired) {
+                throw SiteError("Sign-in failed")
+            }
+            if (r.str("complete") != "1") throw SiteError(r.str("error_message").ifEmpty { "Sign-in failed" })
+            expired.value = false
+            tokensAt = 0
+        }
         refreshTokens()
     }
 
-    fun proof(): List<Pair<String, Any>> {
+    /** The site's proof of work: a nonce whose SHA-256 starts with three zero hex digits. */
+    suspend fun proof(): List<Pair<String, Any>> = withContext(Dispatchers.Default) {
         val now = System.currentTimeMillis()
         val hash = csrf.take(10).sumOf { it.code }
-        val nonce = generateSequence(0) { it + 1 }.first { sha256("${csrf}_${now}_$it").startsWith("000") }
-        return listOf("fp" to fingerprint(), "js_ts" to now, "js_proof" to hash.toLong() * now, "js_nonce" to nonce, "csrf_token" to csrf)
+        val md = MessageDigest.getInstance("SHA-256")
+        val nonce = generateSequence(0) { it + 1 }.first {
+            val d = md.digest("${csrf}_${now}_$it".toByteArray())
+            d[0] == 0.toByte() && d[1].toInt() and 0xF0 == 0
+        }
+        listOf("fp" to fingerprint(), "js_ts" to now, "js_proof" to hash.toLong() * now, "js_nonce" to nonce, "csrf_token" to csrf)
     }
-
-    private fun sha256(s: String) =
-        MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
 
     fun fingerprint(): String {
         val tz = TimeZone.getDefault()
@@ -215,5 +277,15 @@ class Session(cookieFile: File, cacheDir: File? = null) {
         return "1920,1032,1920,1080,24,1920,945,1920,945,1920,1032,1,$offset,0,8,8,0,1,1,Win32,en-US|en," +
             "ANGLE (Intel  Intel(R) UHD Graphics (0x00009A49) Direct3D11 vs_5_0 ps_5_0  D3D11),${tz.id},8,1,1,0,0,1,0,1,4g,50,10,0," +
             "Windows,Chromium~158|Microsoft Edge~158|Not)A;Brand~99,Google Inc. (Intel),0,0,1,5"
+    }
+
+    /** Signed out: nothing of the previous account stays. */
+    fun reset() {
+        cookies.clear()
+        csrf = ""
+        myUid = ""
+        dispoNow = null
+        expired.value = false
+        client.cache?.evictAll()
     }
 }

@@ -1,11 +1,6 @@
 package tbn.core
 
-enum class ListKind(val label: String) {
-    Visits("Visits"),
-    Favorites("My favourites"),
-    FavoriteOf("Favourited me"),
-    Blocked("Blocked"),
-}
+enum class ListKind(val label: String) { Visits("Visits"), Blocked("Blocklist") }
 
 data class Listed(
     val id: String,
@@ -23,5 +18,4 @@ interface People {
     suspend fun ids(kind: ListKind): List<String>
     suspend fun cards(kind: ListKind, ids: List<String>): List<Listed>
     suspend fun remove(kind: ListKind, item: Listed)
-    suspend fun readAllVisits()
 }

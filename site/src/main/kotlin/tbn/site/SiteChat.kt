@@ -1,42 +1,39 @@
 package tbn.site
 
-import org.jsoup.parser.Parser
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
 import org.jsoup.Jsoup
 import tbn.core.Chat
 import tbn.core.Conversation
 import tbn.core.ConversationHead
-import tbn.core.Counters
+import tbn.core.Event
 import tbn.core.Message
+import tbn.core.MessagePage
 import tbn.core.Presence
-import tbn.core.Thread
-import java.util.Calendar
-import java.util.TimeZone
+import tbn.core.Unread
 
-private val paris = TimeZone.getTimeZone("Europe/Paris")
+const val CARD_BATCH = 30
 
-fun serverTime(s: String): Long = Calendar.getInstance(paris).run {
-    clear()
-    set(s.substring(0, 4).toInt(), s.substring(5, 7).toInt() - 1, s.substring(8, 10).toInt(),
-        s.substring(11, 13).toInt(), s.substring(14, 16).toInt(), s.substring(17, 19).toInt())
-    timeInMillis
-}
-
-private val positionMarkup = Regex("\\[position:([\\w.\\-]+),([\\w.\\-]+)\\s*]")
-
+private val locationMarkup = Regex("\\[position:([\\w.\\-]+),([\\w.\\-]+)\\s*]")
 private val mediaMarkup = Regex("\\[(photo|short|video|shortVideo):([\\w.\\-]+)\\s*\\|([\\w.\\-]+)\\s*]")
+private val audioMarkup = Regex("\\[audio:[^|\\]]*\\|([\\w.\\-]+)\\s*]")
+private val lineBreak = Regex("<br\\s*/?>")
 
 class SiteChat(private val s: Session, private val socket: Socket) : Chat {
     override val myUid get() = s.myUid
+    override val events get() = socket.events
+    override val connected get() = socket.connected
 
     @Serializable
     private class Head(
-        val uid: String, val other_user_uid: String, val lastMessageUid: String, val lastMessageSenderUid: String,
-        val lastMessageDate: String, val notifications: Int, val is_online: Int,
+        val uid: String, val other_user_uid: String, val lastMessageUid: String = "", val lastMessageSenderUid: String = "",
+        val lastMessageDate: String = "", val notifications: Int = 0, val is_online: Int = 0,
     )
 
     @Serializable
@@ -44,109 +41,111 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
 
     @Serializable
     private class Msg(
-        val id: Long, val user_uid: String, val date: String, val message: String, val type: String, val read: Int,
-        val post_id: String, val photo_url: String = "", val deleted: Int = 0, val status: String = "", val reacts: String = "",
+        val id: Long, val user_uid: String, val date: String, val message: String = "", val type: String = "", val read: Int = 0,
+        val post_id: String = "", val photo_url: String = "", val deleted: Int = 0, val status: String = "", val reacts: String = "",
     )
 
     @Serializable
     private class Messages(val messages_list: List<Msg>, val haveMoreMessage: Int = 0, val other_user_status: String = "")
 
     @Serializable
-    private class StatusConv(val uid: String, val notifications: Int)
+    private class StatusConv(val uid: String, val notifications: Int = 0)
 
     @Serializable
-    private class Status(val visits_notify: Int, val chat_notify_total: Int, val conversations: List<StatusConv>, val comments_notify: Int = 0, val videos_comments_notify: Int = 0, val dispo_now: Int = 0)
+    private class Status(
+        val visits_notify: Int = 0, val chat_notify_total: Int = 0, val conversations: List<StatusConv> = emptyList(),
+        val comments_notify: Int = 0, val videos_comments_notify: Int = 0,
+    )
 
     override suspend fun heads(): List<ConversationHead> =
-        s.decode<List<Head>>(s.post("api/chat/get_conversations", "action" to "get_conversations", "order" to "date", "keyword" to "").getValue("conversations"))
+        s.post("api/chat/get_conversations", "action" to "get_conversations", "order" to "date", "keyword" to "").getValue("conversations").decode<List<Head>>()
             .map { ConversationHead(it.uid, it.other_user_uid, it.lastMessageUid, it.lastMessageSenderUid, serverTime(it.lastMessageDate), it.notifications, it.is_online == 1) }
 
-    override suspend fun cards(heads: List<ConversationHead>): List<Conversation> = heads.chunked(30).flatMap { batch ->
+    override suspend fun cards(heads: List<ConversationHead>): List<Conversation> = heads.chunked(CARD_BATCH).flatMap { batch ->
         val byUid = batch.associateBy { it.uid }
-        val cards = s.decode<List<Card>>(
-            s.post(
-                "api/chat/get_conversations_cards",
-                "action" to "get_conversations_cards",
-                "uids" to batch.map { it.uid },
-                "users_uids" to batch.map { it.userUid },
-                "messages_uids" to batch.map { it.lastMessageUid },
-                "notifications" to batch.map { it.unread },
-                "sender_uids" to batch.map { it.lastSenderUid },
-            ).getValue("cards")
-        )
-        cards.map { card ->
-            val h = byUid.getValue(card.uid)
-            val e = Jsoup.parseBodyFragment(card.html).selectFirst(".di_card")!!
-            val receipt = e.select(".dic_read_infos")
-            Conversation(
-                uid = h.uid,
-                userUid = h.userUid,
-                name = Parser.unescapeEntities(e.select(".pseudo").text(), false),
-                age = e.select(".age").text(),
-                avatar = backgroundUrl(e.select(".dic_avatar").attr("style")),
-                preview = Parser.unescapeEntities(e.selectFirst(".dic_message")!!.apply { select(".dic_read_infos").remove() }.text(), false),
-                lastMessageUid = h.lastMessageUid,
-                lastDate = h.lastDate,
-                unread = h.unread,
-                online = h.online,
-                lastFromMe = h.lastSenderUid == s.myUid,
-                lastRead = receipt.isNotEmpty() && !receipt.hasClass("not_read"),
-                flash = e.select(".dic_message .m_type_flash").isNotEmpty(),
-            )
+        val cards = s.post(
+            "api/chat/get_conversations_cards",
+            "action" to "get_conversations_cards",
+            "uids" to batch.map { it.uid },
+            "users_uids" to batch.map { it.userUid },
+            "messages_uids" to batch.map { it.lastMessageUid },
+            "notifications" to batch.map { it.unread },
+            "sender_uids" to batch.map { it.lastSenderUid },
+        ).getValue("cards").decode<List<Card>>()
+        withContext(Dispatchers.Default) {
+            cards.mapNotNull { card ->
+                val h = byUid[card.uid] ?: return@mapNotNull null
+                val e = Jsoup.parseBodyFragment(card.html).selectFirst(".di_card") ?: return@mapNotNull null
+                val receipt = e.select(".dic_read_infos")
+                Conversation(
+                    uid = h.uid,
+                    userUid = h.userUid,
+                    name = e.select(".pseudo").label(),
+                    age = e.select(".age").text(),
+                    avatar = backgroundUrl(e.select(".dic_avatar").attr("style")),
+                    preview = e.select(".dic_message").apply { select(".dic_read_infos").remove() }.label(),
+                    lastMessageUid = h.lastMessageUid,
+                    lastDate = h.lastDate,
+                    unread = h.unread,
+                    online = h.online,
+                    lastFromMe = h.lastSenderUid == s.myUid,
+                    lastRead = receipt.isNotEmpty() && !receipt.hasClass("not_read"),
+                    flash = e.select(".dic_message .m_type_flash").isNotEmpty(),
+                )
+            }
         }
     }
 
     private fun Msg.toMessage(conversationUid: String): Message {
         val media = mediaMarkup.find(message)
-        val position = positionMarkup.find(message)
-        val body = Jsoup.parseBodyFragment(message.replace(mediaMarkup, "").replace(positionMarkup, "").replace(Regex("\\[audio:[^\\]]*]"), "")).body()
-        val quote = body.select("q").text()
+        val location = locationMarkup.find(message)
+        val stripped = message.replace(mediaMarkup, "").replace(locationMarkup, "").replace(audioMarkup, "").replace(lineBreak, "\n")
+        val body = Jsoup.parseBodyFragment(stripped).body()
+        val quote = body.select("q").first()?.wholeText()?.trim().orEmpty()
         body.select("q").remove()
         val kind = media?.groupValues?.get(1).orEmpty()
         return Message(
-            id, conversationUid, user_uid, serverTime(date), body.text(), type, read == 1, post_id, photo_url, quote, deleted == 1,
+            id, conversationUid, user_uid, serverTime(date), body.wholeText().trim(), type, read == 1, post_id, photo_url, quote, deleted == 1,
             mediaRef = media?.let { "${it.groupValues[2]}|${it.groupValues[3]}" }.orEmpty(),
-            video = kind.endsWith("ideo"),
-            expiring = kind.startsWith("short"),
+            video = kind in setOf("video", "shortVideo"),
+            expiring = kind in setOf("short", "shortVideo"),
             viewed = status == "read",
-            audio = Regex("\\[audio:[^|\\]]*\\|([\\w.\\-]+)\\s*]").find(message)?.let { "https://www.theblowers.com/files/chat_audio_messages/${it.groupValues[1]}.mp3" }.orEmpty(),
+            audio = audioMarkup.find(message)?.let { "$ORIGIN/files/chat_audio_messages/${it.groupValues[1]}.mp3" }.orEmpty(),
             reacts = reacts.takeIf { it != "0,0" }.orEmpty(),
-            position = position?.let { "${it.groupValues[1]},${it.groupValues[2]}" }.orEmpty(),
+            location = location?.let { "${it.groupValues[1]},${it.groupValues[2]}" }.orEmpty(),
         )
     }
 
-    private fun Messages.toThread(uid: String) = Thread(
-        messages_list.map { it.toMessage(uid) }, haveMoreMessage == 1,
-        when (other_user_status) {
-            "online" -> Presence.Online
-            "24h_online" -> Presence.Recent
-            else -> Presence.Offline
-        },
-    )
+    private suspend fun Messages.page(uid: String) = withContext(Dispatchers.Default) {
+        MessagePage(
+            messages_list.map { it.toMessage(uid) }, haveMoreMessage == 1,
+            when (other_user_status) {
+                "online" -> Presence.Online
+                "24h_online" -> Presence.Recent
+                else -> Presence.Offline
+            },
+        )
+    }
 
     override suspend fun base(conversationUid: String) =
-        s.decode<Messages>(s.post("api/chat/load_base_messages", "uid" to conversationUid, "base" to 1)).toThread(conversationUid)
+        s.post("api/chat/load_base_messages", "uid" to conversationUid, "base" to 1).decode<Messages>().page(conversationUid)
 
     override suspend fun previous(conversationUid: String, oldest: Message) =
-        s.decode<Messages>(
-            s.post("api/chat/load_previous_messages", "uid" to conversationUid, "previous" to 1, "last_message_id" to oldest.id, "last_message_post_id" to oldest.postId)
-        ).toThread(conversationUid)
+        s.post("api/chat/load_previous_messages", "uid" to conversationUid, "previous" to 1, "last_message_id" to oldest.id, "last_message_post_id" to oldest.postId)
+            .decode<Messages>().page(conversationUid)
 
     override suspend fun newer(conversationUid: String, newest: Message) =
-        s.decode<Messages>(s.post("api/chat/load_new_messages", "uid" to conversationUid, "new" to 1, "last_message_id" to newest.id))
-            .messages_list.map { it.toMessage(conversationUid) }
+        s.post("api/chat/load_new_messages", "uid" to conversationUid, "new" to 1, "last_message_id" to newest.id).decode<Messages>().page(conversationUid).messages
 
     override suspend fun send(conversationUid: String, userUid: String, text: String, replyTo: Message?) {
         val message = if (replyTo == null) text else "[q=${replyTo.postId}]$text"
-        val r = s.post("api/chat/send_message", "uid" to conversationUid, "message" to message, "type" to "text", "post_id" to 0)
-        check(r.str("complete") == "1") { "send: ${r["errors_list"]}" }
-        socket.notify(userUid, "chat_message_sent")
+        s.post("api/chat/send_message", "uid" to conversationUid, "message" to message, "type" to "text", "post_id" to 0).done()
+        socket.notify(userUid, Event.MESSAGE)
     }
 
     override suspend fun sendMedia(conversationUid: String, userUid: String, mediaUids: List<String>, expiring: Boolean) {
-        val r = s.post("api/chat/send_medias", "uid" to conversationUid, "isShorts" to if (expiring) 1 else 0, "medias" to mediaUids)
-        check(r.str("complete") == "1") { "send media: $r" }
-        socket.notify(userUid, "chat_message_sent")
+        s.post("api/chat/send_medias", "uid" to conversationUid, "isShorts" to if (expiring) 1 else 0, "medias" to mediaUids).done()
+        socket.notify(userUid, Event.MESSAGE)
     }
 
     override suspend fun mediaUrl(conversationUid: String, userUid: String, message: Message): String {
@@ -158,53 +157,51 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
             else -> id
         }
         val self = if (message.senderUid == s.myUid) 1 else 0
-        val html = s.getAsync(
+        val html = s.get(
             "version5/popins/user_galerie.php?conversation_uid=$conversationUid&file_id=${message.postId}&files_uids=$fileUid" +
                 "&shorts=${if (message.expiring) 1 else 0}&ids=${message.postId}&self=$self"
         )
-        val url = Jsoup.parse(html).selectFirst("[data-post_id=${message.postId}][data-filePath]")!!.attr("data-filePath")
-        if (message.expiring && self == 0) socket.notify(userUid, "chat_short_read", buildJsonObject { put("post_id", message.postId) })
-        return url
+        return Jsoup.parse(html).selectFirst("[data-post_id=${message.postId}][data-filePath]").need("Photo").attr("data-filePath")
     }
+
+    override suspend fun markViewed(userUid: String, message: Message) =
+        socket.notify(userUid, Event.SHORT_READ, buildJsonObject { put("post_id", message.postId) })
 
     override suspend fun delete(conversationUid: String, userUid: String, message: Message) {
         val uri = message.photoUrl.substringAfter("chat-photo/").substringBefore('/').replaceFirst('_', '/')
-        val r = s.post("api/chat/delete_message", "post_id" to message.postId, "uid" to conversationUid, "uri" to if (message.photoUrl.isEmpty()) "" else uri)
-        check(r.str("complete") == "1") { "delete: $r" }
-        socket.notify(userUid, "chat_message_deleted")
+        s.post("api/chat/delete_message", "post_id" to message.postId, "uid" to conversationUid, "uri" to if (message.photoUrl.isEmpty()) "" else uri).done()
+        socket.notify(userUid, Event.DELETED)
     }
 
     override suspend fun archive(conversationUid: String) {
-        val r = s.post("actions.php", "action" to "conversation_archive", "uid" to conversationUid)
-        check(r.str("complete") == "1") { "archive: $r" }
+        s.post("actions.php", "action" to "conversation_archive", "uid" to conversationUid).done()
     }
 
     override suspend fun openWith(userUid: String): String =
-        Jsoup.parse(s.getAsync("version5/chat_conversation.php?overlay&vars=0|$userUid")).selectFirst("form.chat_conversation_form")!!.attr("data-uid")
+        Jsoup.parse(s.get("version5/chat_conversation.php?overlay&vars=0|$userUid")).selectFirst("form.chat_conversation_form").need("Chat").attr("data-uid")
 
-    override suspend fun counters(active: Boolean): Counters {
-        val st = s.decode<Status>(
-            s.post("api/users/update_status", "action" to "u_up3", "date" to 0, "first" to false, "user_uid" to s.myUid, "get_al" to "", "inactif" to if (active) 0 else 1)
-        )
-        s.dispoNow = st.dispo_now == 1
-        return Counters(st.chat_notify_total, st.visits_notify, st.conversations.associate { it.uid to it.notifications }, st.comments_notify, st.videos_comments_notify)
+    override suspend fun unread(active: Boolean): Unread {
+        val st = s.status(first = false, active = active).decode<Status>()
+        return Unread(st.chat_notify_total, st.visits_notify, st.conversations.associate { it.uid to it.notifications }, st.comments_notify, st.videos_comments_notify)
     }
 
     override suspend fun react(conversationUid: String, userUid: String, message: Message, reactId: Int): String {
-        val r = s.post("actions.php", "action" to "chat_sendReact", "post_id" to message.postId, "react_id" to reactId, "conv_uid" to conversationUid)
-        check(r.str("complete") == "1") { "react: $r" }
-        val reacts = r["newReacts"]?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }.orEmpty()
-        socket.notify(userUid, "chat_new_react", buildJsonObject {
-            put("post_id", message.postId); put("react_id", reactId); put("conv_uid", conversationUid); put("newReacts", reacts)
-            put("destination", if (message.senderUid == s.myUid) "self" else "other"); put("type", "message")
+        val r = s.post("actions.php", "action" to "chat_sendReact", "post_id" to message.postId, "react_id" to reactId, "conv_uid" to conversationUid).done()
+        val reacts = r.str("newReacts")
+        socket.notify(userUid, Event.REACT, buildJsonObject {
+            put("post_id", message.postId)
+            put("react_id", reactId)
+            put("conv_uid", conversationUid)
+            put("newReacts", reacts)
+            put("destination", if (message.senderUid == s.myUid) "self" else "other")
+            put("type", "message")
         })
         return reacts
     }
 
-    override suspend fun translate(conversationUid: String, message: Message, self: Boolean): String {
-        val r = s.post("actions.php", "action" to "translate", "post_id" to message.postId, "uid" to conversationUid, "mess" to message.text, "self" to if (self) 1 else 0)
-        return r.str("translation")
-    }
+    override suspend fun translate(conversationUid: String, message: Message, self: Boolean): String =
+        s.post("actions.php", "action" to "translate", "post_id" to message.postId, "uid" to conversationUid, "mess" to message.text, "self" to if (self) 1 else 0)
+            .str("translation")
 
     override suspend fun predefined() = s.post("actions.php", "action" to "getPredefMessages").getValue("messages").jsonArray.map {
         val o = it.jsonObject
@@ -214,24 +211,19 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
     override suspend fun usePredefined(id: String, userUid: String): String =
         Jsoup.parseBodyFragment(s.post("actions.php", "action" to "usePredefMessage", "id" to id, "user_uid" to userUid).str("message_html")).text()
 
-    override suspend fun sendPosition(conversationUid: String, userUid: String, lat: Double, lng: Double) {
-        val r = s.post("api/chat/send_position", "uid" to conversationUid, "lat" to lat, "lng" to lng)
-        check(r.str("complete") == "1") { "position: ${r["error_message"] ?: r}" }
-        socket.notify(userUid, "chat_message_sent")
+    override suspend fun sendLocation(conversationUid: String, userUid: String, lat: Double, lng: Double) {
+        s.post("api/chat/send_position", "uid" to conversationUid, "lat" to lat, "lng" to lng).done()
+        socket.notify(userUid, Event.MESSAGE)
     }
 
-    /** As the site's recorder: the file is the request body, then an [audio:conversation|file] message. */
-    override suspend fun sendAudio(conversationUid: String, userUid: String, file: java.io.File) {
-        val r = s.postBytes("api/chat/recordAudioMessage?uid=$conversationUid", file.readBytes(), "audio/mpeg")
-        check(r.str("complete") == "1") { "audio: $r" }
+    /** File is the request body; then an [audio:conversation|file] message. */
+    override suspend fun sendAudio(conversationUid: String, userUid: String, file: File) {
+        val r = s.postFile("api/chat/recordAudioMessage?uid=$conversationUid", file, "audio/mpeg").done()
         send(conversationUid, userUid, "[audio:$conversationUid|${r.str("file_uid")}]", null)
     }
 
-    override suspend fun typing(userUid: String) = socket.notify(userUid, "chat_writing")
+    override suspend fun typing(userUid: String) = socket.notify(userUid, Event.WRITING)
 
     override suspend fun markRead(userUid: String, lastMessageId: Long) =
-        socket.notify(userUid, "chat_read", buildJsonObject { put("last_message_id", lastMessageId) })
-
-    override fun notifications() = socket.events
-    override val connected get() = socket.connected
+        socket.notify(userUid, Event.READ, buildJsonObject { put("last_message_id", lastMessageId) })
 }

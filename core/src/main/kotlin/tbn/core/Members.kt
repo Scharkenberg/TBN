@@ -8,7 +8,6 @@ data class Member(
     val age: String,
     val city: String,
     val avatar: String,
-    val photos: Int,
     val presence: Presence,
     val premium: Boolean,
     val certified: Boolean,
@@ -17,11 +16,14 @@ data class Member(
     val mobility: String,
     val presentation: String,
     val lastSeen: String,
-    val availableNow: Boolean = false,
-    val isNew: Boolean = false,
+    val availableNow: Boolean,
+    val isNew: Boolean,
 )
 
-enum class MemberMode(val value: Int, val label: String) { Suggested(0, "Suggested"), Online(1, "Online"), New(4, "New"), All(2, "All"), Favorites(-1, "Favourites") }
+/** value: the search's `online` parameter; Favorites uses the favorites list instead. */
+enum class MemberMode(val value: Int?, val label: String) {
+    Suggested(0, "Suggested"), Online(1, "Online"), New(4, "New"), All(2, "All"), Favorites(null, "Favorites"),
+}
 
 data class MemberFilter(
     val keyword: String = "",
@@ -31,18 +33,19 @@ data class MemberFilter(
     val minAge: Int = 18,
     val maxAge: Int = 99,
     val city: String = "",
-    val country: String = "",
     val username: String = "",
-    /** Favourites mode: members who favourited me instead of my favourites. */
+    /** Favorites mode: members who added me instead of mine. */
     val favoritesOf: Boolean = false,
 ) {
-    val narrowed get() = pumping.size in 1..2 || mobility.size == 1 || minAge != 18 || maxAge != 99 || city.isNotEmpty() || username.isNotEmpty()
+    /** One or two pumping roles narrow the search; none or all three mean any. */
+    val pumpingNarrowed get() = pumping.size in 1..2
+    val narrowed get() = pumpingNarrowed || mobility.size == 1 || minAge != 18 || maxAge != 99 || city.isNotEmpty() || username.isNotEmpty()
 }
 
 interface Members {
     suspend fun search(filter: MemberFilter): List<String>
     suspend fun cards(uids: List<String>): List<Member>
-    /** First page of the last default search, from disk, for painting before the network answers. */
+    /** First page of the last default search, from disk. */
     suspend fun cached(): List<Member>
     suspend fun photos(uid: String): List<Photo>
 }
