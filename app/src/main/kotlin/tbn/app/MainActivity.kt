@@ -11,63 +11,21 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
-import androidx.compose.material.icons.rounded.Map
-import androidx.compose.material.icons.rounded.People
-import androidx.compose.material.icons.rounded.PlayCircle
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -91,21 +49,7 @@ import kotlinx.coroutines.launch
 import tbn.core.Event
 import tbn.core.ListKind
 import tbn.core.friendly
-import tbn.design.ErrorState
-import tbn.design.LocalBottomInset
-import tbn.design.LocalEffects
-import tbn.design.LocalNavHidden
-import tbn.design.LocalPalette
-import tbn.design.NavHeight
-import tbn.design.Progress
-import tbn.design.Pushed
-import tbn.design.Space
-import tbn.design.TbnTheme
-import tbn.design.ThemeChoice
-import tbn.design.bar
-import tbn.design.launchTheme
-import tbn.design.motion
-import tbn.design.windowBackground
+import tbn.design.*
 import tbn.feature.account.LocationPrefs
 import tbn.feature.account.LoginScreen
 import tbn.feature.account.SettingsScreen
@@ -287,10 +231,11 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                 } catch (e: IllegalStateException) {
                 }
             }
-            refreshUnread()
             launch { site.chat.events.filter { it.type == Event.MESSAGE || it.type == Event.FLASH }.debounce(1_000).collect { refreshUnread() } }
-            // Poll only while the socket is down; when subscribed, events drive the badge.
+            // Every connection change refreshes, so a first fetch lost to a dead network is redone when it comes back;
+            // while the socket is down a poll stands in for its events.
             site.socket.connected.collectLatest { up ->
+                refreshUnread()
                 while (!up) {
                     delay(90_000)
                     refreshUnread()
@@ -300,7 +245,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     }
     val sysNav = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
     val showNav = navHidden.intValue == 0
-    CompositionLocalProvider(LocalNavHidden provides navHidden, LocalBottomInset provides if (showNav) NavHeight + sysNav else sysNav) {
+    CompositionLocalProvider(LocalNavHidden provides navHidden, LocalBottomInset provides NavHeight + sysNav) {
         Box(Modifier.fillMaxSize().background(LocalPalette.current.background).windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal))) {
             // The map stays composed underneath so camera and style survive.
             if (mapVisited) {
@@ -368,7 +313,7 @@ private fun NavBar(selected: Tab, unread: Int, onSelect: (Tab) -> Unit) {
                 verticalArrangement = Arrangement.Center,
             ) {
                 Box {
-                    Box(Modifier.background(pill, CircleShape).padding(horizontal = Space.row, vertical = 3.dp)) { Icon(t.icon, null, Modifier.size(22.dp), tint = tint) }
+                    Box(Modifier.background(pill, CircleShape).padding(horizontal = Space.row, vertical = 3.dp)) { Icon(t.icon, null, Modifier.size(IconSize.lg), tint = tint) }
                     if (t == Tab.Chats) androidx.compose.animation.AnimatedVisibility(unread > 0, Modifier.align(Alignment.TopEnd), enter = scaleIn(motion()) + fadeIn(motion()), exit = scaleOut(motion()) + fadeOut(motion())) {
                         AnimatedContent(
                             if (unread > 99) "99+" else "$unread", label = "badge",

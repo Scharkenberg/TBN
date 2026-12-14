@@ -5,30 +5,15 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.text.format.Formatter
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
@@ -40,25 +25,7 @@ import tbn.core.ListKind
 import tbn.core.Storage
 import tbn.core.StorageItem
 import tbn.core.friendly
-import tbn.design.CompactField
-import tbn.design.Divider
-import tbn.design.Group
-import tbn.design.HideNav
-import tbn.design.ListRow
-import tbn.design.LocalBottomInset
-import tbn.design.LocalPalette
-import tbn.design.LocalUiPrefs
-import tbn.design.Notice
-import tbn.design.Pushed
-import tbn.design.ReadableWidth
-import tbn.design.RowEnd
-import tbn.design.SectionHeader
-import tbn.design.Space
-import tbn.design.TbnDialog
-import tbn.design.TbnTextButton
-import tbn.design.ThemeChoice
-import tbn.design.ToggleRow
-import tbn.design.TopBar
+import tbn.design.*
 
 private enum class Page { Edit, Albums, SiteSettings, Location, Theme, Delete, Storage }
 
@@ -171,12 +138,12 @@ fun SettingsScreen(
             }
             SectionHeader("Account")
             Group {
-                ListRow("Export my data", { context.open("https://www.theblowers.com/en/export-datas") }, end = RowEnd.External)
+                ListRow("Export data", { context.open("https://www.theblowers.com/en/export-datas") }, end = RowEnd.External)
                 Divider()
-                ListRow("Sign out", { signOut = true }, color = p.error)
-                Divider()
-                ListRow("Delete account", { page = Page.Delete }, color = p.error, end = RowEnd.Push)
+                ListRow("Sign out", { signOut = true })
             }
+            Spacer(Modifier.height(Space.xl))
+            Group { ListRow("Delete account", { page = Page.Delete }, color = p.error, end = RowEnd.Push) }
             Text("TB $version", Modifier.fillMaxWidth().padding(top = Space.lg), style = MaterialTheme.typography.labelSmall, color = p.textSecondary, textAlign = TextAlign.Center)
             // LGPL notice for the bundled encoder; its licence ships in the APK (assets/licenses/LAME-COPYING.txt).
             TbnTextButton({ context.open("https://lame.sourceforge.io") }, Modifier.fillMaxWidth(), color = p.textSecondary) {
@@ -184,7 +151,7 @@ fun SettingsScreen(
             }
         }
     }
-    if (signOut) TbnDialog("Sign out?", { signOut = false }, confirm = "Sign out", destructive = true, onConfirm = {
+    if (signOut) TbnDialog("Sign out?", { signOut = false }, confirm = "Sign out", onConfirm = {
         signOut = false
         onSignOut()
     })
@@ -203,7 +170,6 @@ fun SettingsScreen(
 
 @Composable
 private fun ThemeScreen(onBack: () -> Unit) {
-    HideNav()
     val prefs = LocalUiPrefs.current
     val p = LocalPalette.current
     Column(Modifier.fillMaxSize().background(p.background)) {
@@ -222,7 +188,6 @@ private fun ThemeScreen(onBack: () -> Unit) {
 
 @Composable
 private fun DeleteAccountScreen(account: Account, onBack: () -> Unit, onDeleted: () -> Unit) {
-    HideNav()
     val p = LocalPalette.current
     val scope = rememberCoroutineScope()
     var reason by rememberSaveable { mutableStateOf("") }
@@ -260,7 +225,6 @@ private fun DeleteAccountScreen(account: Account, onBack: () -> Unit, onDeleted:
 
 @Composable
 private fun StorageScreen(storage: Storage, onBack: () -> Unit) {
-    HideNav()
     val p = LocalPalette.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()

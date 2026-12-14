@@ -3,37 +3,18 @@ package tbn.feature.account
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -49,27 +30,11 @@ import tbn.core.AlbumData
 import tbn.core.AlbumItem
 import tbn.core.Albums
 import tbn.core.friendly
-import tbn.design.CardShape
-import tbn.design.CompactMenu
-import tbn.design.ErrorState
-import tbn.design.HideNav
-import tbn.design.LocalBottomInset
-import tbn.design.LocalPalette
-import tbn.design.MediaPage
-import tbn.design.MediaViewer
-import tbn.design.MenuItem
-import tbn.design.Notice
-import tbn.design.Progress
-import tbn.design.Radius
-import tbn.design.Space
-import tbn.design.TbnDialog
-import tbn.design.TopBar
-import tbn.design.uploadOf
+import tbn.design.*
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AlbumsScreen(albums: Albums, onBack: () -> Unit) {
-    HideNav()
     val p = LocalPalette.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()

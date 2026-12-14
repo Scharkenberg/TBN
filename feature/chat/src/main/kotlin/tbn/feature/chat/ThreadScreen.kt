@@ -15,77 +15,24 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyItemScope
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.animation.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Reply
-import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.automirrored.rounded.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -110,8 +57,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
@@ -140,44 +86,10 @@ import tbn.core.Chat
 import tbn.core.Profiles
 import tbn.core.friendly
 import tbn.core.reactions
-import tbn.design.Avatar
-import tbn.design.CardShape
-import tbn.design.CompactField
-import tbn.design.CompactMenu
-import tbn.design.HideNav
-import tbn.design.IconAction
-import tbn.design.Hairline
-import tbn.design.Level
-import tbn.design.LocalEffects
-import tbn.design.LocalPalette
-import tbn.design.MediaPage
-import tbn.design.MediaViewer
-import tbn.design.MenuItem
-import tbn.design.Notice
-import tbn.design.OnNearEnd
-import tbn.design.Palette
-import tbn.design.PanelShape
-import tbn.design.Progress
-import tbn.design.Radius
-import tbn.design.ReportDialog
-import tbn.design.Space
-import tbn.design.TbnDialog
-import tbn.design.TbnTextButton
-import tbn.design.Ticks
-import tbn.design.TopBar
-import tbn.design.TypingDots
-import tbn.design.bar
-import tbn.design.dateTime
-import tbn.design.formatTime
-import tbn.design.label
-import tbn.design.layer
-import tbn.design.rememberPlayer
-import tbn.design.rememberProgress
-import tbn.design.uploadOf
+import tbn.design.*
 
 private val Tile = 88.dp
 private const val FIX_MAX_AGE_MS = 120_000L
-private val BubbleRadius = 20.dp
 
 private sealed interface Prompt {
     data object Block : Prompt
@@ -211,7 +123,6 @@ fun ThreadScreen(
     var showMedia by remember { mutableStateOf(false) }
     var opening by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    HideNav()
     fun open(m: MessageEntity) {
         if (opening || m.deleted || m.mediaRef.isEmpty() || (m.expiring && m.viewed && m.senderUid != vm.myUid)) return
         opening = true
@@ -266,7 +177,7 @@ private fun ThreadTopBar(vm: ThreadViewModel, onBack: () -> Unit, onOpenProfile:
             CompactMenu(menu, { menu = false }) {
                 MenuItem("Media", null, pick(onMedia))
                 MenuItem(if (favorite == true) "Remove from favorites" else "Add to favorites", null, pick(vm::toggleFavorite))
-                MenuItem("Block", null, pick { onPrompt(Prompt.Block) })
+                MenuItem("Block", null, pick { onPrompt(Prompt.Block) }, destructive = true)
                 MenuItem("Report", null, pick { onPrompt(Prompt.Report) })
                 MenuItem("Delete discussion", null, pick { onPrompt(Prompt.Archive) }, destructive = true)
             }
@@ -328,7 +239,7 @@ private fun MessageList(
         items(pending.asReversed(), key = { "p${it.id}" }) { m ->
             Column(Modifier.fillMaxWidth().listItem(this).padding(top = Space.xxs), horizontalAlignment = Alignment.End) {
                 Row(
-                    Modifier.widthIn(max = 300.dp).bubble(RoundedCornerShape(BubbleRadius), p.bubbleSelf.copy(alpha = if (m.failed) 1f else 0.7f))
+                    Modifier.widthIn(max = 300.dp).bubble(RoundedCornerShape(Radius.bubble), p.bubbleSelf.copy(alpha = if (m.failed) 1f else 0.7f))
                         .clickable(enabled = m.failed) { vm.retry(m) }.padding(horizontal = 10.dp, vertical = Space.sm),
                     verticalAlignment = Alignment.Bottom,
                 ) {
@@ -413,10 +324,10 @@ private fun Bubble(
     val media = m.photoUrl.isNotEmpty() && !m.deleted
     val opens = m.mediaRef.isNotEmpty() && !m.deleted
     // Inside a group the corners facing the neighbours are squared, so the run reads as one block.
-    val joinTop = if (r.firstOfGroup) BubbleRadius else Radius.xs
-    val joinBottom = if (r.lastOfGroup) BubbleRadius else Radius.xs
-    val shape = if (r.self) RoundedCornerShape(BubbleRadius, joinTop, joinBottom, BubbleRadius)
-    else RoundedCornerShape(joinTop, BubbleRadius, BubbleRadius, joinBottom)
+    val joinTop = if (r.firstOfGroup) Radius.bubble else Radius.xs
+    val joinBottom = if (r.lastOfGroup) Radius.bubble else Radius.xs
+    val shape = if (r.self) RoundedCornerShape(Radius.bubble, joinTop, joinBottom, Radius.bubble)
+    else RoundedCornerShape(joinTop, Radius.bubble, Radius.bubble, joinBottom)
     Column(modifier.fillMaxWidth().padding(top = if (r.firstOfGroup) Space.md else 2.dp), horizontalAlignment = if (r.self) Alignment.End else Alignment.Start) {
         Box {
             Column(
@@ -455,7 +366,7 @@ private fun BubbleMedia(r: ChatRow.Msg) {
     val p = LocalPalette.current
     val m = r.m
     if (m.expiring && !r.self) Row(Modifier.padding(horizontal = Space.md, vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
-        Icon(if (m.viewed) Icons.Rounded.VisibilityOff else Icons.Rounded.Timer, null, Modifier.size(18.dp), tint = if (m.viewed) p.textSecondary else p.accent)
+        Icon(if (m.viewed) Icons.Rounded.VisibilityOff else Icons.Rounded.Timer, null, Modifier.size(IconSize.sm), tint = if (m.viewed) p.textSecondary else p.accent)
         Text(if (m.viewed) "Viewed" else "View once", Modifier.padding(start = Space.sm), style = MaterialTheme.typography.bodyMedium, color = if (m.viewed) p.textSecondary else p.text)
     }
     else Box {
@@ -493,11 +404,11 @@ private fun BubbleContent(r: ChatRow.Msg, media: Boolean, flash: Boolean, transl
         }.padding(vertical = Space.xxs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Rounded.LocationOn, null, Modifier.size(18.dp), tint = p.accent)
+        Icon(Icons.Rounded.LocationOn, null, Modifier.size(IconSize.sm), tint = p.accent)
         Text(if (noMaps) "No maps app" else "Location", Modifier.padding(start = Space.xs), style = MaterialTheme.typography.bodyMedium, color = p.accent)
     }
     if (flash && !m.deleted) Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Rounded.Bolt, null, Modifier.size(16.dp), tint = p.accent)
+        Icon(Icons.Rounded.Bolt, null, Modifier.size(IconSize.sm), tint = p.accent)
         Text("Flash", Modifier.padding(start = Space.xxs), style = MaterialTheme.typography.labelMedium, color = p.accent)
     }
     val small = MaterialTheme.typography.labelSmall.fontSize
@@ -622,7 +533,7 @@ private fun Composer(vm: ThreadViewModel, initialText: String, replyTo: MessageE
                             onReplyDone()
                         },
                         contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.AutoMirrored.Rounded.Send, "Send", Modifier.size(18.dp), tint = p.onAccent) }
+                    ) { Icon(Icons.AutoMirrored.Rounded.Send, "Send", Modifier.size(IconSize.sm), tint = p.onAccent) }
                 }
             }
         }
@@ -666,33 +577,46 @@ private suspend fun currentLocation(context: Context): Location? {
     }
 }
 
+/** Title, loading, empty line or [content]; the one frame for the thread's pickers. */
+@Composable
+private fun <T> PickerDialog(title: String, items: List<T>?, empty: String, onDismiss: () -> Unit, action: @Composable () -> Unit = {}, content: @Composable (List<T>) -> Unit) {
+    val p = LocalPalette.current
+    Dialog(onDismiss) {
+        Column(Modifier.fillMaxWidth().layer(Level.Overlay, PanelShape).padding(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, Modifier.weight(1f).padding(Space.xs), style = MaterialTheme.typography.titleMedium)
+                action()
+            }
+            when {
+                items == null -> Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { Progress(small = true) }
+                items.isEmpty() -> Text(empty, Modifier.padding(Space.lg), color = p.textSecondary)
+                else -> content(items)
+            }
+        }
+    }
+}
+
+@Composable
+private fun <T> TileGrid(items: List<T>, key: (T) -> String, tile: @Composable BoxScope.(T) -> Unit) =
+    LazyVerticalGrid(GridCells.Adaptive(Tile), Modifier.height(360.dp), horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+        items(items.size, key = { key(items[it]) }) { Box(Modifier.aspectRatio(1f).clip(CardShape)) { tile(items[it]) } }
+    }
+
 /** Media of the cached conversation, newest first. */
 @Composable
 private fun MediaList(vm: ThreadViewModel, onDismiss: () -> Unit, onOpen: (MessageEntity) -> Unit) {
     val p = LocalPalette.current
     var items by remember { mutableStateOf<List<MessageEntity>?>(null) }
     LaunchedEffect(Unit) { items = vm.media() }
-    Dialog(onDismiss) {
-        Column(Modifier.fillMaxWidth().layer(Level.Overlay, PanelShape).padding(10.dp)) {
-            Text("Media", Modifier.padding(Space.xs), style = MaterialTheme.typography.titleMedium)
-            val list = items
-            when {
-                list == null -> Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { Progress(small = true) }
-                list.isEmpty() -> Text("No media", Modifier.padding(Space.lg), color = p.textSecondary)
-                else -> LazyVerticalGrid(GridCells.Adaptive(Tile), Modifier.height(380.dp), horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                    items(list.size, key = { list[it].postId }) { i ->
-                        val m = list[i]
-                        val hidden = m.expiring && m.senderUid != vm.myUid
-                        Box(Modifier.aspectRatio(1f).clip(CardShape).background(p.media).clickable { onOpen(m) }) {
-                            if (!hidden) AsyncImage(m.photoUrl, if (m.video) "Video" else "Photo", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                            if (m.video || hidden) Icon(
-                                if (hidden) Icons.Rounded.Timer else Icons.Rounded.PlayArrow, if (hidden) "View once" else null,
-                                Modifier.align(Alignment.Center).size(28.dp), tint = p.onMedia,
-                            )
-                        }
-                    }
-                }
-            }
+    PickerDialog("Media", items, "No media", onDismiss) { list ->
+        TileGrid(list, { it.postId }) { m ->
+            val hidden = m.expiring && m.senderUid != vm.myUid
+            Box(Modifier.matchParentSize().background(p.media).clickable { onOpen(m) })
+            if (!hidden) AsyncImage(m.photoUrl, if (m.video) "Video" else "Photo", Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+            if (m.video || hidden) Icon(
+                if (hidden) Icons.Rounded.Timer else Icons.Rounded.PlayArrow, if (hidden) "View once" else null,
+                Modifier.align(Alignment.Center).size(28.dp), tint = p.onMedia,
+            )
         }
     }
 }
@@ -704,30 +628,17 @@ private fun AlbumPicker(vm: ThreadViewModel, onDismiss: () -> Unit, onSend: (Lis
     val p = LocalPalette.current
     val selected = remember { mutableStateListOf<String>() }
     LaunchedEffect(error) { if (error != null && items == null) onDismiss() }
-    Dialog(onDismiss) {
-        Column(Modifier.fillMaxWidth().layer(Level.Overlay, PanelShape).padding(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Private album", Modifier.weight(1f).padding(start = Space.xs), style = MaterialTheme.typography.titleMedium)
-                TbnTextButton({ onSend(selected.toList()) }, enabled = selected.isNotEmpty()) { Text(if (selected.isEmpty()) "Send" else "Send ${selected.size}") }
-            }
-            val list = items
-            when {
-                list == null -> Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { Progress(small = true) }
-                list.isEmpty() -> Text("No private media", Modifier.padding(Space.lg), color = p.textSecondary)
-                else -> LazyVerticalGrid(GridCells.Adaptive(Tile), Modifier.height(360.dp), horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                    items(list.size, key = { list[it].uid }) { i ->
-                        val item = list[i]
-                        val on = item.uid in selected
-                        Box(
-                            Modifier.aspectRatio(1f).clip(CardShape).border(if (on) 3.dp else 0.dp, p.accent, CardShape)
-                                .clickable { if (on) selected.remove(item.uid) else selected.add(item.uid) },
-                        ) {
-                            AsyncImage(item.thumb, if (item.video) "Video" else "Photo", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                            if (on) Icon(Icons.Rounded.CheckCircle, "selected", Modifier.align(Alignment.TopEnd).padding(Space.xs).size(20.dp), tint = p.accent)
-                        }
-                    }
-                }
-            }
+    PickerDialog("Private album", items, "No private media", onDismiss, action = {
+        TbnTextButton({ onSend(selected.toList()) }, enabled = selected.isNotEmpty()) { Text(if (selected.isEmpty()) "Send" else "Send ${selected.size}") }
+    }) { list ->
+        TileGrid(list, { it.uid }) { item ->
+            val on = item.uid in selected
+            AsyncImage(
+                item.thumb, if (item.video) "Video" else "Photo",
+                Modifier.matchParentSize().border(if (on) 3.dp else 0.dp, p.accent, CardShape).clickable { if (on) selected.remove(item.uid) else selected.add(item.uid) },
+                contentScale = ContentScale.Crop,
+            )
+            if (on) Icon(Icons.Rounded.CheckCircle, "Selected", Modifier.align(Alignment.TopEnd).padding(Space.xs).size(IconSize.md), tint = p.accent)
         }
     }
 }
@@ -736,18 +647,9 @@ private fun AlbumPicker(vm: ThreadViewModel, onDismiss: () -> Unit, onSend: (Lis
 private fun PredefinedPicker(vm: ThreadViewModel, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     val items by vm.predefined.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
-    val p = LocalPalette.current
     LaunchedEffect(error) { if (error != null && items == null) onDismiss() }
-    Dialog(onDismiss) {
-        Column(Modifier.fillMaxWidth().layer(Level.Overlay, PanelShape).padding(vertical = Space.sm)) {
-            Text("Quick replies", Modifier.padding(horizontal = Space.row, vertical = Space.sm), style = MaterialTheme.typography.titleMedium)
-            val list = items
-            when {
-                list == null -> Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { Progress(small = true) }
-                list.isEmpty() -> Text("None", Modifier.padding(horizontal = Space.row, vertical = Space.md), color = p.textSecondary)
-                else -> LazyColumn(Modifier.height(360.dp)) { items(list, key = { it.first }) { (id, text) -> MenuItem(text, null, { onPick(id) }) } }
-            }
-        }
+    PickerDialog("Quick replies", items, "No quick replies", onDismiss) { list ->
+        LazyColumn(Modifier.height(360.dp)) { items(list, key = { it.first }) { (id, text) -> MenuItem(text, null, { onPick(id) }) } }
     }
 }
 

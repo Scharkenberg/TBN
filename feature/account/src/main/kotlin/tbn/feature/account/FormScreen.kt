@@ -1,29 +1,14 @@
 package tbn.feature.account
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
@@ -31,29 +16,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import tbn.core.Field
 import tbn.core.friendly
-import tbn.design.CompactField
-import tbn.design.CompactMenu
-import tbn.design.Divider
-import tbn.design.ErrorState
-import tbn.design.Group
-import tbn.design.HideNav
-import tbn.design.ListRow
-import tbn.design.LocalBottomInset
-import tbn.design.LocalPalette
-import tbn.design.MenuItem
-import tbn.design.Notice
-import tbn.design.Progress
-import tbn.design.SectionHeader
-import tbn.design.Space
-import tbn.design.TbnDialog
-import tbn.design.TbnTextButton
-import tbn.design.TopBar
+import tbn.design.*
 
 private const val CONFIRM = "#confirm"
 
 @Composable
 fun FormScreen(title: String, load: suspend () -> List<Field>, save: suspend (Map<String, String>) -> Unit, onValues: (Map<String, String>) -> Unit = {}, onBack: () -> Unit) {
-    HideNav()
     val p = LocalPalette.current
     var fields by remember { mutableStateOf<List<Field>?>(null) }
     val values = remember { mutableStateMapOf<String, String>() }

@@ -1,47 +1,21 @@
 package tbn.feature.profile
 
 import android.content.Intent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.EditNote
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -52,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.ui.window.Dialog
 import androidx.media3.exoplayer.source.MediaSource
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
@@ -63,29 +38,7 @@ import tbn.core.Presence
 import tbn.core.Profile
 import tbn.core.Profiles
 import tbn.core.friendly
-import tbn.design.Avatar
-import tbn.design.CompactField
-import tbn.design.CompactMenu
-import tbn.design.ErrorState
-import tbn.design.HideNav
-import tbn.design.IconAction
-import tbn.design.LocalBottomInset
-import tbn.design.LocalPalette
-import tbn.design.MediaPage
-import tbn.design.MediaViewer
-import tbn.design.MenuItem
-import tbn.design.NameAge
-import tbn.design.Notice
-import tbn.design.Progress
-import tbn.design.Radius
-import tbn.design.ReportDialog
-import tbn.design.SectionHeader
-import tbn.design.Space
-import tbn.design.StatusDot
-import tbn.design.TbnDialog
-import tbn.design.TopBar
-import tbn.design.guarded
-import tbn.design.label
+import tbn.design.*
 
 class ProfileViewModel(private val profiles: Profiles, private val uid: String) : ViewModel() {
     val profile = MutableStateFlow<Profile?>(null)
@@ -185,7 +138,6 @@ fun ProfileScreen(
     onMessage: (String) -> Unit,
     onShowOnMap: (Double, Double) -> Unit,
 ) {
-    HideNav()
     val vm = viewModel(key = "profile$uid") { ProfileViewModel(profiles, uid) }
     val profile by vm.profile.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
@@ -262,8 +214,8 @@ private fun ProfileTopBar(vm: ProfileViewModel, pr: Profile?, onBack: () -> Unit
                         onPrompt(Prompt.Flash)
                     })
                     MenuItem("Show on map", null, pick(vm::showOnMap))
-                    MenuItem("Block", null, pick { onPrompt(Prompt.Block) })
-                    MenuItem("Report", null, pick { onPrompt(Prompt.Report) }, destructive = true)
+                    MenuItem("Block", null, pick { onPrompt(Prompt.Block) }, destructive = true)
+                    MenuItem("Report", null, pick { onPrompt(Prompt.Report) })
                 }
             }
         }
@@ -328,7 +280,7 @@ private fun Details(pr: Profile) {
     Column(Modifier.padding(horizontal = Space.row, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             NameAge(m.name, m.age, Modifier.weight(1f, false), MaterialTheme.typography.titleLarge)
-            if (m.certified) Icon(Icons.Rounded.Verified, "Certified", Modifier.padding(start = Space.sm).size(18.dp), tint = p.online)
+            if (m.certified) Icon(Icons.Rounded.Verified, "Certified", Modifier.padding(start = Space.sm).size(IconSize.sm), tint = p.online)
         }
         Row(
             Modifier.clearAndSetSemantics { contentDescription = listOf(if (invisible) "Invisible" else m.presence.label(), m.lastSeen, m.city).filter { it.isNotEmpty() }.joinToString(", ") },
@@ -359,7 +311,7 @@ private fun Viewer(vm: ProfileViewModel, pr: Profile, start: Int, mediaSources: 
     when {
         l != null -> MediaViewer(pr.photos.map { MediaPage(l[it.uid] ?: it.url, it.video) }, start, mediaSources, onDismiss, resolveVideo = { vm.videoUrl(pr.photos[it]) })
         error != null -> MediaViewer(pr.photos.map { MediaPage(it.url, it.video) }, start, mediaSources, onDismiss, resolveVideo = { vm.videoUrl(pr.photos[it]) })
-        else -> TbnDialog("Loading", onDismiss) { Progress(small = true) }
+        else -> Dialog(onDismiss) { Progress() }
     }
 }
 

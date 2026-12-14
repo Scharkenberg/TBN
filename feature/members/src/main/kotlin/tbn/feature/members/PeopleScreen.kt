@@ -1,26 +1,12 @@
 package tbn.feature.members
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -34,22 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import tbn.core.ListKind
 import tbn.core.Listed
 import tbn.core.People
-import tbn.design.Avatar
-import tbn.design.EmptyState
-import tbn.design.ErrorState
-import tbn.design.HideNav
-import tbn.design.LocalBottomInset
-import tbn.design.LocalPalette
-import tbn.design.NameAge
-import tbn.design.OnNearEnd
-import tbn.design.Pager
-import tbn.design.Progress
-import tbn.design.Space
-import tbn.design.TbnDialog
-import tbn.design.TbnTextButton
-import tbn.design.TopBar
-import tbn.design.guarded
-import tbn.design.label
+import tbn.design.*
 
 class PeopleViewModel(private val people: People, val kind: ListKind) : ViewModel() {
     val pager = Pager(viewModelScope, 20, { "${it.id}/${it.uid}" }, { people.ids(kind) }) { people.cards(kind, it) }
@@ -75,16 +46,15 @@ fun PeopleScreen(people: People, kind: ListKind, onBack: () -> Unit, onOpen: (St
     var confirm by remember { mutableStateOf<Listed?>(null) }
     val list = rememberLazyListState()
     OnNearEnd(list, 6, vm.pager::more)
-    HideNav()
     Column(Modifier.fillMaxSize().background(p.background)) {
         TopBar(kind.label, onBack)
-        error?.let { Text(it, Modifier.padding(horizontal = Space.lg, vertical = Space.sm), color = p.error, style = MaterialTheme.typography.bodySmall) }
+        Notice(error, error = true)
         val l = items
         val e = loadError
         when {
             l == null && e != null -> ErrorState(e, vm.pager::retry)
             l == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Progress() }
-            l.isEmpty() -> EmptyState(if (kind == ListKind.Blocked) "Nobody blocked" else "No visits yet", Modifier.fillMaxSize())
+            l.isEmpty() -> EmptyState(if (kind == ListKind.Blocked) "No blocked members" else "No visits", Modifier.fillMaxSize())
             else -> LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(top = Space.xs, bottom = Space.xs + LocalBottomInset.current)) {
                 items(l, key = { "${it.id}/${it.uid}" }) { m -> PersonRow(m, kind, { onOpen(m.uid) }) { confirm = m } }
                 if (e != null) item { ErrorState(e, vm.pager::retry) }

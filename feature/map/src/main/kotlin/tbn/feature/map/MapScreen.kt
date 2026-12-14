@@ -8,36 +8,16 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.*
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableDoubleStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
@@ -115,20 +95,7 @@ import tbn.core.MapUser
 import tbn.core.Member
 import tbn.core.MemberMap
 import tbn.core.friendly
-import tbn.design.Avatar
-import tbn.design.IconAction
-import tbn.design.Level
-import tbn.design.LocalBottomInset
-import tbn.design.LocalPalette
-import tbn.design.NameAge
-import tbn.design.Notice
-import tbn.design.Radius
-import tbn.design.Space
-import tbn.design.TbnDialog
-import tbn.design.bar
-import tbn.design.description
-import tbn.design.guarded
-import tbn.design.layer
+import tbn.design.*
 
 /** A location to fly to; a new instance flies again even to the same place. */
 class MapFocus(val lat: Double, val lng: Double)
@@ -375,7 +342,7 @@ private fun MapContent(
             Notice(placed) { placed = null }
             if (loaded && center == null) Text(
                 if (canPlace) "Long press the map to set your location" else "Set your location",
-                Modifier.bar(RoundedCornerShape(Radius.md), hairlineBottom = false).padding(horizontal = 10.dp, vertical = Space.sm),
+                Modifier.bar(CardShape, hairlineBottom = false).padding(horizontal = 10.dp, vertical = Space.sm),
                 style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -419,7 +386,7 @@ private fun SelectedCard(m: Member, onOpen: () -> Unit, onClose: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .padding(10.dp)
-            .layer(Level.Overlay, RoundedCornerShape(Radius.lg))
+            .layer(Level.Overlay, PanelShape)
             .clickable(onClick = onOpen)
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,

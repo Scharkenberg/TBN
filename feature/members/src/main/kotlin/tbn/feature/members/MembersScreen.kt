@@ -4,66 +4,26 @@ import android.content.res.Configuration
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Chat
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.automirrored.rounded.ViewList
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Verified
-import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material.icons.automirrored.rounded.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -94,30 +54,7 @@ import tbn.core.MemberMode
 import tbn.core.Members
 import tbn.core.Photo
 import tbn.core.Presence
-import tbn.design.Avatar
-import tbn.design.CompactField
-import tbn.design.Divider
-import tbn.design.EmptyState
-import tbn.design.ErrorState
-import tbn.design.Group
-import tbn.design.IconAction
-import tbn.design.LocalBottomInset
-import tbn.design.LocalPalette
-import tbn.design.LocalUiPrefs
-import tbn.design.NameAge
-import tbn.design.OnNearEnd
-import tbn.design.Pager
-import tbn.design.Pill
-import tbn.design.PresenceBadge
-import tbn.design.Progress
-import tbn.design.Radius
-import tbn.design.SectionHeader
-import tbn.design.Space
-import tbn.design.TbnRangeSlider
-import tbn.design.TbnSheet
-import tbn.design.bar
-import tbn.design.description
-import tbn.design.label
+import tbn.design.*
 
 class MembersViewModel(private val members: Members) : ViewModel() {
     val filter = MutableStateFlow(MemberFilter())
@@ -264,7 +201,7 @@ private fun Header(filter: MemberFilter, onApply: (MemberFilter) -> Unit, asList
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     // A heart so five modes fit at large font scales.
-                    if (mode == MemberMode.Favorites) Icon(Icons.Rounded.Favorite, mode.label, Modifier.size(20.dp), tint = if (selected) p.accent else p.textSecondary)
+                    if (mode == MemberMode.Favorites) Icon(Icons.Rounded.Favorite, mode.label, Modifier.size(IconSize.md), tint = if (selected) p.accent else p.textSecondary)
                     else Text(mode.label, style = MaterialTheme.typography.labelLarge, color = if (selected) p.text else p.textSecondary, maxLines = 1, softWrap = false)
                     val w by animateDpAsState(if (selected) 28.dp else 0.dp, spring(stiffness = 700f), label = "tab")
                     Spacer(Modifier.height(6.dp))
@@ -315,8 +252,8 @@ private fun MemberTile(m: Member, onClick: () -> Unit) {
         }
         Badge(m, Modifier.align(Alignment.TopStart).padding(Space.xs))
         if (m.premium || m.certified) Row(Modifier.align(Alignment.TopEnd).padding(Space.xs)) {
-            if (m.certified) Icon(Icons.Rounded.Verified, null, Modifier.size(14.dp), tint = p.onMedia)
-            if (m.premium) Icon(Icons.Rounded.WorkspacePremium, null, Modifier.size(14.dp), tint = p.recent)
+            if (m.certified) Icon(Icons.Rounded.Verified, null, Modifier.size(IconSize.xs), tint = p.onMedia)
+            if (m.premium) Icon(Icons.Rounded.WorkspacePremium, null, Modifier.size(IconSize.xs), tint = p.recent)
         }
     }
 }
@@ -340,7 +277,7 @@ private fun MemberRow(m: Member, onClick: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     NameAge(m.name, m.age, Modifier.weight(1f, false))
-                    if (m.certified) Icon(Icons.Rounded.Verified, null, Modifier.padding(start = Space.xs).size(14.dp), tint = p.online)
+                    if (m.certified) Icon(Icons.Rounded.Verified, null, Modifier.padding(start = Space.xs).size(IconSize.xs), tint = p.online)
                     Badge(m, Modifier.padding(start = Space.sm))
                 }
                 Text(
@@ -405,7 +342,7 @@ private fun FilterSheet(filter: MemberFilter, onApply: (MemberFilter) -> Unit, o
                 Text("Filters", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 Text(
                     "Reset",
-                    Modifier.clip(RoundedCornerShape(Radius.md)).clickable(role = Role.Button) {
+                    Modifier.clip(CardShape).clickable(role = Role.Button) {
                         f = MemberFilter(keyword = filter.keyword, mode = filter.mode, favoritesOf = filter.favoritesOf)
                         ages = 18f..99f
                     }.padding(10.dp),
@@ -421,7 +358,7 @@ private fun FilterSheet(filter: MemberFilter, onApply: (MemberFilter) -> Unit, o
                 CompactField(f.username, { f = f.copy(username = it) }, "Username", Modifier.fillMaxWidth().padding(Space.sm))
             }
             SectionHeader("Age ${ages.start.toInt()}–${ages.endInclusive.toInt()}${if (ages.endInclusive >= 99f) "+" else ""}")
-            Group { TbnRangeSlider(ages, { ages = it }, 18f..99f, Modifier.padding(horizontal = Space.md)) }
+            Group { TbnSlider(listOf(ages.start, ages.endInclusive), { ages = it[0]..it[1] }, 18f..99f, Modifier.padding(horizontal = Space.md)) }
             SectionHeader("Looking for")
             Group {
                 lookingFor.forEachIndexed { i, (v, l) ->
@@ -455,6 +392,6 @@ private fun CheckRow(label: String, checked: Boolean, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        if (checked) Icon(Icons.Rounded.Check, null, Modifier.size(20.dp), tint = p.accent)
+        if (checked) Icon(Icons.Rounded.Check, null, Modifier.size(IconSize.md), tint = p.accent)
     }
 }

@@ -3,21 +3,11 @@ package tbn.feature.account
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.CancellationException
@@ -25,22 +15,12 @@ import kotlinx.coroutines.launch
 import tbn.core.Account
 import tbn.core.friendly
 import tbn.core.locationModes
-import tbn.design.Group
-import tbn.design.HideNav
-import tbn.design.ListRow
-import tbn.design.LocalBottomInset
-import tbn.design.LocalPalette
-import tbn.design.Notice
-import tbn.design.SectionHeader
-import tbn.design.Segmented
-import tbn.design.Space
-import tbn.design.TopBar
+import tbn.design.*
 
 private val labels = mapOf("real" to "Precise", "approximative" to "Approximate", "ghost" to "Hidden")
 
 @Composable
 fun LocationScreen(account: Account, onBack: () -> Unit) {
-    HideNav()
     val p = LocalPalette.current
     val context = LocalContext.current
     val prefs = remember { LocationPrefs(context) }

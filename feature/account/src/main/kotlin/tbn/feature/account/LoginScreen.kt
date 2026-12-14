@@ -10,27 +10,12 @@ import android.view.ViewStructure
 import android.view.autofill.AutofillManager
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,10 +30,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import tbn.core.Account
 import tbn.core.friendly
-import tbn.design.Hairline
-import tbn.design.LocalPalette
-import tbn.design.Radius
-import tbn.design.Space
+import tbn.design.*
 
 @Composable
 fun LoginScreen(account: Account, onDone: () -> Unit) {
@@ -86,7 +68,7 @@ fun LoginScreen(account: Account, onDone: () -> Unit) {
             SiteLoginField({ password = it }, "Password", password = true, ::submit)
             error?.let { Text(it, color = p.error, style = MaterialTheme.typography.bodySmall) }
             Box(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(Radius.md)).background(if (ready) p.accent else p.surface3)
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(CardShape).background(if (ready) p.accent else p.surface3)
                     .clickable(enabled = ready, role = Role.Button, onClick = ::submit),
                 contentAlignment = Alignment.Center,
             ) { Text(if (busy) "Signing in" else "Sign in", style = MaterialTheme.typography.labelLarge, color = if (ready) p.onAccent else p.textSecondary) }

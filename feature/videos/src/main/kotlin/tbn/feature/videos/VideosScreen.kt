@@ -3,52 +3,21 @@ package tbn.feature.videos
 import android.app.Activity
 import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.Flag
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarOutline
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,31 +46,7 @@ import tbn.core.Video
 import tbn.core.VideoDetails
 import tbn.core.VideoFilter
 import tbn.core.Videos
-import tbn.design.Avatar
-import tbn.design.CompactField
-import tbn.design.EmptyState
-import tbn.design.ErrorState
-import tbn.design.HideNav
-import tbn.design.IconAction
-import tbn.design.Level
-import tbn.design.LocalBottomInset
-import tbn.design.LocalPalette
-import tbn.design.NameAge
-import tbn.design.Notice
-import tbn.design.OnNearEnd
-import tbn.design.Pager
-import tbn.design.Pill
-import tbn.design.Progress
-import tbn.design.Pushed
-import tbn.design.Radius
-import tbn.design.ReportDialog
-import tbn.design.Space
-import tbn.design.TopBar
-import tbn.design.VideoView
-import tbn.design.bar
-import tbn.design.guarded
-import tbn.design.layer
-import tbn.design.rememberPlayer
+import tbn.design.*
 
 class VideosViewModel(private val videos: Videos) : ViewModel() {
     val filter = MutableStateFlow(VideoFilter())
@@ -200,7 +145,7 @@ private fun VideoTile(v: Video, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .clearAndSetSemantics { contentDescription = listOf(v.title, v.duration, v.userName, v.userAge).filter { it.isNotEmpty() }.joinToString(", ") },
     ) {
-        Box(Modifier.clip(RoundedCornerShape(Radius.md))) {
+        Box(Modifier.clip(CardShape)) {
             AsyncImage(v.thumb, null, Modifier.fillMaxWidth().aspectRatio(0.72f).background(p.media), contentScale = ContentScale.Crop)
             Text(
                 v.duration,
@@ -249,7 +194,6 @@ private fun PlayerScreen(vm: VideosViewModel, v: Video, sources: MediaSource.Fac
     var reporting by remember { mutableStateOf(false) }
     var full by rememberSaveable { mutableStateOf(false) }
     val p = LocalPalette.current
-    HideNav()
     val player = source?.let { url -> rememberPlayer(url, sources) { MediaItem.Builder().setUri(url).setCustomCacheKey(v.uuid).build() } }
     FullScreen(full)
     fun openProfile() {
@@ -372,7 +316,7 @@ private fun VideoComment(c: Comment) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 NameAge(c.name, c.age, Modifier.weight(1f))
                 Row(Modifier.clearAndSetSemantics { contentDescription = "${c.rating} of 5" }) {
-                    repeat(c.rating) { Icon(Icons.Rounded.Star, null, Modifier.size(14.dp), tint = p.recent) }
+                    repeat(c.rating) { Icon(Icons.Rounded.Star, null, Modifier.size(IconSize.xs), tint = p.recent) }
                 }
             }
             if (c.text.isNotEmpty()) Text(c.text, style = MaterialTheme.typography.bodyMedium)
