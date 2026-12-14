@@ -27,5 +27,8 @@ dependencies {
     api(libs.compose.material3)
     api(libs.compose.icons)
     api(libs.coil.compose)
+    api(libs.media3.exoplayer)
+    api(libs.media3.ui.compose)
+    api(libs.lifecycle.runtime.compose)
     implementation(libs.core.ktx)
 }

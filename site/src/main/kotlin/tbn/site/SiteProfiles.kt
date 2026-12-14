@@ -58,4 +58,30 @@ class SiteProfiles(private val s: Session) : Profiles {
         val r = s.post("actions.php", "action" to "addComment", "uid" to uid, "message" to text)
         check(r.str("complete") == "1") { "comment: ${r["error_messages"]}" }
     }
+
+    override suspend fun videoUrl(photo: Photo): String =
+        videoSource(s, Regex("video-thumb/([A-Za-z0-9-]+)_").find(photo.url)?.groupValues?.get(1) ?: photo.uid)
+
+    private suspend fun flashForm(uid: String) = Jsoup.parse(s.getAsync("version5/popins/confirm_flash.php?uid=$uid"))
+
+    override suspend fun flashTexts(uid: String) = flashForm(uid).select("[data-value]").map { it.attr("data-value") to it.text().trim() }
+
+    /** tako/toka are one-time values written into the flash popin's script, so the popin is fetched right before sending. */
+    override suspend fun flash(uid: String, textId: String) {
+        val js = flashForm(uid).select("script").joinToString("\n") { it.data() }
+        val tako = Regex("datas\\.tako\\s*=\\s*\"?(\\w+)").find(js)!!.groupValues[1]
+        val toka = Regex("datas\\.toka\\s*=\\s*\"(\\w+)\"").find(js)!!.groupValues[1]
+        s.post("api/chat/send_flash", "action" to "send_flash", "text_id" to textId, "uid" to uid, "tako" to tako, "toka" to toka, "fp" to s.fingerprint())
+    }
+
+    override suspend fun block(uid: String) {
+        s.post("actions.php", "action" to "send_block", "to_user_uid" to uid, "length" to 12)
+    }
+
+    override suspend fun report(uid: String, type: String, message: String, photosAreMine: Boolean?) {
+        s.post(
+            "actions.php", "action" to "send_alert", "uid" to uid, "type" to type, "message" to message,
+            "more" to when (photosAreMine) { true -> "self"; false -> "other"; null -> "" }, "url" to "",
+        )
+    }
 }

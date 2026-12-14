@@ -85,7 +85,7 @@ class Session(cookieFile: File) {
             if (req.url.host == BASE.host) {
                 b.header("Origin", "https://www.theblowers.com")
                     .header("Referer", "https://www.theblowers.com/")
-                if (req.method == "POST") b.header("X-Requested-With", "XMLHttpRequest")
+                if (req.method == "POST" || req.url.encodedPath.startsWith("/version5/popins/")) b.header("X-Requested-With", "XMLHttpRequest")
                 if (csrf.isNotEmpty()) b.header("X-CSRF-TOKEN", csrf)
             }
             chain.proceed(b.build())
@@ -165,7 +165,7 @@ class Session(cookieFile: File) {
     private fun sha256(s: String) =
         MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
 
-    private fun fingerprint(): String {
+    fun fingerprint(): String {
         val tz = TimeZone.getDefault()
         val offset = -tz.getOffset(System.currentTimeMillis()) / 60000
         return "1920,1032,1920,1080,24,1920,945,1920,945,1920,1032,1,$offset,0,8,8,0,1,1,Win32,en-US|en," +

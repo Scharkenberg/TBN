@@ -1,5 +1,8 @@
 package tbn.feature.chat
 
+import tbn.design.MediaViewer
+import tbn.design.MediaPage
+import tbn.design.rememberPlayer
 import tbn.design.upload
 import coil3.request.ImageRequest
 import coil3.request.CachePolicy
@@ -473,19 +476,7 @@ private fun ThreadScreen(
         }
     }
     if (picking) AlbumPicker(vm, onDismiss = { picking = false }) { uids -> vm.sendFromAlbum(uids, expiring); picking = false }
-    viewing?.let { v ->
-        Dialog({ viewing = null }, DialogProperties(usePlatformDefaultWidth = false)) {
-            Box(Modifier.fillMaxSize().background(p.media.copy(alpha = 0.92f)).clickable { viewing = null }, contentAlignment = Alignment.Center) {
-                if (v.video) VideoPlayer(v.url, mediaSources(!v.once))
-                else AsyncImage(
-                    ImageRequest.Builder(LocalContext.current).data(v.url).apply {
-                        if (v.once) diskCachePolicy(CachePolicy.DISABLED).memoryCachePolicy(CachePolicy.DISABLED)
-                    }.build(),
-                    "Photo", Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
-                )
-            }
-        }
-    }
+    viewing?.let { v -> MediaViewer(listOf(MediaPage(v.url, v.video)), 0, mediaSources, { viewing = null }, cache = !v.once) }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -620,41 +611,4 @@ private fun AlbumPicker(vm: ThreadViewModel, onDismiss: () -> Unit, onSend: (Lis
     }
 }
 
-@Composable
-private fun VideoPlayer(url: String, mediaSourceFactory: MediaSource.Factory) {
-    val player = rememberPlayer(url, mediaSourceFactory) { MediaItem.fromUri(url) }
-    val presentation = rememberPresentationState(player)
-    PlayerSurface(player, Modifier.resizeWithContentScale(ContentScale.Fit, presentation.videoSizeDp))
-}
 
-/** Pauses when the app goes to the background, takes audio focus, keeps the screen on while playing. */
-@Composable
-private fun rememberPlayer(key: Any, factory: MediaSource.Factory, item: () -> MediaItem): ExoPlayer {
-    val context = LocalContext.current
-    val player = remember(key) {
-        ExoPlayer.Builder(context).setMediaSourceFactory(factory)
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
-            .setHandleAudioBecomingNoisy(true)
-            .build().apply {
-                setMediaItem(item())
-                playWhenReady = true
-                prepare()
-            }
-    }
-    val view = LocalView.current
-    DisposableEffect(player) {
-        val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                view.keepScreenOn = isPlaying
-            }
-        }
-        player.addListener(listener)
-        onDispose {
-            view.keepScreenOn = false
-            player.removeListener(listener)
-            player.release()
-        }
-    }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { player.pause() }
-    return player
-}

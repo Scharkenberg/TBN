@@ -1,5 +1,10 @@
 package tbn.feature.videos
 
+import tbn.design.VideoView
+import android.app.Activity
+import android.content.pm.ActivityInfo
+import androidx.compose.runtime.saveable.rememberSaveable
+import tbn.design.rememberPlayer
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Player
@@ -268,10 +273,22 @@ private fun PlayerScreen(vm: VideosViewModel, v: Video, mediaSourceFactory: Medi
     val details by vm.details.collectAsStateWithLifecycle()
     val p = LocalPalette.current
     HideNav()
+    var full by rememberSaveable { mutableStateOf(false) }
+    val player = source?.let { url -> rememberPlayer(v.uuid, mediaSourceFactory) { MediaItem.Builder().setUri(url).setCustomCacheKey(v.uuid).build() } }
+    val activity = LocalContext.current as Activity
+    DisposableEffect(full) {
+        activity.requestedOrientation = if (full) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        onDispose { activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+    }
+    if (full && player != null) {
+        BackHandler { full = false }
+        Box(Modifier.fillMaxSize().background(p.media)) { VideoView(player, Modifier.fillMaxSize(), fullscreen = true) { full = false } }
+        return
+    }
     Column(Modifier.fillMaxSize().background(p.background).imePadding()) {
         TopBar(v.title.ifEmpty { v.userName }, { vm.play(null) }, subtitle = "${v.userName} · ${v.duration}", onTitleClick = { onOpenProfile(v.userUid) })
         Box(Modifier.fillMaxWidth().weight(1.2f).background(p.media), contentAlignment = Alignment.Center) {
-            source?.let { Player(v.uuid, it, mediaSourceFactory) } ?: CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp, color = p.onMedia)
+            if (player != null) VideoView(player, Modifier.fillMaxSize()) { full = true } else CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp, color = p.onMedia)
         }
         LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp + LocalBottomInset.current), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
@@ -319,46 +336,4 @@ private fun VideoComment(c: Comment) {
     }
 }
 
-@Composable
-private fun Player(uuid: String, url: String, mediaSourceFactory: MediaSource.Factory) {
-    val player = rememberPlayer(uuid, mediaSourceFactory) { MediaItem.Builder().setUri(url).setCustomCacheKey(uuid).build() }
-    val presentation = rememberPresentationState(player)
-    PlayerSurface(
-        player,
-        Modifier
-            .resizeWithContentScale(ContentScale.Fit, presentation.videoSizeDp)
-            .clickable { player.playWhenReady = !player.playWhenReady },
-    )
-}
 
-/** Pauses when the app goes to the background, takes audio focus, keeps the screen on while playing. */
-@Composable
-private fun rememberPlayer(key: Any, factory: MediaSource.Factory, item: () -> MediaItem): ExoPlayer {
-    val context = LocalContext.current
-    val player = remember(key) {
-        ExoPlayer.Builder(context).setMediaSourceFactory(factory)
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
-            .setHandleAudioBecomingNoisy(true)
-            .build().apply {
-                setMediaItem(item())
-                playWhenReady = true
-                prepare()
-            }
-    }
-    val view = LocalView.current
-    DisposableEffect(player) {
-        val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                view.keepScreenOn = isPlaying
-            }
-        }
-        player.addListener(listener)
-        onDispose {
-            view.keepScreenOn = false
-            player.removeListener(listener)
-            player.release()
-        }
-    }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { player.pause() }
-    return player
-}

@@ -168,3 +168,62 @@ Based on the site's dark look, corrected for accessibility.
 - Expiring media timer: the web has no timer options (view once only). Keep it that way?
 - Uploading a video and sending it to chat right away: the site processes videos for a few minutes, so the send may attach a not-yet-ready item. Live test needed with a target you choose.
 - Background polling uses `inactif=1`; whether the site then leaves "last seen" untouched can only be checked on a visible account.
+
+## Parity inventory (website → app)
+
+Legend: ✓ done · ✗ missing · – deliberately out (backlog)
+
+| Page | Feature / action | App |
+|---|---|---|
+| Members | Suggested / Online / New / All modes | ✓ |
+| Members | Favourites mode (`online=3`, filter from/to) | ✗ (reachable via Settings → Favourites) |
+| Members | City, age, looking-for, mobility, keyword, username | ✓ |
+| Members | Mosaic / compact / list display | ✓ (grid / rows) |
+| Members | "NOW" (available now), "NEW" badges on cards | ✗ |
+| Members | Card actions: message, favourite, flash, map position, report, block | ✓ message · ✗ others on card (on profile) |
+| Profile | Photo gallery, fullscreen with zoom and swipe | ✓ (round 2) |
+| Profile | Play profile videos | ✓ (round 2) |
+| Profile | Favourite toggle | ✓ |
+| Profile | Flash (4 predefined texts, `api/chat/send_flash`) | ✓ implemented, not executed |
+| Profile | Report (`send_alert`: type, message, stolen-photo owner) | ✓ implemented, not executed |
+| Profile | Block (`send_block`, `to_user_uid`, `length=12`) | ✓ implemented, not executed |
+| Profile | Show position on map (`user_position` popin) | ✗ |
+| Profile | Testimonials: read, more, write | ✓ |
+| Profile | Share link (`get_share_link`) | ✗ |
+| Chat list | Conversations, unread, ticks, search | ✓ |
+| Chat list | Archive (= "Delete discussion") | ✓ |
+| Chat list | Unread-only filter | ✓ (round 2) |
+| Thread | Text, reply/quote, delete, copy | ✓ |
+| Thread | Photos/videos from album or device, view once | ✓ |
+| Thread | Audio messages: play | ✓ (round 2) |
+| Thread | Audio messages: record (`api/chat/record`) | ✗ |
+| Thread | Reactions (`chat_sendReact`) | ✗ |
+| Thread | Translate (`translate`) | ✗ |
+| Thread | Predefined messages (`getPredefMessages`) | ✗ |
+| Thread | Send position (`api/chat/send_position`) | ✗ |
+| Thread | Photos/videos exchanged | ✗ |
+| Thread | Menu: report, block, add to favourites, delete discussion | ✓ (round 2; writes not executed) |
+| Thread | Typing, read receipts, presence | ✓ |
+| Thread | Webcam | – |
+| Map | Clusters, members, info card, fixed position | ✓ |
+| Map | Own marker, locate me | ✓ (round 2) |
+| Map | Ghost / display mode | ✓ (Settings → Location) |
+| Videos | List, search, order, visited filter, rate + comment | ✓ |
+| Videos | Player controls: pause, seek, position, fullscreen | ✓ (round 2) |
+| Videos | Views / date / grades line | ✓ |
+| Videos | Report video (`send_alert` with `video_uid`) | ✗ |
+| Videos | Watch-time and view tracking (`record_time`, `user_video_add_visit`) | – (analytics) |
+| Visits | List, remove, mark read | ✓ |
+| Favourites / blocklist | Mine, of me, unblock | ✓ |
+| Albums | Upload, public/private, profile photo, remove | ✓ |
+| Albums | Rotate (`user_rotate_photo`, `privatePhotos_rotate`) | ✗ |
+| Edit profile | All form fields incl. e-mail | ✓ |
+| Edit profile | Password change (`new_abango`, `new_abango_confirm`) | ✓ (round 2) |
+| Edit profile | Hide age (`switch_hideAge`) | ✗ |
+| Settings | All `reglages` selects | ✓ |
+| Settings | Available now, invisible, discreet mode | ✓ · ✗ discreet mode |
+| Settings | Export data (`en/export-datas`) | ✓ (opens in browser) |
+| Settings | Delete account | ✓ screen, not submitted |
+| Counters | Chat, visits | ✓ |
+| Counters | Testimonials, video comments, flashes (socket `comment_sent`, `video_comment_sent`, `flash_sent`) | ✓ (round 2) |
+| Account | Premium purchase, boost, sign-up, Google/Apple sign-in | – |

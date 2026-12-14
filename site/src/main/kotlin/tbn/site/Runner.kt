@@ -58,6 +58,8 @@ suspend fun main(args: Array<String>) {
             val p = site.profiles.profile(s.myUid)
             println("${p.member.name} ${p.member.age} ${p.member.city} self=${p.self} ${p.serology} photos=${p.photos.size} videos=${p.photos.count { it.video }} comments=${p.comments.size} more=${p.moreComments} socials=${p.socials.size}")
             println("more: " + site.profiles.moreComments(s.myUid, p.comments.size).let { "${it.first.size} has_more=${it.second}" })
+            println("flash texts: " + site.profiles.flashTexts(s.myUid))
+            p.photos.firstOrNull { it.video }?.let { println("video: " + site.profiles.videoUrl(it).substringAfterLast('_')) }
         }
         "people" -> tbn.core.ListKind.entries.forEach { k ->
             val ids = site.people.ids(k)
@@ -84,3 +86,4 @@ suspend fun main(args: Array<String>) {
     s.client.dispatcher.executorService.shutdown()
     s.client.connectionPool.evictAll()
 }
+
