@@ -1,5 +1,9 @@
 package tbn.app
 
+import tbn.design.windowBackground
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import tbn.design.motion
+import tbn.design.Pushed
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.displayCutout
@@ -126,6 +130,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(windowBackground(this)))
         enableEdgeToEdge()
         read(intent)
         val app = application as App
@@ -185,6 +190,8 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     var profile by rememberSaveable { mutableStateOf<String?>(null) }
     var chatWith by rememberSaveable { mutableStateOf<String?>(null) }
     var peopleList by rememberSaveable { mutableStateOf<ListKind?>(null) }
+    val tabState = rememberSaveableStateHolder()
+    var mapVisited by rememberSaveable { mutableStateOf(false) }
     val navHidden = remember { mutableIntStateOf(0) }
     val openProfile = { uid: String -> profile = uid }
     val openChat = { user: String ->
@@ -219,18 +226,26 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     val showNav = navHidden.intValue == 0
     CompositionLocalProvider(LocalNavHidden provides navHidden, LocalBottomInset provides if (showNav) 56.dp + sysNav else sysNav) {
         Box(Modifier.fillMaxSize().background(LocalPalette.current.background).statusBarsPadding().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal))) {
+            // The map is composed once and kept underneath (it only renders while its tab shows); the other tabs
+            // keep their saveable state (scroll positions, open thread, search text) across switches.
+            if (tab == Tab.Map.ordinal) mapVisited = true
+            if (mapVisited) MapScreen(site.map, !LocationPrefs(LocalContext.current).system, tab == Tab.Map.ordinal, openProfile, site::setFixedPosition)
             val content: @Composable (Int) -> Unit = { t ->
-                when (Tab.entries[t]) {
-                    Tab.Members -> MembersScreen(site.members, openProfile, openChat)
-                    Tab.Chats -> ChatScreen(site.chat, site.albums, site.profiles, app::mediaSources, chatWith, { chatWith = null }, pendingShare.value, { pendingShare.value = null }, openProfile)
-                    Tab.Map -> MapScreen(site.map, !LocationPrefs(LocalContext.current).system, openProfile, site::setFixedPosition)
-                    Tab.Me -> AccountScreen(site, site.albums, app, { profile = site.session.myUid }, app::setLive, onLogout) { peopleList = it }
-                    Tab.Videos -> VideosScreen(site.videos, app.mediaSourceFactory, openProfile)
+                if (t != Tab.Map.ordinal) Box(Modifier.fillMaxSize().background(LocalPalette.current.background)) {
+                    tabState.SaveableStateProvider(t) {
+                        when (Tab.entries[t]) {
+                            Tab.Members -> MembersScreen(site.members, openProfile, openChat)
+                            Tab.Chats -> ChatScreen(site.chat, site.albums, site.profiles, app::mediaSources, chatWith, { chatWith = null }, pendingShare.value, { pendingShare.value = null }, openProfile)
+                            Tab.Me -> AccountScreen(site, site.albums, app, { profile = site.session.myUid }, app::setLive, onLogout) { peopleList = it }
+                            Tab.Videos -> VideosScreen(site.videos, app.mediaSourceFactory, openProfile)
+                            Tab.Map -> {}
+                        }
+                    }
                 }
             }
-            if (LocalEffects.current) Crossfade(tab, animationSpec = tween(160), label = "tab") { content(it) } else content(tab)
-            peopleList?.let { k -> PeopleScreen(site.people, k, onBack = { peopleList = null }, onOpen = openProfile) }
-            profile?.let { uid -> ProfileScreen(site.profiles, uid, app::mediaSources, onBack = { profile = null }, onMessage = openChat) }
+            if (LocalEffects.current) Crossfade(tab, animationSpec = motion(160), label = "tab") { content(it) } else content(tab)
+            Pushed(peopleList, { peopleList = null }) { k -> PeopleScreen(site.people, k, onBack = { peopleList = null }, onOpen = openProfile) }
+            Pushed(profile, { profile = null }) { uid -> ProfileScreen(site.profiles, uid, app::mediaSources, onBack = { profile = null }, onMessage = openChat) }
             AnimatedVisibility(showNav, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it }, exit = slideOutVertically { it }) {
                 NavBar(tab, unread) { tab = it }
             }

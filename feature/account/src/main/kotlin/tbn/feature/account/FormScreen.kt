@@ -49,7 +49,6 @@ import tbn.design.layer
 
 @Composable
 fun FormScreen(title: String, load: suspend () -> List<Field>, save: suspend (Map<String, String>) -> Unit, onBack: () -> Unit) {
-    BackHandler(onBack = onBack)
     HideNav()
     val p = LocalPalette.current
     var fields by remember { mutableStateOf<List<Field>?>(null) }

@@ -1,5 +1,6 @@
 package tbn.feature.chat
 
+import tbn.design.Pushed
 import androidx.compose.material.icons.rounded.MarkChatUnread
 import tbn.core.Profiles
 import tbn.design.ReportDialog
@@ -183,16 +184,14 @@ fun ChatScreen(
             onOpenWithUsed()
         }
     }
-    val current = open
-    if (current == null) ConversationList(list, draft != null) {
+    ConversationList(list, draft != null) {
         if (draft != null) {
             text = draft
             onDraftUsed()
         }
         open = it
     }
-    else {
-        BackHandler { open = null; text = "" }
+    Pushed(open, { open = null; text = "" }) { current ->
         ThreadScreen(chat, albums, profiles, mediaSources, dao, current, text, { text = it }, onOpenProfile) { open = null; text = "" }
     }
 }

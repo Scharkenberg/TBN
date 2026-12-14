@@ -69,7 +69,6 @@ import tbn.design.layer
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AlbumsScreen(albums: Albums, onBack: () -> Unit) {
-    BackHandler(onBack = onBack)
     HideNav()
     val p = LocalPalette.current
     val context = LocalContext.current

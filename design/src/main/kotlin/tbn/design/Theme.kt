@@ -1,5 +1,6 @@
 package tbn.design
 
+import androidx.compose.ui.graphics.toArgb
 import android.app.Activity
 import android.content.Context
 import android.provider.Settings
@@ -121,6 +122,24 @@ private val DarkAmoled = Palette(
     bubbleSelf = Color(0xFF2E0F19), bubbleOther = Color(0xFF111113), shadow = 0.dp, glassAlpha = 0.8f,
 )
 
+private fun paletteFor(choice: ThemeChoice, systemDark: Boolean, oled: Boolean) = when (choice) {
+    ThemeChoice.System -> if (!systemDark) LightColorful else if (oled) DarkAmoled else DarkColorful
+    ThemeChoice.LightPlain -> LightPlain
+    ThemeChoice.LightColorful -> LightColorful
+    ThemeChoice.LightSolarized -> LightSolarized
+    ThemeChoice.DarkSolarized -> DarkSolarized
+    ThemeChoice.DarkColorful -> DarkColorful
+    ThemeChoice.DarkAmoled -> DarkAmoled
+}
+
+/** The chosen theme's background, for the window before Compose draws its first frame. */
+fun windowBackground(context: Context): Int {
+    val choice = ThemeChoice.valueOf(context.getSharedPreferences("ui", Context.MODE_PRIVATE).getString("theme", ThemeChoice.System.name)!!)
+    val dark = (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+    val oled = isOledPanel(context.getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY))
+    return paletteFor(choice, dark, oled).background.toArgb()
+}
+
 fun isOledPanel(display: Display): Boolean = (display.hdrCapabilities?.desiredMinLuminance ?: 0f) in 0.0001f..0.01f
 
 private fun ColorScheme.with(p: Palette) = copy(
@@ -215,17 +234,10 @@ fun TbnTheme(content: @Composable () -> Unit) {
     val systemDark = isSystemInDarkTheme()
     val oled = remember { isOledPanel(context.getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(android.view.Display.DEFAULT_DISPLAY)) }
     val animations = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f }
-    val p = when (state.choice) {
-        ThemeChoice.System -> if (!systemDark) LightColorful else if (oled) DarkAmoled else DarkColorful
-        ThemeChoice.LightPlain -> LightPlain
-        ThemeChoice.LightColorful -> LightColorful
-        ThemeChoice.LightSolarized -> LightSolarized
-        ThemeChoice.DarkSolarized -> DarkSolarized
-        ThemeChoice.DarkColorful -> DarkColorful
-        ThemeChoice.DarkAmoled -> DarkAmoled
-    }
+    val p = paletteFor(state.choice, systemDark, oled)
     val view = LocalView.current
     SideEffect {
+        (view.context as Activity).window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(p.background.toArgb()))
         WindowCompat.getInsetsController((view.context as Activity).window, view).run {
             isAppearanceLightStatusBars = !p.dark
             isAppearanceLightNavigationBars = !p.dark

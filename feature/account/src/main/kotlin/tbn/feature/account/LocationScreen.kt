@@ -50,7 +50,6 @@ private val displays = listOf("real" to "Precise", "approximative" to "Approxima
 
 @Composable
 fun LocationScreen(account: Account, onBack: () -> Unit) {
-    BackHandler(onBack = onBack)
     HideNav()
     val p = LocalPalette.current
     val context = LocalContext.current

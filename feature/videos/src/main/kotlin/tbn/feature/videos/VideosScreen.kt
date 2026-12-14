@@ -1,5 +1,6 @@
 package tbn.feature.videos
 
+import tbn.design.Pushed
 import kotlinx.coroutines.Dispatchers
 import tbn.design.VideoView
 import android.app.Activity
@@ -213,10 +214,7 @@ fun VideosScreen(videos: Videos, mediaSourceFactory: MediaSource.Factory, onOpen
             }
         }
     }
-    playing?.let { v ->
-        BackHandler { vm.play(null) }
-        PlayerScreen(vm, v, mediaSourceFactory, onOpenProfile)
-    }
+    Pushed(playing, { vm.play(null) }) { v -> PlayerScreen(vm, v, mediaSourceFactory, onOpenProfile) }
 }
 
 @Composable

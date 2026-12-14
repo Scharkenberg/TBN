@@ -181,7 +181,7 @@ private fun ringed(src: Bitmap, px: Int, ring: Int): Bitmap {
 private val priority = match(get("icon"), literal(2f), stop(literal("onlineIcon"), literal(0f)), stop(literal("boostedIcon"), literal(0f)), stop(literal("offline24Icon"), literal(1f)))
 
 @Composable
-fun MapScreen(memberMap: MemberMap, canPlace: Boolean, onOpen: (String) -> Unit, onPlace: suspend (Double, Double) -> String) {
+fun MapScreen(memberMap: MemberMap, canPlace: Boolean, visible: Boolean, onOpen: (String) -> Unit, onPlace: suspend (Double, Double) -> String) {
     // MapLibre needs OpenGL ES 3.0; without it the native renderer crashes the process.
     val gles3 = LocalContext.current.getSystemService(android.app.ActivityManager::class.java).deviceConfigurationInfo.reqGlEsVersion >= 0x30000
     if (!gles3) {
@@ -190,11 +190,11 @@ fun MapScreen(memberMap: MemberMap, canPlace: Boolean, onOpen: (String) -> Unit,
         }
         return
     }
-    MapContent(memberMap, canPlace, onOpen, onPlace)
+    MapContent(memberMap, canPlace, visible, onOpen, onPlace)
 }
 
 @Composable
-private fun MapContent(memberMap: MemberMap, canPlace: Boolean, onOpen: (String) -> Unit, onPlace: suspend (Double, Double) -> String) {
+private fun MapContent(memberMap: MemberMap, canPlace: Boolean, visible: Boolean, onOpen: (String) -> Unit, onPlace: suspend (Double, Double) -> String) {
     var placing by remember { mutableStateOf<LatLng?>(null) }
     var placed by remember { mutableStateOf<String?>(null) }
     val placeScope = androidx.compose.runtime.rememberCoroutineScope()
@@ -217,24 +217,30 @@ private fun MapContent(memberMap: MemberMap, canPlace: Boolean, onOpen: (String)
     val photoPx = with(LocalDensity.current) { 30.dp.roundToPx() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
 
-    DisposableEffect(lifecycle) {
-        val observer = LifecycleEventObserver { _, e ->
-            when (e) {
-                Lifecycle.Event.ON_START -> mapView.onStart()
-                Lifecycle.Event.ON_RESUME -> mapView.onResume()
-                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
-                Lifecycle.Event.ON_STOP -> mapView.onStop()
-                else -> {}
-            }
-        }
-        lifecycle.addObserver(observer)
-        onDispose {
-            lifecycle.removeObserver(observer)
+    // The map stays composed while its tab is hidden (camera, style and sources survive);
+    // it renders only while visible and the activity is started.
+    val life by lifecycle.currentStateFlow.collectAsStateWithLifecycle()
+    val running = remember { booleanArrayOf(false) }
+    LaunchedEffect(visible, life) {
+        val run = visible && life.isAtLeast(Lifecycle.State.STARTED)
+        if (run && !running[0]) {
+            mapView.onStart()
+            mapView.onResume()
+        } else if (!run && running[0]) {
+            mapView.onPause()
             mapView.onStop()
+        }
+        running[0] = run
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            if (running[0]) {
+                mapView.onPause()
+                mapView.onStop()
+            }
             mapView.onDestroy()
         }
     }
-
     LaunchedEffect(center) {
         val c = center ?: return@LaunchedEffect
         mapView.getMapAsync { map ->

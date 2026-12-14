@@ -1,5 +1,6 @@
 package tbn.feature.account
 
+import tbn.design.Pushed
 import tbn.design.IconAction
 import tbn.core.Storage
 import tbn.core.StorageItem
@@ -95,16 +96,6 @@ private fun Toggle(on: Boolean?, onChange: (Boolean) -> Unit) {
 @Composable
 fun AccountScreen(account: Account, albums: Albums, storage: Storage, onMyProfile: () -> Unit, onLive: (Boolean) -> Unit, onLogout: () -> Unit, onList: (ListKind) -> Unit) {
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
-    when (page) {
-        Page.Edit -> return FormScreen("Edit profile", account::profileForm, account::saveProfile) { page = null }
-        Page.Settings -> return FormScreen("Site settings", account::settingsForm, account::saveSettings) { page = null }
-        Page.Albums -> return AlbumsScreen(albums) { page = null }
-        Page.Location -> return LocationScreen(account) { page = null }
-        Page.Theme -> return ThemeScreen { page = null }
-        Page.Delete -> return DeleteAccountScreen(account, { page = null }, onLogout)
-        Page.Storage -> return StorageScreen(storage) { page = null }
-        null -> {}
-    }
     val theme = LocalThemeState.current
     val p = LocalPalette.current
     val scope = rememberCoroutineScope()
@@ -196,12 +187,22 @@ fun AccountScreen(account: Account, albums: Albums, storage: Storage, onMyProfil
         confirmButton = { androidx.compose.material3.TextButton({ confirmLogout = false; onLogout() }) { Text("Log out", color = p.error) } },
         dismissButton = { androidx.compose.material3.TextButton({ confirmLogout = false }) { Text("Cancel") } },
     )
+    Pushed(page, { page = null }) { pg ->
+        when (pg) {
+            Page.Edit -> FormScreen("Edit profile", account::profileForm, account::saveProfile) { page = null }
+            Page.Settings -> FormScreen("Site settings", account::settingsForm, account::saveSettings) { page = null }
+            Page.Albums -> AlbumsScreen(albums) { page = null }
+            Page.Location -> LocationScreen(account) { page = null }
+            Page.Theme -> ThemeScreen { page = null }
+            Page.Delete -> DeleteAccountScreen(account, { page = null }, onLogout)
+            Page.Storage -> StorageScreen(storage) { page = null }
+        }
+    }
 }
 
 
 @Composable
 private fun ThemeScreen(onBack: () -> Unit) {
-    BackHandler(onBack = onBack)
     HideNav()
     val theme = LocalThemeState.current
     val p = LocalPalette.current
@@ -222,7 +223,6 @@ private fun ThemeScreen(onBack: () -> Unit) {
 private fun DeleteAccountScreen(account: Account, onBack: () -> Unit, onDeleted: () -> Unit) {
     var username by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { username = runCatching { account.profileForm().first { it.name == "pseudo" }.value }.getOrDefault("") }
-    BackHandler(onBack = onBack)
     HideNav()
     val p = LocalPalette.current
     val scope = rememberCoroutineScope()
@@ -273,7 +273,6 @@ private fun DeleteAccountScreen(account: Account, onBack: () -> Unit, onDeleted:
 
 @Composable
 private fun StorageScreen(storage: Storage, onBack: () -> Unit) {
-    BackHandler(onBack = onBack)
     HideNav()
     val p = LocalPalette.current
     val scope = rememberCoroutineScope()

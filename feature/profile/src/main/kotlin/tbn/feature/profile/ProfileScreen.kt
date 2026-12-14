@@ -155,7 +155,6 @@ private enum class Sheet { Flash, Block, Report }
 
 @Composable
 fun ProfileScreen(profiles: Profiles, uid: String, mediaSources: (Boolean) -> MediaSource.Factory, onBack: () -> Unit, onMessage: (String) -> Unit) {
-    BackHandler(onBack = onBack)
     HideNav()
     val vm = viewModel(key = "profile$uid") { ProfileViewModel(profiles, uid) }
     val profile by vm.profile.collectAsStateWithLifecycle()

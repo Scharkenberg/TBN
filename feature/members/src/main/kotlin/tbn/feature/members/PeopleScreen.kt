@@ -119,7 +119,6 @@ class PeopleViewModel(private val people: People, start: ListKind) : ViewModel()
 
 @Composable
 fun PeopleScreen(people: People, start: ListKind, onBack: () -> Unit, onOpen: (String) -> Unit) {
-    BackHandler(onBack = onBack)
     val vm = viewModel(key = "people${start.name}") { PeopleViewModel(people, start) }
     val kind by vm.kind.collectAsStateWithLifecycle()
     val items by vm.items.collectAsStateWithLifecycle()

@@ -30,6 +30,7 @@ dependencies {
     api(libs.media3.exoplayer)
     api(libs.media3.ui.compose)
     api(libs.lifecycle.runtime.compose)
+    api(libs.activity.compose)
     implementation(libs.core.ktx)
 }
 
