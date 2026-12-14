@@ -5,15 +5,14 @@ plugins {
 
 android {
     namespace = "tbn.app"
+    buildToolsVersion = "37.0.0"
     compileSdk {
         version = release(37) {
             minorApiLevel = 2
         }
     }
-    buildToolsVersion = "37.0.0"
 
     defaultConfig {
-        // The Kotlin namespace stays tbn.*; only the installed id changes.
         applicationId = "dev.Scharkenberg.TB"
         minSdk = 24
         targetSdk = 37
@@ -50,8 +49,7 @@ android {
     packaging {
         jniLibs { useLegacyPackaging = true }
         resources {
-            excludes += "/META-INF/{AL2.0,LGPL2.1}"
-            excludes += listOf("/META-INF/**/LICENSE.txt", "/kotlin/**.kotlin_builtins", "DebugProbesKt.bin", "/META-INF/*.version")
+            excludes += listOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/**/LICENSE.txt", "/kotlin/**.kotlin_builtins", "DebugProbesKt.bin", "/META-INF/*.version")
         }
     }
 }
@@ -68,15 +66,9 @@ dependencies {
     implementation(project(":feature:account"))
     implementation(libs.coil.okhttp)
     implementation(libs.maplibre)
-    implementation(libs.media3.exoplayer)
     implementation(libs.media3.okhttp)
-    implementation(libs.activity.compose)
     implementation(libs.lifecycle.process)
     implementation(libs.work)
     implementation(libs.room.runtime)
     implementation(libs.core.ktx)
-}
-
-composeCompiler {
-    stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("compose_stability.conf"))
 }

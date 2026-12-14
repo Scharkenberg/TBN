@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Preview window in the system day/night background (matches the default System theme); the app then sets the chosen theme's background. -->
+    <!-- Launch background for the System theme. -->
     <style name="Theme.TBN" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/launch</item>
-        <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowSplashScreenBackground">@color/launch</item>
     </style>
     <color name="launch">#0F0F12</color>
 </resources>

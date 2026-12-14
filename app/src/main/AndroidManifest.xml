@@ -6,7 +6,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <application
@@ -15,7 +14,8 @@
         android:enableOnBackInvokedCallback="true"
         android:label="TB"
         android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/no_backup"
         android:supportsRtl="true"
         android:theme="@style/Theme.TBN">
         <activity
@@ -34,7 +34,7 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
-        <!-- App half of the app↔site credential link; the site half (assetlinks.json) is the operator's. -->
+        <!-- App half of the app-site credential link; the site half is the operator's. -->
         <meta-data android:name="asset_statements" android:resource="@string/asset_statements" />
         <receiver android:name=".ChatActionReceiver" android:exported="false" />
         <service android:name=".LiveService" android:exported="false" android:foregroundServiceType="remoteMessaging" />
