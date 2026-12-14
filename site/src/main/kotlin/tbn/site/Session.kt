@@ -147,8 +147,19 @@ class Session(cookieFile: File, cacheDir: File? = null) {
     private fun tokens(): Map<String, String> =
         Regex("\"(\\w+)\":\"([^\"]*)\"").findAll(get("runtime_tokens?v=3")).associate { it.groupValues[1] to it.groupValues[2] }
 
+    private val tokenLock = kotlinx.coroutines.sync.Mutex()
+    private var tokensAt = 0L
+
+    /** Concurrent callers (resume and the first POST at cold start) share one fetch. */
     suspend fun refreshTokens() = withContext(Dispatchers.IO) {
-        csrf = tokens().getValue("csrf_token")
+        tokenLock.lock()
+        try {
+            if (csrf.isNotEmpty() && System.currentTimeMillis() - tokensAt < 5_000) return@withContext
+            csrf = tokens().getValue("csrf_token")
+            tokensAt = System.currentTimeMillis()
+        } finally {
+            tokenLock.unlock()
+        }
     }
 
     suspend fun login(email: String, password: String) = withContext(Dispatchers.IO) {

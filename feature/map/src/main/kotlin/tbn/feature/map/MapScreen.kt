@@ -215,6 +215,7 @@ private fun MapContent(memberMap: MemberMap, canPlace: Boolean, visible: Boolean
     var imagesVersion by remember { mutableIntStateOf(0) }
     var zoomLevel by remember { mutableDoubleStateOf(0.0) }
     val photoPx = with(LocalDensity.current) { 30.dp.roundToPx() }
+    val debuggable = remember { (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
 
     // The map stays composed while its tab is hidden (camera, style and sources survive);
@@ -268,8 +269,9 @@ private fun MapContent(memberMap: MemberMap, canPlace: Boolean, visible: Boolean
 
     LaunchedEffect(center, palette) {
         if (center == null) return@LaunchedEffect
+        val json = runCatching { memberMap.style(dark) }.getOrNull()
         mapView.getMapAsync { map ->
-            map.setStyle(Style.Builder().fromUri(memberMap.styleUrl(dark))) { style ->
+            map.setStyle(if (json != null) Style.Builder().fromJson(json) else Style.Builder().fromUri(memberMap.styleUrl(dark))) { style ->
                 images.clear()
                 val src = GeoJsonSource("users", GeoJsonOptions().withCluster(true).withClusterRadius(44).withClusterMaxZoom(10))
                 style.addSource(src)
@@ -335,6 +337,7 @@ private fun MapContent(memberMap: MemberMap, canPlace: Boolean, visible: Boolean
             todo.map { u ->
                 async(start = kotlinx.coroutines.CoroutineStart.DEFAULT) {
                     gate.acquire()
+                    if (debuggable) android.util.Log.d("TBN", "MAP avatar loads in flight: ${8 - gate.availablePermits}")
                     try {
                     val r = loader.execute(ImageRequest.Builder(context).data(u.avatar).size(photoPx).allowHardware(false).build())
                     (r as? SuccessResult)?.image?.toBitmap()?.let { b ->
@@ -351,6 +354,7 @@ private fun MapContent(memberMap: MemberMap, canPlace: Boolean, visible: Boolean
             st.addImage(uid, b)
             images[uid] = Unit
         }
+        if (debuggable) android.util.Log.d("TBN", "MAP style images: ${images.size + loaded.size} before trim, cap $MAX_IMAGES")
         while (images.size > MAX_IMAGES) {
             val oldest = images.keys.first()
             images.remove(oldest)

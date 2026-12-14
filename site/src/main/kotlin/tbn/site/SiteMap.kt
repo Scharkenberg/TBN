@@ -6,7 +6,13 @@ import tbn.core.MapUser
 import tbn.core.Member
 import tbn.core.MemberMap
 
-class SiteMap(private val s: Session) : MemberMap {
+class SiteMap(private val s: Session, private val cacheDir: java.io.File? = null) : MemberMap {
+    override suspend fun style(dark: Boolean): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val file = cacheDir?.let { java.io.File(it, if (dark) "map_dark.json" else "map_light.json") }
+        if (file != null && file.exists() && System.currentTimeMillis() - file.lastModified() < 86_400_000) return@withContext file.readText()
+        s.get(styleUrl(dark).removePrefix("https://www.theblowers.com/")).also { file?.writeText(it) }
+    }
+
     @Serializable
     private class User(val uid: String, val icon: String, val lat: Double, val lng: Double, val avatar: String = "")
 
