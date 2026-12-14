@@ -7,12 +7,15 @@ data class Field(
     val options: List<Pair<String, String>>,
     val multiline: Boolean,
     val editable: Boolean,
+    val secret: Boolean = false,
 )
 
 interface Account {
     suspend fun resume(active: Boolean = true): Boolean
     suspend fun login(email: String, password: String)
     suspend fun logout()
+    /** Permanent; the UI asks twice. */
+    suspend fun deleteAccount(reason: String)
     suspend fun profileForm(): List<Field>
     suspend fun saveProfile(values: Map<String, String>)
     suspend fun settingsForm(): List<Field>

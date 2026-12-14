@@ -70,10 +70,14 @@ fun FormScreen(title: String, load: suspend () -> List<Field>, save: suspend (Ma
         TopBar(title, onBack) {
             if (busy) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }
             else IconAction(Icons.Rounded.Check, "Save", {
+                if (fields.orEmpty().filter { it.secret }.any { values[it.name].orEmpty() != values[it.name + "#confirm"].orEmpty() }) {
+                    status = "Passwords do not match"
+                    return@IconAction
+                }
                 busy = true
                 scope.launch {
                     status = try {
-                        save(values.toMap())
+                        save(values.filterKeys { !it.endsWith("#confirm") })
                         "Saved"
                     } catch (e: Exception) {
                         e.friendly()
@@ -93,6 +97,10 @@ fun FormScreen(title: String, load: suspend () -> List<Field>, save: suspend (Ma
                 texts.forEachIndexed { i, f ->
                     if (i > 0) HorizontalDivider(Modifier.padding(start = 14.dp), thickness = 0.5.dp, color = p.border)
                     InlineField(f, values.getValue(f.name)) { values[f.name] = it }
+                    if (f.secret && values[f.name].orEmpty().isNotEmpty()) {
+                        HorizontalDivider(Modifier.padding(start = 14.dp), thickness = 0.5.dp, color = p.border)
+                        InlineField(f.copy(label = "Repeat new password"), values[f.name + "#confirm"].orEmpty()) { values[f.name + "#confirm"] = it }
+                    }
                 }
             }
             if (selects.isNotEmpty()) {
@@ -117,9 +125,11 @@ private fun InlineField(f: Field, value: String, onChange: (String) -> Unit) {
         androidx.compose.foundation.text.BasicTextField(
             value, onChange, Modifier.fillMaxWidth().padding(top = 2.dp),
             singleLine = !f.multiline, maxLines = if (f.multiline) 10 else 1,
+            visualTransformation = if (f.secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+            keyboardOptions = if (f.secret) androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password) else androidx.compose.foundation.text.KeyboardOptions.Default,
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = p.text),
             cursorBrush = androidx.compose.ui.graphics.SolidColor(p.accent),
-            decorationBox = { inner -> Box { if (value.isEmpty()) Text("—", style = MaterialTheme.typography.bodyLarge, color = p.textSecondary); inner() } },
+            decorationBox = { inner -> Box { if (value.isEmpty()) Text(if (f.secret) "Unchanged" else "—", style = MaterialTheme.typography.bodyLarge, color = p.textSecondary); inner() } },
         )
     }
 }

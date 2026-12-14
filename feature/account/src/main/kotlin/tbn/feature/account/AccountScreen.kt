@@ -1,5 +1,13 @@
 package tbn.feature.account
 
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DeleteForever
+import tbn.design.CompactField
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.automirrored.rounded.Logout
@@ -59,7 +67,7 @@ import tbn.design.ThemeChoice
 import tbn.design.TopBar
 import tbn.design.layer
 
-private enum class Page { Edit, Albums, Settings, Location, Theme }
+private enum class Page { Edit, Albums, Settings, Location, Theme, Delete }
 
 @Composable
 private fun Group(content: @Composable () -> Unit) {
@@ -88,11 +96,13 @@ fun AccountScreen(account: Account, albums: Albums, onMyProfile: () -> Unit, onL
         Page.Albums -> return AlbumsScreen(albums) { page = null }
         Page.Location -> return LocationScreen(account) { page = null }
         Page.Theme -> return ThemeScreen { page = null }
+        Page.Delete -> return DeleteAccountScreen(account, { page = null }, onLogout)
         null -> {}
     }
     val theme = LocalThemeState.current
     val p = LocalPalette.current
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var available by remember { mutableStateOf<Boolean?>(null) }
     var invisible by remember { mutableStateOf<Boolean?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -162,7 +172,11 @@ fun AccountScreen(account: Account, albums: Albums, onMyProfile: () -> Unit, onL
             }
             Spacer(Modifier.height(16.dp))
             Group {
+                ListRow("Export my data", Icons.Rounded.Download, { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.theblowers.com/en/export-datas"))) })
+                Divider()
                 ListRow("Log out", Icons.AutoMirrored.Rounded.Logout, { confirmLogout = true }, tint = p.error)
+                Divider()
+                ListRow("Delete account", Icons.Rounded.DeleteForever, { page = Page.Delete }, tint = p.error)
             }
         }
     }
@@ -194,4 +208,49 @@ private fun ThemeScreen(onBack: () -> Unit) {
             }
         }
     }
+}
+
+@Composable
+private fun DeleteAccountScreen(account: Account, onBack: () -> Unit, onDeleted: () -> Unit) {
+    BackHandler(onBack = onBack)
+    HideNav()
+    val p = LocalPalette.current
+    val scope = rememberCoroutineScope()
+    var reason by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxSize().background(p.background)) {
+        TopBar("Delete account", onBack)
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                "Your profile, photos, messages and all your content disappear from the site immediately. Your e-mail cannot be used to sign up again for 30 days.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            CompactField(reason, { reason = it }, "Why are you leaving? (optional)", Modifier.fillMaxWidth(), singleLine = false, maxLines = 5)
+            error?.let { Text(it, color = p.error, style = MaterialTheme.typography.bodySmall) }
+            Text(
+                "Delete permanently", Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(p.error).clickable { confirm = true }.padding(12.dp),
+                color = p.onAccent, style = MaterialTheme.typography.labelLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+        }
+    }
+    if (confirm) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirm = false }, containerColor = p.surface3,
+        title = { Text("This cannot be undone", style = MaterialTheme.typography.titleMedium) },
+        text = { Text("Delete the account and everything in it now?", style = MaterialTheme.typography.bodyMedium) },
+        confirmButton = {
+            androidx.compose.material3.TextButton({
+                confirm = false
+                scope.launch {
+                    try {
+                        account.deleteAccount(reason.trim())
+                        onDeleted()
+                    } catch (e: Exception) {
+                        error = e.friendly()
+                    }
+                }
+            }) { Text("Delete", color = p.error) }
+        },
+        dismissButton = { androidx.compose.material3.TextButton({ confirm = false }) { Text("Cancel") } },
+    )
 }

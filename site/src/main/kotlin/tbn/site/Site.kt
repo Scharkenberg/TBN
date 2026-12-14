@@ -20,7 +20,8 @@ private fun readForm(html: String, selector: String): List<Field> =
                 },
                 options = e.select("option").map { it.attr("value") to it.text() },
                 multiline = e.tagName() == "textarea",
-                editable = e.attr("type") != "hidden" && e.attr("name") !in setOf("email", "new_abango", "city_search"),
+                editable = e.attr("type") != "hidden" && e.attr("name") != "city_search",
+                secret = e.attr("type") == "password",
             )
         }
 
@@ -52,6 +53,13 @@ class Site(private val dir: File) : Account {
         return session.myUid.isNotEmpty()
     }
 
+    /** actions.php unsubscribe with the one-time t from the confirm_delete2 popin, as settings.js does. */
+    override suspend fun deleteAccount(reason: String) {
+        val js = Jsoup.parse(session.getAsync("version5/popins/confirm_delete2.php")).select("script").joinToString("\n") { it.data() }
+        fun literal(key: String) = Regex("datas\\.$key\\s*=\\s*[\"']?([^\"';]*)").find(js)?.groupValues?.get(1)?.trim().orEmpty()
+        session.post("actions.php", "action" to "unsubscribe", "t" to literal("t"), "raison" to reason, "precision" to "", "deleted" to literal("deleted").ifEmpty { "1" })
+    }
+
     override suspend fun logout() {
         socket.stop()
         session.cookies.clear()
@@ -73,7 +81,7 @@ class Site(private val dir: File) : Account {
         )
         val r = session.post(
             "api/users/update",
-            listOf<Pair<String, Any>>("action" to "user_informations_update", "new_abango" to "", "new_abango_confirm" to "", "phone" to "", "mobile" to "") +
+            listOf<Pair<String, Any>>("action" to "user_informations_update", "new_abango" to values["new_abango"].orEmpty(), "new_abango_confirm" to values["new_abango"].orEmpty(), "phone" to "", "mobile" to "") +
                 keys.map { it to values.getValue(it) } + session.proof(),
         )
         check(r.str("complete") == "1") { "save profile: $r" }
