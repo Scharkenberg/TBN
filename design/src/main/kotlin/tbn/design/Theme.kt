@@ -213,7 +213,7 @@ fun TbnTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val state = remember { ThemeState(context) }
     val systemDark = isSystemInDarkTheme()
-    val oled = remember { isOledPanel(context.getSystemService(WindowManager::class.java).defaultDisplay) }
+    val oled = remember { isOledPanel(context.getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(android.view.Display.DEFAULT_DISPLAY)) }
     val animations = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f }
     val p = when (state.choice) {
         ThemeChoice.System -> if (!systemDark) LightColorful else if (oled) DarkAmoled else DarkColorful

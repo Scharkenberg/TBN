@@ -92,7 +92,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -334,7 +335,7 @@ private fun ThreadScreen(
     val progress by vm.progress.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     val p = LocalPalette.current
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
@@ -418,7 +419,7 @@ private fun ThreadScreen(
                         menuOpen = menu == r.m.postId,
                         onDismissMenu = { menu = null },
                         onReply = { replyTo = r.m; menu = null },
-                        onCopy = { clipboard.setText(AnnotatedString(r.m.text)); menu = null },
+                        onCopy = { scope.launch { clipboard.setClipEntry(ClipEntry(android.content.ClipData.newPlainText("message", r.m.text))) }; menu = null },
                         onDelete = { vm.delete(r.m); menu = null },
                     )
                 }

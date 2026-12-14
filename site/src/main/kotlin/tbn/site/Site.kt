@@ -91,9 +91,11 @@ class Site(private val dir: File) : Account {
         session.post("api/users/update_status", "action" to "u_up3", "date" to 0, "first" to true, "user_uid" to session.myUid, "get_al" to "", "inactif" to 0)
             .str("dispo_now") == "1"
 
+    /** The site marks invisible mode as a body class on every page; the own card's presence class depends on the session and is not reliable. */
     override suspend fun invisible(): Boolean {
-        val h = session.post("api/search/ucards", "action" to "user_search4_get_cards", "currentIndex" to 0, "has_boosted" to 0, "first_uid" to "", "uids" to listOf(session.myUid)).str("h")
-        return Jsoup.parseBodyFragment(h).selectFirst(".u_card")!!.hasClass("offline")
+        val page = session.getAsync("en/edit-profile/reglages")
+        val body = Regex("<body[^>]*class=\"([^\"]*)\"").find(page)!!.groupValues[1]
+        return "invisible" in body.split(' ')
     }
 
     override suspend fun setInvisible(on: Boolean) {
