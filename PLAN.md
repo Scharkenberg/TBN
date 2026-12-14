@@ -1,6 +1,6 @@
 # TBN — native Android client for theblowers.com
 
-Status (2026-12-14): phases A and B built; C done as six review rounds (reliability, website parity, resources and cache, fluidity, design and accessibility, energy). Remaining work: the "missing" rows of the parity table and the "Needs owner" checklist at the end.
+Status (2026-12-14): phases A and B built; C done as six review rounds (reliability, website parity, resources and cache, fluidity, design and accessibility, energy). Batch 7 (0.5.0): the remaining website features, the owner's nine items (testimonial delete, password-manager matching, 24-hour times, flashes, identity, application id). Remaining work: the "Needs owner" checklist at the end.
 
 Goal: every feature native, fast and fluid, on as many phones as possible. No WebView, no "open in browser".
 
@@ -132,7 +132,7 @@ Reliability (sockets, session loss, uploads, paging), website parity (profile/ch
 - Background: WorkManager every 15 min plus a 2/4/8 min burst after leaving the app; constraints network connected + battery not low; skipped when notifications are off or no session is stored; a message during a burst keeps the running chain. One run with nothing new = one `update_status` (inactif=1).
 - Live messages: foreground service (remoteMessaging), no wake lock; Doze may defer the socket; nothing requests a battery-optimisation exemption.
 - Measured (round 6, API 36 emulator): idle tabs draw 0 frames in 30 s; one background sync run = 1 request (`update_status`, ~7 KB down, ~1.3 KB up, ~0.2 s job time); Live messages, 10 min screen off = 1 socket held (no reconnect), 3.2 s CPU, 13.7 KB over Wi-Fi (the 25 s engine.io ping: ~24 ping/pong pairs ≈ 120 packets, most of the traffic), no app wake locks.
-- A session cookie jar without the site's login cookie (`lp_al_c2`) half-works: lists load, `update_status` answers `{"error":1}` and the socket never subscribes. Seen once on an emulator with a stale seeded jar; a real login always stores it.
+- `update_status` answers `{"error":1}` when no one is signed in (fresh install, or a jar without the login cookie `lp_al_c2`); resume treats that as signed out and shows the login screen. `connection_needed` together with `error_fields` concerns that one call only and no longer signs the app out.
 - Map markers are GPU layers, not views. Video thumbnails only until tapped.
 - Images requested at display size, hardware bitmaps, no animation in lists.
 - Location only on foreground start, at most every 15 min, network provider first, never in the background, never with display mode ghost or device location off in the app.
@@ -177,6 +177,18 @@ Based on the site's dark look, corrected for accessibility.
 2. **HTML cards** can change without notice. All parsing is in `:site`, so a change is a one-file fix, but it is recurring maintenance.
 3. **No native push.** The site uses Firebase web push, which a third-party app cannot register for; background delivery is the 15-minute sync or the always-connected mode.
 
+## 9. Identity, version, login matching
+
+- Application id `dev.Scharkenberg.TB` (the Kotlin namespace stays `tbn.*`), label "TB", versionName 0.5.0, versionCode 500 (written 000500). Settings shows the version in its footer.
+- Icons: one family of vector drawables built from the site's favicon colours (white on `#B70300`) and the name, with two balloons as the motif ("Two Balloons"). It covers the adaptive launcher icon (foreground, background, monochrome), the round badge for API 24–25 (`icon` and `roundIcon`), the notification small icon, and the Quick Settings tile. Conversation shortcuts fall back to the launcher icon.
+- Times are 24-hour HH:mm everywhere (bubbles, list, menus, accessibility text, notification sub-text); dates keep the locale format.
+- Site domains (checked 2026-12-14 with read-only GETs). There is one account base on `www.theblowers.com`:
+  - `theblowers.com` redirects to `www.theblowers.com`.
+  - `www.lespompeurs.com`, `lespompeurs.com` and `www.lespompeurs.fr` redirect to `www.theblowers.com/fr/`; the site's assets still live under `custom/lespompeurs/`.
+  - The language versions are paths, not domains: hreflang links cover fr, en, es, pt, br, de, it, tr, nl, zh, tw, ja, ko, vi, ru, pl, uk, hi, ar, ro, cs, bg, hu, hr, da and el, each as `www.theblowers.com/<lang>/`.
+  - So a browser-saved login sits under `www.theblowers.com`, or under `lespompeurs.com` for old French saves.
+- Password managers, what the app does: both login fields are platform EditTexts with autofill hints (username + emailAddress, password) and `importantForAutofill=yes`, in one window. Each field reports the web domain `www.theblowers.com` in its autofill structure. A successful login calls `AutofillManager.commit()`, which ends the session and triggers the save prompt. The manifest carries the app half of the Digital Asset Links statement (`asset_statements` → the site's assetlinks.json).
+- Password managers, the limit: `https://www.theblowers.com/.well-known/assetlinks.json` exists but is an empty list (`[]`). Automatic, verified app↔site sharing needs the site's operator to publish a statement for `dev.Scharkenberg.TB` with the signing certificate's SHA-256. Until then, matching relies on each manager: those that honour the web domain in the autofill structure offer the site's login directly; others need the user to link the app to the site entry once. The autofill framework exists from API 26; API 24–25 has none.
 ## Numbers (first measured → now)
 
 Emulators: API 36 x86_64 (pixel_10a, release build unless noted) and API 24 x86_64.
@@ -194,7 +206,7 @@ Emulators: API 36 x86_64 (pixel_10a, release build unless noted) and API 24 x86_
 | Kotlin lines (all modules) | 6568 (start of round 1) | 7304 | rounds 1–6 added parity, reliability and the design system |
 ## Needs owner
 
-An ordered checklist. Steps 1–12 are write paths built from the site's own JavaScript and never executed on the owner's account; do them with a second, throwaway account as the other side (B), watching the result in Edge on both accounts. Each step names what to check.
+An ordered checklist. Steps 1–12 and 17–29 are write paths built from the site's own JavaScript and never executed on the owner's account; do them with a second, throwaway account as the other side (B), watching the result in Edge on both accounts. Each step names what to check.
 
 1. **Chat text** to B, then a reply from B: bubble pending → sent → read ticks, B sees it live, incoming arrives without polling. Delete one message on both sides.
 2. **Typing and read receipts**: type while B watches; B reads; ticks turn double.
@@ -213,6 +225,20 @@ An ordered checklist. Steps 1–12 are write paths built from the site's own Jav
 15. **Background polling with inactif=1**: on a visible account, confirm "last seen" does not move while the app only syncs in the background.
 16. **Delete account** on the throwaway account only (typed username required).
 
+17. **Reactions**: react to one of B's messages with each kind; take one back (react id 0); B sees them live (`chat_new_react`).
+18. **Translate** a message of B's (premium; non-premium gets `premium_needed`).
+19. **Predefined messages**: find out why `getPredefMessages` answers `connection_needed` with `error_fields: uid` (premium-only? another parameter?). Then pick one and check the text lands in the input only (`usePredefMessage` was never called).
+20. **Send position** to B; B's web chat shows the map card.
+21. **Audio message** to B: the app uploads AAC (ADTS) under the site's `.mp3` name because Android has no MP3 encoder. Check that the upload is accepted and that B can play it in Chrome, Firefox and Safari; if not, the site needs to accept `audio/aac`.
+22. **Report a video** of B's (`more[video_uid]`), type "autre", test text.
+23. **Rotate** a public and a private album photo.
+24. **Show or hide age** (premium) twice; the site message appears.
+25. **Discreet mode** on, then off: photos switch to the censored variants and back.
+26. **Delete a testimonial**: one B wrote on A, and one A wrote on B (if the site shows the control there).
+27. **Share link** from the own profile (`get_share_link`); the link opens the profile.
+28. **Position on the map** of B (`user_position` popin): visible, approximate and hidden settings on B's side. Only the own position was read.
+29. **Flash received**: B flashes A with each of the four texts (ids 1, 2, 7, 5); A's chat shows a flash bubble, the list shows the bolt, and the notification starts with "⚡ Flash".
+
 Decisions:
 - Expiring media: the web has no timer options (view once only). Keep it that way?
 - Privacy extras (discreet mode, biometric lock, hide from recents): build them?
@@ -223,32 +249,32 @@ Legend: ✓ done · ✗ missing · – deliberately out (backlog)
 | Page | Feature / action | App |
 |---|---|---|
 | Members | Suggested / Online / New / All modes | ✓ |
-| Members | Favourites mode (`online=3`, filter from/to) | ✗ (reachable via Settings → Favourites) |
+| Members | Favourites mode (favourites list ids, filter to/from) | ✓ (heart tab, Mine / Favourited me) |
 | Members | City, age, looking-for, mobility, keyword, username | ✓ |
 | Members | Mosaic / compact / list display | ✓ (grid / rows) |
 | Members | "NOW" (available now), "NEW" badges on cards | ✓ |
-| Members | Card actions: message, favourite, flash, map position, report, block | ✓ message · ✗ others on card (on profile) |
+| Members | Card actions: message, favourite, flash, map position, report, block | ✓ message on card · others on the profile |
 | Profile | Photo gallery, fullscreen with zoom and swipe | ✓ (round 2) |
 | Profile | Play profile videos | ✓ (round 2) |
 | Profile | Favourite toggle | ✓ |
 | Profile | Flash (4 predefined texts, `api/chat/send_flash`) | ✓ implemented, not executed |
 | Profile | Report (`send_alert`: type, message, stolen-photo owner) | ✓ implemented, not executed |
 | Profile | Block (`send_block`, `to_user_uid`, `length=12`) | ✓ implemented, not executed |
-| Profile | Show position on map (`user_position` popin) | ✗ |
+| Profile | Show position on map (`user_position` popin) | ✓ (opens the Map tab there) |
 | Profile | Testimonials: read, more, write | ✓ |
-| Profile | Share link (`get_share_link`) | ✗ |
+| Profile | Share link (`get_share_link`) | ✓ (own profile, share sheet) |
 | Chat list | Conversations, unread, ticks, search | ✓ |
 | Chat list | Archive (= "Delete discussion") | ✓ |
 | Chat list | Unread-only filter | ✓ (round 2) |
 | Thread | Text, reply/quote, delete, copy | ✓ |
 | Thread | Photos/videos from album or device, view once | ✓ |
 | Thread | Audio messages: play | ✓ (round 2) |
-| Thread | Audio messages: record (`api/chat/record`) | ✗ |
-| Thread | Reactions (`chat_sendReact`) | ✗ |
-| Thread | Translate (`translate`) | ✗ |
-| Thread | Predefined messages (`getPredefMessages`) | ✗ |
-| Thread | Send position (`api/chat/send_position`) | ✗ |
-| Thread | Photos/videos exchanged | ✗ |
+| Thread | Audio messages: record (`api/chat/recordAudioMessage`) | ✓ (platform recorder, AAC) |
+| Thread | Reactions (`chat_sendReact`, ids 1–8) | ✓ |
+| Thread | Translate (`translate`) | ✓ (premium on the site) |
+| Thread | Predefined messages (`getPredefMessages`, `usePredefMessage`) | built; the site refuses the list for this account (`connection_needed` with `error_fields: uid` for every uid tried), so the picker says so |
+| Thread | Send position (`api/chat/send_position`) | ✓ (last known device position) |
+| Thread | Photos/videos exchanged | ✓ (from the loaded conversation) |
 | Thread | Menu: report, block, add to favourites, delete discussion | ✓ (round 2; writes not executed) |
 | Thread | Typing, read receipts, presence | ✓ |
 | Thread | Webcam | – |
@@ -258,17 +284,20 @@ Legend: ✓ done · ✗ missing · – deliberately out (backlog)
 | Videos | List, search, order, visited filter, rate + comment | ✓ |
 | Videos | Player controls: pause, seek, position, fullscreen | ✓ (round 2) |
 | Videos | Views / date / grades line | ✓ |
-| Videos | Report video (`send_alert` with `video_uid`) | ✗ |
+| Videos | Report video (`send_alert` with `more[video_uid]`) | ✓ |
+| Videos | The uploader's other videos (search by uploader name) | ✓ (on demand) |
+| Profile | Delete testimonial (emove_comment, where the card has .delete_comment_card) | ✓ |
+| Thread | Flash messages (	ype: flash, list card .m_type_flash) | ✓ (flash bubble, list icon, notification) |
 | Videos | Watch-time and view tracking (`record_time`, `user_video_add_visit`) | – (analytics) |
 | Visits | List, remove, mark read | ✓ |
 | Favourites / blocklist | Mine, of me, unblock | ✓ |
 | Albums | Upload, public/private, profile photo, remove | ✓ |
-| Albums | Rotate (`user_rotate_photo`, `privatePhotos_rotate`) | ✗ |
+| Albums | Rotate (`user_rotate_photo`, `privatePhotos_rotate`) | ✓ |
 | Edit profile | All form fields incl. e-mail | ✓ |
 | Edit profile | Password change (`new_abango`, `new_abango_confirm`) | ✓ (round 2) |
-| Edit profile | Hide age (`switch_hideAge`) | ✗ |
+| Edit profile | Hide age (`switch_hideAge`, premium) | ✓ (Settings → Show or hide my age) |
 | Settings | All `reglages` selects | ✓ |
-| Settings | Available now, invisible, discreet mode | ✓ · ✗ discreet mode |
+| Settings | Available now, invisible, discreet mode (`setDiscretMode`) | ✓ |
 | Settings | Export data (`en/export-datas`) | ✓ (opens in browser) |
 | Settings | Delete account | ✓ screen, not submitted |
 | Counters | Chat, visits | ✓ |
