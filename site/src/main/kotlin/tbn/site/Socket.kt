@@ -84,16 +84,16 @@ class Socket(private val s: Session) {
                 }
             }
 
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                ws = null
-                connected.value = false
-            }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = gone(webSocket)
 
-            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                ws = null
-                connected.value = false
-            }
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = gone(webSocket)
         })
+    }
+
+    private fun gone(webSocket: WebSocket) {
+        if (ws !== webSocket) return
+        ws = null
+        connected.value = false
     }
 
     fun stop() {
