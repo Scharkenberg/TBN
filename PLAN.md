@@ -168,6 +168,19 @@ Based on the site's dark look, corrected for accessibility.
 - Expiring media timer: the web has no timer options (view once only). Keep it that way?
 - Uploading a video and sending it to chat right away: the site processes videos for a few minutes, so the send may attach a not-yet-ready item. Live test needed with a target you choose.
 - Background polling uses `inactif=1`; whether the site then leaves "last seen" untouched can only be checked on a visible account.
+- Write paths implemented from the site JS, not executed on the account (each needs a target and content named by the owner):
+  - Flash: `api/chat/send_flash` (`text_id`, `uid`, one-time `tako`/`toka` from `version5/popins/confirm_flash.php`, `fp`).
+  - Block: actions `send_block` (`to_user_uid`, `length=12`). Unblock: `user_deblacklist`.
+  - Report: actions `send_alert` (`uid`, `type`, `message`, `more`=self/other, `url`).
+  - Favourite toggle: actions `send_favorite` (`to_uid`) — from profile and thread menu.
+  - Delete discussion: actions `conversation_archive` (`uid`).
+  - Testimonial: actions `addComment`; video rating/comment: `user_videos_set_note`.
+  - Chat send text/media/view-once, delete message, mark read, typing (socket).
+  - Upload: plupload chunks + `v5_addAlbumsData`; album actions (avatar, public/private, remove).
+  - Profile save incl. e-mail and password (`new_abango`/`new_abango_confirm`); site settings save (`user_reglages_update`).
+  - Available now, invisible, location display mode, device/fixed position.
+  - Delete account: actions `unsubscribe` (`t` from `confirm_delete2` popin, `raison`, `precision`, `deleted`).
+- "Add to favourites" in the thread menu toggles; the thread does not know the current favourite state, so the label does not change. Load it from the profile card?
 
 ## Parity inventory (website → app)
 
