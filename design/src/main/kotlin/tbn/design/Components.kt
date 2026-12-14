@@ -42,6 +42,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -429,8 +431,30 @@ fun Ticks(read: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * A sheet or dialog is its own window, and Android focuses its first focusable node, which shows the keyboard for a text field.
+ * The window's frame takes that focus instead, so fields gain it only when tapped.
+ */
+@Composable
+fun Modifier.holdFocus(): Modifier {
+    val hold = remember { FocusRequester() }
+    LaunchedEffect(Unit) { hold.requestFocus() }
+    return focusRequester(hold).focusable()
+}
+
+/** Whether a network is up; an error with Retry retries once by itself when it comes back. */
+val LocalOnline = staticCompositionLocalOf { true }
+
 @Composable
 fun ErrorState(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    val online = LocalOnline.current
+    var was by remember { mutableStateOf(online) }
+    val retry by rememberUpdatedState(onRetry)
+    // Only the offline → online edge, never the first composition: a server-side error must not loop.
+    LaunchedEffect(online) {
+        if (online && !was) retry()
+        was = online
+    }
     Row(modifier.padding(horizontal = Space.xl, vertical = Space.md), verticalAlignment = Alignment.CenterVertically) {
         Text(message, Modifier.weight(1f, false), style = MaterialTheme.typography.bodyMedium, color = LocalPalette.current.textSecondary)
         TbnTextButton(onRetry, Modifier.padding(start = Space.md)) { Text("Retry") }
@@ -482,7 +506,7 @@ fun TbnDialog(
 ) {
     val p = LocalPalette.current
     Dialog(onDismiss) {
-        Column(Modifier.widthIn(280.dp, 360.dp).layer(Level.Overlay, PanelShape).padding(start = 20.dp, end = Space.lg, top = Space.xl, bottom = Space.md)) {
+        Column(Modifier.holdFocus().widthIn(280.dp, 360.dp).layer(Level.Overlay, PanelShape).padding(start = 20.dp, end = Space.lg, top = Space.xl, bottom = Space.md)) {
             Text(title, Modifier.padding(end = Space.md), style = MaterialTheme.typography.titleMedium)
             if (text != null) Text(text, Modifier.padding(top = Space.sm, end = Space.md), style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
             if (content != null) Column(Modifier.padding(top = Space.lg, end = Space.md), content = content)
@@ -521,7 +545,7 @@ fun TbnSheet(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
     ModalBottomSheet(
         onDismissRequest, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), shape = shape, containerColor = p.background,
         contentColor = p.text, tonalElevation = 0.dp, dragHandle = null, modifier = Modifier.border(Hairline, p.border, shape),
-    ) { content() }
+    ) { Box(Modifier.holdFocus()) { content() } }
 }
 
 /**

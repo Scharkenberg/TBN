@@ -156,11 +156,14 @@ private fun Root(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     }
     LaunchedEffect(expired) { if (expired && start == Start.Ready) signedOut() }
     val p = LocalPalette.current
-    when (val s = start) {
-        Start.Loading -> Box(Modifier.fillMaxSize().background(p.background), contentAlignment = Alignment.Center) { Progress() }
-        Start.Login -> LoginScreen(app.site) { start = Start.Ready }
-        is Start.Failed -> Box(Modifier.fillMaxSize().background(p.background), contentAlignment = Alignment.Center) { ErrorState(s.message, { attempt++ }) }
-        Start.Ready -> Main(app, pendingChat, pendingShare, ::signedOut)
+    val online by app.online.collectAsState()
+    CompositionLocalProvider(LocalOnline provides online) {
+        when (val s = start) {
+            Start.Loading -> Box(Modifier.fillMaxSize().background(p.background), contentAlignment = Alignment.Center) { Progress() }
+            Start.Login -> LoginScreen(app.site) { start = Start.Ready }
+            is Start.Failed -> Box(Modifier.fillMaxSize().background(p.background), contentAlignment = Alignment.Center) { ErrorState(s.message, { attempt++ }) }
+            Start.Ready -> Main(app, pendingChat, pendingShare, ::signedOut)
+        }
     }
 }
 
@@ -232,15 +235,8 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                 }
             }
             launch { site.chat.events.filter { it.type == Event.MESSAGE || it.type == Event.FLASH }.debounce(1_000).collect { refreshUnread() } }
-            // Every connection change refreshes, so a first fetch lost to a dead network is redone when it comes back;
-            // while the socket is down a poll stands in for its events.
-            site.socket.connected.collectLatest { up ->
-                refreshUnread()
-                while (!up) {
-                    delay(90_000)
-                    refreshUnread()
-                }
-            }
+            // Every connection change refreshes; the keeper reconnects the socket when the network returns, so no poll is needed.
+            site.socket.connected.collect { refreshUnread() }
         }
     }
     val sysNav = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }

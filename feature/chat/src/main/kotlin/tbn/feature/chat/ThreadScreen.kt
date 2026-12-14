@@ -582,7 +582,7 @@ private suspend fun currentLocation(context: Context): Location? {
 private fun <T> PickerDialog(title: String, items: List<T>?, empty: String, onDismiss: () -> Unit, action: @Composable () -> Unit = {}, content: @Composable (List<T>) -> Unit) {
     val p = LocalPalette.current
     Dialog(onDismiss) {
-        Column(Modifier.fillMaxWidth().layer(Level.Overlay, PanelShape).padding(10.dp)) {
+        Column(Modifier.holdFocus().fillMaxWidth().layer(Level.Overlay, PanelShape).padding(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f).padding(Space.xs), style = MaterialTheme.typography.titleMedium)
                 action()

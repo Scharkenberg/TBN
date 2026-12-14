@@ -127,8 +127,8 @@ Reliability (sockets, session loss, uploads, paging), website parity (profile/ch
 
 - Never load a page. A list refresh is a few KB instead of 520 KB.
 - Start from Room; fetch only changes (`load_new_messages`, uid diff against cached cards).
-- Foreground: one websocket. The unread badge polls (90 s) only while the socket is down; otherwise events and one fetch on resume. Closed when the app is backgrounded unless Live messages is on.
-- Timers that exist, and why: badge poll (90 s, only socket down); socket watchdog (pingInterval + pingTimeout after the last ping); reconnect backoff 5 s → 2 min, only while a network is up; typing reset (11 s, one-shot); player progress (500 ms, only while playing); player controls auto-hide (3 s, one-shot); notice auto-clear (3 s, one-shot).
+- Foreground: one websocket. The unread badge refreshes on events, on every socket connection change and on resume; no poll. Closed when the app is backgrounded unless Live messages is on.
+- Timers that exist, and why: socket watchdog (pingInterval + pingTimeout after the last ping); reconnect backoff 5 s → 2 min, only while a network is up; typing reset (11 s, one-shot); player progress (500 ms, only while playing); player controls auto-hide (3 s, one-shot); notice auto-clear (3 s, one-shot).
 - Background: WorkManager every 15 min plus a 2/4/8 min burst after leaving the app; constraints network connected + battery not low; skipped when notifications are off or no session is stored; a message during a burst keeps the running chain. One run with nothing new = one `update_status` (inactif=1).
 - Live messages: foreground service (remoteMessaging), no wake lock; Doze may defer the socket; nothing requests a battery-optimisation exemption.
 - Measured (round 6, API 36 emulator): idle tabs draw 0 frames in 30 s; one background sync run = 1 request (`update_status`, ~7 KB down, ~1.3 KB up, ~0.2 s job time); Live messages, 10 min screen off = 1 socket held (no reconnect), 3.2 s CPU, 13.7 KB over Wi-Fi (the 25 s engine.io ping: ~24 ping/pong pairs ≈ 120 packets, most of the traffic), no app wake locks.
@@ -184,6 +184,8 @@ Based on the site's dark look, corrected for accessibility.
 - Bubble material (fill, top sheen, rim brighter at the top, 1 dp shadow in light themes): chat bubbles, pending bubbles, the typing bubble and reaction pills. Nothing else uses it; cards and panels use `layer`.
 - Sliders: one `TbnSlider` (3 dp track, 14 dp ring thumbs, one or two values, per-thumb progress semantics and arrow keys) for seeking and ranges; no Material sliders.
 - Pushed screens hide the nav bar and get their own bottom inset; the screen underneath keeps its padding and scroll.
+- Sheets and dialogs take the initial focus on their frame (`holdFocus`), so no window opens the keyboard by itself.
+- ErrorState retries once by itself on the offline → online edge (`LocalOnline` from the app's network callback); never on first show.
 - `buildToolsVersion` is pinned to 37.0.0 (the AGP default, 36.0.0, is not installed here).
 
 ## Glossary (UI text)

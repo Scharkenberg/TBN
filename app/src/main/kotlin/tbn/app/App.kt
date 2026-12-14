@@ -34,6 +34,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -69,6 +70,10 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
     @Volatile var serviceRunning = false
     /** Bumped when the system trims memory; the map drops its avatars. */
     val trimmed = MutableStateFlow(0)
+    /** Set by the default-network callback, which reports a connected network at once. */
+    private val network = MutableStateFlow(false)
+    /** A default network is up. */
+    val online: StateFlow<Boolean> = network
 
     /** No HTTP disk cache: Coil, Media3 and MapLibre keep their own. */
     private val mediaClient by lazy { site.session.client.newBuilder().cache(null).build() }
@@ -139,13 +144,15 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
                 if (!serviceRunning) scheduleBurst(this@App)
             }
         })
-        val network = MutableStateFlow(false)
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            // Connections from the previous network are dead; without retries a request on one would wait out its timeout.
             override fun onAvailable(n: Network) {
+                site.session.client.connectionPool.evictAll()
                 network.value = true
             }
 
             override fun onLost(n: Network) {
+                site.session.client.connectionPool.evictAll()
                 network.value = false
             }
         })
