@@ -131,7 +131,8 @@ data class MembersState(
 class MembersViewModel(private val members: Members) : ViewModel() {
     val state = MutableStateFlow(MembersState())
     val filter = MutableStateFlow(MemberFilter())
-    val photos = mutableStateMapOf<String, List<Photo>>()
+    /** StateFlow, not snapshot state: written from Dispatchers.Default. */
+    val photos = MutableStateFlow<Map<String, List<Photo>>>(emptyMap())
     private var uids = emptyList<String>()
 
     init {
@@ -156,13 +157,14 @@ class MembersViewModel(private val members: Members) : ViewModel() {
     }
 
     fun loadPhotos(uid: String) {
-        if (uid in photos) return
-        photos[uid] = emptyList()
+        if (uid in photos.value) return
+        photos.update { it + (uid to emptyList()) }
         viewModelScope.launch(Dispatchers.Default) {
             try {
-                photos[uid] = members.photos(uid)
+                val list = members.photos(uid)
+                photos.update { it + (uid to list) }
             } catch (e: Exception) {
-                photos.remove(uid)
+                photos.update { it - uid }
             }
         }
     }
@@ -199,6 +201,7 @@ fun MembersScreen(members: Members, onOpen: (String) -> Unit, onMessage: (String
     val vm = viewModel { MembersViewModel(members) }
     val s by vm.state.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
+    val photos by vm.photos.collectAsStateWithLifecycle()
     val theme = LocalThemeState.current
     val asList = theme.membersAsList
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -232,7 +235,7 @@ fun MembersScreen(members: Members, onOpen: (String) -> Unit, onMessage: (String
                         }
                         Box(Modifier.gridItem(this)) {
                             when {
-                                open -> Expanded(m, vm.photos[m.uid].orEmpty(), toggle, { onOpen(m.uid) }, { onMessage(m.uid) })
+                                open -> Expanded(m, photos[m.uid].orEmpty(), toggle, { onOpen(m.uid) }, { onMessage(m.uid) })
                                 asList -> MemberRow(m, toggle)
                                 else -> MemberTile(m, toggle)
                             }

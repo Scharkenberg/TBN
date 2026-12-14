@@ -92,7 +92,7 @@ fun AlbumsScreen(albums: Albums, onBack: () -> Unit) {
         if (uri != null) run {
             status = "Uploading…"
             val file = withContext(Dispatchers.IO) { context.upload(uri) }
-            albums.upload(file, uploadPrivate) { status = "Uploading ${(it * 100).toInt()}%" }
+            albums.upload(file, uploadPrivate) { f -> scope.launch { status = "Uploading ${(f * 100).toInt()}%" } }
         }
     }
     Box(Modifier.fillMaxSize().background(p.background)) {
