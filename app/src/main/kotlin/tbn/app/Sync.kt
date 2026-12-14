@@ -126,7 +126,7 @@ private suspend fun showMessage(context: Context, c: ConversationEntity, count: 
     ShortcutManagerCompat.pushDynamicShortcut(
         context,
         ShortcutInfoCompat.Builder(context, c.uid)
-            .setShortLabel(c.name).setPerson(sender).setLongLived(true).setIcon(icon ?: IconCompat.createWithResource(context, android.R.drawable.sym_action_chat))
+            .setShortLabel(c.name).setPerson(sender).setLongLived(true).setIcon(icon ?: IconCompat.createWithResource(context, R.mipmap.ic_launcher))
             .setLocusId(LocusIdCompat(c.uid)).setCategories(setOf("android.shortcut.conversation"))
             .setIntent(openChat(context, c.userUid))
             .build(),
@@ -139,7 +139,7 @@ private suspend fun showMessage(context: Context, c: ConversationEntity, count: 
     val style = NotificationCompat.MessagingStyle(Person.Builder().setName("You").build())
         .addMessage(if (count > 1) "${c.preview} (+${count - 1})" else c.preview, c.lastDate, sender)
     val n = NotificationCompat.Builder(context, MESSAGES)
-        .setSmallIcon(android.R.drawable.stat_notify_chat)
+        .setSmallIcon(R.drawable.ic_notification)
         .setStyle(style)
         .setShortcutId(c.uid)
         .setLocusId(LocusIdCompat(c.uid))
@@ -165,7 +165,7 @@ private suspend fun showMessage(context: Context, c: ConversationEntity, count: 
     manager.notify(id, n)
     manager.notify(
         GROUP.hashCode(),
-        NotificationCompat.Builder(context, MESSAGES).setSmallIcon(android.R.drawable.stat_notify_chat).setGroup(GROUP).setGroupSummary(true).setAutoCancel(true).build(),
+        NotificationCompat.Builder(context, MESSAGES).setSmallIcon(R.drawable.ic_notification).setGroup(GROUP).setGroupSummary(true).setAutoCancel(true).build(),
     )
 }
 
@@ -177,7 +177,7 @@ private fun showCount(context: Context, kind: String, title: String) {
     NotificationManagerCompat.from(context).notify(
         kind.hashCode(),
         NotificationCompat.Builder(context, MESSAGES)
-            .setSmallIcon(android.R.drawable.ic_menu_myplaces)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setCategory(NotificationCompat.CATEGORY_SOCIAL)
             .setAutoCancel(true)
@@ -215,7 +215,7 @@ class LiveService : Service() {
     override fun onCreate() {
         super.onCreate()
         val n = NotificationCompat.Builder(this, SERVICE)
-            .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Live messages on")
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setOngoing(true)

@@ -134,7 +134,23 @@ class MainActivity : ComponentActivity() {
         if (intent.action == Intent.ACTION_SEND) pendingShare.value = intent.getStringExtra(Intent.EXTRA_TEXT)
     }
 
+    /** Launch theme whose background matches the chosen palette. */
+    private fun launchTheme() = when (windowBackground(this) and 0xFFFFFF) {
+        0xEEE8D5 -> R.style.Theme_TBN_LightSolarized
+        0x0F0F12 -> R.style.Theme_TBN_Dark
+        0x002B36 -> R.style.Theme_TBN_DarkSolarized
+        0x000000 -> R.style.Theme_TBN_Black
+        else -> R.style.Theme_TBN_Light
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Android 13+ shows this theme's background in the next launch's splash, so explicit themes start in their own colour.
+        if (Build.VERSION.SDK_INT >= 33) splashScreen.setSplashScreenTheme(launchTheme())
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(launchTheme())
         super.onCreate(savedInstanceState)
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(windowBackground(this)))
         enableEdgeToEdge()

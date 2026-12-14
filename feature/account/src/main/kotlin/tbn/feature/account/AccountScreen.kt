@@ -1,5 +1,8 @@
 package tbn.feature.account
 
+import tbn.design.ReadableWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import tbn.design.Space
 import tbn.design.Radius
 import tbn.design.TbnDialog
@@ -126,7 +129,7 @@ fun AccountScreen(account: Account, albums: Albums, storage: Storage, onMyProfil
     }
     Column(Modifier.fillMaxSize()) {
         TopBar("Settings")
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = Space.lg, end = Space.lg, bottom = Space.lg + LocalBottomInset.current)) {
+        Column(Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = ReadableWidth).verticalScroll(rememberScrollState()).padding(start = Space.lg, end = Space.lg, bottom = Space.lg + LocalBottomInset.current)) {
             error?.let { Text(it, Modifier.padding(Space.md), color = p.error) }
             SectionHeader("Status")
             Group {

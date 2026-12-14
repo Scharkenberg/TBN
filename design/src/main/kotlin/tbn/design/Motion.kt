@@ -1,5 +1,9 @@
 package tbn.design
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -29,12 +33,15 @@ const val MOTION_MS = 220
 
 fun <T> motion(ms: Int = MOTION_MS) = tween<T>(ms, easing = Standard)
 
+/** Readable content width on tablets and landscape; screens stay full width below it. */
+val ReadableWidth = 720.dp
+
 /**
  * A screen pushed over the current one: slides and fades in from the end, follows the predictive back
  * gesture, and leaves the same way. With UI effects off it appears and disappears without animation.
  */
 @Composable
-fun <T : Any> Pushed(value: T?, onBack: () -> Unit, content: @Composable (T) -> Unit) {
+fun <T : Any> Pushed(value: T?, onBack: () -> Unit, fullWidth: Boolean = false, content: @Composable (T) -> Unit) {
     val effects = LocalEffects.current
     var last by remember { mutableStateOf(value) }
     if (value != null) last = value
@@ -57,8 +64,9 @@ fun <T : Any> Pushed(value: T?, onBack: () -> Unit, content: @Composable (T) -> 
             Modifier.fillMaxSize().graphicsLayer {
                 translationX = progress * size.width * 0.15f
                 alpha = 1f - progress * 0.3f
-            },
-        ) { last?.let { content(it) } }
+            }.background(LocalPalette.current.background),
+            contentAlignment = Alignment.TopCenter,
+        ) { Box(if (fullWidth) Modifier.fillMaxSize() else Modifier.widthIn(max = ReadableWidth).fillMaxSize()) { last?.let { content(it) } } }
     }
     LaunchedEffect(value != null) { if (value != null) progress = 0f }
 }

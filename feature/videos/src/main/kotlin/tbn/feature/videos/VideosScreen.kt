@@ -207,7 +207,7 @@ fun VideosScreen(videos: Videos, mediaSourceFactory: MediaSource.Factory, onOpen
                 items.isEmpty() && !searching -> EmptyState(Icons.Rounded.VideoLibrary, "No videos", Modifier.align(Alignment.Center))
                 items.isEmpty() -> Progress(Modifier.align(Alignment.Center).size(28.dp), strokeWidth = 2.5.dp)
                 else -> LazyVerticalGrid(
-                    GridCells.Fixed(if (landscape) 6 else 3),
+                    GridCells.Adaptive(110.dp),
                     state = grid,
                     contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp + LocalBottomInset.current),
                     horizontalArrangement = Arrangement.spacedBy(Space.sm),
@@ -219,7 +219,7 @@ fun VideosScreen(videos: Videos, mediaSourceFactory: MediaSource.Factory, onOpen
             }
         }
     }
-    Pushed(playing, { vm.play(null) }) { v -> PlayerScreen(vm, v, mediaSourceFactory, onOpenProfile) }
+    Pushed(playing, { vm.play(null) }, fullWidth = true) { v -> PlayerScreen(vm, v, mediaSourceFactory, onOpenProfile) }
 }
 
 @Composable

@@ -227,7 +227,8 @@ fun MembersScreen(members: Members, onOpen: (String) -> Unit, onMessage: (String
                 s.items.isEmpty() && s.loading -> Progress(Modifier.align(Alignment.Center).size(28.dp), strokeWidth = 2.5.dp)
                 s.items.isEmpty() -> EmptyState(Icons.Rounded.PersonSearch, "Nobody matches these filters", Modifier.align(Alignment.Center))
                 else -> LazyVerticalGrid(
-                    GridCells.Fixed(columns),
+                    // Tiles about 120 dp (3 on a phone, more in landscape and on tablets); rows at least 340 dp wide.
+                    if (asList) GridCells.Adaptive(340.dp) else GridCells.Adaptive(116.dp),
                     state = grid,
                     contentPadding = PaddingValues(bottom = LocalBottomInset.current),
                     horizontalArrangement = Arrangement.spacedBy(if (asList) 0.dp else 2.dp),
