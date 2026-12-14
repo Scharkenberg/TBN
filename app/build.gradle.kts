@@ -13,11 +13,12 @@ android {
     buildToolsVersion = "37.0.0"
 
     defaultConfig {
-        applicationId = "tbn.app"
+        // The Kotlin namespace stays tbn.*; only the installed id changes.
+        applicationId = "dev.Scharkenberg.TB"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 500
+        versionName = "0.5.0"
     }
 
     buildTypes {
