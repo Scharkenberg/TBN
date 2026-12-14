@@ -74,6 +74,9 @@ class Session(cookieFile: File) {
 
     var myUid = ""
 
+    /** Debug builds set this to log requests and socket state; null in release. */
+    @Volatile var log: ((String) -> Unit)? = null
+
     /** Set when the server answers connection_needed; the UI routes back to login. */
     val expired = kotlinx.coroutines.flow.MutableStateFlow(false)
 
@@ -88,7 +91,9 @@ class Session(cookieFile: File) {
                 if (req.method == "POST" || req.url.encodedPath.startsWith("/version5/popins/")) b.header("X-Requested-With", "XMLHttpRequest")
                 if (csrf.isNotEmpty()) b.header("X-CSRF-TOKEN", csrf)
             }
-            chain.proceed(b.build())
+            val res = chain.proceed(b.build())
+            log?.invoke("HTTP ${req.method} ${req.url.host}${req.url.encodedPath} ${res.code} ${if (res.networkResponse == null) "cache" else res.networkResponse!!.header("Content-Encoding") ?: "identity"}")
+            res
         }
         .build()
 

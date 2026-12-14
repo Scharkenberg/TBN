@@ -102,7 +102,10 @@ class Socket(private val s: Session) {
     private fun onEvent(text: String) {
         val a = json.parseToJsonElement(text.substring(2)).jsonArray
         when (a[0].jsonPrimitive.content) {
-            "subscribeChannel:success" -> connected.value = true
+            "subscribeChannel:success" -> {
+                s.log?.invoke("SOCKET subscribed")
+                connected.value = true
+            }
             "notificationsUpdated" -> {
                 val d = a[1].jsonObject
                 val vars = d["vars"] as? JsonObject
@@ -126,6 +129,7 @@ class Socket(private val s: Session) {
             while (isActive && webSocket === ws) {
                 delay(5_000)
                 if (System.currentTimeMillis() - lastPing > windowMs) {
+                    s.log?.invoke("SOCKET no ping for ${windowMs} ms, dropping")
                     webSocket.cancel()
                     gone(webSocket)
                 }

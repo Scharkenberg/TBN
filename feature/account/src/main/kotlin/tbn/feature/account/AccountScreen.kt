@@ -212,6 +212,8 @@ private fun ThemeScreen(onBack: () -> Unit) {
 
 @Composable
 private fun DeleteAccountScreen(account: Account, onBack: () -> Unit, onDeleted: () -> Unit) {
+    var username by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { username = runCatching { account.profileForm().first { it.name == "pseudo" }.value }.getOrDefault("") }
     BackHandler(onBack = onBack)
     HideNav()
     val p = LocalPalette.current
@@ -234,12 +236,18 @@ private fun DeleteAccountScreen(account: Account, onBack: () -> Unit, onDeleted:
             )
         }
     }
+    var typed by remember { mutableStateOf("") }
     if (confirm) androidx.compose.material3.AlertDialog(
-        onDismissRequest = { confirm = false }, containerColor = p.surface3,
+        onDismissRequest = { confirm = false; typed = "" }, containerColor = p.surface3,
         title = { Text("This cannot be undone", style = MaterialTheme.typography.titleMedium) },
-        text = { Text("Delete the account and everything in it now?", style = MaterialTheme.typography.bodyMedium) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Type your username to delete the account and everything in it.", style = MaterialTheme.typography.bodyMedium)
+                CompactField(typed, { typed = it }, username, Modifier.fillMaxWidth())
+            }
+        },
         confirmButton = {
-            androidx.compose.material3.TextButton({
+            androidx.compose.material3.TextButton(enabled = username.isNotEmpty() && typed.trim() == username, onClick = {
                 confirm = false
                 scope.launch {
                     try {

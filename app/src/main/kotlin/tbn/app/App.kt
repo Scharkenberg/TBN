@@ -60,6 +60,7 @@ class App : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         site = Site(filesDir)
+        if (BuildConfig.DEBUG) site.session.log = { android.util.Log.d("TBN", it) }
         MapLibre.getInstance(this)
         HttpRequestUtil.setOkHttpClient(site.session.client)
         live.value = getSharedPreferences("ui", Context.MODE_PRIVATE).getBoolean("live", false)
