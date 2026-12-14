@@ -171,6 +171,21 @@ Based on the site's dark look, corrected for accessibility.
 - **Privacy.** Discreet mode is the site's setting. Biometric lock and hide from recents are not built.
 - **Screen readers.** Every image-only control has a label; cards read as one item ("name, age, city, online").
 
+**Rules (one per element, every screen):**
+- Trailing affordances: a chevron when the row opens a page, the external icon when it leaves the app, a toggle for on/off (the whole row is the switch), a value in secondary text before the chevron. All of them end on the row's 14 dp inset.
+- Destructive colour (`error`) only for delete, discard and block, in menus and in the dialog's action. Sign out, report and remove-from-list are plain. Delete account sits alone in the last group.
+- Dialog: title; optional body 8 dp below; buttons at the end, Cancel (secondary) then the action (SemiBold, `text` or `error`). Without a body the buttons sit 12 dp under the title.
+- Notice (under the top bar) for results: a success line clears after 3 s, an error line stays until the next success. ErrorState with Retry only when the screen has nothing else to show.
+- Loading: one central Progress for a first load, the 2 dp line under the top bar while an action runs. Empty: one muted line, "No …".
+- Section headers: sentence case, label size, secondary colour, on the 14 dp inset.
+- List rows: 48 dp minimum, 14 dp side inset, dividers inset 14 dp. Menu rows and fields 40 dp.
+- Icons: `IconSize.xs` 14 inline with text, `sm` 16 in rows and menus, `md` 20 in tiles and filters, `lg` 22 in buttons and the nav bar.
+- Radii (`Radius`): xs badges and the joined corners of bubbles, sm chips and thumbnails, md cards, fields, groups, menus and tiles (`CardShape`), lg dialogs, sheets and panels (`PanelShape`), `bubble` 20 dp chat bubbles.
+- Bubble material (fill, top sheen, rim brighter at the top, 1 dp shadow in light themes): chat bubbles, pending bubbles, the typing bubble and reaction pills. Nothing else uses it; cards and panels use `layer`.
+- Sliders: one `TbnSlider` (3 dp track, 14 dp ring thumbs, one or two values, per-thumb progress semantics and arrow keys) for seeking and ranges; no Material sliders.
+- Pushed screens hide the nav bar and get their own bottom inset; the screen underneath keeps its padding and scroll.
+- `buildToolsVersion` is pinned to 37.0.0 (the AGP default, 36.0.0, is not installed here).
+
 ## Glossary (UI text)
 
 Taken from the site's English pages. Sentence case, no trailing full stops, no emoji.
