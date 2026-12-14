@@ -91,6 +91,8 @@ class Session(cookieFile: File) {
         it.body!!.string()
     }
 
+    suspend fun getAsync(path: String) = withContext(Dispatchers.IO) { get(path) }
+
     fun postRaw(path: String, fields: List<Pair<String, String>>): String {
         val body = FormBody.Builder().apply { fields.forEach { (k, v) -> add(k, v) } }.build()
         val req = Request.Builder().url(BASE.resolve(path)!!).post(body).build()

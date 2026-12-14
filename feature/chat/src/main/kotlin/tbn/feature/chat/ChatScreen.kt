@@ -72,14 +72,17 @@ import tbn.design.layer
 import java.util.Calendar
 
 @Composable
-fun ChatScreen(chat: Chat) {
+fun ChatScreen(chat: Chat, openWith: String?, onOpenProfile: (String) -> Unit) {
     val dao = ChatDb.get(LocalContext.current).dao()
     var open by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(openWith) {
+        if (openWith != null) dao.conversationWith(openWith)?.let { open = it.uid }
+    }
     val current = open
     if (current == null) ConversationList(chat, dao) { open = it }
     else {
         BackHandler { open = null }
-        ThreadScreen(chat, dao, current) { open = null }
+        ThreadScreen(chat, dao, current, onOpenProfile) { open = null }
     }
 }
 
@@ -173,7 +176,7 @@ private fun rows(messages: List<MessageEntity>, me: String): List<ChatRow> {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ThreadScreen(chat: Chat, dao: ChatDao, uid: String, onBack: () -> Unit) {
+private fun ThreadScreen(chat: Chat, dao: ChatDao, uid: String, onOpenProfile: (String) -> Unit, onBack: () -> Unit) {
     val vm = viewModel(key = uid) { ThreadViewModel(chat, dao, uid) }
     val messages by vm.messages.collectAsStateWithLifecycle()
     val conversation by vm.conversation.collectAsStateWithLifecycle()
@@ -195,8 +198,8 @@ private fun ThreadScreen(chat: Chat, dao: ChatDao, uid: String, onBack: () -> Un
         ) {
             IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             conversation?.let { c ->
-                Avatar(c.avatar, if (c.online) Presence.Online else Presence.Offline, 36.dp)
-                Column(Modifier.padding(start = 10.dp)) {
+                Avatar(c.avatar, if (c.online) Presence.Online else Presence.Offline, 36.dp, Modifier.clickable { onOpenProfile(c.userUid) })
+                Column(Modifier.padding(start = 10.dp).clickable { onOpenProfile(c.userUid) }) {
                     Text(c.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         if (typing) "typing…" else if (c.online) "online" else "offline",

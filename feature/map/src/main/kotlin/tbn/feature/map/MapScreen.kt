@@ -1,6 +1,7 @@
 package tbn.feature.map
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -119,7 +120,7 @@ private fun FeatureCollection(users: List<MapUser>) = FeatureCollection.fromFeat
 })
 
 @Composable
-fun MapScreen(memberMap: MemberMap) {
+fun MapScreen(memberMap: MemberMap, onOpen: (String) -> Unit) {
     val vm = viewModel { MapViewModel(memberMap) }
     val center by vm.center.collectAsStateWithLifecycle()
     val users by vm.users.collectAsStateWithLifecycle()
@@ -223,6 +224,7 @@ fun MapScreen(memberMap: MemberMap) {
                     .fillMaxWidth()
                     .padding(12.dp)
                     .layer(Level.Overlay)
+                    .clickable { onOpen(m.uid) }
                     .padding(12.dp)
                     .clearAndSetSemantics { contentDescription = "${m.name}, ${m.age}, ${m.city}, ${m.presence.label()}" },
                 verticalAlignment = Alignment.CenterVertically,

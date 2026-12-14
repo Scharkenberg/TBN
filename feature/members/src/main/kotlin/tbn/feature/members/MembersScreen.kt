@@ -1,5 +1,6 @@
 package tbn.feature.members
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
@@ -75,7 +76,7 @@ class MembersViewModel(private val members: Members) : ViewModel() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MembersScreen(members: Members) {
+fun MembersScreen(members: Members, onOpen: (String) -> Unit) {
     val vm = viewModel { MembersViewModel(members) }
     val s by vm.state.collectAsStateWithLifecycle()
     val grid = rememberLazyGridState()
@@ -94,7 +95,7 @@ fun MembersScreen(members: Members) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(s.items, key = { it.uid }) { MemberCard(it) }
+                items(s.items, key = { it.uid }) { MemberCard(it, Modifier.clickable { onOpen(it.uid) }) }
             }
         }
     }

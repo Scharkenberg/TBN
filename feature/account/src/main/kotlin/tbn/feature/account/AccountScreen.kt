@@ -1,5 +1,6 @@
 package tbn.feature.account
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,9 +25,14 @@ import tbn.design.ThemeChoice
 import tbn.design.layer
 
 @Composable
-fun AccountScreen() {
+fun AccountScreen(onMyProfile: () -> Unit) {
     val theme = LocalThemeState.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
+        Text(
+            "My profile",
+            Modifier.fillMaxWidth().layer(Level.Card).clickable(onClick = onMyProfile).heightIn(min = 48.dp).padding(14.dp),
+            style = MaterialTheme.typography.titleSmall,
+        )
         Text("Theme", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(4.dp, 8.dp))
         Column(Modifier.fillMaxWidth().layer(Level.Card).selectableGroup()) {
             ThemeChoice.entries.forEach { c ->

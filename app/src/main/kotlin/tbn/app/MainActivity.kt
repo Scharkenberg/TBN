@@ -48,6 +48,7 @@ import tbn.feature.account.LoginScreen
 import tbn.feature.chat.ChatScreen
 import tbn.feature.map.MapScreen
 import tbn.feature.members.MembersScreen
+import tbn.feature.profile.ProfileScreen
 import tbn.feature.videos.VideosScreen
 import tbn.site.Site
 
@@ -97,6 +98,9 @@ private fun Root(site: Site) {
 private fun Main(site: Site) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var unread by remember { mutableIntStateOf(0) }
+    var profile by rememberSaveable { mutableStateOf<String?>(null) }
+    var chatWith by remember { mutableStateOf<String?>(null) }
+    val openProfile = { uid: String -> profile = uid }
     LaunchedEffect(Unit) {
         site.socket.start()
         merge(flowOf(Unit), site.chat.notifications()).collect {
@@ -127,12 +131,18 @@ private fun Main(site: Site) {
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
             when (Tab.entries[tab]) {
-                Tab.Members -> MembersScreen(site.members)
-                Tab.Chats -> ChatScreen(site.chat)
-                Tab.Map -> MapScreen(site.map)
-                Tab.Me -> AccountScreen()
+                Tab.Members -> MembersScreen(site.members, openProfile)
+                Tab.Chats -> ChatScreen(site.chat, chatWith, openProfile)
+                Tab.Map -> MapScreen(site.map, openProfile)
+                Tab.Me -> AccountScreen { profile = site.session.myUid }
                 Tab.Videos -> VideosScreen(site.videos, (LocalContext.current.applicationContext as App).mediaSourceFactory)
-                else -> Text(Tab.entries[tab].label, Modifier.align(Alignment.Center))
+            }
+            profile?.let { uid ->
+                ProfileScreen(site.profiles, uid, onBack = { profile = null }) { user ->
+                    profile = null
+                    chatWith = user
+                    tab = Tab.Chats.ordinal
+                }
             }
         }
     }

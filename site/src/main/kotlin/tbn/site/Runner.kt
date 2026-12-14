@@ -52,6 +52,11 @@ suspend fun main(args: Array<String>) {
             cards.forEach { println("${it.uid} ${it.uuid} ${it.duration} ${it.userName} ${it.userAge} online=${it.online} | ${it.title}") }
             println(site.videos.source(cards.first().uuid).substringAfterLast('_'))
         }
+        "profile" -> {
+            val p = site.profiles.profile(s.myUid)
+            println("${p.member.name} ${p.member.age} ${p.member.city} self=${p.self} ${p.serology} photos=${p.photos.size} videos=${p.photos.count { it.video }} comments=${p.comments.size} more=${p.moreComments} socials=${p.socials.size}")
+            println("more: " + site.profiles.moreComments(s.myUid, p.comments.size).let { "${it.first.size} has_more=${it.second}" })
+        }
         "save" -> {
             File(dir, rest[1]).writeText(s.get(rest[0]))
             println("saved ${rest[0]} → captures/${rest[1]}")

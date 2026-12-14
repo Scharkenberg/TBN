@@ -53,6 +53,9 @@ interface ChatDao {
     @Query("SELECT * FROM ConversationEntity WHERE uid = :uid")
     suspend fun conversation(uid: String): ConversationEntity
 
+    @Query("SELECT * FROM ConversationEntity WHERE userUid = :userUid")
+    suspend fun conversationWith(userUid: String): ConversationEntity?
+
     @Upsert
     suspend fun upsertConversations(c: List<ConversationEntity>)
 
