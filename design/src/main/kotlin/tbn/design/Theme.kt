@@ -210,6 +210,9 @@ class UiPrefs(context: Context) {
         private set
     var membersAsList by mutableStateOf(prefs.getBoolean("members_list", false))
         private set
+    /** Where map avatars crowd, favorites win the space. */
+    var mapFavoritesFirst by mutableStateOf(prefs.getBoolean("map_favorites_first", false))
+        private set
     /** The site's "daltonien" setting: presence colours become blue/orange. */
     var colorblind by mutableStateOf(prefs.getBoolean("colorblind", false))
         private set
@@ -223,6 +226,12 @@ class UiPrefs(context: Context) {
     fun setEffects(on: Boolean) {
         effects = on
         prefs.edit().putBoolean("effects", on).apply()
+    }
+
+    @JvmName("saveMapFavoritesFirst")
+    fun setMapFavoritesFirst(on: Boolean) {
+        mapFavoritesFirst = on
+        prefs.edit().putBoolean("map_favorites_first", on).apply()
     }
 
     @JvmName("saveMembersAsList")

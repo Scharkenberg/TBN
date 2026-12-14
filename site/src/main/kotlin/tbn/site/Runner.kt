@@ -52,7 +52,7 @@ suspend fun main(args: Array<String>) {
             site.members.cards(uids.take(40)).forEach { println("${it.uid} ${it.name} ${it.age} ${it.city} ${it.presence} ${it.pumping} | ${it.lastSeen}") }
         }
         "map" -> {
-            val users = site.map.users(50.95, 13.6, 51.15, 13.9)
+            val users = site.map.users(50.95, 13.6, 51.15, 13.9, tbn.core.MemberFilter())
             println("${users.size} users: " + users.groupingBy { it.icon }.eachCount() + " center: ${site.map.center()}")
             site.map.info(users.first().uid).let { println("${it.uid} ${it.name} ${it.age} ${it.city} ${it.presence}") }
         }

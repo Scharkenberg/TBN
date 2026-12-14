@@ -11,6 +11,8 @@ import android.graphics.Shader
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -96,7 +98,9 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point
 import tbn.core.MapUser
 import tbn.core.Member
+import tbn.core.MemberFilter
 import tbn.core.MemberMap
+import tbn.core.MemberMode
 import tbn.core.friendly
 import tbn.design.*
 
@@ -115,6 +119,17 @@ class MapViewModel(private val map: MemberMap) : ViewModel() {
     /** south, west, north, east of the last request, and its whole zoom level. */
     private var region: DoubleArray? = null
     private var regionZoom = -1
+    private var bounds: LatLngBounds? = null
+    private var filter = MemberFilter()
+    val favorites = MutableStateFlow<Set<String>>(emptySet())
+
+    fun loadFavorites() = guarded(error) { favorites.value = map.favorites() }
+
+    fun filter(f: MemberFilter) {
+        if (f == filter) return
+        filter = f
+        bounds?.let { load(it, regionZoom.toDouble(), force = true) }
+    }
 
     suspend fun loadCenter() {
         if (centerLoaded.value) return
@@ -129,6 +144,7 @@ class MapViewModel(private val map: MemberMap) : ViewModel() {
 
     /** Requests 1.5× the visible area; a pan or zoom that stays inside it and on the same whole zoom level asks for nothing. */
     fun load(b: LatLngBounds, zoom: Double, force: Boolean = false) {
+        bounds = b
         val r = region
         if (!force && r != null && zoom.toInt() == regionZoom &&
             b.latitudeSouth >= r[0] && b.longitudeWest >= r[1] && b.latitudeNorth <= r[2] && b.longitudeEast <= r[3]
@@ -139,7 +155,8 @@ class MapViewModel(private val map: MemberMap) : ViewModel() {
         region = next
         regionZoom = zoom.toInt()
         loadJob?.cancel()
-        loadJob = guarded(error) { users.value = map.users(next[0], next[1], next[2], next[3]) }
+        val f = filter
+        loadJob = guarded(error) { users.value = map.users(next[0], next[1], next[2], next[3], f) }
     }
 
     fun select(uid: String?) {
@@ -153,11 +170,20 @@ private const val PHOTO_ZOOM = 11.0
 private const val MAX_IMAGES = 240
 private val FRANCE = 46.6 to 2.4
 
-/** A feature names its avatar image only when the style holds it. */
-private fun features(users: List<MapUser>, held: Set<String>) = FeatureCollection.fromFeatures(users.map {
+/**
+ * A feature names its avatar image only when the style holds it. rank decides who keeps the space where avatars
+ * collide: [first] (favorites, when the setting is on), then online, active today, the rest.
+ */
+private fun features(users: List<MapUser>, held: Set<String>, first: Set<String>) = FeatureCollection.fromFeatures(users.map {
     Feature.fromGeometry(Point.fromLngLat(it.lng, it.lat)).apply {
         addStringProperty("uid", it.uid)
         addStringProperty("icon", it.icon)
+        addNumberProperty("rank", when {
+            it.uid in first -> -1
+            it.icon == "onlineIcon" || it.icon == "boostedIcon" -> 0
+            it.icon == "offline24Icon" -> 1
+            else -> 2
+        })
         if (it.uid in held) addStringProperty("img", it.uid)
     }
 })
@@ -192,6 +218,10 @@ fun MapScreen(
     onPlace: suspend (Double, Double) -> String,
     focus: MapFocus?,
     trimmed: Int,
+    filter: MemberFilter,
+    favoritesFirst: Boolean,
+    onFilter: (MemberFilter) -> Unit,
+    onFilters: () -> Unit,
 ) {
     // MapLibre needs OpenGL ES 3.0; without it the native renderer crashes the process.
     val context = LocalContext.current
@@ -202,7 +232,7 @@ fun MapScreen(
         }
         return
     }
-    MapContent(memberMap, canPlace, visible, onOpen, onPlace, focus, trimmed)
+    MapContent(memberMap, canPlace, visible, onOpen, onPlace, focus, trimmed, filter, favoritesFirst, onFilter, onFilters)
 }
 
 @Composable
@@ -214,6 +244,10 @@ private fun MapContent(
     onPlace: suspend (Double, Double) -> String,
     focus: MapFocus?,
     trimmed: Int,
+    filter: MemberFilter,
+    favoritesFirst: Boolean,
+    onFilter: (MemberFilter) -> Unit,
+    onFilters: () -> Unit,
 ) {
     val vm = viewModel { MapViewModel(memberMap) }
     val center by vm.center.collectAsStateWithLifecycle()
@@ -221,6 +255,11 @@ private fun MapContent(
     val users by vm.users.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
+    val favorites by vm.favorites.collectAsStateWithLifecycle()
+    val first = if (favoritesFirst) favorites else emptySet()
+    val currentFirst by rememberUpdatedState(first)
+    LaunchedEffect(filter) { vm.filter(filter) }
+    LaunchedEffect(favoritesFirst) { if (favoritesFirst) vm.loadFavorites() }
     val palette = LocalPalette.current
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -347,10 +386,10 @@ private fun MapContent(
             vm.load(map.projection.visibleRegion.latLngBounds, map.cameraPosition.zoom, force = true)
         } } }
     }
-    LaunchedEffect(source, users) {
+    LaunchedEffect(source, users, first) {
         val src = source ?: return@LaunchedEffect
         val held = images.keys.toSet()
-        val fc = withContext(Dispatchers.Default) { features(users, held) }
+        val fc = withContext(Dispatchers.Default) { features(users, held, first) }
         src.setGeoJson(fc)
         // A new list arrives after the camera went idle; load its visible avatars now.
         val map = mapRef ?: return@LaunchedEffect
@@ -368,7 +407,8 @@ private fun MapContent(
             delay(300)
             val held = images.keys.toSet()
             val list = byUid.values.toList()
-            src.setGeoJson(withContext(Dispatchers.Default) { features(list, held) })
+            val ranked = currentFirst
+            src.setGeoJson(withContext(Dispatchers.Default) { features(list, held, ranked) })
         }
     }
     LaunchedEffect(trimmed) {
@@ -383,7 +423,13 @@ private fun MapContent(
         AndroidView({ mapView }, Modifier.fillMaxSize(), update = { it.visibility = if (visible) View.VISIBLE else View.GONE })
         // Keeps the clock readable over map labels.
         Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(palette.background.copy(alpha = 0.7f)))
-        Column(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(Space.lg)) {
+        Column(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                    MemberMode.entries.forEach { mode -> Pill(filter.mode == mode, mode.label, { onFilter(filter.copy(mode = mode)) }) }
+                }
+                IconAction(Icons.Rounded.Tune, "Filters", onFilters, Modifier.bar(CircleShape, hairlineBottom = false), tint = if (filter.narrowed) palette.accent else palette.text)
+            }
             Notice(error, error = true)
             Notice(placed) { placed = null }
             if (loaded && center == null) Text(
@@ -486,7 +532,7 @@ private fun addLayers(style: Style, palette: tbn.design.Palette, onReady: (GeoJs
             iconIgnorePlacement(false),
             iconPadding(1f),
             iconSize(interpolate(linear(), zoom(), stop(11, 0.8f), stop(15, 1f), stop(18, 1.25f))),
-            symbolSortKey(priority),
+            symbolSortKey(get("rank")),
         ).apply { minZoom = PHOTO_ZOOM.toFloat() }
     )
     onReady(src)

@@ -46,6 +46,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
+import androidx.lifecycle.viewmodel.compose.viewModel
 import tbn.core.Event
 import tbn.core.ListKind
 import tbn.core.friendly
@@ -58,7 +59,9 @@ import tbn.feature.chat.ChatScreen
 import tbn.feature.chat.OpenChat
 import tbn.feature.map.MapFocus
 import tbn.feature.map.MapScreen
+import tbn.feature.members.MemberFilterSheet
 import tbn.feature.members.MembersScreen
+import tbn.feature.members.MembersViewModel
 import tbn.feature.members.PeopleScreen
 import tbn.feature.profile.ProfileScreen
 import tbn.feature.videos.VideosScreen
@@ -185,6 +188,10 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     val trimmed by app.trimmed.collectAsState()
     val locationPrefs = remember { LocationPrefs(context) }
     val navHidden = remember { mutableIntStateOf(0) }
+    // The map follows the Members filter: one filter, one sheet.
+    val membersVm = viewModel { MembersViewModel(site.members) }
+    val memberFilter by membersVm.filter.collectAsState()
+    var mapFilters by remember { mutableStateOf(false) }
     val openProfile = { uid: String -> profile = uid }
     val openChat = { user: String ->
         profile = null
@@ -247,7 +254,10 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
             // The map stays composed underneath so camera and style survive.
             if (mapVisited) {
                 remember { app.mapReady }
-                MapScreen(site.map, !locationPrefs.system, tab == Tab.Map, openProfile, site::setFixedPosition, mapFocus, trimmed)
+                MapScreen(
+                    site.map, !locationPrefs.system, tab == Tab.Map, openProfile, site::setFixedPosition, mapFocus, trimmed,
+                    memberFilter, LocalUiPrefs.current.mapFavoritesFirst, membersVm::apply,
+                ) { mapFilters = true }
             }
             val content: @Composable (Tab) -> Unit = { t ->
                 if (t != Tab.Map) Box(Modifier.fillMaxSize().background(LocalPalette.current.background)) {
@@ -276,6 +286,10 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                 }
             }
             if (LocalEffects.current) Crossfade(tab, animationSpec = motion(160), label = "tab") { content(it) } else content(tab)
+            if (mapFilters) MemberFilterSheet(memberFilter, {
+                membersVm.apply(it)
+                mapFilters = false
+            }) { mapFilters = false }
             Pushed(peopleList, { peopleList = null }) { k -> PeopleScreen(site.people, k, onBack = { peopleList = null }, onOpen = openProfile) }
             Pushed(profile, { profile = null }) { uid ->
                 ProfileScreen(site.profiles, uid, app::mediaSources, onBack = { profile = null }, onMessage = openChat, onShowOnMap = { lat, lng ->

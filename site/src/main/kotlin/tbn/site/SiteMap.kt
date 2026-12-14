@@ -8,7 +8,9 @@ import kotlinx.serialization.Serializable
 import org.jsoup.Jsoup
 import tbn.core.MapUser
 import tbn.core.Member
+import tbn.core.MemberFilter
 import tbn.core.MemberMap
+import tbn.core.MemberMode
 
 class SiteMap(private val s: Session, private val cacheDir: File, private val members: SiteMembers) : MemberMap {
     override suspend fun style(dark: Boolean): String {
@@ -28,12 +30,25 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
 
     override suspend fun center() = members.center()
 
-    override suspend fun users(south: Double, west: Double, north: Double, east: Double): List<MapUser> =
-        s.post(
+    override suspend fun users(south: Double, west: Double, north: Double, east: Double, filter: MemberFilter): List<MapUser> {
+        val online = when (filter.mode) {
+            MemberMode.Online -> 1
+            MemberMode.New -> 4
+            else -> 0
+        }
+        val all = s.post(
             "api/map/bound_users",
             "action" to "map_bound_users2", "south_lat" to south, "south_lng" to west, "north_lat" to north, "north_lng" to east,
-            "online" to 0, "minAge" to 18, "maxAge" to 99, "pumping" to "", "mobility" to "both",
+            "online" to online, "minAge" to filter.minAge, "maxAge" to filter.maxAge,
+            "pumping" to if (filter.pumpingNarrowed) filter.pumping.sorted().joinToString("/") else "",
+            "mobility" to (filter.mobility.singleOrNull() ?: "both"),
         ).getValue("users_list").decode<List<User>>().map { MapUser(it.uid, it.icon, it.lat, it.lng, it.avatar) }
+        if (filter.mode != MemberMode.Favorites) return all
+        val keep = favorites(filter.favoritesOf)
+        return all.filter { it.uid in keep }
+    }
+
+    override suspend fun favorites(of: Boolean) = s.listIds("favoris", if (of) "from" else "to", "").toSet()
 
     override suspend fun info(uid: String): Member =
         parseMember(Jsoup.parseBodyFragment(s.post("api/map/user_infos", "action" to "map_user_infos", "uid" to uid).str("card")).selectFirst(".map_card").need("Member"))

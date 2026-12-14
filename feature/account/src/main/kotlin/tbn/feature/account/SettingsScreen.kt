@@ -130,6 +130,8 @@ fun SettingsScreen(
                 Divider()
                 ToggleRow("Effects", prefs.effects, prefs::setEffects)
                 Divider()
+                ToggleRow("Favorites first on the map", prefs.mapFavoritesFirst, prefs::setMapFavoritesFirst)
+                Divider()
                 ListRow("Site settings", { page = Page.SiteSettings }, end = RowEnd.Push)
                 Divider()
                 ListRow("Storage", { page = Page.Storage }, end = RowEnd.Push)

@@ -163,7 +163,7 @@ fun MembersScreen(members: Members, onOpen: (String) -> Unit, onMessage: (String
             }
         }
     }
-    if (sheet) FilterSheet(filter, {
+    if (sheet) MemberFilterSheet(filter, {
         apply(it)
         sheet = false
         focus.clearFocus()
@@ -332,7 +332,7 @@ private val lookingFor = listOf("pump" to "Blower", "pumped" to "Blowee", "both"
 private val mobilities = listOf("move" to "Visits", "recieve" to "Hosts")
 
 @Composable
-private fun FilterSheet(filter: MemberFilter, onApply: (MemberFilter) -> Unit, onDismiss: () -> Unit) {
+fun MemberFilterSheet(filter: MemberFilter, onApply: (MemberFilter) -> Unit, onDismiss: () -> Unit) {
     val p = LocalPalette.current
     var f by remember { mutableStateOf(filter) }
     var ages by remember { mutableStateOf(filter.minAge.toFloat()..filter.maxAge.toFloat()) }
