@@ -1,5 +1,6 @@
 package tbn.design
 
+import androidx.compose.ui.graphics.Color
 import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -54,7 +55,9 @@ fun Modifier.layer(level: Level, shape: Shape = androidx.compose.material3.Mater
 fun Modifier.glass(shape: Shape = RectangleShape, hairlineTop: Boolean = false, hairlineBottom: Boolean = true): Modifier {
     val p = LocalPalette.current
     val effects = LocalEffects.current
-    val base = p.surface2.copy(alpha = if (effects) p.glassAlpha else 1f)
+    // Opaque: content never reads through a bar. AMOLED bars stay pure black (no grain), separated by the hairline.
+    val black = p.background == Color.Black
+    val base = if (black) p.background else p.surface2
     return this
         .clip(shape)
         .drawWithCache {
@@ -62,7 +65,7 @@ fun Modifier.glass(shape: Shape = RectangleShape, hairlineTop: Boolean = false, 
             val line = 1.dp.toPx()
             onDrawBehind {
                 drawRect(base)
-                if (effects) drawRect(brush, alpha = if (p.dark) 0.05f else 0.035f)
+                if (effects && !black) drawRect(brush, alpha = if (p.dark) 0.05f else 0.035f)
                 if (hairlineTop) drawLine(p.border, Offset(0f, 0f), Offset(size.width, 0f), line)
                 if (hairlineBottom) drawLine(p.border, Offset(0f, size.height), Offset(size.width, size.height), line)
             }

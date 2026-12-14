@@ -279,10 +279,11 @@ private fun Header(filter: MemberFilter, onApply: (MemberFilter) -> Unit, asList
             MemberMode.entries.forEach { mode ->
                 val selected = filter.mode == mode
                 Column(
-                    Modifier.weight(1f).clickable { onApply(filter.copy(mode = mode)) }.padding(top = Space.md),
+                    // Width follows the label so "Suggested" stays on one line at large font scales.
+                    Modifier.weight(mode.label.length + 4f).clickable { onApply(filter.copy(mode = mode)) }.padding(top = Space.md),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(mode.label, style = MaterialTheme.typography.labelLarge, color = if (selected) p.text else p.textSecondary)
+                    Text(mode.label, style = MaterialTheme.typography.labelLarge, color = if (selected) p.text else p.textSecondary, maxLines = 1, softWrap = false)
                     val w by animateDpAsState(if (selected) 28.dp else 0.dp, spring(stiffness = 700f), label = "tab")
                     Spacer(Modifier.height(6.dp))
                     Box(Modifier.width(w).height(3.dp).background(p.accent, RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)))
