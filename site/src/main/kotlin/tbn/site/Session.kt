@@ -21,6 +21,8 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 import java.security.MessageDigest
 import java.util.TimeZone
@@ -125,6 +127,16 @@ class Session(cookieFile: File, cacheDir: File? = null) {
         }
     }
 
+    /** Raw body POST (the site's audio upload sends the file itself as the body). */
+    suspend fun postBytes(path: String, bytes: ByteArray, mime: String): JsonObject = withContext(Dispatchers.IO) {
+        if (csrf.isEmpty()) refreshTokens()
+        val req = Request.Builder().url(BASE.resolve(path)!!).post(bytes.toRequestBody(mime.toMediaType())).build()
+        client.newCall(req).execute().use {
+            check(it.isSuccessful) { "POST $path → ${it.code}" }
+            json.parseToJsonElement(it.body!!.string()).jsonObject["results"] as? JsonObject ?: throw SiteError("unexpected reply")
+        }
+    }
+
     suspend fun post(path: String, vararg fields: Pair<String, Any>): JsonObject = post(path, fields.toList())
 
     suspend fun post(path: String, fields: List<Pair<String, Any>>): JsonObject = withContext(Dispatchers.IO) {
@@ -134,6 +146,8 @@ class Session(cookieFile: File, cacheDir: File? = null) {
         }
         val results = json.parseToJsonElement(postRaw(path, flat)).jsonObject["results"] as? JsonObject ?: throw SiteError("unexpected reply")
         val error = (results["error"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull.orEmpty()
+        // With error_fields the site rejects this one call's parameters (getPredefMessages does so); the session itself is fine.
+        if (error == "connection_needed" && "error_fields" in results) throw SiteError("not available")
         if (error == "connection_needed") {
             expired.value = true
             throw SessionExpired()

@@ -28,4 +28,7 @@ interface Videos {
     suspend fun source(uuid: String): String
     suspend fun details(uid: String): VideoDetails
     suspend fun rate(video: Video, note: Int, comment: String)
+    /** The uploader's videos (the site's search matches the uploader name). */
+    suspend fun byUploader(video: Video): List<Video>
+    suspend fun report(video: Video, type: String, message: String, photosAreMine: Boolean?)
 }

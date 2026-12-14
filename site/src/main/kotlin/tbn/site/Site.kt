@@ -1,6 +1,7 @@
 package tbn.site
 
 import org.jsoup.Jsoup
+import kotlinx.serialization.json.jsonPrimitive
 import tbn.core.SessionExpired
 import tbn.core.Account
 import tbn.core.Field
@@ -32,7 +33,7 @@ class Site(private val dir: File, private val cacheDir: File? = null) : Account 
     val chat = SiteChat(session, socket)
     val map = SiteMap(session, cacheDir)
     val videos = SiteVideos(session, socket)
-    val profiles = SiteProfiles(session)
+    val profiles = SiteProfiles(session, socket)
     val people = SitePeople(session)
     val albums = SiteAlbums(session)
 
@@ -52,6 +53,10 @@ class Site(private val dir: File, private val cacheDir: File? = null) : Account 
             session.myUid = session.post("api/users/update_status", "action" to "u_up3", "date" to 0, "first" to active, "user_uid" to "", "get_al" to "", "inactif" to if (active) 0 else 1)
                 .str("user_uid")
         } catch (e: SessionExpired) {
+            session.myUid = ""
+        } catch (e: tbn.core.SiteError) {
+            // update_status answers {"error":1} without a signed-in session (fresh install, or a jar missing the login cookie).
+            if (e.message != "1") throw e
             session.myUid = ""
         } catch (e: java.io.IOException) {
             session.myUid = if (uidFile.exists()) uidFile.readText() else throw e
@@ -108,20 +113,43 @@ class Site(private val dir: File, private val cacheDir: File? = null) : Account 
         session.post("api/users/update_status", "action" to "u_up3", "date" to 0, "first" to true, "user_uid" to session.myUid, "get_al" to "", "inactif" to 0)
             .str("dispo_now") == "1"
 
-    /** The site marks invisible mode as a body class on every page; the own card's presence class depends on the session and is not reliable. */
-    private var invisibleSeen: Pair<Long, Boolean>? = null
+    /**
+     * The site marks invisible and discreet mode as body classes on every page (the own card's presence class depends on the
+     * session and is not reliable); one page read serves both for five minutes.
+     */
+    private var bodySeen: Pair<Long, Set<String>>? = null
 
-    override suspend fun invisible(): Boolean {
-        invisibleSeen?.let { (at, v) -> if (System.currentTimeMillis() - at < 300_000) return v }
+    private suspend fun bodyClasses(): Set<String> {
+        bodySeen?.let { (at, v) -> if (System.currentTimeMillis() - at < 300_000) return v }
         val page = session.getAsync("en/edit-profile/reglages")
         val body = Regex("<body[^>]*class=\"([^\"]*)\"").find(page)!!.groupValues[1]
-        return ("invisible" in body.split(' ')).also { invisibleSeen = System.currentTimeMillis() to it }
+        return body.split(' ').toSet().also { bodySeen = System.currentTimeMillis() to it }
     }
+
+    private fun remember(name: String, on: Boolean) {
+        bodySeen = bodySeen?.let { (at, v) -> at to if (on) v + name else v - name }
+    }
+
+    override suspend fun invisible(): Boolean = "invisible" in bodyClasses()
 
     override suspend fun setInvisible(on: Boolean) {
         val r = session.post("actions.php", "action" to if (on) "set_invisible" else "set_visible")
         check(r.str("complete") == "1") { "visibility: $r" }
-        invisibleSeen = System.currentTimeMillis() to on
+        remember("invisible", on)
+    }
+
+    override suspend fun discreet(): Boolean = "discretMode" in bodyClasses()
+
+    /** setDiscretMode as the site's menu sends it; the site then serves censored photo variants. */
+    override suspend fun setDiscreet(on: Boolean) {
+        session.post("actions.php", "action" to "setDiscretMode", "dstatus" to if (on) 1 else 0)
+        remember("discretMode", on)
+    }
+
+    override suspend fun toggleHideAge(): String {
+        val r = session.post("actions.php", "action" to "switch_hideAge")
+        check(r["complete"]?.jsonPrimitive?.content == "1") { r["error_message"]?.jsonPrimitive?.content ?: "Premium only" }
+        return r.str("show_age_message")
     }
 
     override suspend fun locationDisplay(): String =

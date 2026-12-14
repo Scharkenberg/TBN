@@ -21,7 +21,7 @@ data class Member(
     val isNew: Boolean = false,
 )
 
-enum class MemberMode(val value: Int, val label: String) { Suggested(0, "Suggested"), Online(1, "Online"), New(4, "New"), All(2, "All") }
+enum class MemberMode(val value: Int, val label: String) { Suggested(0, "Suggested"), Online(1, "Online"), New(4, "New"), All(2, "All"), Favorites(-1, "Favourites") }
 
 data class MemberFilter(
     val keyword: String = "",
@@ -33,6 +33,8 @@ data class MemberFilter(
     val city: String = "",
     val country: String = "",
     val username: String = "",
+    /** Favourites mode: members who favourited me instead of my favourites. */
+    val favoritesOf: Boolean = false,
 ) {
     val narrowed get() = pumping.size in 1..2 || mobility.size == 1 || minAge != 18 || maxAge != 99 || city.isNotEmpty() || username.isNotEmpty()
 }

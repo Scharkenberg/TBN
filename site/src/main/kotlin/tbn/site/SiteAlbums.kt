@@ -38,6 +38,8 @@ class SiteAlbums(private val s: Session) : Albums {
 
     override suspend fun remove(item: AlbumItem) = act(if (item.private) "privatePhotos_remove" else "user_remove_photo", item.uid)
 
+    override suspend fun rotate(item: AlbumItem) = act(if (item.private) "privatePhotos_rotate" else "user_rotate_photo", item.uid)
+
     /** plupload protocol as the site uses it: 1 MB chunks of one unique name, the last reply carries cleanFileName. */
     override suspend fun upload(file: Upload, private: Boolean, onProgress: (Float) -> Unit) {
         val tmp = withContext(Dispatchers.IO) {

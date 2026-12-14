@@ -11,6 +11,8 @@ data class Comment(
     val text: String,
     val ago: String,
     val rating: Int,
+    /** The site shows a delete control on this card (own profile, or own testimonial). */
+    val deletable: Boolean = false,
 )
 
 data class Profile(
@@ -37,9 +39,16 @@ interface Profiles {
     suspend fun flash(uid: String, textId: String)
     suspend fun block(uid: String)
     suspend fun report(uid: String, type: String, message: String, photosAreMine: Boolean?)
+    /** uid: the member whose profile shows the testimonial. */
+    suspend fun deleteComment(id: String, uid: String)
+    /** Map position as the site shows it in the member's position popin; null when hidden. */
+    suspend fun position(uid: String): Pair<Double, Double>?
+    /** Link to the own profile, for sharing. */
+    suspend fun shareLink(): String
 }
 
 val reportTypes = listOf(
     "prostitution" to "Prostitution", "mineur" to "Minor", "drogue" to "Drugs", "haine" to "Hate speech", "menace" to "Threat",
     "publicite" to "Advertising", "zoophilie" to "Zoophilia", "pedophilie" to "Paedophilia", "usurpation" to "Stolen photos",
+    "arnaque" to "Scam", "autre" to "Other",
 )

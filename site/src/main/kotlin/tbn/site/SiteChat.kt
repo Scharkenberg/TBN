@@ -4,6 +4,8 @@ import org.jsoup.parser.Parser
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import org.jsoup.Jsoup
 import tbn.core.Chat
 import tbn.core.Conversation
@@ -24,6 +26,8 @@ fun serverTime(s: String): Long = Calendar.getInstance(paris).run {
     timeInMillis
 }
 
+private val positionMarkup = Regex("\\[position:([\\w.\\-]+),([\\w.\\-]+)\\s*]")
+
 private val mediaMarkup = Regex("\\[(photo|short|video|shortVideo):([\\w.\\-]+)\\s*\\|([\\w.\\-]+)\\s*]")
 
 class SiteChat(private val s: Session, private val socket: Socket) : Chat {
@@ -41,7 +45,7 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
     @Serializable
     private class Msg(
         val id: Long, val user_uid: String, val date: String, val message: String, val type: String, val read: Int,
-        val post_id: String, val photo_url: String = "", val deleted: Int = 0, val status: String = "",
+        val post_id: String, val photo_url: String = "", val deleted: Int = 0, val status: String = "", val reacts: String = "",
     )
 
     @Serializable
@@ -87,13 +91,15 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
                 online = h.online,
                 lastFromMe = h.lastSenderUid == s.myUid,
                 lastRead = receipt.isNotEmpty() && !receipt.hasClass("not_read"),
+                flash = e.select(".dic_message .m_type_flash").isNotEmpty(),
             )
         }
     }
 
     private fun Msg.toMessage(conversationUid: String): Message {
         val media = mediaMarkup.find(message)
-        val body = Jsoup.parseBodyFragment(message.replace(mediaMarkup, "").replace(Regex("\\[audio:[^\\]]*]"), "")).body()
+        val position = positionMarkup.find(message)
+        val body = Jsoup.parseBodyFragment(message.replace(mediaMarkup, "").replace(positionMarkup, "").replace(Regex("\\[audio:[^\\]]*]"), "")).body()
         val quote = body.select("q").text()
         body.select("q").remove()
         val kind = media?.groupValues?.get(1).orEmpty()
@@ -104,6 +110,8 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
             expiring = kind.startsWith("short"),
             viewed = status == "read",
             audio = Regex("\\[audio:[^|\\]]*\\|([\\w.\\-]+)\\s*]").find(message)?.let { "https://www.theblowers.com/files/chat_audio_messages/${it.groupValues[1]}.mp3" }.orEmpty(),
+            reacts = reacts.takeIf { it != "0,0" }.orEmpty(),
+            position = position?.let { "${it.groupValues[1]},${it.groupValues[2]}" }.orEmpty(),
         )
     }
 
@@ -180,6 +188,43 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
         )
         s.dispoNow = st.dispo_now == 1
         return Counters(st.chat_notify_total, st.visits_notify, st.conversations.associate { it.uid to it.notifications }, st.comments_notify, st.videos_comments_notify)
+    }
+
+    override suspend fun react(conversationUid: String, userUid: String, message: Message, reactId: Int): String {
+        val r = s.post("actions.php", "action" to "chat_sendReact", "post_id" to message.postId, "react_id" to reactId, "conv_uid" to conversationUid)
+        check(r.str("complete") == "1") { "react: $r" }
+        val reacts = r["newReacts"]?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }.orEmpty()
+        socket.notify(userUid, "chat_new_react", buildJsonObject {
+            put("post_id", message.postId); put("react_id", reactId); put("conv_uid", conversationUid); put("newReacts", reacts)
+            put("destination", if (message.senderUid == s.myUid) "self" else "other"); put("type", "message")
+        })
+        return reacts
+    }
+
+    override suspend fun translate(conversationUid: String, message: Message, self: Boolean): String {
+        val r = s.post("actions.php", "action" to "translate", "post_id" to message.postId, "uid" to conversationUid, "mess" to message.text, "self" to if (self) 1 else 0)
+        return r.str("translation")
+    }
+
+    override suspend fun predefined() = s.post("actions.php", "action" to "getPredefMessages").getValue("messages").jsonArray.map {
+        val o = it.jsonObject
+        o.str("id") to Jsoup.parseBodyFragment(o.str("texte")).text()
+    }
+
+    override suspend fun usePredefined(id: String, userUid: String): String =
+        Jsoup.parseBodyFragment(s.post("actions.php", "action" to "usePredefMessage", "id" to id, "user_uid" to userUid).str("message_html")).text()
+
+    override suspend fun sendPosition(conversationUid: String, userUid: String, lat: Double, lng: Double) {
+        val r = s.post("api/chat/send_position", "uid" to conversationUid, "lat" to lat, "lng" to lng)
+        check(r.str("complete") == "1") { "position: ${r["error_message"] ?: r}" }
+        socket.notify(userUid, "chat_message_sent")
+    }
+
+    /** As the site's recorder: the file is the request body, then an [audio:conversation|file] message. */
+    override suspend fun sendAudio(conversationUid: String, userUid: String, file: java.io.File) {
+        val r = s.postBytes("api/chat/recordAudioMessage?uid=$conversationUid", file.readBytes(), "audio/mpeg")
+        check(r.str("complete") == "1") { "audio: $r" }
+        send(conversationUid, userUid, "[audio:$conversationUid|${r.str("file_uid")}]", null)
     }
 
     override suspend fun typing(userUid: String) = socket.notify(userUid, "chat_writing")

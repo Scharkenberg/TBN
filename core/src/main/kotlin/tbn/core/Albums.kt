@@ -9,6 +9,8 @@ interface Albums {
     suspend fun setAvatar(item: AlbumItem)
     suspend fun move(item: AlbumItem)
     suspend fun remove(item: AlbumItem)
+    /** Quarter turn clockwise, done by the site. */
+    suspend fun rotate(item: AlbumItem)
     suspend fun upload(file: Upload, private: Boolean, onProgress: (Float) -> Unit = {})
 }
 

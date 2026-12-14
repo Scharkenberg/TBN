@@ -25,6 +25,7 @@ data class Conversation(
     val online: Boolean,
     val lastFromMe: Boolean,
     val lastRead: Boolean,
+    val flash: Boolean = false,
 )
 
 data class Message(
@@ -44,7 +45,14 @@ data class Message(
     val expiring: Boolean,
     val viewed: Boolean,
     val audio: String = "",
+    /** "mine,theirs" reaction ids as the site stores them (0 = none). */
+    val reacts: String = "",
+    /** "lat,lng" of a shared position. */
+    val position: String = "",
 )
+
+/** The site's eight reactions, by id. */
+val reactions = listOf(1 to "🔥", 2 to "🍆", 3 to "💦", 4 to "👅", 5 to "🤤", 6 to "😱", 7 to "🍑", 8 to "👍")
 
 class Thread(val messages: List<Message>, val hasMore: Boolean, val presence: Presence)
 
@@ -67,6 +75,15 @@ interface Chat {
     suspend fun openWith(userUid: String): String
     /** active = the user is looking at the app; background callers pass false so the site does not see activity. */
     suspend fun counters(active: Boolean): Counters
+    /** reactId 0 removes the reaction; returns the message's new reacts string. */
+    suspend fun react(conversationUid: String, userUid: String, message: Message, reactId: Int): String
+    suspend fun translate(conversationUid: String, message: Message, self: Boolean): String
+    /** The site's predefined messages, id to text. */
+    suspend fun predefined(): List<Pair<String, String>>
+    /** Text of a predefined message for this member, to put in the input. */
+    suspend fun usePredefined(id: String, userUid: String): String
+    suspend fun sendPosition(conversationUid: String, userUid: String, lat: Double, lng: Double)
+    suspend fun sendAudio(conversationUid: String, userUid: String, file: java.io.File)
     suspend fun typing(userUid: String)
     suspend fun markRead(userUid: String, lastMessageId: Long)
     fun notifications(): Flow<ChatEvent>

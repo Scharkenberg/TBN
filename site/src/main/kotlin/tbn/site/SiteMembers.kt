@@ -22,6 +22,14 @@ class SiteMembers(private val s: Session, private val cache: java.io.File? = nul
     private var last = SearchResult(emptyList(), 0)
 
     override suspend fun search(filter: MemberFilter): List<String> {
+        // Favourites mode as the site's favourites list: ids from v5_favoritesDisplay_getList (to = mine, from = of me), cards as usual.
+        if (filter.mode == tbn.core.MemberMode.Favorites) {
+            defaultSearch = false
+            val ids = s.post("actions.php", "action" to "v5_favoritesDisplay_getList", "type" to "favoris", "filter" to if (filter.favoritesOf) "from" else "to", "keyword" to filter.keyword)
+                .str("resultList").split(',').filter { it.isNotEmpty() }
+            last = SearchResult(ids, 0)
+            return ids
+        }
         defaultSearch = filter == MemberFilter()
         last = s.decode(
             s.post(

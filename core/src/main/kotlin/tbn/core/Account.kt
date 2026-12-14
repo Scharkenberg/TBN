@@ -24,6 +24,11 @@ interface Account {
     suspend fun setAvailableNow(on: Boolean)
     suspend fun invisible(): Boolean
     suspend fun setInvisible(on: Boolean)
+    /** The site's discreet mode: censored photo variants everywhere. */
+    suspend fun discreet(): Boolean
+    suspend fun setDiscreet(on: Boolean)
+    /** Premium only; flips the age display and returns the site's message. */
+    suspend fun toggleHideAge(): String
     suspend fun locationDisplay(): String
     suspend fun setLocationDisplay(mode: String)
     suspend fun updateGeoloc(lat: Double, lng: Double, accuracy: Float): String

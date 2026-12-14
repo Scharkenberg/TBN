@@ -53,6 +53,14 @@ class SiteVideos(private val s: Session, private val socket: Socket) : Videos {
         )
     }
 
+    override suspend fun byUploader(video: Video): List<Video> {
+        val uids = search(VideoFilter(keyword = video.userName)).filter { it != video.uid }.take(30)
+        return if (uids.isEmpty()) emptyList() else cards(uids).filter { it.userUid == video.userUid }
+    }
+
+    override suspend fun report(video: Video, type: String, message: String, photosAreMine: Boolean?) =
+        sendAlert(s, video.userUid, type, message, photosAreMine, video.uid)
+
     override suspend fun rate(video: Video, note: Int, comment: String) {
         val r = s.post("actions.php", "action" to "user_videos_set_note", "uid" to video.uid, "note" to note, "comment" to comment)
         check(r.str("complete") == "1") { "rate: $r" }
