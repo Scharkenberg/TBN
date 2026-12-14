@@ -12,6 +12,7 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -19,6 +20,8 @@ import tbn.core.AlbumItem
 import tbn.core.Albums
 import tbn.core.Chat
 import tbn.core.Presence
+
+private const val PAGE = 60
 
 data class Pending(val id: Long, val text: String, val replyTo: MessageEntity?, val failed: Boolean = false)
 
@@ -80,7 +83,7 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao) :
                 val heads = chat.heads()
                 val cached = dao.lastMessageUids()
                 val (same, changed) = heads.partition { cached[it.uid] == it.lastMessageUid }
-                same.forEach { dao.updateHead(it.uid, it.unread, it.online, it.lastDate) }
+                dao.updateHeads(same)
                 changed.chunked(30).forEach { batch -> dao.upsertConversations(chat.cards(batch).map { it.entity() }) }
                 error.value = null
             } catch (e: Exception) {
@@ -92,7 +95,10 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao) :
 
 class ThreadViewModel(private val chat: Chat, private val albums: Albums, private val dao: ChatDao, private val uid: String) : ViewModel() {
     val myUid = chat.myUid
-    val messages = dao.messages(uid).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val window = MutableStateFlow(PAGE)
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val messages = window.flatMapLatest { dao.messages(uid, it) }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val conversation = MutableStateFlow<ConversationEntity?>(null)
     val presence = MutableStateFlow(Presence.Offline)
     val hasMore = MutableStateFlow(false)
@@ -113,6 +119,7 @@ class ThreadViewModel(private val chat: Chat, private val albums: Albums, privat
                 dao.conversation(uid)
             } ?: throw tbn.core.SiteError("conversation not available")
             conversation.value = c
+            dao.opened(OpenedEntity(uid, System.currentTimeMillis()))
             reload()
             chat.notifications().filter { it.userUid == c.userUid }.collect { e ->
                 runCatching {
@@ -167,12 +174,17 @@ class ThreadViewModel(private val chat: Chat, private val albums: Albums, privat
     }
 
     fun older() {
-        if (loadingOlder || !hasMore.value) return
+        if (loadingOlder || (!hasMore.value && messages.value.size < window.value)) return
         loadingOlder = true
         guarded {
             try {
+                if (messages.value.size >= window.value) {
+                    window.value += PAGE
+                    return@guarded
+                }
                 val t = chat.previous(uid, messages.value.last().core())
                 dao.upsertMessages(t.messages.map { it.entity() })
+                window.value += PAGE
                 hasMore.value = t.hasMore
             } finally {
                 loadingOlder = false

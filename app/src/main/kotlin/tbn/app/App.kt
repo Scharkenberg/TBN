@@ -71,6 +71,7 @@ class App : Application(), SingletonImageLoader.Factory {
         HttpRequestUtil.setOkHttpClient(site.session.client)
         live.value = getSharedPreferences("ui", Context.MODE_PRIVATE).getBoolean("live", false)
         scheduleSync(this)
+        scope.launch(Dispatchers.IO) { tbn.feature.chat.ChatDb.get(this@App).dao().pruneMessages(System.currentTimeMillis() - 30L * 86_400_000) }
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 foreground.value = true

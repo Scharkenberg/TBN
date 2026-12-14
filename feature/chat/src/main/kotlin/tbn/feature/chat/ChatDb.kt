@@ -9,6 +9,7 @@ import androidx.room.MapColumn
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
+import androidx.room.Transaction
 import androidx.room.RoomDatabase
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
@@ -30,6 +31,10 @@ data class ConversationEntity(
     val lastFromMe: Boolean,
     val lastRead: Boolean,
 )
+
+/** When a thread was last opened; kept apart so server upserts of the conversation row do not reset it. */
+@Entity
+data class OpenedEntity(@PrimaryKey val uid: String, val at: Long)
 
 @Entity(indices = [Index("conversationUid", "date")])
 data class MessageEntity(
@@ -75,14 +80,25 @@ interface ChatDao {
     @Upsert
     suspend fun upsertConversations(c: List<ConversationEntity>)
 
-    @Query("UPDATE ConversationEntity SET unread = :unread, online = :online, lastDate = :lastDate WHERE uid = :uid")
+    @Query("UPDATE ConversationEntity SET unread = :unread, online = :online, lastDate = :lastDate WHERE uid = :uid AND (unread != :unread OR online != :online OR lastDate != :lastDate)")
     suspend fun updateHead(uid: String, unread: Int, online: Boolean, lastDate: Long)
+
+    /** One transaction, so observers see a single change; rows whose values match are not written. */
+    @Transaction
+    suspend fun updateHeads(heads: List<tbn.core.ConversationHead>) = heads.forEach { updateHead(it.uid, it.unread, it.online, it.lastDate) }
+
+    @Upsert
+    suspend fun opened(o: OpenedEntity)
+
+    /** Drops cached messages of threads not opened since [before]; the conversation list stays. */
+    @Query("DELETE FROM MessageEntity WHERE conversationUid NOT IN (SELECT uid FROM OpenedEntity WHERE at >= :before)")
+    suspend fun pruneMessages(before: Long)
 
     @Query("UPDATE ConversationEntity SET online = :online WHERE userUid = :userUid")
     suspend fun setOnline(userUid: String, online: Boolean)
 
-    @Query("SELECT * FROM MessageEntity WHERE conversationUid = :uid ORDER BY date DESC, id DESC")
-    fun messages(uid: String): Flow<List<MessageEntity>>
+    @Query("SELECT * FROM MessageEntity WHERE conversationUid = :uid ORDER BY date DESC, id DESC LIMIT :limit")
+    fun messages(uid: String, limit: Int): Flow<List<MessageEntity>>
 
     @Upsert
     suspend fun upsertMessages(m: List<MessageEntity>)
@@ -94,7 +110,7 @@ interface ChatDao {
     suspend fun markViewed(postId: String)
 }
 
-@Database(entities = [ConversationEntity::class, MessageEntity::class], version = 4, exportSchema = false)
+@Database(entities = [ConversationEntity::class, MessageEntity::class, OpenedEntity::class], version = 5, exportSchema = false)
 abstract class ChatDb : RoomDatabase() {
     abstract fun dao(): ChatDao
 
