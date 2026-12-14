@@ -1,5 +1,6 @@
 package tbn.feature.chat
 
+import tbn.core.Upload
 import tbn.core.friendly
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -99,6 +100,7 @@ class ThreadViewModel(private val chat: Chat, private val albums: Albums, privat
     val error = MutableStateFlow<String?>(null)
     val privateAlbum = MutableStateFlow<List<AlbumItem>?>(null)
     val pending = MutableStateFlow<List<Pending>>(emptyList())
+    val progress = MutableStateFlow<Float?>(null)
     private var loadingOlder = false
     private var typingReset: Job? = null
     private var lastTypingSent = 0L
@@ -223,9 +225,14 @@ class ThreadViewModel(private val chat: Chat, private val albums: Albums, privat
         chat.sendMedia(uid, conversation.value!!.userUid, uids, expiring)
     }
 
-    fun sendFromDevice(bytes: ByteArray, name: String, mime: String, expiring: Boolean) = withBusy {
+    /** The add call returns no id, so the new item is found by diffing the private album (as the site does). */
+    fun sendFromDevice(file: Upload, expiring: Boolean) = withBusy {
         val before = albums.albums().items.map { it.uid }.toSet()
-        albums.upload(bytes, name, mime, private = true)
+        try {
+            albums.upload(file, private = true) { progress.value = it }
+        } finally {
+            progress.value = null
+        }
         val added = albums.albums().items.filter { it.private && it.uid !in before }.map { it.uid }
         chat.sendMedia(uid, conversation.value!!.userUid, added, expiring)
     }

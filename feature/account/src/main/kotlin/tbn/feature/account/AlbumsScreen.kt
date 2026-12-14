@@ -1,5 +1,6 @@
 package tbn.feature.account
 
+import tbn.design.upload
 import tbn.core.friendly
 import tbn.design.LocalBottomInset
 import androidx.activity.compose.BackHandler
@@ -90,10 +91,8 @@ fun AlbumsScreen(albums: Albums, onBack: () -> Unit) {
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) run {
             status = "Uploading…"
-            val (bytes, mime) = withContext(Dispatchers.IO) {
-                context.contentResolver.openInputStream(uri)!!.use { it.readBytes() } to context.contentResolver.getType(uri)!!
-            }
-            albums.upload(bytes, "upload." + mime.substringAfter('/'), mime, uploadPrivate)
+            val file = withContext(Dispatchers.IO) { context.upload(uri) }
+            albums.upload(file, uploadPrivate) { status = "Uploading ${(it * 100).toInt()}%" }
         }
     }
     Box(Modifier.fillMaxSize().background(p.background)) {

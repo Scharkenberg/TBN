@@ -1,5 +1,6 @@
 package tbn.feature.chat
 
+import tbn.design.upload
 import coil3.request.ImageRequest
 import coil3.request.CachePolicy
 import androidx.media3.common.AudioAttributes
@@ -330,6 +331,7 @@ private fun ThreadScreen(
     val typing by vm.typing.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
+    val progress by vm.progress.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -343,12 +345,7 @@ private fun ThreadScreen(
     var expiring by rememberSaveable { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
     val pickDevice = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u ->
-        if (u != null) scope.launch {
-            val (bytes, mime) = withContext(Dispatchers.IO) {
-                context.contentResolver.openInputStream(u)!!.use { it.readBytes() } to context.contentResolver.getType(u)!!
-            }
-            vm.sendFromDevice(bytes, "upload." + mime.substringAfter('/'), mime, expiring)
-        }
+        if (u != null) scope.launch { vm.sendFromDevice(withContext(Dispatchers.IO) { context.upload(u) }, expiring) }
     }
     LaunchedEffect(list) {
         snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index to list.layoutInfo.totalItemsCount }
@@ -440,7 +437,10 @@ private fun ThreadScreen(
             }
             Row(verticalAlignment = Alignment.Bottom) {
                 Box {
-                    if (busy) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }
+                    if (busy) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                        val f = progress
+                        if (f != null) CircularProgressIndicator({ f }, Modifier.size(20.dp), strokeWidth = 2.dp) else CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    }
                     else IconAction(Icons.Rounded.Add, "Attach", { attach = true }, tint = p.textSecondary)
                     CompactMenu(attach, { attach = false }) {
                         MenuItem("Photo or video", Icons.Rounded.Image, {

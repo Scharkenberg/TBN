@@ -9,5 +9,8 @@ interface Albums {
     suspend fun setAvatar(item: AlbumItem)
     suspend fun move(item: AlbumItem)
     suspend fun remove(item: AlbumItem)
-    suspend fun upload(bytes: ByteArray, name: String, mime: String, private: Boolean)
+    suspend fun upload(file: Upload, private: Boolean, onProgress: (Float) -> Unit = {})
 }
+
+/** A file streamed from its source; size is needed for the chunk count. */
+class Upload(val name: String, val mime: String, val size: Long, val open: () -> java.io.InputStream)
