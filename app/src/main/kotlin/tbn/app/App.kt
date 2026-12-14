@@ -14,6 +14,11 @@ import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import coil3.ImageLoader
+import coil3.disk.DiskCache
+import coil3.memory.MemoryCache
+import okio.Path.Companion.toOkioPath
+import org.maplibre.android.offline.OfflineManager
+import tbn.feature.map.trimSignal
 import coil3.SingletonImageLoader
 import coil3.intercept.Interceptor
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
@@ -46,7 +51,7 @@ class App : Application(), SingletonImageLoader.Factory {
     val live = MutableStateFlow(false)
 
     val mediaSourceFactory by lazy {
-        val cache = SimpleCache(File(cacheDir, "video"), LeastRecentlyUsedCacheEvictor(256L shl 20), StandaloneDatabaseProvider(this))
+        val cache = SimpleCache(File(cacheDir, "video"), LeastRecentlyUsedCacheEvictor(128L shl 20), StandaloneDatabaseProvider(this))
         DefaultMediaSourceFactory(
             CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(OkHttpDataSource.Factory(site.session.client))
         )
@@ -59,9 +64,10 @@ class App : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
-        site = Site(filesDir)
+        site = Site(filesDir, cacheDir)
         if (BuildConfig.DEBUG) site.session.log = { android.util.Log.d("TBN", it) }
         MapLibre.getInstance(this)
+        OfflineManager.getInstance(this).setMaximumAmbientCacheSize(64L shl 20, null)
         HttpRequestUtil.setOkHttpClient(site.session.client)
         live.value = getSharedPreferences("ui", Context.MODE_PRIVATE).getBoolean("live", false)
         scheduleSync(this)
@@ -91,13 +97,24 @@ class App : Application(), SingletonImageLoader.Factory {
         }
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_UI_HIDDEN) {
+            SingletonImageLoader.get(this).memoryCache?.clear()
+            trimSignal.value++
+        }
+    }
+
     fun setLive(on: Boolean) {
         live.value = on
         val intent = Intent(this, LiveService::class.java)
         if (on) ContextCompat.startForegroundService(this, intent) else stopService(intent)
     }
 
+    /** Sizes are explicit: memory 15 % of the app heap, disk 96 MB of the server's compressed WebP bytes. */
     override fun newImageLoader(context: Context) = ImageLoader.Builder(context)
+        .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.15).build() }
+        .diskCache { DiskCache.Builder().directory(cacheDir.resolve("image_cache").toOkioPath()).maxSizeBytes(96L shl 20).build() }
         .components {
             add(StableImageKey)
             add(OkHttpNetworkFetcherFactory(callFactory = { site.session.client }))

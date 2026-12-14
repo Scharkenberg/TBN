@@ -11,7 +11,10 @@ import tbn.core.SiteError
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.Cache
 import okhttp3.Cookie
+import okhttp3.brotli.BrotliInterceptor
+import java.util.concurrent.TimeUnit
 import okhttp3.CookieJar
 import okhttp3.FormBody
 import okhttp3.HttpUrl
@@ -66,7 +69,7 @@ class FileCookieJar(private val file: File) : CookieJar {
     }
 }
 
-class Session(cookieFile: File) {
+class Session(cookieFile: File, cacheDir: File? = null) {
     val cookies = FileCookieJar(cookieFile)
 
     @Volatile
@@ -82,6 +85,12 @@ class Session(cookieFile: File) {
 
     val client: OkHttpClient = OkHttpClient.Builder()
         .cookieJar(cookies)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        // Honours the server's cache headers only; one-time-token popins and API posts are not cacheable.
+        .apply { if (cacheDir != null) cache(Cache(File(cacheDir, "http"), 16L shl 20)) }
+        .addInterceptor(BrotliInterceptor)
         .addInterceptor { chain ->
             val req = chain.request()
             val b = req.newBuilder().header("User-Agent", USER_AGENT)

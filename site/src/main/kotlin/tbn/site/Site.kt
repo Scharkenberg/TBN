@@ -25,8 +25,8 @@ private fun readForm(html: String, selector: String): List<Field> =
             )
         }
 
-class Site(private val dir: File) : Account {
-    val session = Session(File(dir, "cookies.txt"))
+class Site(private val dir: File, cacheDir: File? = null) : Account {
+    val session = Session(File(dir, "cookies.txt"), cacheDir)
     val socket = Socket(session)
     val members = SiteMembers(session)
     val chat = SiteChat(session, socket)

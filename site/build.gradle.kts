@@ -17,6 +17,7 @@ tasks.named<JavaExec>("run") {
 dependencies {
     api(project(":core"))
     api(libs.okhttp)
+    implementation(libs.okhttp.brotli)
     implementation(libs.serialization.json)
     implementation(libs.jsoup)
 }

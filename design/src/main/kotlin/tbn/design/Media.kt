@@ -214,7 +214,8 @@ fun MediaViewer(pages: List<MediaPage>, start: Int, mediaSources: (Boolean) -> M
                     var url by remember { mutableStateOf<String?>(null) }
                     LaunchedEffect(i) { url = runCatching { resolveVideo(i) }.getOrNull() }
                     if (pager.currentPage == i) url?.let { u ->
-                        val player = rememberPlayer(u, mediaSources(cache)) { MediaItem.fromUri(u) }
+                        // Signed URLs change per request; the cache key is the path so a replay hits the cache.
+                        val player = rememberPlayer(u, mediaSources(cache)) { MediaItem.Builder().setUri(u).setCustomCacheKey(u.substringBefore('?')).build() }
                         VideoView(player, Modifier.fillMaxSize().navigationBarsPadding())
                     }
                 } else ZoomableImage(page.url, cache, onZoom = { zoomed = it })

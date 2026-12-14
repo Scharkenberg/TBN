@@ -1,5 +1,7 @@
 package tbn.feature.map
 
+import kotlinx.coroutines.sync.Semaphore
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.foundation.shape.CircleShape
 import tbn.core.friendly
@@ -144,6 +146,12 @@ class MapViewModel(private val map: MemberMap) : ViewModel() {
     }
 }
 
+private const val PHOTO_ZOOM = 11.0
+private const val MAX_IMAGES = 240
+
+/** Bumped by the app on onTrimMemory; the map drops its avatar bitmaps. */
+val trimSignal = kotlinx.coroutines.flow.MutableStateFlow(0)
+
 private fun FeatureCollection(users: List<MapUser>, images: Set<String>) = FeatureCollection.fromFeatures(users.map {
     Feature.fromGeometry(Point.fromLngLat(it.lng, it.lat)).apply {
         addStringProperty("uid", it.uid)
@@ -188,8 +196,11 @@ fun MapScreen(memberMap: MemberMap, canPlace: Boolean, onOpen: (String) -> Unit,
     val mapView = remember { MapView(context).apply { onCreate(null) } }
     var source by remember { mutableStateOf<GeoJsonSource?>(null) }
     var mapStyle by remember { mutableStateOf<Style?>(null) }
-    val images = remember { HashSet<String>() }
+    // Access-ordered map = LRU of avatar images held by the style.
+    val images = remember { LinkedHashMap<String, Unit>(256, 0.75f, true) }
+    val gate = remember { Semaphore(8) }
     var imagesVersion by remember { mutableIntStateOf(0) }
+    var zoomLevel by remember { mutableDoubleStateOf(0.0) }
     val photoPx = with(LocalDensity.current) { 30.dp.roundToPx() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
 
@@ -216,7 +227,10 @@ fun MapScreen(memberMap: MemberMap, canPlace: Boolean, onOpen: (String) -> Unit,
         mapView.getMapAsync { map ->
             map.setMinZoomPreference(6.0)
             map.cameraPosition = CameraPosition.Builder().target(LatLng(c.first, c.second)).zoom(12.5).build()
-            map.addOnCameraIdleListener { vm.load(map.projection.visibleRegion.latLngBounds) }
+            map.addOnCameraIdleListener {
+                zoomLevel = map.cameraPosition.zoom
+                vm.load(map.projection.visibleRegion.latLngBounds)
+            }
             map.addOnMapClickListener { p ->
                 val at = map.projection.toScreenLocation(p)
                 val cluster = map.queryRenderedFeatures(at, "clusters").firstOrNull()
@@ -281,7 +295,7 @@ fun MapScreen(memberMap: MemberMap, canPlace: Boolean, onOpen: (String) -> Unit,
                         iconPadding(1f),
                         iconSize(interpolate(linear(), zoom(), stop(11, 0.8f), stop(15, 1f), stop(18, 1.25f))),
                         symbolSortKey(priority),
-                    ).apply { minZoom = 11f }
+                    ).apply { minZoom = PHOTO_ZOOM.toFloat() }
                 )
                 source = src
                 mapStyle = style
@@ -289,26 +303,49 @@ fun MapScreen(memberMap: MemberMap, canPlace: Boolean, onOpen: (String) -> Unit,
             }
         }
     }
-    LaunchedEffect(source, users, imagesVersion) { source?.setGeoJson(FeatureCollection(users, images)) }
-    LaunchedEffect(mapStyle, users) {
+    LaunchedEffect(source, users, imagesVersion) { source?.setGeoJson(FeatureCollection(users, images.keys)) }
+    val photos = zoomLevel >= PHOTO_ZOOM
+    LaunchedEffect(mapStyle, users, photos) {
         val st = mapStyle ?: return@LaunchedEffect
-        val todo = users.filter { it.avatar.isNotEmpty() && it.uid !in images }.take(300)
+        if (!photos) return@LaunchedEffect
+        users.forEach { if (it.uid in images) images[it.uid] }
+        val todo = users.filter { it.avatar.isNotEmpty() && it.uid !in images }.take(MAX_IMAGES / 2)
         if (todo.isEmpty()) return@LaunchedEffect
         val loader = context.imageLoader
         val loaded = withContext(Dispatchers.IO) {
             todo.map { u ->
-                async {
+                async(start = kotlinx.coroutines.CoroutineStart.DEFAULT) {
+                    gate.acquire()
+                    try {
                     val r = loader.execute(ImageRequest.Builder(context).data(u.avatar).size(photoPx).allowHardware(false).build())
                     (r as? SuccessResult)?.image?.toBitmap()?.let { b ->
                         val ring = when (u.icon) { "onlineIcon", "boostedIcon" -> palette.online; "offline24Icon" -> palette.recent; "selfIcon" -> palette.accent; else -> palette.surface3 }
                         u.uid to ringed(b, photoPx, ring.toArgb())
                     }
+                    } finally {
+                        gate.release()
+                    }
                 }
             }.awaitAll().filterNotNull()
         }
-        loaded.forEach { (uid, b) -> st.addImage(uid, b) }
-        images += loaded.map { it.first }
+        loaded.forEach { (uid, b) ->
+            st.addImage(uid, b)
+            images[uid] = Unit
+        }
+        while (images.size > MAX_IMAGES) {
+            val oldest = images.keys.first()
+            images.remove(oldest)
+            st.removeImage(oldest)
+        }
         imagesVersion++
+    }
+    trimSignal.collectAsStateWithLifecycle().value.let { n ->
+        LaunchedEffect(n) {
+            if (n == 0) return@LaunchedEffect
+            mapStyle?.let { st -> images.keys.forEach(st::removeImage) }
+            images.clear()
+            imagesVersion++
+        }
     }
 
     Box(Modifier.fillMaxSize()) {

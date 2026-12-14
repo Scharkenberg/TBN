@@ -62,6 +62,10 @@ class SiteProfiles(private val s: Session) : Profiles {
     override suspend fun videoUrl(photo: Photo): String =
         videoSource(s, Regex("video-thumb/([A-Za-z0-9-]+)_").find(photo.url)?.groupValues?.get(1) ?: photo.uid)
 
+    override suspend fun largePhotos(uid: String): Map<String, String> =
+        Jsoup.parse(s.getAsync("version5/popins/user_galerie.php?uid=$uid")).select("[data-uid][data-filePath]")
+            .associate { it.attr("data-uid") to it.attr("data-filePath") }
+
     private suspend fun flashForm(uid: String) = Jsoup.parse(s.getAsync("version5/popins/confirm_flash.php?uid=$uid"))
 
     override suspend fun flashTexts(uid: String) = flashForm(uid).select("[data-value]").map { it.attr("data-value") to it.text().trim() }

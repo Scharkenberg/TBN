@@ -1,5 +1,6 @@
 package tbn.feature.profile
 
+import androidx.compose.runtime.LaunchedEffect
 import tbn.design.ReportDialog
 import androidx.media3.exoplayer.source.MediaSource
 import tbn.design.MediaViewer
@@ -141,6 +142,12 @@ class ProfileViewModel(private val profiles: Profiles, private val uid: String) 
     }
 
     suspend fun videoUrl(photo: tbn.core.Photo) = profiles.videoUrl(photo)
+
+    val large = MutableStateFlow<Map<String, String>>(emptyMap())
+
+    fun loadLarge() {
+        if (large.value.isEmpty()) guarded { large.value = profiles.largePhotos(uid) }
+    }
 }
 
 private enum class Sheet { Flash, Block, Report }
@@ -233,7 +240,9 @@ fun ProfileScreen(profiles: Profiles, uid: String, mediaSources: (Boolean) -> Me
     }
     val pr = profile
     viewing?.let { start ->
-        if (pr != null) MediaViewer(pr.photos.map { MediaPage(it.url, it.video) }, start, mediaSources, { viewing = null }, resolveVideo = { vm.videoUrl(pr.photos[it]) })
+        val large by vm.large.collectAsStateWithLifecycle()
+        LaunchedEffect(Unit) { vm.loadLarge() }
+        if (pr != null) MediaViewer(pr.photos.map { MediaPage(large[it.uid] ?: it.url, it.video) }, start, mediaSources, { viewing = null }, resolveVideo = { vm.videoUrl(pr.photos[it]) })
     }
     when (sheet) {
         Sheet.Flash -> {

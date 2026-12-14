@@ -59,6 +59,7 @@ suspend fun main(args: Array<String>) {
             println("${p.member.name} ${p.member.age} ${p.member.city} self=${p.self} ${p.serology} photos=${p.photos.size} videos=${p.photos.count { it.video }} comments=${p.comments.size} more=${p.moreComments} socials=${p.socials.size}")
             println("more: " + site.profiles.moreComments(s.myUid, p.comments.size).let { "${it.first.size} has_more=${it.second}" })
             println("flash texts: " + site.profiles.flashTexts(s.myUid))
+            site.profiles.largePhotos(s.myUid).let { m -> println("large: ${m.size} " + m.values.firstOrNull()?.substringBefore('?')?.substringAfterLast('/')) }
             p.photos.firstOrNull { it.video }?.let { println("video: " + site.profiles.videoUrl(it).substringAfterLast('_')) }
         }
         "people" -> tbn.core.ListKind.entries.forEach { k ->

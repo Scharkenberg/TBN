@@ -30,6 +30,8 @@ interface Profiles {
     suspend fun canComment(uid: String): Boolean
     suspend fun comment(uid: String, text: String)
     suspend fun videoUrl(photo: Photo): String
+    /** Full-size signed URLs by photo uid, for the fullscreen viewer only. */
+    suspend fun largePhotos(uid: String): Map<String, String>
     /** Predefined flash texts (id to label) as the site offers them for this member. */
     suspend fun flashTexts(uid: String): List<Pair<String, String>>
     suspend fun flash(uid: String, textId: String)
