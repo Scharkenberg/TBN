@@ -291,8 +291,9 @@ private fun Modifier.bubble(shape: Shape, fill: Color, rim: Color? = null, clip:
 }
 
 private val ticksContent = mapOf(
-    "read" to InlineTextContent(Placeholder(19.sp, 10.sp, PlaceholderVerticalAlign.TextCenter)) { Ticks(true, Modifier.padding(start = Space.xs)) },
-    "sent" to InlineTextContent(Placeholder(19.sp, 10.sp, PlaceholderVerticalAlign.TextCenter)) { Ticks(false, Modifier.padding(start = Space.xs)) },
+    // Sized to the marks plus a small lead; the canvas fills the slot and centres them, so they sit on the time's centre line.
+    "read" to InlineTextContent(Placeholder(19.sp, 12.sp, PlaceholderVerticalAlign.TextCenter)) { Ticks(true, Modifier.fillMaxSize().padding(start = 4.dp)) },
+    "sent" to InlineTextContent(Placeholder(14.sp, 12.sp, PlaceholderVerticalAlign.TextCenter)) { Ticks(false, Modifier.fillMaxSize().padding(start = 4.dp)) },
 )
 
 private fun MessageEntity.kind() = when {
@@ -568,7 +569,7 @@ private fun <T> PickerDialog(
     confirm: String? = null, confirmEnabled: Boolean = true, onConfirm: () -> Unit = {}, content: @Composable (List<T>) -> Unit,
 ) = TbnDialog(title, onDismiss, confirm, onConfirm, confirmEnabled = confirmEnabled, dismiss = "Close") {
     when {
-        items == null -> Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { Progress(small = true) }
+        items == null -> LoadingState(Modifier.height(120.dp))
         items.isEmpty() -> Text(empty, color = LocalPalette.current.textSecondary)
         else -> content(items)
     }
@@ -628,7 +629,7 @@ private fun PredefinedPicker(vm: ThreadViewModel, onDismiss: () -> Unit, onPick:
     val error by vm.error.collectAsStateWithLifecycle()
     LaunchedEffect(error) { if (error != null && items == null) onDismiss() }
     PickerDialog("Quick replies", items, "No quick replies", onDismiss) { list ->
-        LazyColumn(Modifier.height(360.dp)) { items(list, key = { it.first }) { (id, text) -> MenuItem(text, null, { onPick(id) }) } }
+        ChoiceList(list, null, onPick, lines = 3)
     }
 }
 

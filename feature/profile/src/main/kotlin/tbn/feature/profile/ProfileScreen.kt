@@ -324,13 +324,12 @@ private fun ProfilePrompts(vm: ProfileViewModel, pr: Profile?, prompt: Prompt?, 
             val texts by vm.flashTexts.collectAsStateWithLifecycle()
             val error by vm.error.collectAsStateWithLifecycle()
             LaunchedEffect(error) { if (error != null && texts == null) onDone() }
-            TbnDialog("Send a flash", onDone) {
-                texts?.forEach { (id, label) ->
-                    MenuItem(label, null, {
-                        vm.flash(id)
-                        onDone()
-                    })
-                } ?: Progress(small = true)
+            var chosen by remember { mutableStateOf<String?>(null) }
+            TbnDialog("Send a flash", onDone, confirm = "Send", confirmEnabled = chosen != null, onConfirm = {
+                vm.flash(chosen!!)
+                onDone()
+            }) {
+                texts?.let { ChoiceList(it, chosen, { id -> chosen = id }) } ?: LoadingState(Modifier.height(120.dp))
             }
         }
         Prompt.Block -> TbnDialog("Block ${pr?.member?.name.orEmpty()}?", onDone, confirm = "Block", destructive = true, onConfirm = {
@@ -364,7 +363,7 @@ private fun WriteDialog(vm: ProfileViewModel, onDone: () -> Unit) {
         text = if (can == false) "Chat with this member first" else null,
     ) {
         when (can) {
-            null -> Progress(small = true)
+            null -> LoadingState(Modifier.height(120.dp))
             true -> {
                 CompactField(text, { text = it }, "Testimonial", singleLine = false, maxLines = 6)
                 error?.let { Text(it, Modifier.padding(top = Space.xs), color = LocalPalette.current.error, style = MaterialTheme.typography.bodySmall) }

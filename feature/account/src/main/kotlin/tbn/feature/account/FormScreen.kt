@@ -3,12 +3,8 @@ package tbn.feature.account
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.UnfoldMore
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.launch
 import tbn.core.Field
@@ -76,11 +72,12 @@ fun FormScreen(title: String, load: suspend () -> List<Field>, save: suspend (Ma
             list == null -> LoadingState()
             else -> Column(
                 Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())
-                    .padding(start = Space.lg, end = Space.lg, top = Space.xs, bottom = Space.lg + LocalBottomInset.current),
+                    .padding(start = Space.lg, end = Space.lg, bottom = Space.lg + LocalBottomInset.current),
             ) {
                 Notice(e, error = true)
                 Notice(if (saved) "Saved" else null) { saved = false }
                 val (texts, selects) = list.filter { it.editable }.partition { it.options.isEmpty() }
+                if (texts.isNotEmpty()) SectionHeader("Details")
                 if (texts.isNotEmpty()) Group {
                     texts.forEachIndexed { i, f ->
                         if (i > 0) Divider()
@@ -116,27 +113,20 @@ private fun Field.cleanLabel() = label.trimEnd(':').replace(labelNote, "")
 @Composable
 private fun Input(f: Field, value: String, onChange: (String) -> Unit) {
     CompactField(
-        value, onChange, if (f.secret) "Unchanged" else "", Modifier.fillMaxWidth().padding(horizontal = Space.sm, vertical = Space.xs),
+        value, onChange, if (f.secret) "Unchanged" else "Not set", Modifier.fillMaxWidth(),
         label = f.cleanLabel(), singleLine = !f.multiline, maxLines = if (f.multiline) 10 else 1,
-        secret = f.secret,
+        secret = f.secret, boxed = false,
     )
 }
 
 @Composable
 private fun Select(f: Field, value: String, onChange: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    val p = LocalPalette.current
-    Box {
-        ListRow(f.cleanLabel(), { open = true }, value = f.options.firstOrNull { it.first == value }?.second ?: value, trailing = {
-            Icon(Icons.Rounded.UnfoldMore, null, Modifier.padding(start = Space.xs), tint = p.textSecondary)
+    ListRow(f.cleanLabel(), { open = true }, value = f.options.firstOrNull { it.first == value }?.second ?: value, end = RowEnd.Push)
+    if (open) TbnDialog(f.cleanLabel(), { open = false }) {
+        ChoiceList(f.options, value, {
+            onChange(it)
+            open = false
         })
-        CompactMenu(open, { open = false }) {
-            f.options.forEach { (v, label) ->
-                MenuItem(label, null, {
-                    onChange(v)
-                    open = false
-                }, selected = v == value)
-            }
-        }
     }
 }

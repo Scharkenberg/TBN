@@ -45,10 +45,13 @@ import tbn.core.Video
 import tbn.core.VideoDetails
 import tbn.core.VideoFilter
 import tbn.core.Videos
+import tbn.core.stored
+import tbn.core.videoFilterOf
 import tbn.design.*
 
-class VideosViewModel(private val videos: Videos) : ViewModel() {
-    val filter = MutableStateFlow(VideoFilter())
+/** [stored] keeps the order, visited and age choices (not the keyword) over restarts. */
+class VideosViewModel(private val videos: Videos, private val stored: UiPrefs.Text) : ViewModel() {
+    val filter = MutableStateFlow(videoFilterOf(stored.value))
     val pager = Pager(viewModelScope, 30, Video::uid, { videos.search(filter.value) }, videos::cards)
     val playing = MutableStateFlow<Video?>(null)
     val source = MutableStateFlow<String?>(null)
@@ -66,6 +69,7 @@ class VideosViewModel(private val videos: Videos) : ViewModel() {
 
     fun search(f: VideoFilter) {
         filter.value = f
+        stored.set(f.stored())
         pager.items.value = null
         pager.refresh()
     }
@@ -103,7 +107,8 @@ class VideosViewModel(private val videos: Videos) : ViewModel() {
 
 @Composable
 fun VideosScreen(videos: Videos, mediaSources: (Boolean) -> MediaSource.Factory, onOpenProfile: (String) -> Unit) {
-    val vm = viewModel { VideosViewModel(videos) }
+    val stored = LocalUiPrefs.current.videoFilter
+    val vm = viewModel { VideosViewModel(videos, stored) }
     val items by vm.pager.items.collectAsStateWithLifecycle()
     val error by vm.pager.error.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()

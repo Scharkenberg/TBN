@@ -14,6 +14,7 @@ import tbn.core.SiteError
 import tbn.core.locationModes
 
 private const val SETTINGS_PAGE = "en/edit-profile/reglages"
+private const val EDIT_PAGE = "en/edit-profile"
 private const val COOKIES = "cookies.txt"
 private const val UID = "uid"
 
@@ -101,7 +102,7 @@ class Site(private val dir: File, cacheDir: File) : Account {
         if (!resume()) throw SiteError("Sign-in failed")
     }
 
-    override suspend fun profileForm() = readForm(session.get("en/edit-profile"), "#inscription_form")
+    override suspend fun profileForm() = readForm(session.get(EDIT_PAGE), "#inscription_form")
 
     override suspend fun saveProfile(values: Map<String, String>) {
         val keys = listOf(
@@ -161,7 +162,18 @@ class Site(private val dir: File, cacheDir: File) : Account {
         setBodyClass("discretMode", on)
     }
 
-    override suspend fun toggleHideAge(): String = session.post("actions.php", "action" to "switch_hideAge").done().str("show_age_message")
+    override suspend fun premium(): Boolean = "user_is_premium" in currentBodyClasses()
+
+    override suspend fun ageShown(): Boolean = withContext(Dispatchers.Default) {
+        Jsoup.parse(session.get(EDIT_PAGE)).selectFirst("#inscription_form .line.birthyear").need("Age").hasClass("show_age")
+    }
+
+    /** The site only flips the setting, so the current state is read first and the answer checked. */
+    override suspend fun setAgeShown(show: Boolean) {
+        if (ageShown() == show) return
+        val shown = session.post("actions.php", "action" to "switch_hideAge").done().str("show_age") == "1"
+        if (shown != show) throw SiteError("Not accepted")
+    }
 
     override suspend fun locationDisplay(): String =
         Jsoup.parse(session.get("version5/popins/mapSelfDisplaySetting.php")).selectFirst(".map_display_option.selected").need("Location setting")

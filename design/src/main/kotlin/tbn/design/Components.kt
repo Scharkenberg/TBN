@@ -26,6 +26,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Diamond
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,6 +46,7 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
@@ -93,9 +96,7 @@ import tbn.core.Presence
 fun StatusDot(presence: Presence, modifier: Modifier = Modifier, size: Dp = 9.dp) {
     val p = LocalPalette.current
     Canvas(modifier.size(size).clearAndSetSemantics { contentDescription = presence.label() }) {
-        // Active today is a ring, so it differs from online by shape as well as colour.
-        if (presence == Presence.Recent) drawCircle(presence.color(p), size.toPx() / 2 * 0.86f, style = Stroke(this.size.minDimension * 0.28f))
-        else drawCircle(presence.color(p))
+        drawCircle(presence.color(p))
     }
 }
 
@@ -104,6 +105,20 @@ fun Presence.color(p: Palette) = when (this) {
     Presence.Recent -> p.recent
     Presence.Offline -> p.offline
 }
+
+/** The premium mark: a white diamond on an accent disc, a badge like the verified seal. */
+@Composable
+fun PremiumBadge(size: Dp = IconSize.xs, modifier: Modifier = Modifier) = Box(
+    modifier.size(size).background(LocalPalette.current.accent, CircleShape),
+    contentAlignment = Alignment.Center,
+) { Icon(Icons.Rounded.Diamond, "Premium", Modifier.size(size * 0.62f), tint = Color.White) }
+
+/** The verified seal on a photo: white on a dark disc, so it reads on light and dark images alike. */
+@Composable
+fun VerifiedBadge(size: Dp = IconSize.xs, modifier: Modifier = Modifier) = Box(
+    modifier.size(size).background(Color.Black.copy(alpha = 0.35f), CircleShape),
+    contentAlignment = Alignment.Center,
+) { Icon(Icons.Rounded.Verified, "Verified", Modifier.size(size * 0.86f), tint = Color.White) }
 
 /** Hidden when offline. */
 @Composable
@@ -202,6 +217,7 @@ fun TopBar(
 /**
  * The one text field. [value]/[onValueChange] as usual; the field keeps its own editing state and follows outside changes
  * (a reset, a restored draft). [secret] masks the text; [onAction] runs on the keyboard's action key.
+ * [boxed] false draws it as a row of a card (forms): no box of its own, label in the accent while focused.
  */
 @Composable
 fun CompactField(
@@ -217,6 +233,7 @@ fun CompactField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     secret: Boolean = false,
     onAction: (() -> Unit)? = null,
+    boxed: Boolean = true,
 ) {
     val p = LocalPalette.current
     var focused by remember { mutableStateOf(false) }
@@ -230,11 +247,12 @@ fun CompactField(
     val action = onAction?.let { a -> KeyboardActionHandler { a() } }
     val decorator = TextFieldDecorator { inner ->
         Row(
-            Modifier
+            if (boxed) Modifier
                 .heightIn(min = RowHeight.compact)
                 .background(p.surface3, CardShape)
                 .border(Hairline, if (focused) p.accent else p.border, CardShape)
-                .padding(start = 10.dp, end = if (trailing != null) 0.dp else 10.dp),
+                .padding(start = 10.dp, end = if (trailing != null) 0.dp else 10.dp)
+            else Modifier.heightIn(min = RowHeight.list).padding(horizontal = Space.row),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (leading != null) {
@@ -242,7 +260,7 @@ fun CompactField(
                 Spacer(Modifier.width(Space.md))
             }
             Column(Modifier.weight(1f).padding(vertical = Space.md)) {
-                if (label != null) Text(label, style = MaterialTheme.typography.labelSmall, color = p.textSecondary)
+                if (label != null) Text(label, style = MaterialTheme.typography.labelSmall, color = if (!boxed && focused) p.accent else p.textSecondary)
                 Box {
                     if (state.text.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = p.textSecondary, maxLines = 1)
                     inner()
@@ -360,19 +378,20 @@ fun ListRow(
     stacked: Boolean = false,
     color: Color = Color.Unspecified,
     end: RowEnd = RowEnd.None,
+    lines: Int = 1,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val p = LocalPalette.current
     Row(
         Modifier.fillMaxWidth().heightIn(min = RowHeight.list).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = Space.row),
+            .padding(horizontal = Space.row, vertical = if (lines > 1) Space.sm else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (stacked && value != null) Column(Modifier.weight(1f).padding(vertical = 7.dp)) {
             Text(label, style = MaterialTheme.typography.bodyLarge, color = color)
             Text(value, style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
         } else {
-            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = color, maxLines = lines, overflow = TextOverflow.Ellipsis)
             if (value != null) Text(
                 value, Modifier.padding(start = Space.lg).widthIn(max = 200.dp), style = MaterialTheme.typography.bodyMedium, color = p.textSecondary,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End,
@@ -387,21 +406,55 @@ fun ListRow(
     }
 }
 
-/** One accessibility node: the row is the switch. checked null = still loading. */
+/**
+ * One accessibility node: the row is the switch. checked null = still loading. [premium] puts the diamond after the label;
+ * with [enabled] false the row is dimmed and does not switch.
+ */
 @Composable
-fun ToggleRow(label: String, checked: Boolean?, onChange: (Boolean) -> Unit) {
+fun ToggleRow(label: String, checked: Boolean?, onChange: (Boolean) -> Unit, enabled: Boolean = true, premium: Boolean = false) {
     val haptic = LocalHapticFeedback.current
+    val p = LocalPalette.current
     Row(
         Modifier.fillMaxWidth().heightIn(min = RowHeight.list)
-            .toggleable(checked == true, enabled = checked != null, role = Role.Switch) {
+            .toggleable(checked == true, enabled = enabled && checked != null, role = Role.Switch) {
                 haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                 onChange(it)
             }
+            .alpha(if (enabled) 1f else 0.45f)
             .padding(horizontal = Space.row),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (premium) PremiumBadge(IconSize.sm, Modifier.padding(start = Space.sm))
+        }
         Toggle(checked)
+    }
+}
+
+/**
+ * The one way to pick from a list, in dialogs too: a card of rows like Settings, a check on [selected].
+ * [lines] lets long entries (quick replies) show more than one line.
+ */
+@Composable
+fun <T> ChoiceList(options: List<Pair<T, String>>, selected: T?, onSelect: (T) -> Unit, modifier: Modifier = Modifier, lines: Int = 1) =
+    Choices(options, { it == selected }, onSelect, modifier, lines)
+
+/** [ChoiceList] for several at once: a check on each of [selected]; a tap toggles. */
+@Composable
+fun <T> MultiChoiceList(options: List<Pair<T, String>>, selected: Set<T>, onToggle: (T) -> Unit, modifier: Modifier = Modifier) =
+    Choices(options, { it in selected }, onToggle, modifier, 1)
+
+@Composable
+private fun <T> Choices(options: List<Pair<T, String>>, isSelected: (T) -> Boolean, onClick: (T) -> Unit, modifier: Modifier, lines: Int) {
+    val p = LocalPalette.current
+    Column(modifier.fillMaxWidth().layer(Level.Card)) {
+        options.forEachIndexed { i, (v, label) ->
+            if (i > 0) Divider()
+            ListRow(label, { onClick(v) }, lines = lines, trailing = {
+                if (isSelected(v)) Icon(Icons.Rounded.Check, "Selected", Modifier.padding(start = Space.sm).size(IconSize.md), tint = p.accent)
+            })
+        }
     }
 }
 
@@ -436,17 +489,24 @@ fun TypingDots() {
     }
 }
 
+/** One check for sent, two for read; the marks are centred in whatever size the caller gives. */
 @Composable
-fun Ticks(read: Boolean, modifier: Modifier = Modifier) {
+fun Ticks(read: Boolean, modifier: Modifier = Modifier.size(14.dp, 9.dp)) {
     val color = if (read) LocalPalette.current.accent else LocalPalette.current.textSecondary
-    Canvas(modifier.size(14.dp, 9.dp).clearAndSetSemantics { contentDescription = if (read) "Read" else "Sent" }) {
+    Canvas(modifier.clearAndSetSemantics { contentDescription = if (read) "Read" else "Sent" }) {
         val w = 1.4.dp.toPx()
+        val h = minOf(size.height, 9.dp.toPx())
+        val glyph = h * 0.95f
+        val gap = h * 0.5f
+        val total = if (read) glyph + gap else glyph
+        val x0 = (size.width - total) / 2
+        val y0 = (size.height - h) / 2
         fun check(dx: Float) {
-            drawLine(color, Offset(dx, size.height * 0.55f), Offset(dx + size.height * 0.35f, size.height * 0.9f), w, StrokeCap.Round)
-            drawLine(color, Offset(dx + size.height * 0.35f, size.height * 0.9f), Offset(dx + size.height * 0.95f, size.height * 0.1f), w, StrokeCap.Round)
+            drawLine(color, Offset(x0 + dx, y0 + h * 0.55f), Offset(x0 + dx + h * 0.35f, y0 + h * 0.9f), w, StrokeCap.Round)
+            drawLine(color, Offset(x0 + dx + h * 0.35f, y0 + h * 0.9f), Offset(x0 + dx + glyph, y0 + h * 0.1f), w, StrokeCap.Round)
         }
         check(0f)
-        if (read) check(size.width * 0.32f)
+        if (read) check(gap)
     }
 }
 
@@ -512,7 +572,8 @@ fun Group(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-fun Divider(inset: Dp = Space.row) = HorizontalDivider(Modifier.padding(start = inset), thickness = Hairline, color = LocalPalette.current.border)
+/** Between rows of a card: [inset] from the start (the text, or past an avatar), always [Space.row] from the end. */
+fun Divider(inset: Dp = Space.row) = HorizontalDivider(Modifier.padding(start = inset, end = Space.row), thickness = Hairline, color = LocalPalette.current.border)
 
 /** Title, optional text, optional content, then Cancel and the action at the end; without a body the buttons sit 12 dp under the title. */
 @Composable
@@ -531,7 +592,8 @@ fun TbnDialog(
     DialogFrame(onDismiss, PaddingValues(start = 20.dp, end = Space.lg, top = Space.xl, bottom = Space.md)) {
         Text(title, Modifier.padding(end = Space.md), style = MaterialTheme.typography.titleMedium)
         if (text != null) Text(text, Modifier.padding(top = Space.sm, end = Space.md), style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
-        if (content != null) Column(Modifier.padding(top = Space.lg, end = Space.md), content = content)
+        // The body scrolls inside the dialog, so long lists and fields never push the buttons off screen.
+        if (content != null) Column(Modifier.padding(top = Space.lg, end = Space.md).heightIn(max = 460.dp).verticalScroll(rememberScrollState()), content = content)
         Row(Modifier.fillMaxWidth().padding(top = if (text == null && content == null) Space.md else Space.lg), horizontalArrangement = Arrangement.End) {
             TbnTextButton(onDismiss, color = p.textSecondary) { Text(dismiss) }
             if (confirm != null) TbnTextButton(onConfirm, enabled = confirmEnabled, color = if (destructive) p.error else p.text) {

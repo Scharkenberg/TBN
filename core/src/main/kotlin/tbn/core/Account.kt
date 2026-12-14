@@ -26,8 +26,11 @@ interface Account {
     /** Censored photo variants everywhere. */
     suspend fun discreet(): Boolean
     suspend fun setDiscreet(on: Boolean)
-    /** Premium only; returns the site's message. */
-    suspend fun toggleHideAge(): String
+    /** The account has premium status; some options need it. */
+    suspend fun premium(): Boolean
+    /** Whether the profile shows the age; hiding it needs premium. */
+    suspend fun ageShown(): Boolean
+    suspend fun setAgeShown(show: Boolean)
     suspend fun locationDisplay(): String
     suspend fun setLocationDisplay(mode: String)
     suspend fun updateGeoloc(lat: Double, lng: Double, accuracy: Float): String

@@ -66,7 +66,7 @@ private val LightPlain = Palette(
     background = Color(0xFFF4F4F5), surface1 = Color(0xFFFFFFFF), surface2 = Color(0xFFFAFAFA), surface3 = Color(0xFFFFFFFF),
     border = Color(0xFFD6D6DB), text = Color(0xFF18181B), textSecondary = Color(0xFF52525B),
     accent = Color(0xFF27272A), onAccent = Color.White, accentSoft = Color(0xFFE4E4E7),
-    online = Color(0xFF15803D), recent = Color(0xFFA16207), offline = Color(0xFF71717A), error = Color(0xFFB91C1C),
+    online = Color(0xFF15803D), recent = Color(0xFFF59E0B), offline = Color(0xFF71717A), error = Color(0xFFB91C1C),
     bubbleSelf = Color(0xFFE9E9EC), bubbleOther = Color(0xFFFFFFFF), shadow = 4.dp,
 )
 
@@ -75,7 +75,7 @@ private val LightColorful = Palette(
     background = Color(0xFFF6F5F7), surface1 = Color(0xFFFFFFFF), surface2 = Color(0xFFFBFAFC), surface3 = Color(0xFFFFFFFF),
     border = Color(0xFFD8D4DC), text = Color(0xFF17151A), textSecondary = Color(0xFF57525E),
     accent = Color(0xFFD1193E), onAccent = Color.White, accentSoft = Color(0xFFFCE4EA),
-    online = Color(0xFF16A34A), recent = Color(0xFFA16207), offline = Color(0xFF8B8792), error = Color(0xFFB91C1C),
+    online = Color(0xFF16A34A), recent = Color(0xFFF59E0B), offline = Color(0xFF8B8792), error = Color(0xFFB91C1C),
     bubbleSelf = Color(0xFFFBE1E7), bubbleOther = Color(0xFFFFFFFF), shadow = 4.dp,
 )
 
@@ -84,7 +84,7 @@ private val LightSolarized = Palette(
     background = Color(0xFFEEE8D5), surface1 = Color(0xFFFDF6E3), surface2 = Color(0xFFF7F0DC), surface3 = Color(0xFFFDF6E3),
     border = Color(0xFFD3C9AE), text = Color(0xFF073642), textSecondary = Color(0xFF4F6369),
     accent = Color(0xFFB42825), onAccent = Color(0xFFFDF6E3), accentSoft = Color(0xFFF5DDD0),
-    online = Color(0xFF5F6E00), recent = Color(0xFF8A6800), offline = Color(0xFF66736F), error = Color(0xFFB42825),
+    online = Color(0xFF5F6E00), recent = Color(0xFFD9A400), offline = Color(0xFF66736F), error = Color(0xFFB42825),
     bubbleSelf = Color(0xFFF3E3C3), bubbleOther = Color(0xFFFDF6E3), shadow = 3.dp,
 )
 
@@ -215,6 +215,17 @@ class UiPrefs(context: Context) {
         }
     }
 
+    /** A persisted line of text (an encoded filter). */
+    inner class Text(private val key: String) {
+        var value by mutableStateOf(prefs.getString(key, "")!!)
+            private set
+
+        fun set(v: String) {
+            value = v
+            prefs.edit().putString(key, v).apply()
+        }
+    }
+
     var choice by mutableStateOf(ThemeChoice.valueOf(prefs.getString(THEME, ThemeChoice.System.name)!!))
         private set
 
@@ -231,6 +242,10 @@ class UiPrefs(context: Context) {
     val colorblind = Flag("colorblind", false)
     /** Live messages kept running in the background. */
     val live = Flag("live", false)
+    /** Members (and so map) filter, videos filter and the chats' unread-only switch, kept over restarts. */
+    val memberFilter = Text("member_filter")
+    val videoFilter = Text("video_filter")
+    val unreadOnly = Flag("chats_unread_only", false)
     /** The notification permission was asked for once. */
     val askedNotifications = Flag("asked_notifications", false)
 }
@@ -245,7 +260,7 @@ fun TbnTheme(prefs: UiPrefs, content: @Composable () -> Unit) {
     val base = palette(concrete(prefs.choice, systemDark, oled))
     val p = if (!prefs.colorblind.on) base else base.copy(
         online = if (base.dark) Color(0xFF60A5FA) else Color(0xFF1D4ED8),
-        recent = if (base.dark) Color(0xFFFB923C) else Color(0xFFC2410C),
+        recent = if (base.dark) Color(0xFFFB923C) else Color(0xFFF97316),
     )
     val view = LocalView.current
     SideEffect {

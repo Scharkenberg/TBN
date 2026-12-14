@@ -185,7 +185,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     val locationPrefs = remember { LocationPrefs(context) }
     val navHidden = remember { mutableIntStateOf(0) }
     // The map follows the Members filter: one filter, one sheet.
-    val membersVm = viewModel { MembersViewModel(site.members) }
+    val membersVm = viewModel { MembersViewModel(site.members, app.uiPrefs.memberFilter) }
     val memberFilter by membersVm.filter.collectAsState()
     var mapFilters by remember { mutableStateOf(false) }
     val openProfile = { uid: String -> profile = uid }

@@ -56,7 +56,9 @@ private suspend fun run(site: Site, cmd: String, rest: List<String>, dir: File) 
         }
         "members" -> {
             val uids = site.members.search(MemberFilter())
-            println("${uids.size} uids; online: ${site.members.search(MemberFilter(mode = MemberMode.Online)).size}")
+            val online = site.members.search(MemberFilter(mode = MemberMode.Online))
+            println("${uids.size} uids; online: ${online.size}; presence of 8 per hundred online: " +
+                online.chunked(100).map { c -> site.members.cards(c.take(8)).joinToString("") { it.presence.ordinal.toString() } }.joinToString(" ") + " (" + tbn.core.Presence.entries.joinToString { "${it.ordinal}=${it.name}" } + ")")
             site.members.cards(uids.take(40)).forEach { println("${it.uid} ${it.name} ${it.age} ${it.city} ${it.presence} ${it.pumping} | ${it.lastSeen}") }
         }
         "map" -> {
@@ -85,6 +87,7 @@ private suspend fun run(site: Site, cmd: String, rest: List<String>, dir: File) 
             site.profileForm().forEach { println("profile ${it.name} [${it.label}] options=${it.options.size}") }
             site.settingsForm().forEach { println("settings ${it.name} [${it.label}] = ${it.value} options=${it.options.size}") }
             println("available now: ${site.availableNow()}, invisible: ${site.invisible()}, location display: ${site.locationDisplay()}")
+            println("premium: ${site.premium()}, age shown: ${site.ageShown()}")
         }
         "save" -> {
             File(dir, rest[1]).writeText(s.get(rest[0]))

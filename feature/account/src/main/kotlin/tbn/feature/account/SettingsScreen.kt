@@ -7,9 +7,6 @@ import android.net.Uri
 import android.text.format.Formatter
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -65,8 +62,9 @@ fun SettingsScreen(
     var available by remember { mutableStateOf<Boolean?>(null) }
     var invisible by remember { mutableStateOf<Boolean?>(null) }
     var discreet by remember { mutableStateOf<Boolean?>(null) }
+    var premium by remember { mutableStateOf(false) }
+    var ageShown by remember { mutableStateOf<Boolean?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    var notice by remember { mutableStateOf<String?>(null) }
     var signOut by remember { mutableStateOf(false) }
     fun run(onFail: () -> Unit = {}, block: suspend () -> Unit) = scope.launch {
         error = null
@@ -85,20 +83,21 @@ fun SettingsScreen(
             available = account.availableNow()
             invisible = account.invisible()
             discreet = account.discreet()
+            premium = account.premium()
         }
+        run { ageShown = account.ageShown() }
     }
     Column(Modifier.fillMaxSize()) {
         TopBar("Settings")
         Notice(error, error = true)
-        Notice(notice) { notice = null }
         Body {
             SectionHeader("Status")
             Group {
-                ToggleRow("Available now", available) { v -> set(v, { available = it }, account::setAvailableNow) }
+                ToggleRow("Available now", available, { v -> set(v, { available = it }, account::setAvailableNow) })
                 Divider()
-                ToggleRow("Invisible", invisible) { v -> set(v, { invisible = it }, account::setInvisible) }
+                ToggleRow("Invisible", invisible, { v -> set(v, { invisible = it }, account::setInvisible) })
                 Divider()
-                ToggleRow("Discreet mode", discreet) { v -> set(v, { discreet = it }, account::setDiscreet) }
+                ToggleRow("Discreet mode", discreet, { v -> set(v, { discreet = it }, account::setDiscreet) })
             }
             SectionHeader("Profile")
             Group {
@@ -110,7 +109,8 @@ fun SettingsScreen(
                 Divider()
                 ListRow("Location", { page = Page.Location }, end = RowEnd.Push)
                 Divider()
-                ListRow("Show or hide my age", { run { notice = account.toggleHideAge() } }, value = "Premium")
+                // Hiding the age is a premium option: without premium the switch shows the state and stays put.
+                ToggleRow("Show my age", ageShown, { v -> set(v, { ageShown = it }, account::setAgeShown) }, enabled = premium, premium = true)
             }
             SectionHeader("People")
             Group {
@@ -174,12 +174,7 @@ private fun ThemeScreen(onBack: () -> Unit) {
         TopBar("Theme", onBack)
         Body {
             SectionHeader("Theme")
-            Group {
-                ThemeChoice.entries.forEachIndexed { i, c ->
-                    if (i > 0) Divider()
-                    ListRow(c.label, { prefs.choose(c) }, trailing = { if (prefs.choice == c) Icon(Icons.Rounded.Check, "Selected", tint = p.accent) })
-                }
-            }
+            ChoiceList(ThemeChoice.entries.map { it to it.label }, prefs.choice, prefs::choose)
         }
     }
 }
@@ -196,24 +191,31 @@ private fun DeleteAccountScreen(account: Account, onBack: () -> Unit, onDeleted:
         TopBar("Delete account", onBack, loading = busy)
         Notice(error, error = true)
         Body {
-            Column(Modifier.padding(top = Space.lg), verticalArrangement = Arrangement.spacedBy(Space.md)) {
-                Text("Your profile, media and messages are removed from the site. Your email cannot sign up again for 30 days.", style = MaterialTheme.typography.bodyMedium)
-                CompactField(reason, { reason = it }, "Reason (optional)", Modifier.fillMaxWidth(), singleLine = false, maxLines = 5)
-                CompactField(typed, { typed = it }, "Type DELETE", Modifier.fillMaxWidth())
-                TbnTextButton({
-                    busy = true
-                    error = null
-                    scope.launch {
-                        try {
-                            attempt({ error = it }) {
-                                account.deleteAccount(reason.trim())
-                                onDeleted()
+            SectionHeader("Your profile, media and messages are removed from the site. Your email cannot sign up again for 30 days.")
+            Group {
+                CompactField(reason, { reason = it }, "Optional", Modifier.fillMaxWidth(), label = "Reason", singleLine = false, maxLines = 5, boxed = false)
+                Divider()
+                CompactField(typed, { typed = it }, "DELETE", Modifier.fillMaxWidth(), label = "Type DELETE to confirm", boxed = false)
+            }
+            Spacer(Modifier.height(Space.xl))
+            val ready = typed.trim() == "DELETE" && !busy
+            Group {
+                ListRow("Delete account", if (!ready) null else {
+                    {
+                        busy = true
+                        error = null
+                        scope.launch {
+                            try {
+                                attempt({ error = it }) {
+                                    account.deleteAccount(reason.trim())
+                                    onDeleted()
+                                }
+                            } finally {
+                                busy = false
                             }
-                        } finally {
-                            busy = false
                         }
                     }
-                }, Modifier.fillMaxWidth(), enabled = typed.trim() == "DELETE" && !busy, color = p.error) { Text("Delete account") }
+                }, color = if (ready) p.error else p.textSecondary)
             }
         }
     }

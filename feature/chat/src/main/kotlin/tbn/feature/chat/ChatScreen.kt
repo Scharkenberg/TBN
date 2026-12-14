@@ -109,7 +109,8 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
     val error by vm.error.collectAsStateWithLifecycle()
     val p = LocalPalette.current
     var query by rememberSaveable { mutableStateOf("") }
-    var unreadOnly by rememberSaveable { mutableStateOf(false) }
+    val prefs = LocalUiPrefs.current
+    val unreadOnly = prefs.unreadOnly.on
     var archiving by remember { mutableStateOf<ConversationEntity?>(null) }
     val list = remember(items, query, unreadOnly) {
         items?.filter { (query.isBlank() || it.c.name.contains(query.trim(), ignoreCase = true)) && (!unreadOnly || it.c.unread > 0) }
@@ -122,7 +123,7 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
                     query, { query = it }, "Search", Modifier.weight(1f), leading = Icons.Rounded.Search,
                     trailing = { if (query.isNotEmpty()) IconAction(Icons.Rounded.Close, "Clear", { query = "" }) },
                 )
-                IconAction(Icons.Rounded.MarkChatUnread, if (unreadOnly) "All" else "Unread", { unreadOnly = !unreadOnly }, tint = if (unreadOnly) p.accent else p.textSecondary)
+                IconAction(Icons.Rounded.MarkChatUnread, if (unreadOnly) "All" else "Unread", { prefs.unreadOnly.set(!unreadOnly) }, tint = if (unreadOnly) p.accent else p.textSecondary)
             }
         }
         // One spinner: the pull indicator over a list, the page spinner when there is none.
@@ -186,7 +187,7 @@ private fun ConversationRow(c: ConversationEntity, time: String, onOpen: () -> U
                 }
                 Spacer(Modifier.height(Space.xxs))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (c.lastFromMe) Ticks(c.lastRead, Modifier.padding(end = Space.xs))
+                    if (c.lastFromMe) Ticks(c.lastRead, Modifier.padding(end = Space.xs).size(14.dp, 9.dp))
                     if (c.flash) Icon(Icons.Rounded.Bolt, null, Modifier.padding(end = Space.xxs).size(15.dp), tint = p.accent)
                     Text(
                         c.preview, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,

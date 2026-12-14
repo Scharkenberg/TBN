@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Two balloons (TB): the site's red and white. 108 dp adaptive canvas, glyph inside the 66 dp safe zone. -->
+<!-- Two balloons (TB): the site's red and white. 108 dp adaptive canvas, glyph inside the 66 dp safe zone.
+     Each balloon is one closed outline (round top, teardrop bottom, knot), and the right one's red rim, drawn
+     under its fill, parts it from the left only outside its edge. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
     <group>
-        <path android:fillColor="#FFFFFF" android:pathData="M45,31 a13,16 0 1,1 0,32 a13,16 0 1,1 0,-32 z M42,66 L45,62.5 L48,66 z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M45,31 C52.18,31 58,38.16 58,47 C58,55.8 49.55,61.72 46.2,63 L47.5,66 L42.5,66 L43.8,63 C40.45,61.72 32,55.8 32,47 C32,38.16 37.82,31 45,31 Z" />
         <path android:strokeColor="#FFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:pathData="M45,66 q-3,7 1,14" />
-        <path android:fillColor="#FFFFFF" android:strokeColor="#B70300" android:strokeWidth="3" android:pathData="M64,37 a12,15 0 1,1 0,30 a12,15 0 1,1 0,-30 z M61,70 L64,66.5 L67,70 z" />
+        <path android:strokeColor="#B70300" android:strokeWidth="4.5" android:strokeLineJoin="round" android:pathData="M64,37 C70.63,37 76,43.72 76,52 C76,60.25 68.2,65.8 65.2,67 L66.5,70 L61.5,70 L62.8,67 C59.8,65.8 52,60.25 52,52 C52,43.72 57.37,37 64,37 Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M64,37 C70.63,37 76,43.72 76,52 C76,60.25 68.2,65.8 65.2,67 L66.5,70 L61.5,70 L62.8,67 C59.8,65.8 52,60.25 52,52 C52,43.72 57.37,37 64,37 Z" />
         <path android:strokeColor="#FFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:pathData="M64,70 q3,6 -1,12" />
     </group>
 </vector>

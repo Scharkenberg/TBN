@@ -7,7 +7,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -51,14 +50,20 @@ import kotlinx.coroutines.launch
 import tbn.core.Member
 import tbn.core.MemberFilter
 import tbn.core.MemberMode
+import tbn.core.memberFilterOf
+import tbn.core.stored
 import tbn.core.Members
 import tbn.core.Photo
 import tbn.core.Presence
 import tbn.design.*
 
-class MembersViewModel(private val members: Members) : ViewModel() {
-    val filter = MutableStateFlow(MemberFilter())
-    val pager = Pager(viewModelScope, 40, Member::uid, { members.search(filter.value) }, members::cards)
+/** [stored] keeps the filter (not the keyword) over restarts; the map follows the same filter. */
+class MembersViewModel(private val members: Members, private val stored: UiPrefs.Text) : ViewModel() {
+    val filter = MutableStateFlow(memberFilterOf(stored.value))
+    // Online means online now: the site's list carries a few members active earlier today, shown by the other modes.
+    val pager = Pager(viewModelScope, 40, Member::uid, { members.search(filter.value) }, { uids ->
+        members.cards(uids).let { c -> if (filter.value.mode == MemberMode.Online) c.filter { it.presence == Presence.Online } else c }
+    })
     val photos = MutableStateFlow<Map<String, List<Photo>>>(emptyMap())
 
     init {
@@ -72,6 +77,7 @@ class MembersViewModel(private val members: Members) : ViewModel() {
     fun apply(f: MemberFilter) {
         if (f == filter.value) return
         filter.value = f
+        stored.set(f.stored())
         pager.items.value = null
         pager.refresh()
     }
@@ -92,7 +98,8 @@ class MembersViewModel(private val members: Members) : ViewModel() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MembersScreen(members: Members, onOpen: (String) -> Unit, onMessage: (String) -> Unit, showFavorites: Int) {
-    val vm = viewModel { MembersViewModel(members) }
+    val stored = LocalUiPrefs.current.memberFilter
+    val vm = viewModel { MembersViewModel(members, stored) }
     val items by vm.pager.items.collectAsStateWithLifecycle()
     val loading by vm.pager.loading.collectAsStateWithLifecycle()
     val error by vm.pager.error.collectAsStateWithLifecycle()
@@ -239,7 +246,8 @@ private fun MemberTile(m: Member, onClick: () -> Unit) {
         )
         Row(Modifier.align(Alignment.BottomStart).padding(horizontal = Space.sm, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             if (m.presence != Presence.Offline) {
-                PresenceBadge(m.presence, size = 7.dp, ring = Color.Transparent)
+                // A white rim makes the dot a badge on any photo.
+                PresenceBadge(m.presence, size = 7.dp, ring = Color.White)
                 Spacer(Modifier.width(Space.xs))
             }
             Text(m.name, Modifier.weight(1f, false), style = MaterialTheme.typography.labelLarge, color = p.onMedia, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -247,9 +255,9 @@ private fun MemberTile(m: Member, onClick: () -> Unit) {
             Text(m.age, style = MaterialTheme.typography.labelMedium, color = p.onMedia.copy(alpha = 0.75f))
         }
         Badge(m, Modifier.align(Alignment.TopStart).padding(Space.xs))
-        if (m.premium || m.certified) Row(Modifier.align(Alignment.TopEnd).padding(Space.xs)) {
-            if (m.certified) Icon(Icons.Rounded.Verified, null, Modifier.size(IconSize.xs), tint = p.onMedia)
-            if (m.premium) Icon(Icons.Rounded.WorkspacePremium, null, Modifier.size(IconSize.xs), tint = p.recent)
+        if (m.premium || m.certified) Row(Modifier.align(Alignment.TopEnd).padding(Space.xs), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            if (m.certified) VerifiedBadge()
+            if (m.premium) PremiumBadge()
         }
     }
 }
@@ -273,7 +281,8 @@ private fun MemberRow(m: Member, onClick: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     NameAge(m.name, m.age, Modifier.weight(1f, false))
-                    if (m.certified) Icon(Icons.Rounded.Verified, null, Modifier.padding(start = Space.xs).size(IconSize.xs), tint = p.online)
+                    if (m.certified) Icon(Icons.Rounded.Verified, "Verified", Modifier.padding(start = Space.xs).size(IconSize.xs), tint = p.online)
+                    if (m.premium) PremiumBadge(modifier = Modifier.padding(start = Space.xxs))
                     Badge(m, Modifier.padding(start = Space.sm))
                 }
                 Text(
@@ -349,26 +358,21 @@ fun MemberFilterSheet(filter: MemberFilter, onApply: (MemberFilter) -> Unit, onD
                 }, tint = p.accent)
             }
             Group {
-                CompactField(f.city, { f = f.copy(city = it) }, "City, or blank for nearby", Modifier.fillMaxWidth().padding(Space.sm))
+                CompactField(f.city, { f = f.copy(city = it) }, "Nearby", Modifier.fillMaxWidth(), label = "City", boxed = false)
                 Divider()
-                CompactField(f.username, { f = f.copy(username = it) }, "Username", Modifier.fillMaxWidth().padding(Space.sm))
+                CompactField(f.username, { f = f.copy(username = it) }, "Anyone", Modifier.fillMaxWidth(), label = "Username", boxed = false)
             }
             SectionHeader("Age ${ages.start.toInt()}–${ages.endInclusive.toInt()}${if (ages.endInclusive >= 99f) "+" else ""}")
             Group { TbnSlider(listOf(ages.start, ages.endInclusive), { ages = it[0]..it[1] }, 18f..99f, Modifier.padding(horizontal = Space.md)) }
             SectionHeader("Looking for")
-            Group {
-                lookingFor.forEachIndexed { i, (v, l) ->
-                    if (i > 0) Divider()
-                    CheckRow(l, v in f.pumping || f.pumping.isEmpty()) { f = f.copy(pumping = toggle(f.pumping, v, lookingFor.map { it.first })) }
-                }
-            }
+            // Empty means all: every row checked.
+            MultiChoiceList(lookingFor, f.pumping.ifEmpty { lookingFor.map { it.first }.toSet() }, { v ->
+                f = f.copy(pumping = toggle(f.pumping, v, lookingFor.map { it.first }))
+            })
             SectionHeader("Mobility")
-            Group {
-                mobilities.forEachIndexed { i, (v, l) ->
-                    if (i > 0) Divider()
-                    CheckRow(l, v in f.mobility || f.mobility.isEmpty()) { f = f.copy(mobility = toggle(f.mobility, v, mobilities.map { it.first })) }
-                }
-            }
+            MultiChoiceList(mobilities, f.mobility.ifEmpty { mobilities.map { it.first }.toSet() }, { v ->
+                f = f.copy(mobility = toggle(f.mobility, v, mobilities.map { it.first }))
+            })
         }
     }
 }
@@ -380,14 +384,3 @@ private fun toggle(set: Set<String>, v: String, all: List<String>): Set<String> 
     return if (next.isEmpty() || next.size == all.size) emptySet() else next
 }
 
-@Composable
-private fun CheckRow(label: String, checked: Boolean, onClick: () -> Unit) {
-    val p = LocalPalette.current
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 44.dp).selectable(checked, role = Role.Checkbox, onClick = onClick).padding(horizontal = Space.row),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        if (checked) Icon(Icons.Rounded.Check, null, Modifier.size(IconSize.md), tint = p.accent)
-    }
-}
