@@ -9,6 +9,14 @@ import tbn.design.TbnTextButton
 import tbn.design.Progress
 import tbn.design.Pushed
 import androidx.compose.material.icons.rounded.MarkChatUnread
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.automirrored.rounded.Notes
+import tbn.core.reactions
+import tbn.design.hhmm
+import tbn.design.dateTime
 import tbn.core.Profiles
 import tbn.design.ReportDialog
 import androidx.compose.material.icons.rounded.MoreVert
@@ -201,13 +209,7 @@ fun ChatScreen(
     }
 }
 
-private var listFormat: java.text.DateFormat? = null
-
-/** One formatter for the conversation list (the 12/24 h setting is read once per process). */
-private fun Context.time(t: Long) = (listFormat ?: DateFormat.getTimeFormat(this).also { listFormat = it }).format(t).replace(' ', ' ')
-
-private fun Context.fullTime(t: Long) =
-    DateUtils.formatDateTime(this, t, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_SHOW_TIME)
+private fun Context.fullTime(t: Long) = dateTime(this, t)
 
 private fun dayOf(t: Long) = ((t + java.util.TimeZone.getDefault().getOffset(t)) / 86_400_000L).toInt()
 
@@ -219,7 +221,7 @@ private fun Context.dayLabel(t: Long): String = when (dayOf(System.currentTimeMi
 }
 
 private fun Context.listTime(t: Long): String = when (dayOf(System.currentTimeMillis()) - dayOf(t)) {
-    0 -> time(t)
+    0 -> hhmm(t)
     in 1..6 -> DateUtils.formatDateTime(this, t, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY)
     else -> DateUtils.formatDateTime(this, t, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NUMERIC_DATE)
 }
@@ -271,7 +273,7 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
                                         contentDescription = listOf(
                                             c.name, c.age, if (c.online) "online" else "",
                                             if (c.unread > 0) "${c.unread} unread" else "",
-                                            if (c.lastFromMe) "you: " + c.preview + if (c.lastRead) ", read" else ", sent" else c.preview,
+                                            (if (c.flash) "flash: " else "") + if (c.lastFromMe) "you: " + c.preview + if (c.lastRead) ", read" else ", sent" else c.preview,
                                         ).filter { it.isNotEmpty() }.joinToString(", ")
                                     },
                                 verticalAlignment = Alignment.CenterVertically,
@@ -289,6 +291,7 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
                                     Spacer(Modifier.height(2.dp))
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         if (c.lastFromMe) Ticks(c.lastRead, Modifier.padding(end = Space.xs))
+                                        if (c.flash) Icon(Icons.Rounded.Bolt, null, Modifier.padding(end = Space.xxs).size(15.dp), tint = p.accent)
                                         Text(
                                             c.preview, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
                                             color = if (c.unread > 0) p.text else p.textSecondary,
@@ -320,12 +323,12 @@ private sealed interface ChatRow {
 }
 
 /** Day keys and time strings are computed once per list change, not per bubble recomposition. */
-private fun rows(messages: List<MessageEntity>, me: String, format: java.text.DateFormat): List<ChatRow> {
+private fun rows(messages: List<MessageEntity>, me: String): List<ChatRow> {
     val out = ArrayList<ChatRow>(messages.size + 8)
     val days = IntArray(messages.size) { dayOf(messages[it].date) }
     messages.forEachIndexed { i, m ->
         fun joined(j: Int) = j in messages.indices && messages[j].senderUid == m.senderUid && days[j] == days[i] && kotlin.math.abs(messages[j].date - m.date) < 5 * 60_000
-        out += ChatRow.Msg(m, m.senderUid == me, firstOfGroup = !joined(i + 1), lastOfGroup = !joined(i - 1), time = format.format(m.date).replace('\u202F', ' '))
+        out += ChatRow.Msg(m, m.senderUid == me, firstOfGroup = !joined(i + 1), lastOfGroup = !joined(i - 1), time = hhmm(m.date))
         if (i == messages.lastIndex || days[i + 1] != days[i]) out += ChatRow.Day(m.date)
     }
     return out
@@ -377,6 +380,13 @@ private fun ThreadScreen(
     val haptic = LocalHapticFeedback.current
     var confirm by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var exchanged by remember { mutableStateOf(false) }
+    var predef by remember { mutableStateOf(false) }
+    var recording by remember { mutableStateOf(false) }
+    val translations by vm.translations.collectAsStateWithLifecycle()
+    fun granted(vararg permissions: String) = permissions.any { context.checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED }
+    val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) recording = true else vm.error.value = "Audio messages need the microphone permission" }
+    val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) sendPosition(context, vm) else vm.error.value = "Sharing your position needs the location permission" }
     fun act(done: String, after: () -> Unit = {}, block: suspend () -> Unit) = scope.launch {
         try {
             block()
@@ -394,8 +404,7 @@ private fun ThreadScreen(
             .collect { (last, total) -> if (last != null && total > 0 && last >= total - 5) vm.older() }
     }
     LaunchedEffect(messages.firstOrNull()?.postId) { if (list.firstVisibleItemIndex <= 1) list.animateScrollToItem(0) }
-    val timeFormat = remember { DateFormat.getTimeFormat(context) }
-    val rows = remember(messages) { rows(messages, vm.myUid, timeFormat) }
+    val rows = remember(messages) { rows(messages, vm.myUid) }
     HideNav()
     fun open(m: MessageEntity) {
         if (m.deleted || m.mediaRef.isEmpty() || (m.expiring && m.viewed && m.senderUid != vm.myUid)) return
@@ -419,6 +428,7 @@ private fun ThreadScreen(
             if (c != null) Box {
                 IconAction(Icons.Rounded.MoreVert, "More", { threadMenu = true })
                 CompactMenu(threadMenu, { threadMenu = false }) {
+                    MenuItem("Photos and videos exchanged", Icons.Rounded.PhotoLibrary, { threadMenu = false; exchanged = true })
                     MenuItem("Add to favourites", Icons.Rounded.FavoriteBorder, { threadMenu = false; act("Favourite updated") { profiles.toggleFavorite(c.userUid) } })
                     MenuItem("Block", Icons.Rounded.Block, { threadMenu = false; confirm = "block" })
                     MenuItem("Report", Icons.Rounded.Flag, { threadMenu = false; confirm = "report" })
@@ -474,6 +484,9 @@ private fun ThreadScreen(
                         onReply = { replyTo = r.m; menu = null },
                         onCopy = { scope.launch { clipboard.setClipEntry(ClipEntry(android.content.ClipData.newPlainText("message", r.m.text))) }; menu = null },
                         onDelete = { vm.delete(r.m); menu = null },
+                        onReact = { vm.react(r.m, it); menu = null },
+                        onTranslate = { vm.translate(r.m); menu = null },
+                        translation = translations[r.m.postId],
                         audioSources = mediaSources(true),
                     )
                 }
@@ -503,6 +516,16 @@ private fun ThreadScreen(
                             pickDevice.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                         })
                         MenuItem("Private album", Icons.Rounded.PhotoLibrary, { attach = false; vm.loadAlbum(); picking = true })
+                        MenuItem("Audio message", Icons.Rounded.Mic, {
+                            attach = false
+                            if (granted(android.Manifest.permission.RECORD_AUDIO)) recording = true else askMic.launch(android.Manifest.permission.RECORD_AUDIO)
+                        })
+                        MenuItem("My position", Icons.Rounded.LocationOn, {
+                            attach = false
+                            if (granted(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)) sendPosition(context, vm)
+                            else askLocation.launch(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+                        })
+                        MenuItem("Predefined message", Icons.AutoMirrored.Rounded.Notes, { attach = false; vm.loadPredefined(); predef = true })
                         MenuItem("View once", if (expiring) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, { expiring = !expiring })
                     }
                 }
@@ -528,6 +551,18 @@ private fun ThreadScreen(
         }
     }
     if (picking) AlbumPicker(vm, onDismiss = { picking = false }) { uids -> vm.sendFromAlbum(uids, expiring); picking = false }
+    if (exchanged) ExchangedMedia(messages.filter { it.mediaRef.isNotEmpty() && !it.deleted }, vm.myUid, { exchanged = false }) { exchanged = false; open(it) }
+    if (predef) PredefPicker(vm, { predef = false }) { id ->
+        predef = false
+        scope.launch {
+            try {
+                onText(text + vm.usePredefined(id))
+            } catch (e: Exception) {
+                vm.error.value = e.friendly()
+            }
+        }
+    }
+    if (recording) Recorder({ recording = false }) { file -> recording = false; vm.sendAudio(file) }
     val other = conversation
     when (confirm) {
         "block" -> TbnDialog(
@@ -561,10 +596,15 @@ private fun Bubble(
     onReply: () -> Unit,
     onCopy: () -> Unit,
     onDelete: () -> Unit,
+    onReact: (Int) -> Unit,
+    onTranslate: () -> Unit,
+    translation: String?,
     audioSources: MediaSource.Factory,
 ) {
     val p = LocalPalette.current
     val m = r.m
+    val flash = m.type == "flash"
+    val reacted = m.reacts.split(',').mapNotNull { id -> reactions.firstOrNull { it.first.toString() == id }?.second }
     val big = Radius.lg
     val small = Radius.xs
     val shape = if (r.self) RoundedCornerShape(big, if (r.firstOfGroup) big else small, if (r.lastOfGroup) small else small, big)
@@ -582,7 +622,13 @@ private fun Bubble(
             Column(
                 Modifier
                     .widthIn(max = 290.dp)
-                    .then(if (r.self) Modifier.clip(shape).background(p.bubbleSelf) else Modifier.layer(Level.Card, shape, border = !p.dark))
+                    .then(
+                        when {
+                            flash -> Modifier.clip(shape).background(p.accentSoft).border(1.dp, p.accent.copy(alpha = 0.5f), shape)
+                            r.self -> Modifier.clip(shape).background(p.bubbleSelf)
+                            else -> Modifier.layer(Level.Card, shape, border = !p.dark)
+                        }
+                    )
                     .combinedClickable(onClick = onOpen, onLongClick = onMenu)
                     .padding(horizontal = if (m.photoUrl.isNotEmpty() && !m.deleted) 4.dp else 10.dp, vertical = if (m.photoUrl.isNotEmpty() && !m.deleted) 4.dp else 6.dp)
                     .clearAndSetSemantics {
@@ -590,8 +636,11 @@ private fun Bubble(
                             m.deleted -> "message deleted"
                             m.expiring -> "view-once ${if (m.video) "video" else "photo"}, " + if (m.viewed) "viewed" else "not viewed"
                             m.mediaRef.isNotEmpty() -> if (m.video) "video" else "photo"
+                            m.position.isNotEmpty() -> "shared position"
+                            flash -> "flash, " + m.text
                             else -> m.text
-                        } + ", " + context.fullTime(m.date) + if (r.self) if (m.read) ", read" else ", sent" else ""
+                        } + (if (reacted.isEmpty()) "" else ", reactions " + reacted.joinToString(" ")) +
+                            ", " + context.fullTime(m.date) + if (r.self) if (m.read) ", read" else ", sent" else ""
                     },
             ) {
                 if (m.quote.isNotEmpty() && !m.deleted) Row(Modifier.padding(bottom = 3.dp)) {
@@ -627,6 +676,19 @@ private fun Bubble(
                     }
                 }
                 if (m.audio.isNotEmpty() && !m.deleted) AudioClip(m.audio, audioSources)
+                if (m.position.isNotEmpty() && !m.deleted) Row(
+                    Modifier.clip(RoundedCornerShape(Radius.sm)).clickable {
+                        runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("geo:${m.position}?q=${m.position}"))) }
+                    }.padding(vertical = Space.xxs),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.LocationOn, null, Modifier.size(18.dp), tint = p.accent)
+                    Text("Shared position · open in maps", Modifier.padding(start = Space.xs), style = MaterialTheme.typography.bodyMedium, color = p.accent)
+                }
+                if (flash && !m.deleted) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Bolt, null, Modifier.size(16.dp), tint = p.accent)
+                    Text("Flash", Modifier.padding(start = Space.xxs), style = MaterialTheme.typography.labelMedium, color = p.accent)
+                }
             val body = when {
                     m.deleted -> AnnotatedString("Message deleted", SpanStyle(fontStyle = FontStyle.Italic, color = p.textSecondary))
                     else -> AnnotatedString(m.text)
@@ -635,6 +697,7 @@ private fun Bubble(
                     body + meta, Modifier.padding(horizontal = if (m.photoUrl.isNotEmpty() && !m.deleted) 6.dp else 0.dp),
                     style = MaterialTheme.typography.bodyLarge, color = p.text, inlineContent = ticksContent,
                 )
+                if (translation != null) Text(translation, style = MaterialTheme.typography.bodyMedium, fontStyle = FontStyle.Italic, color = p.textSecondary)
             }
             CompactMenu(menuOpen, onDismissMenu) {
                 Text(
@@ -642,13 +705,133 @@ private fun Bubble(
                     style = MaterialTheme.typography.labelSmall, color = p.textSecondary,
                 )
                 if (!m.deleted) {
+                    Row(Modifier.padding(horizontal = Space.sm)) {
+                        reactions.forEach { (id, emoji) ->
+                            Text(
+                                emoji,
+                                Modifier.clip(CircleShape).background(if (emoji in reacted) p.accentSoft else androidx.compose.ui.graphics.Color.Transparent)
+                                    .clickable(onClickLabel = "React") { onReact(id) }.padding(Space.xs),
+                                fontSize = 20.sp,
+                            )
+                        }
+                    }
                     MenuItem("Reply", Icons.AutoMirrored.Rounded.Reply, onReply)
                     if (m.text.isNotEmpty()) MenuItem("Copy", Icons.Rounded.ContentCopy, onCopy)
+                    if (m.text.isNotEmpty() && translation == null) MenuItem("Translate", Icons.Rounded.Translate, onTranslate)
                     if (r.self) MenuItem("Delete", Icons.Rounded.Delete, onDelete, destructive = true)
                 }
             }
         }
+        if (reacted.isNotEmpty() && !m.deleted) Text(
+            reacted.joinToString(" "),
+            Modifier.padding(horizontal = Space.sm).layer(Level.Card, CircleShape).padding(horizontal = Space.sm, vertical = 1.dp).clearAndSetSemantics {},
+            fontSize = 14.sp,
+        )
     }
+}
+
+/** Media of the loaded conversation, newest first, as the site's "Photos/videos exchanged" list. */
+@Composable
+private fun ExchangedMedia(items: List<MessageEntity>, me: String, onDismiss: () -> Unit, onOpen: (MessageEntity) -> Unit) {
+    val p = LocalPalette.current
+    Dialog(onDismiss) {
+        Column(Modifier.fillMaxWidth().layer(Level.Overlay, RoundedCornerShape(Radius.lg)).padding(10.dp)) {
+            Text("Photos and videos exchanged", Modifier.padding(Space.xs), style = MaterialTheme.typography.titleMedium)
+            if (items.isEmpty()) Text("Nothing exchanged yet", Modifier.padding(Space.lg), color = p.textSecondary)
+            else LazyVerticalGrid(GridCells.Adaptive(88.dp), Modifier.height(380.dp), horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                items(items.size, key = { items[it].postId }) { i ->
+                    val m = items[i]
+                    val hidden = m.expiring && m.senderUid != me
+                    Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(Radius.md)).background(p.media).clickable { onOpen(m) }) {
+                        if (!hidden) AsyncImage(m.photoUrl, if (m.video) "Video" else "Photo", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        if (m.video || hidden) Icon(if (hidden) Icons.Rounded.Timer else Icons.Rounded.PlayArrow, if (hidden) "View once" else null, Modifier.align(Alignment.Center).size(28.dp), tint = p.onMedia)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PredefPicker(vm: ThreadViewModel, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    val items by vm.predefined.collectAsStateWithLifecycle()
+    Dialog(onDismiss) {
+        Column(Modifier.fillMaxWidth().layer(Level.Overlay, RoundedCornerShape(Radius.lg)).padding(vertical = Space.sm)) {
+            Text("Predefined messages", Modifier.padding(horizontal = 14.dp, vertical = Space.sm), style = MaterialTheme.typography.titleMedium)
+            val list = items
+            if (list == null) Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { Progress(Modifier.size(24.dp)) }
+            else if (list.isEmpty()) Text("No predefined messages", Modifier.padding(horizontal = 14.dp, vertical = Space.md), color = LocalPalette.current.textSecondary)
+            else LazyColumn(Modifier.height(360.dp)) { items(list, key = { it.first }) { (id, text) -> MenuItem(text, null, { onPick(id) }) } }
+        }
+    }
+}
+
+/** Platform recorder (AAC in an ADTS stream, up to the site's 5 minutes); the timer runs only while this dialog is open. */
+@Composable
+private fun Recorder(onDismiss: () -> Unit, onSend: (java.io.File) -> Unit) {
+    val context = LocalContext.current
+    val p = LocalPalette.current
+    val file = remember { java.io.File(context.cacheDir, "voice_${System.currentTimeMillis()}.mp3") }
+    var seconds by remember { mutableStateOf(0) }
+    val recorder = remember {
+        runCatching {
+            (if (android.os.Build.VERSION.SDK_INT >= 31) android.media.MediaRecorder(context) else @Suppress("DEPRECATION") android.media.MediaRecorder()).apply {
+                setAudioSource(android.media.MediaRecorder.AudioSource.MIC)
+                setOutputFormat(android.media.MediaRecorder.OutputFormat.AAC_ADTS)
+                setAudioEncoder(android.media.MediaRecorder.AudioEncoder.AAC)
+                setAudioSamplingRate(44_100)
+                setAudioEncodingBitRate(64_000)
+                setMaxDuration(300_000)
+                setOutputFile(file.absolutePath)
+                prepare()
+                start()
+            }
+        }.getOrNull()
+    }
+    var stopped by remember { mutableStateOf(false) }
+    val sent = remember { booleanArrayOf(false) }
+    fun stop(): Boolean {
+        if (stopped) return true
+        stopped = true
+        return runCatching { recorder?.stop() }.isSuccess.also { recorder?.release() }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            stop()
+            if (!sent[0]) file.delete()
+        }
+    }
+    LaunchedEffect(recorder) {
+        while (recorder != null && !stopped && seconds < 300) {
+            kotlinx.coroutines.delay(1_000)
+            seconds++
+        }
+    }
+    TbnDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Audio message", style = MaterialTheme.typography.titleMedium) },
+        text = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Mic, null, tint = if (recorder != null) p.error else p.textSecondary)
+                Text(
+                    if (recorder == null) "The microphone is not available" else formatTime(seconds * 1000L),
+                    Modifier.padding(start = Space.md), style = MaterialTheme.typography.titleMedium,
+                )
+            }
+        },
+        confirmButton = {
+            TbnTextButton({ if (stop()) { sent[0] = true; onSend(file) } else onDismiss() }, enabled = recorder != null && seconds >= 1) { Text("Send") }
+        },
+        dismissButton = { TbnTextButton(onDismiss) { Text("Cancel") } },
+    )
+}
+
+@android.annotation.SuppressLint("MissingPermission")
+private fun sendPosition(context: Context, vm: ThreadViewModel) {
+    val lm = context.getSystemService(android.location.LocationManager::class.java)
+    val l = listOf(android.location.LocationManager.GPS_PROVIDER, android.location.LocationManager.NETWORK_PROVIDER)
+        .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }
+    if (l == null) vm.error.value = "Your position is not known yet" else vm.sendPosition(l.latitude, l.longitude)
 }
 
 @Composable

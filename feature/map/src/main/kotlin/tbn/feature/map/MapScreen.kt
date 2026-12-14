@@ -194,7 +194,7 @@ private fun ringed(src: Bitmap, px: Int, ring: Int): Bitmap {
 private val priority = match(get("icon"), literal(2f), stop(literal("onlineIcon"), literal(0f)), stop(literal("boostedIcon"), literal(0f)), stop(literal("offline24Icon"), literal(1f)))
 
 @Composable
-fun MapScreen(memberMap: MemberMap, canPlace: Boolean, visible: Boolean, onOpen: (String) -> Unit, onPlace: suspend (Double, Double) -> String) {
+fun MapScreen(memberMap: MemberMap, canPlace: Boolean, visible: Boolean, onOpen: (String) -> Unit, onPlace: suspend (Double, Double) -> String, focus: Pair<Double, Double>? = null) {
     // MapLibre needs OpenGL ES 3.0; without it the native renderer crashes the process.
     val gles3 = LocalContext.current.getSystemService(android.app.ActivityManager::class.java).deviceConfigurationInfo.reqGlEsVersion >= 0x30000
     if (!gles3) {
@@ -203,11 +203,11 @@ fun MapScreen(memberMap: MemberMap, canPlace: Boolean, visible: Boolean, onOpen:
         }
         return
     }
-    MapContent(memberMap, canPlace, visible, onOpen, onPlace)
+    MapContent(memberMap, canPlace, visible, onOpen, onPlace, focus)
 }
 
 @Composable
-private fun MapContent(memberMap: MemberMap, canPlace: Boolean, visible: Boolean, onOpen: (String) -> Unit, onPlace: suspend (Double, Double) -> String) {
+private fun MapContent(memberMap: MemberMap, canPlace: Boolean, visible: Boolean, onOpen: (String) -> Unit, onPlace: suspend (Double, Double) -> String, focus: Pair<Double, Double>?) {
     var placing by remember { mutableStateOf<LatLng?>(null) }
     var placed by remember { mutableStateOf<String?>(null) }
     val placeScope = androidx.compose.runtime.rememberCoroutineScope()
@@ -278,6 +278,13 @@ private fun MapContent(memberMap: MemberMap, canPlace: Boolean, visible: Boolean
                 canPlace
             }
         }
+    }
+
+    // A member's position from their profile: fly there once the map has its first camera.
+    LaunchedEffect(focus, center) {
+        val f = focus ?: return@LaunchedEffect
+        if (center == null) return@LaunchedEffect
+        mapView.getMapAsync { it.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(f.first, f.second), 15.0)) }
     }
 
     LaunchedEffect(center, palette) {

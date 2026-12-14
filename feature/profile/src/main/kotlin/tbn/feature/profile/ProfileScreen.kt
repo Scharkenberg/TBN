@@ -19,6 +19,9 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -145,6 +148,17 @@ class ProfileViewModel(private val profiles: Profiles, private val uid: String) 
         notice.value = "Report sent"
     }
 
+    fun deleteComment(c: Comment) = guarded {
+        profiles.deleteComment(c.id, uid)
+        profile.update { it!!.copy(comments = it.comments - c) }
+        notice.value = "Testimonial deleted"
+    }
+
+    /** null: the member hides the position (or it is premium-only on the site). */
+    suspend fun position() = profiles.position(uid)
+
+    suspend fun shareLink() = profiles.shareLink()
+
     suspend fun videoUrl(photo: tbn.core.Photo) = profiles.videoUrl(photo)
 
     val large = MutableStateFlow<Map<String, String>>(emptyMap())
@@ -154,10 +168,17 @@ class ProfileViewModel(private val profiles: Profiles, private val uid: String) 
     }
 }
 
-private enum class Sheet { Flash, Block, Report }
+private enum class Sheet { Flash, Block, Report, DeleteComment }
 
 @Composable
-fun ProfileScreen(profiles: Profiles, uid: String, mediaSources: (Boolean) -> MediaSource.Factory, onBack: () -> Unit, onMessage: (String) -> Unit) {
+fun ProfileScreen(
+    profiles: Profiles,
+    uid: String,
+    mediaSources: (Boolean) -> MediaSource.Factory,
+    onBack: () -> Unit,
+    onMessage: (String) -> Unit,
+    onShowOnMap: (Double, Double) -> Unit,
+) {
     HideNav()
     val vm = viewModel(key = "profile$uid") { ProfileViewModel(profiles, uid) }
     val profile by vm.profile.collectAsStateWithLifecycle()
@@ -169,9 +190,28 @@ fun ProfileScreen(profiles: Profiles, uid: String, mediaSources: (Boolean) -> Me
     var sheet by remember { mutableStateOf<Sheet?>(null) }
     var viewing by remember { mutableStateOf<Int?>(null) }
     val notice by vm.notice.collectAsStateWithLifecycle()
+    var deleting by remember { mutableStateOf<Comment?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    fun showOnMap() = scope.launch {
+        try {
+            vm.position()?.let { (lat, lng) -> onShowOnMap(lat, lng) } ?: run { vm.notice.value = "This member does not show a position" }
+        } catch (e: Exception) {
+            vm.error.value = e.friendly()
+        }
+    }
+    fun share() = scope.launch {
+        try {
+            val link = vm.shareLink()
+            context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, link), null))
+        } catch (e: Exception) {
+            vm.error.value = e.friendly()
+        }
+    }
     Column(Modifier.fillMaxSize().background(p.background)) {
         val pr = profile
         TopBar(pr?.member?.name.orEmpty(), onBack) {
+            if (pr != null && pr.self) IconAction(Icons.Rounded.Share, "Share my profile", { share() })
             if (pr != null && !pr.self) {
                 IconAction(if (pr.member.favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (pr.member.favorite) "Remove favourite" else "Add favourite", vm::toggleFavorite, tint = if (pr.member.favorite) p.accent else p.text)
                 IconAction(Icons.AutoMirrored.Rounded.Chat, "Message", { onMessage(pr.member.uid) })
@@ -179,6 +219,7 @@ fun ProfileScreen(profiles: Profiles, uid: String, mediaSources: (Boolean) -> Me
                     IconAction(Icons.Rounded.MoreVert, "More", { menu = true })
                     CompactMenu(menu, { menu = false }) {
                         MenuItem("Send a flash", Icons.Rounded.Bolt, { menu = false; vm.loadFlashTexts(); sheet = Sheet.Flash })
+                        MenuItem("Position on the map", Icons.Rounded.Place, { menu = false; showOnMap() })
                         MenuItem("Block", Icons.Rounded.Block, { menu = false; sheet = Sheet.Block })
                         MenuItem("Report", Icons.Rounded.Flag, { menu = false; sheet = Sheet.Report }, destructive = true)
                     }
@@ -235,7 +276,7 @@ fun ProfileScreen(profiles: Profiles, uid: String, mediaSources: (Boolean) -> Me
                     if (!pr.self) IconAction(Icons.Rounded.EditNote, "Write a testimonial", { vm.openComment(); writing = true }, tint = p.textSecondary)
                 }
             }
-            items(pr.comments, key = { it.id }) { CommentRow(it) }
+            items(pr.comments, key = { it.id }) { c -> CommentRow(c) { deleting = c; sheet = Sheet.DeleteComment } }
             if (pr.moreComments) item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { IconAction(Icons.Rounded.ExpandMore, "More testimonials", vm::more, tint = p.textSecondary) }
             }
@@ -270,6 +311,13 @@ fun ProfileScreen(profiles: Profiles, uid: String, mediaSources: (Boolean) -> Me
             dismissButton = { TbnTextButton({ sheet = null }) { Text("Cancel") } },
         )
         Sheet.Report -> ReportDialog({ sheet = null }) { type, message, mine -> vm.report(type, message, mine); sheet = null }
+        Sheet.DeleteComment -> TbnDialog(
+            onDismissRequest = { sheet = null },
+            title = { Text("Delete this testimonial?", style = MaterialTheme.typography.titleMedium) },
+            text = { Text("It is removed for good.", style = MaterialTheme.typography.bodyMedium) },
+            confirmButton = { TbnTextButton({ deleting?.let(vm::deleteComment); sheet = null }) { Text("Delete", color = p.error) } },
+            dismissButton = { TbnTextButton({ sheet = null }) { Text("Cancel") } },
+        )
         null -> {}
     }
     if (writing) {
@@ -288,17 +336,18 @@ fun ProfileScreen(profiles: Profiles, uid: String, mediaSources: (Boolean) -> Me
 }
 
 @Composable
-private fun CommentRow(c: Comment) {
+private fun CommentRow(c: Comment, onDelete: () -> Unit) {
     val p = LocalPalette.current
-    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = Space.sm)) {
+    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = if (c.deletable) Space.xxs else 14.dp, top = Space.sm, bottom = Space.sm)) {
         Avatar(c.avatar, null, 36.dp)
-        Column(Modifier.padding(start = 10.dp)) {
+        Column(Modifier.weight(1f).padding(start = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 NameAge(c.name, c.age, Modifier.weight(1f))
                 Text(c.ago, style = MaterialTheme.typography.labelSmall, color = p.textSecondary)
             }
             Text(c.text, style = MaterialTheme.typography.bodyMedium)
         }
+        if (c.deletable) IconAction(Icons.Rounded.Delete, "Delete testimonial", onDelete, tint = p.textSecondary)
     }
 }
 

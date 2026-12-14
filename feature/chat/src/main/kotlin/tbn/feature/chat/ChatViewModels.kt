@@ -138,6 +138,7 @@ class ThreadViewModel(private val chat: Chat, private val albums: Albums, privat
                         "chat_writing" -> showTyping()
                         "chat_read" -> dao.markRead(uid, myUid, e.lastMessageId)
                         "chat_short_read" -> dao.markViewed(e.postId)
+                        "chat_new_react" -> reload()
                         else -> newer()
                     }
                 }.onFailure { error.value = it.friendly() }
@@ -242,6 +243,45 @@ class ThreadViewModel(private val chat: Chat, private val albums: Albums, privat
         val url = chat.mediaUrl(uid, conversation.value!!.userUid, m.core())
         if (m.expiring && m.senderUid != myUid) dao.markViewed(m.postId)
         return url
+    }
+
+    /** Translations are shown, not stored: the site translates on demand too. */
+    val translations = MutableStateFlow<Map<String, String>>(emptyMap())
+    val predefined = MutableStateFlow<List<Pair<String, String>>?>(null)
+
+    /** A reaction already on the message is taken back (react id 0), as the site's selected entry does. */
+    fun react(m: MessageEntity, id: Int) = guarded {
+        val on = m.reacts.split(',').contains("$id")
+        val reacts = chat.react(uid, conversation.value!!.userUid, m.core(), if (on) 0 else id)
+        dao.upsertMessages(listOf(m.copy(reacts = reacts)))
+    }
+
+    fun translate(m: MessageEntity) = guarded {
+        val t = chat.translate(uid, m.core(), m.senderUid == myUid)
+        translations.update { it + (m.postId to t) }
+    }
+
+    fun loadPredefined() {
+        if (predefined.value == null) guarded {
+            predefined.value = try {
+                chat.predefined()
+            } catch (e: tbn.core.SiteError) {
+                error.value = "The site does not offer predefined messages to this account"
+                emptyList()
+            }
+        }
+    }
+
+    suspend fun usePredefined(id: String) = chat.usePredefined(id, conversation.value!!.userUid)
+
+    fun sendPosition(lat: Double, lng: Double) = withBusy { chat.sendPosition(uid, conversation.value!!.userUid, lat, lng) }
+
+    fun sendAudio(file: java.io.File) = withBusy {
+        try {
+            chat.sendAudio(uid, conversation.value!!.userUid, file)
+        } finally {
+            file.delete()
+        }
     }
 
     fun loadAlbum() = guarded { privateAlbum.value = albums.albums().items.filter { it.private } }

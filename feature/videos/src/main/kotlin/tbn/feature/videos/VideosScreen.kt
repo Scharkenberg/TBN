@@ -1,5 +1,6 @@
 package tbn.feature.videos
 
+import androidx.compose.material.icons.rounded.Flag
 import tbn.design.EmptyState
 import androidx.compose.material.icons.rounded.VideoLibrary
 import tbn.design.Space
@@ -119,6 +120,9 @@ class VideosViewModel(private val videos: Videos) : ViewModel() {
     val source = MutableStateFlow<String?>(null)
     val details = MutableStateFlow<VideoDetails?>(null)
     val searching = MutableStateFlow(true)
+    /** Loaded only when the user asks for them. */
+    val fromUploader = MutableStateFlow<List<Video>?>(null)
+    val notice = MutableStateFlow<String?>(null)
     private var uids = emptyList<String>()
     private var loading = false
     private var searchJob: Job? = null
@@ -172,10 +176,19 @@ class VideosViewModel(private val videos: Videos) : ViewModel() {
         playing.value = v
         source.value = null
         details.value = null
+        fromUploader.value = null
+        notice.value = null
         if (v != null) {
             guarded { source.value = videos.source(v.uuid) }
             guarded { details.value = videos.details(v.uid) }
         }
+    }
+
+    fun loadUploader() = guarded { fromUploader.value = videos.byUploader(playing.value!!) }
+
+    fun report(type: String, message: String, mine: Boolean?) = guarded {
+        videos.report(playing.value!!, type, message, mine)
+        notice.value = "Report sent"
     }
 
     fun rate(note: Int, comment: String) = guarded {
@@ -274,6 +287,9 @@ private fun FilterBar(filter: VideoFilter, onSearch: (VideoFilter) -> Unit) {
 private fun PlayerScreen(vm: VideosViewModel, v: Video, mediaSourceFactory: MediaSource.Factory, onOpenProfile: (String) -> Unit) {
     val source by vm.source.collectAsStateWithLifecycle()
     val details by vm.details.collectAsStateWithLifecycle()
+    val fromUploader by vm.fromUploader.collectAsStateWithLifecycle()
+    val notice by vm.notice.collectAsStateWithLifecycle()
+    var reporting by remember { mutableStateOf(false) }
     val p = LocalPalette.current
     HideNav()
     var full by rememberSaveable { mutableStateOf(false) }
@@ -289,7 +305,10 @@ private fun PlayerScreen(vm: VideosViewModel, v: Video, mediaSourceFactory: Medi
         return
     }
     Column(Modifier.fillMaxSize().background(p.background).imePadding()) {
-        TopBar(v.title.ifEmpty { v.userName }, { vm.play(null) }, subtitle = "${v.userName} · ${v.duration}", onTitleClick = { onOpenProfile(v.userUid) })
+        TopBar(v.title.ifEmpty { v.userName }, { vm.play(null) }, subtitle = "${v.userName} · ${v.duration}", onTitleClick = { onOpenProfile(v.userUid) }) {
+            IconAction(Icons.Rounded.Flag, "Report video", { reporting = true })
+        }
+        notice?.let { Text(it, Modifier.padding(horizontal = Space.lg, vertical = Space.xs), color = p.online, style = MaterialTheme.typography.bodySmall) }
         Box(Modifier.fillMaxWidth().weight(1.2f).background(p.media), contentAlignment = Alignment.Center) {
             if (player != null) VideoView(player, Modifier.fillMaxSize()) { full = true } else Progress(Modifier.size(28.dp), strokeWidth = 2.5.dp, color = p.onMedia)
         }
@@ -301,13 +320,31 @@ private fun PlayerScreen(vm: VideosViewModel, v: Video, mediaSourceFactory: Medi
                 }
             }
             item { RateForm(vm::rate) }
+            item {
+                val list = fromUploader
+                if (list == null) Text(
+                    "More from ${v.userName}", Modifier.clip(RoundedCornerShape(Radius.sm)).clickable(onClick = vm::loadUploader).padding(vertical = Space.xs),
+                    color = p.accent, style = MaterialTheme.typography.labelLarge,
+                )
+                else if (list.isEmpty()) Text("No other videos from ${v.userName}", style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
+                else Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    Text("More from ${v.userName}", style = MaterialTheme.typography.titleSmall)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                        items(list, key = { it.uid }) { o -> Box(Modifier.width(110.dp)) { VideoTile(o) { vm.play(o) } } }
+                    }
+                }
+            }
             details?.let { d ->
                 item { Text(d.commentsTitle, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = Space.xs)) }
                 items(d.comments, key = { it.id }) { VideoComment(it) }
             }
         }
     }
+    if (reporting) ReportVideo(vm) { reporting = false }
 }
+
+@Composable
+private fun ReportVideo(vm: VideosViewModel, onDone: () -> Unit) = tbn.design.ReportDialog(onDone) { type, message, mine -> vm.report(type, message, mine); onDone() }
 
 @Composable
 private fun RateForm(onRate: (Int, String) -> Unit) {

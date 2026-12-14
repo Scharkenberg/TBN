@@ -58,6 +58,7 @@ import tbn.core.Albums
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.automirrored.rounded.RotateRight
 import androidx.compose.material.icons.rounded.LockOpen
 import tbn.design.CompactMenu
 import tbn.design.HideNav
@@ -78,6 +79,8 @@ fun AlbumsScreen(albums: Albums, onBack: () -> Unit) {
     var status by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf<AlbumItem?>(null) }
     var uploadPrivate by remember { mutableStateOf(false) }
+    // The site rotates in place under the same thumbnail URL; a fragment gives the image cache a new key.
+    var rotated by remember { mutableStateOf(emptyMap<String, Long>()) }
     fun run(block: suspend () -> Unit) = scope.launch {
         try {
             block()
@@ -111,7 +114,7 @@ fun AlbumsScreen(albums: Albums, onBack: () -> Unit) {
                     item(span = { GridItemSpan(maxLineSpan) }) { Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(Space.xs)) }
                     items(d.items.filter { it.private == private }, key = { it.uid }) { item ->
                         Box(Modifier.layer(Level.Card).aspectRatio(1f).combinedClickable(onClick = { menu = item }, onLongClick = { menu = item })) {
-                            AsyncImage(item.thumb, if (item.video) "Video" else "Photo", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            AsyncImage(item.thumb + (rotated[item.uid]?.let { "#r$it" } ?: ""), if (item.video) "Video" else "Photo", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                             if (item.video) Icon(Icons.Filled.PlayArrow, null, Modifier.align(Alignment.Center).background(p.scrim, MaterialTheme.shapes.small), tint = p.onMedia)
                             if (item.uid == d.avatarUid) Text(
                                 "Profile", Modifier.align(Alignment.BottomStart).padding(Space.xs).background(p.accent, MaterialTheme.shapes.small).padding(horizontal = Space.xs),
@@ -120,6 +123,7 @@ fun AlbumsScreen(albums: Albums, onBack: () -> Unit) {
                             CompactMenu(menu == item, { menu = null }) {
                                 if (!item.private && !item.video) MenuItem("Use as profile photo", Icons.Rounded.AccountCircle, { menu = null; run { albums.setAvatar(item) } })
                                 MenuItem(if (item.private) "Make public" else "Make private", if (item.private) Icons.Rounded.LockOpen else Icons.Rounded.Lock, { menu = null; run { albums.move(item) } })
+                                if (!item.video) MenuItem("Rotate", Icons.AutoMirrored.Rounded.RotateRight, { menu = null; run { albums.rotate(item); rotated = rotated + (item.uid to System.currentTimeMillis()) } })
                                 MenuItem("Delete", Icons.Rounded.Delete, { menu = null; run { albums.remove(item) } }, destructive = true)
                             }
                         }

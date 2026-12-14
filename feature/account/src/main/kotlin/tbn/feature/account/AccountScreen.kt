@@ -41,6 +41,8 @@ import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.rounded.Cake
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
@@ -94,7 +96,16 @@ private fun Divider() = HorizontalDivider(Modifier.padding(start = 46.dp), thick
 private fun Toggle(on: Boolean?, onChange: (Boolean) -> Unit) = tbn.design.Toggle(on, onChange)
 
 @Composable
-fun AccountScreen(account: Account, albums: Albums, storage: Storage, onMyProfile: () -> Unit, onLive: (Boolean) -> Unit, onLogout: () -> Unit, onList: (ListKind) -> Unit) {
+fun AccountScreen(
+    account: Account,
+    albums: Albums,
+    storage: Storage,
+    version: String,
+    onMyProfile: () -> Unit,
+    onLive: (Boolean) -> Unit,
+    onLogout: () -> Unit,
+    onList: (ListKind) -> Unit,
+) {
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
     val theme = LocalThemeState.current
     val p = LocalPalette.current
@@ -102,7 +113,9 @@ fun AccountScreen(account: Account, albums: Albums, storage: Storage, onMyProfil
     val context = LocalContext.current
     var available by remember { mutableStateOf<Boolean?>(null) }
     var invisible by remember { mutableStateOf<Boolean?>(null) }
+    var discreet by remember { mutableStateOf<Boolean?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
     fun run(onFail: () -> Unit = {}, block: suspend () -> Unit) = scope.launch {
         try {
             block()
@@ -120,22 +133,30 @@ fun AccountScreen(account: Account, albums: Albums, storage: Storage, onMyProfil
         invisible = v
         run({ invisible = !v }) { account.setInvisible(v) }
     }
+    fun setDiscreet(v: Boolean) {
+        discreet = v
+        run({ discreet = !v }) { account.setDiscreet(v) }
+    }
     var confirmLogout by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         run {
             available = account.availableNow()
             invisible = account.invisible()
+            discreet = account.discreet()
         }
     }
     Column(Modifier.fillMaxSize()) {
         TopBar("Settings")
         Column(Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = ReadableWidth).verticalScroll(rememberScrollState()).padding(start = Space.lg, end = Space.lg, bottom = Space.lg + LocalBottomInset.current)) {
             error?.let { Text(it, Modifier.padding(Space.md), color = p.error) }
+            message?.let { Text(it, Modifier.padding(Space.md), color = p.online) }
             SectionHeader("Status")
             Group {
                 ListRow("Available now", Icons.Rounded.Bolt, { available?.let { setAvailable(!it) } }, trailing = { Toggle(available, ::setAvailable) })
                 Divider()
                 ListRow("Invisible", Icons.Rounded.VisibilityOff, { invisible?.let { setInvisible(!it) } }, trailing = { Toggle(invisible, ::setInvisible) })
+                Divider()
+                ListRow("Discreet mode", Icons.Rounded.BlurOn, { discreet?.let { setDiscreet(!it) } }, trailing = { Toggle(discreet, ::setDiscreet) })
             }
             SectionHeader("Profile")
             Group {
@@ -146,6 +167,8 @@ fun AccountScreen(account: Account, albums: Albums, storage: Storage, onMyProfil
                 ListRow("Photos and videos", Icons.Rounded.PhotoLibrary, { page = Page.Albums })
                 Divider()
                 ListRow("Location", Icons.Rounded.LocationOn, { page = Page.Location })
+                Divider()
+                ListRow("Show or hide my age", Icons.Rounded.Cake, { run { message = account.toggleHideAge() } }, value = "Premium")
             }
             SectionHeader("People")
             Group {
@@ -177,6 +200,7 @@ fun AccountScreen(account: Account, albums: Albums, storage: Storage, onMyProfil
                 Divider()
                 ListRow("Delete account", Icons.Rounded.DeleteForever, { page = Page.Delete }, tint = p.error)
             }
+            Text("TB $version", Modifier.fillMaxWidth().padding(top = Space.lg), style = MaterialTheme.typography.labelSmall, color = p.textSecondary, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
     if (confirmLogout) TbnDialog(

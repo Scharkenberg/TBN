@@ -1,5 +1,7 @@
 package tbn.feature.members
 
+import tbn.design.Pill
+import androidx.compose.material.icons.rounded.Favorite
 import tbn.design.EmptyState
 import androidx.compose.material.icons.rounded.PersonSearch
 import tbn.design.Radius
@@ -280,15 +282,21 @@ private fun Header(filter: MemberFilter, onApply: (MemberFilter) -> Unit, asList
                 val selected = filter.mode == mode
                 Column(
                     // Width follows the label so "Suggested" stays on one line at large font scales.
-                    Modifier.weight(mode.label.length + 4f).clickable { onApply(filter.copy(mode = mode)) }.padding(top = Space.md),
+                    Modifier.weight(if (mode == MemberMode.Favorites) 5f else mode.label.length + 4f).clickable { onApply(filter.copy(mode = mode)) }.padding(top = Space.md),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(mode.label, style = MaterialTheme.typography.labelLarge, color = if (selected) p.text else p.textSecondary, maxLines = 1, softWrap = false)
+                    // Favourites as a heart so five modes still fit at large font scales.
+                    if (mode == MemberMode.Favorites) Icon(Icons.Rounded.Favorite, mode.label, Modifier.size(20.dp), tint = if (selected) p.accent else p.textSecondary)
+                    else Text(mode.label, style = MaterialTheme.typography.labelLarge, color = if (selected) p.text else p.textSecondary, maxLines = 1, softWrap = false)
                     val w by animateDpAsState(if (selected) 28.dp else 0.dp, spring(stiffness = 700f), label = "tab")
                     Spacer(Modifier.height(6.dp))
                     Box(Modifier.width(w).height(3.dp).background(p.accent, RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)))
                 }
             }
+        }
+        if (filter.mode == MemberMode.Favorites) Row(Modifier.padding(horizontal = Space.lg, vertical = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+            Pill(!filter.favoritesOf, "My favourites", { onApply(filter.copy(favoritesOf = false)) })
+            Pill(filter.favoritesOf, "Favourited me", { onApply(filter.copy(favoritesOf = true)) })
         }
     }
 }

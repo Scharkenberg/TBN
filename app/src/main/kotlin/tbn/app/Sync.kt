@@ -140,11 +140,15 @@ private suspend fun showMessage(context: Context, c: ConversationEntity, count: 
         Intent(context, ChatActionReceiver::class.java).setAction(action).putExtra("conversation", c.uid).putExtra("user", c.userUid),
         PendingIntent.FLAG_UPDATE_CURRENT or if (mutable) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE,
     )
+    val text = (if (c.flash) "⚡ Flash: " else "") + c.preview
     val style = NotificationCompat.MessagingStyle(Person.Builder().setName("You").build())
-        .addMessage(if (count > 1) "${c.preview} (+${count - 1})" else c.preview, c.lastDate, sender)
+        .addMessage(if (count > 1) "$text (+${count - 1})" else text, c.lastDate, sender)
     val n = NotificationCompat.Builder(context, MESSAGES)
         .setSmallIcon(R.drawable.ic_notification)
         .setStyle(style)
+        // The system would print the time in the device's 12/24 h style; the app always shows 24-hour HH:mm.
+        .setShowWhen(false)
+        .setSubText(tbn.design.hhmm(c.lastDate))
         .setShortcutId(c.uid)
         .setLocusId(LocusIdCompat(c.uid))
         .setCategory(NotificationCompat.CATEGORY_MESSAGE)
@@ -188,6 +192,8 @@ private fun showCount(context: Context, kind: String, title: String) {
         NotificationCompat.Builder(context, MESSAGES)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
+            .setShowWhen(false)
+            .setSubText(tbn.design.hhmm(System.currentTimeMillis()))
             .setCategory(NotificationCompat.CATEGORY_SOCIAL)
             .setAutoCancel(true)
             .setContentIntent(PendingIntent.getActivity(context, 7, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
@@ -226,6 +232,7 @@ class LiveService : Service() {
         val n = NotificationCompat.Builder(this, SERVICE)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Live messages on")
+            .setShowWhen(false)
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setOngoing(true)
             .setContentIntent(PendingIntent.getActivity(this, 9, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))

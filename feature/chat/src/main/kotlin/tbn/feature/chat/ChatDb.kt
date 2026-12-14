@@ -30,6 +30,7 @@ data class ConversationEntity(
     val online: Boolean,
     val lastFromMe: Boolean,
     val lastRead: Boolean,
+    val flash: Boolean = false,
 )
 
 /** When a thread was last opened; kept apart so server upserts of the conversation row do not reset it. */
@@ -54,11 +55,13 @@ data class MessageEntity(
     val expiring: Boolean,
     val viewed: Boolean,
     val audio: String = "",
+    val reacts: String = "",
+    val position: String = "",
 )
 
-fun Conversation.entity() = ConversationEntity(uid, userUid, name, age, avatar, preview, lastMessageUid, lastDate, unread, online, lastFromMe, lastRead)
-fun Message.entity() = MessageEntity(postId, id, conversationUid, senderUid, date, text, type, read, photoUrl, quote, deleted, mediaRef, video, expiring, viewed, audio)
-fun MessageEntity.core() = Message(id, conversationUid, senderUid, date, text, type, read, postId, photoUrl, quote, deleted, mediaRef, video, expiring, viewed, audio)
+fun Conversation.entity() = ConversationEntity(uid, userUid, name, age, avatar, preview, lastMessageUid, lastDate, unread, online, lastFromMe, lastRead, flash)
+fun Message.entity() = MessageEntity(postId, id, conversationUid, senderUid, date, text, type, read, photoUrl, quote, deleted, mediaRef, video, expiring, viewed, audio, reacts, position)
+fun MessageEntity.core() = Message(id, conversationUid, senderUid, date, text, type, read, postId, photoUrl, quote, deleted, mediaRef, video, expiring, viewed, audio, reacts, position)
 
 @Dao
 interface ChatDao {
@@ -110,7 +113,7 @@ interface ChatDao {
     suspend fun markViewed(postId: String)
 }
 
-@Database(entities = [ConversationEntity::class, MessageEntity::class, OpenedEntity::class], version = 5, exportSchema = false)
+@Database(entities = [ConversationEntity::class, MessageEntity::class, OpenedEntity::class], version = 6, exportSchema = false)
 abstract class ChatDb : RoomDatabase() {
     abstract fun dao(): ChatDao
 
