@@ -2,12 +2,17 @@ package tbn.feature.chat
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import tbn.core.Chat
 import tbn.core.Message
+
+private val quietEvents = setOf("chat_writing", "chat_read")
 
 class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao) : ViewModel() {
     val conversations = dao.conversations().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
@@ -16,7 +21,7 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao) :
 
     init {
         refresh()
-        viewModelScope.launch { chat.notifications().collect { refresh() } }
+        viewModelScope.launch { chat.notifications().filter { it.type !in quietEvents }.collect { refresh() } }
     }
 
     fun refresh() {
@@ -42,16 +47,26 @@ class ThreadViewModel(private val chat: Chat, private val dao: ChatDao, private 
     val messages = dao.messages(uid).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val conversation = MutableStateFlow<ConversationEntity?>(null)
     val hasMore = MutableStateFlow(false)
+    val typing = MutableStateFlow(false)
     val error = MutableStateFlow<String?>(null)
     private var loadingOlder = false
+    private var typingReset: Job? = null
+    private var lastTypingSent = 0L
 
     init {
         guarded {
-            conversation.value = dao.conversation(uid)
+            val c = dao.conversation(uid)
+            conversation.value = c
             val t = chat.base(uid)
             dao.upsertMessages(t.messages.map { it.entity() })
             hasMore.value = t.hasMore
-            chat.notifications().collect { newer() }
+            chat.notifications().filter { it.userUid == c.userUid }.collect { e ->
+                when (e.type) {
+                    "chat_writing" -> showTyping()
+                    "chat_read" -> dao.markRead(uid, myUid, e.lastMessageId)
+                    else -> newer()
+                }
+            }
         }
     }
 
@@ -63,10 +78,25 @@ class ThreadViewModel(private val chat: Chat, private val dao: ChatDao, private 
         }
     }
 
+    private fun showTyping() {
+        typing.value = true
+        typingReset?.cancel()
+        typingReset = viewModelScope.launch {
+            delay(11_000)
+            typing.value = false
+        }
+    }
+
     private fun MessageEntity.core() = Message(id, conversationUid, senderUid, date, text, type, read)
 
     private suspend fun newer() {
-        dao.upsertMessages(chat.newer(uid, messages.value.first().core()).map { it.entity() })
+        val fresh = chat.newer(uid, messages.value.first().core())
+        dao.upsertMessages(fresh.map { it.entity() })
+        val incoming = fresh.filter { it.senderUid != myUid }
+        if (incoming.isNotEmpty()) {
+            typing.value = false
+            chat.markRead(conversation.value!!.userUid, incoming.maxOf { it.id })
+        }
     }
 
     fun older() {
@@ -78,6 +108,14 @@ class ThreadViewModel(private val chat: Chat, private val dao: ChatDao, private 
             hasMore.value = t.hasMore
             loadingOlder = false
         }
+    }
+
+    fun onInput() {
+        val c = conversation.value ?: return
+        val now = System.currentTimeMillis()
+        if (!c.online || now - lastTypingSent < 4000) return
+        lastTypingSent = now
+        guarded { chat.typing(c.userUid) }
     }
 
     fun send(text: String) = guarded {

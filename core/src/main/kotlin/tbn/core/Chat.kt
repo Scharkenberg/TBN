@@ -37,6 +37,8 @@ data class Message(
 
 class Thread(val messages: List<Message>, val hasMore: Boolean)
 
+data class ChatEvent(val type: String, val userUid: String, val lastMessageId: Long)
+
 class Counters(val total: Int, val chat: Int, val unread: Map<String, Int>)
 
 interface Chat {
@@ -48,5 +50,7 @@ interface Chat {
     suspend fun newer(conversationUid: String, newest: Message): List<Message>
     suspend fun send(conversationUid: String, userUid: String, text: String)
     suspend fun counters(): Counters
-    fun notifications(): Flow<Unit>
+    suspend fun typing(userUid: String)
+    suspend fun markRead(userUid: String, lastMessageId: Long)
+    fun notifications(): Flow<ChatEvent>
 }

@@ -5,20 +5,25 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import tbn.core.ChatEvent
 
 private const val SITE_NAME = "lespompeurs"
 
 class Socket(private val s: Session) {
-    val events = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val events = MutableSharedFlow<ChatEvent>(extraBufferCapacity = 16)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var ws: WebSocket? = null
     private var token = ""
@@ -31,11 +36,11 @@ class Socket(private val s: Session) {
         expiration = r.str("expiration").toLong()
     }
 
-    private suspend fun emit(event: String, channelUid: String, extra: Map<String, String?> = emptyMap()) {
+    private suspend fun emit(event: String, channelUid: String, extra: Map<String, JsonElement> = emptyMap()) {
         validToken()
         val data = buildJsonObject {
             put("channelID", "$SITE_NAME|U|$channelUid")
-            extra.forEach { (k, v) -> if (v == null) put(k, JsonNull) else put(k, v) }
+            extra.forEach { (k, v) -> put(k, v) }
             put("memberUID", s.myUid)
             put("site_name", SITE_NAME)
             put("token", token)
@@ -44,7 +49,8 @@ class Socket(private val s: Session) {
         ws!!.send("42[\"$event\",$data]")
     }
 
-    suspend fun notify(userUid: String, type: String) = emit("notificationsUpdated", userUid, mapOf("type" to type, "vars" to null))
+    suspend fun notify(userUid: String, type: String, vars: JsonElement = JsonNull) =
+        emit("notificationsUpdated", userUid, mapOf("type" to kotlinx.serialization.json.JsonPrimitive(type), "vars" to vars))
 
     fun start() {
         if (ws != null) return
@@ -59,15 +65,23 @@ class Socket(private val s: Session) {
                     text.startsWith("0") -> webSocket.send("40")
                     text.startsWith("40") -> scope.launch { emit("subscribeChannel", s.myUid) }
                     text.startsWith("42") -> {
-                        val name = json.parseToJsonElement(text.substring(2)).jsonArray[0].jsonPrimitive.content
-                        if (name == "notificationsUpdated") events.tryEmit(Unit)
-                        if (name == "subscribeChannel:success") println("socket subscribed")
+                        val a = json.parseToJsonElement(text.substring(2)).jsonArray
+                        if (a[0].jsonPrimitive.content == "notificationsUpdated") {
+                            val d = a[1].jsonObject
+                            val vars = d["vars"] as? JsonObject
+                            events.tryEmit(
+                                ChatEvent(
+                                    d.getValue("type").jsonPrimitive.content,
+                                    d["memberUID"]?.jsonPrimitive?.content.orEmpty(),
+                                    vars?.get("last_message_id")?.jsonPrimitive?.longOrNull ?: 0,
+                                )
+                            )
+                        }
                     }
                 }
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                println("socket failure: $t ${response?.code}")
                 ws = null
             }
         })

@@ -32,8 +32,7 @@ suspend fun main(args: Array<String>) {
         "socket" -> {
             site.socket.start()
             println("waiting for notificationsUpdated…")
-            site.chat.notifications().first()
-            println("notificationsUpdated received")
+            println("notificationsUpdated: " + site.chat.notifications().first())
             site.socket.stop()
         }
         "members" -> {

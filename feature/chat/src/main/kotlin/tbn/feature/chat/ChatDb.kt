@@ -64,6 +64,9 @@ interface ChatDao {
 
     @Upsert
     suspend fun upsertMessages(m: List<MessageEntity>)
+
+    @Query("UPDATE MessageEntity SET read = 1 WHERE conversationUid = :uid AND senderUid = :sender AND id <= :upTo")
+    suspend fun markRead(uid: String, sender: String, upTo: Long)
 }
 
 @Database(entities = [ConversationEntity::class, MessageEntity::class], version = 1, exportSchema = false)

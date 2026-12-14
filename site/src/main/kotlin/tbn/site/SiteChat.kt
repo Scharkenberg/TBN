@@ -1,6 +1,8 @@
 package tbn.site
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.jsoup.Jsoup
 import tbn.core.Chat
 import tbn.core.Conversation
@@ -110,6 +112,11 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
         )
         return Counters(st.total_notify, st.chat_notify_total, st.conversations.associate { it.uid to it.notifications })
     }
+
+    override suspend fun typing(userUid: String) = socket.notify(userUid, "chat_writing")
+
+    override suspend fun markRead(userUid: String, lastMessageId: Long) =
+        socket.notify(userUid, "chat_read", buildJsonObject { put("last_message_id", lastMessageId) })
 
     override fun notifications() = socket.events
 }
