@@ -2,17 +2,16 @@ package tbn.site
 
 import kotlinx.coroutines.flow.first
 import java.io.File
-import java.util.Properties
 
 suspend fun main(args: Array<String>) {
     val dir = File("captures").apply { mkdirs() }
-    val props = Properties().apply { File("local.properties").reader().use { load(it) } }
+    val props = File("local.properties").readLines().filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }
     val site = Site(dir)
     val s = site.session
     val rest = args.drop(1)
     val cmd = args.firstOrNull()
     if (cmd == "login") {
-        site.login(props.getProperty("tbn.email"), props.getProperty("tbn.password"))
+        site.login(props.getValue("tbn.email"), props.getValue("tbn.password"))
         println("logged in as ${s.myUid}")
         return
     }
