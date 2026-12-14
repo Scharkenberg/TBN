@@ -63,6 +63,12 @@ suspend fun main(args: Array<String>) {
             val cards = site.people.cards(k, ids.take(10))
             println("$k ${ids.size} ids, ${cards.size} cards: " + cards.take(3).joinToString { "${it.presence} ${it.ago} unread=${it.unread} avatar=${it.avatar.isNotEmpty()}" })
         }
+        "forms" -> {
+            site.profileForm().forEach { println("profile ${it.name} [${it.label}] options=${it.options.size} " + if (it.name in setOf("pumping", "mobility", "serologie", "age", "city")) it.value else "<${it.value.length}>") }
+            site.settingsForm().forEach { println("settings ${it.name} [${it.label}] = ${it.value} options=${it.options.size}") }
+            println("available now: ${site.availableNow()}")
+            site.albums.albums().let { a -> println("albums: ${a.items.count { !it.private }} public, ${a.items.count { it.private }} private, videos ${a.items.count { it.video }}, profile=${a.items.count { it.profile }}") }
+        }
         "save" -> {
             File(dir, rest[1]).writeText(s.get(rest[0]))
             println("saved ${rest[0]} → captures/${rest[1]}")

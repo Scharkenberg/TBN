@@ -126,10 +126,8 @@ class Session(cookieFile: File) {
         get("en/login")
         val t = tokens()
         csrf = t.getValue("csrf_token")
-        val now = System.currentTimeMillis()
-        val hash = csrf.take(10).sumOf { it.code }
-        val nonce = generateSequence(0) { it + 1 }.first { sha256("${csrf}_${now}_$it").startsWith("000") }
         val r = post(
+
             "api/users/login",
             "action" to "connection",
             "connection" to 1,
@@ -137,14 +135,17 @@ class Session(cookieFile: File) {
             "password" to password,
             "auto" to 1,
             "sig" to t.getValue("login_sig"),
-            "fp" to fingerprint(),
-            "js_ts" to now,
-            "js_proof" to hash.toLong() * now,
-            "js_nonce" to nonce,
-            "csrf_token" to csrf,
+            *proof().toTypedArray(),
         )
         check(r["complete"]?.jsonPrimitive?.content == "1") { "login: ${r["error_message"]}" }
         refreshTokens()
+    }
+
+    fun proof(): List<Pair<String, Any>> {
+        val now = System.currentTimeMillis()
+        val hash = csrf.take(10).sumOf { it.code }
+        val nonce = generateSequence(0) { it + 1 }.first { sha256("${csrf}_${now}_$it").startsWith("000") }
+        return listOf("fp" to fingerprint(), "js_ts" to now, "js_proof" to hash.toLong() * now, "js_nonce" to nonce, "csrf_token" to csrf)
     }
 
     private fun sha256(s: String) =

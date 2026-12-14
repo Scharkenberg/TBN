@@ -163,7 +163,7 @@ private fun Main(site: Site, pendingChat: MutableState<String?>) {
                 Tab.Members -> MembersScreen(site.members, openProfile)
                 Tab.Chats -> ChatScreen(site.chat, chatWith, openProfile)
                 Tab.Map -> MapScreen(site.map, openProfile)
-                Tab.Me -> AccountScreen({ profile = site.session.myUid }) { peopleList = it }
+                Tab.Me -> AccountScreen(site, site.albums, { profile = site.session.myUid }) { peopleList = it }
                 Tab.Videos -> VideosScreen(site.videos, (LocalContext.current.applicationContext as App).mediaSourceFactory, openProfile)
             }
             peopleList?.let { k -> PeopleScreen(site.people, k, onBack = { peopleList = null }, onOpen = openProfile) }
