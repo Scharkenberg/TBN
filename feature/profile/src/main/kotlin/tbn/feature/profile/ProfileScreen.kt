@@ -102,6 +102,7 @@ class ProfileViewModel(private val profiles: Profiles, private val uid: String) 
         try {
             block()
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             error.value = e.friendly()
         }
     }

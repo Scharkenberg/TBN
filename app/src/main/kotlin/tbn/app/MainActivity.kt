@@ -1,5 +1,6 @@
 package tbn.app
 
+import androidx.compose.foundation.layout.heightIn
 import tbn.design.Space
 import tbn.design.Progress
 import androidx.compose.animation.togetherWith
@@ -278,7 +279,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
 @Composable
 private fun NavBar(selected: Int, unread: Int, onSelect: (Int) -> Unit) {
     val p = LocalPalette.current
-    Row(Modifier.fillMaxWidth().glass(hairlineTop = true, hairlineBottom = false).navigationBarsPadding().height(56.dp)) {
+    Row(Modifier.fillMaxWidth().glass(hairlineTop = true, hairlineBottom = false).navigationBarsPadding().heightIn(min = 56.dp)) {
         Tab.entries.forEach { t ->
             val on = selected == t.ordinal
             val tint by animateColorAsState(if (on) p.accent else p.textSecondary, tween(150), label = "tint")
@@ -303,7 +304,12 @@ private fun NavBar(selected: Int, unread: Int, onSelect: (Int) -> Unit) {
                         }
                     }
                 }
-                Text(t.label, style = MaterialTheme.typography.labelSmall, color = if (on) p.text else p.textSecondary)
+                // Labels follow the font scale up to 1.3× so five tabs still fit at 200 %; the content description carries the full name.
+                val scale = LocalDensity.current.fontScale
+                Text(
+                    t.label, style = MaterialTheme.typography.labelSmall.let { it.copy(fontSize = it.fontSize * (minOf(scale, 1.3f) / scale)) },
+                    color = if (on) p.text else p.textSecondary, maxLines = 1,
+                )
             }
         }
     }

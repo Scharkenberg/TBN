@@ -46,6 +46,7 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao) :
             chat.archive(uid)
             dao.deleteConversation(uid)
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             error.value = e.friendly()
         }
     }
@@ -96,6 +97,7 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao) :
                 changed.chunked(30).forEach { batch -> dao.upsertConversations(chat.cards(batch).map { it.entity() }) }
                 error.value = null
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 error.value = e.friendly()
             }
         }
@@ -156,6 +158,7 @@ class ThreadViewModel(private val chat: Chat, private val albums: Albums, privat
         try {
             block()
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             error.value = e.friendly()
         }
     }

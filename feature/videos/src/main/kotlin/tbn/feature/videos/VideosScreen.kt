@@ -131,6 +131,7 @@ class VideosViewModel(private val videos: Videos) : ViewModel() {
         try {
             block()
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             error.value = e.friendly()
         }
     }

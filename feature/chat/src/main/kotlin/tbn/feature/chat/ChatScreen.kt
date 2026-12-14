@@ -253,7 +253,8 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
                 IconAction(Icons.Rounded.MarkChatUnread, if (unreadOnly) "Show all" else "Unread only", { unreadOnly = !unreadOnly }, tint = if (unreadOnly) p.accent else p.textSecondary)
             }
         }
-        PullToRefreshBox(refreshing, vm::refresh, Modifier.fillMaxSize()) {
+        // First load shows the central spinner only; the pull indicator is for refreshing existing content.
+        PullToRefreshBox(refreshing && items != null, vm::refresh, Modifier.fillMaxSize()) {
             val list = items?.filter { (query.isBlank() || it.name.contains(query.trim(), ignoreCase = true)) && (!unreadOnly || it.unread > 0) }
             when {
                 list.isNullOrEmpty() && error != null -> Text(error!!, Modifier.align(Alignment.Center).padding(Space.xxl), color = p.error)

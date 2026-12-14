@@ -85,6 +85,7 @@ class PeopleViewModel(private val people: People, start: ListKind) : ViewModel()
         try {
             block()
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             error.value = e.friendly()
         }
     }

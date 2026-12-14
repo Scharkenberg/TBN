@@ -147,7 +147,7 @@ fun TopBar(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
-        Modifier.fillMaxWidth().glass().windowInsetsPadding(WindowInsets.statusBars).height(52.dp).padding(horizontal = 4.dp),
+        Modifier.fillMaxWidth().glass().windowInsetsPadding(WindowInsets.statusBars).heightIn(min = 52.dp).padding(horizontal = Space.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) IconAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack) else Spacer(Modifier.width(8.dp))

@@ -135,6 +135,7 @@ class MapViewModel(private val map: MemberMap) : ViewModel() {
             block()
             error.value = null
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             error.value = e.friendly()
         }
     }
