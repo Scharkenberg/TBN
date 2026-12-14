@@ -1,5 +1,11 @@
 package tbn.feature.chat
 
+import coil3.request.ImageRequest
+import coil3.request.CachePolicy
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.Player
+import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.Lifecycle
 import tbn.core.friendly
@@ -143,7 +149,7 @@ import java.util.Calendar
 fun ChatScreen(
     chat: Chat,
     albums: Albums,
-    mediaSourceFactory: MediaSource.Factory,
+    mediaSources: (cached: Boolean) -> MediaSource.Factory,
     openWith: String?,
     onOpenWithUsed: () -> Unit,
     draft: String?,
@@ -171,7 +177,7 @@ fun ChatScreen(
     }
     else {
         BackHandler { open = null; text = "" }
-        ThreadScreen(chat, albums, mediaSourceFactory, dao, current, text, { text = it }, onOpenProfile) { open = null; text = "" }
+        ThreadScreen(chat, albums, mediaSources, dao, current, text, { text = it }, onOpenProfile) { open = null; text = "" }
     }
 }
 
@@ -301,14 +307,14 @@ private val ticksContent = mapOf(
     "sent" to InlineTextContent(Placeholder(19.sp, 10.sp, PlaceholderVerticalAlign.TextCenter)) { Ticks(false, Modifier.padding(start = 4.dp)) },
 )
 
-private class Viewing(val url: String, val video: Boolean)
+private class Viewing(val url: String, val video: Boolean, val once: Boolean)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ThreadScreen(
     chat: Chat,
     albums: Albums,
-    mediaSourceFactory: MediaSource.Factory,
+    mediaSources: (cached: Boolean) -> MediaSource.Factory,
     dao: ChatDao,
     uid: String,
     text: String,
@@ -355,7 +361,7 @@ private fun ThreadScreen(
         if (m.deleted || m.mediaRef.isEmpty() || (m.expiring && m.viewed && m.senderUid != vm.myUid)) return
         scope.launch {
             try {
-                viewing = Viewing(vm.mediaUrl(m), m.video)
+                viewing = Viewing(vm.mediaUrl(m), m.video, m.expiring)
             } catch (e: Exception) {
                 vm.error.value = e.friendly()
             }
@@ -469,8 +475,13 @@ private fun ThreadScreen(
     viewing?.let { v ->
         Dialog({ viewing = null }, DialogProperties(usePlatformDefaultWidth = false)) {
             Box(Modifier.fillMaxSize().background(p.media.copy(alpha = 0.92f)).clickable { viewing = null }, contentAlignment = Alignment.Center) {
-                if (v.video) VideoPlayer(v.url, mediaSourceFactory)
-                else AsyncImage(v.url, "Photo", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                if (v.video) VideoPlayer(v.url, mediaSources(!v.once))
+                else AsyncImage(
+                    ImageRequest.Builder(LocalContext.current).data(v.url).apply {
+                        if (v.once) diskCachePolicy(CachePolicy.DISABLED).memoryCachePolicy(CachePolicy.DISABLED)
+                    }.build(),
+                    "Photo", Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
+                )
             }
         }
     }
@@ -610,15 +621,39 @@ private fun AlbumPicker(vm: ThreadViewModel, onDismiss: () -> Unit, onSend: (Lis
 
 @Composable
 private fun VideoPlayer(url: String, mediaSourceFactory: MediaSource.Factory) {
-    val context = LocalContext.current
-    val player = remember(url) {
-        ExoPlayer.Builder(context).setMediaSourceFactory(mediaSourceFactory).build().apply {
-            setMediaItem(MediaItem.fromUri(url))
-            playWhenReady = true
-            prepare()
-        }
-    }
-    DisposableEffect(player) { onDispose { player.release() } }
+    val player = rememberPlayer(url, mediaSourceFactory) { MediaItem.fromUri(url) }
     val presentation = rememberPresentationState(player)
     PlayerSurface(player, Modifier.resizeWithContentScale(ContentScale.Fit, presentation.videoSizeDp))
+}
+
+/** Pauses when the app goes to the background, takes audio focus, keeps the screen on while playing. */
+@Composable
+private fun rememberPlayer(key: Any, factory: MediaSource.Factory, item: () -> MediaItem): ExoPlayer {
+    val context = LocalContext.current
+    val player = remember(key) {
+        ExoPlayer.Builder(context).setMediaSourceFactory(factory)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+            .setHandleAudioBecomingNoisy(true)
+            .build().apply {
+                setMediaItem(item())
+                playWhenReady = true
+                prepare()
+            }
+    }
+    val view = LocalView.current
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                view.keepScreenOn = isPlaying
+            }
+        }
+        player.addListener(listener)
+        onDispose {
+            view.keepScreenOn = false
+            player.removeListener(listener)
+            player.release()
+        }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { player.pause() }
+    return player
 }

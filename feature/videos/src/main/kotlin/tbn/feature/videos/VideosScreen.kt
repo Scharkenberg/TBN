@@ -1,5 +1,11 @@
 package tbn.feature.videos
 
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.Player
+import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.Lifecycle
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import tbn.core.friendly
 import tbn.design.ErrorState
@@ -315,15 +321,7 @@ private fun VideoComment(c: Comment) {
 
 @Composable
 private fun Player(uuid: String, url: String, mediaSourceFactory: MediaSource.Factory) {
-    val context = LocalContext.current
-    val player = remember(uuid) {
-        ExoPlayer.Builder(context).setMediaSourceFactory(mediaSourceFactory).build().apply {
-            setMediaItem(MediaItem.Builder().setUri(url).setCustomCacheKey(uuid).build())
-            playWhenReady = true
-            prepare()
-        }
-    }
-    DisposableEffect(player) { onDispose { player.release() } }
+    val player = rememberPlayer(uuid, mediaSourceFactory) { MediaItem.Builder().setUri(url).setCustomCacheKey(uuid).build() }
     val presentation = rememberPresentationState(player)
     PlayerSurface(
         player,
@@ -331,4 +329,36 @@ private fun Player(uuid: String, url: String, mediaSourceFactory: MediaSource.Fa
             .resizeWithContentScale(ContentScale.Fit, presentation.videoSizeDp)
             .clickable { player.playWhenReady = !player.playWhenReady },
     )
+}
+
+/** Pauses when the app goes to the background, takes audio focus, keeps the screen on while playing. */
+@Composable
+private fun rememberPlayer(key: Any, factory: MediaSource.Factory, item: () -> MediaItem): ExoPlayer {
+    val context = LocalContext.current
+    val player = remember(key) {
+        ExoPlayer.Builder(context).setMediaSourceFactory(factory)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+            .setHandleAudioBecomingNoisy(true)
+            .build().apply {
+                setMediaItem(item())
+                playWhenReady = true
+                prepare()
+            }
+    }
+    val view = LocalView.current
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                view.keepScreenOn = isPlaying
+            }
+        }
+        player.addListener(listener)
+        onDispose {
+            view.keepScreenOn = false
+            player.removeListener(listener)
+            player.release()
+        }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { player.pause() }
+    return player
 }

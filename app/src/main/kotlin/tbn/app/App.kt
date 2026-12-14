@@ -52,6 +52,11 @@ class App : Application(), SingletonImageLoader.Factory {
         )
     }
 
+    private val uncached by lazy { DefaultMediaSourceFactory(OkHttpDataSource.Factory(site.session.client)) }
+
+    /** View-once media must not land in the disk cache. */
+    fun mediaSources(cached: Boolean) = if (cached) mediaSourceFactory else uncached
+
     override fun onCreate() {
         super.onCreate()
         site = Site(filesDir)
