@@ -53,11 +53,14 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
     val foreground = MutableStateFlow(false)
     val live = MutableStateFlow(false)
 
+    /** Same session (cookies, UA, interceptors) without the HTTP disk cache: Coil, Media3 and MapLibre keep their own caches. */
+    private val mediaClient by lazy { site.session.client.newBuilder().cache(null).build() }
+
     private val videoCache by lazy { SimpleCache(File(cacheDir, "video"), LeastRecentlyUsedCacheEvictor(128L shl 20), StandaloneDatabaseProvider(this)) }
 
     val mediaSourceFactory by lazy {
         DefaultMediaSourceFactory(
-            CacheDataSource.Factory().setCache(videoCache).setUpstreamDataSourceFactory(OkHttpDataSource.Factory(site.session.client))
+            CacheDataSource.Factory().setCache(videoCache).setUpstreamDataSourceFactory(OkHttpDataSource.Factory(mediaClient))
         )
     }
 
@@ -82,7 +85,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
         }
     }
 
-    private val uncached by lazy { DefaultMediaSourceFactory(OkHttpDataSource.Factory(site.session.client)) }
+    private val uncached by lazy { DefaultMediaSourceFactory(OkHttpDataSource.Factory(mediaClient)) }
 
     /** View-once media must not land in the disk cache. */
     fun mediaSources(cached: Boolean) = if (cached) mediaSourceFactory else uncached
@@ -93,7 +96,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
         if (BuildConfig.DEBUG) site.session.log = { android.util.Log.d("TBN", it) }
         MapLibre.getInstance(this)
         OfflineManager.getInstance(this).setMaximumAmbientCacheSize(64L shl 20, null)
-        HttpRequestUtil.setOkHttpClient(site.session.client)
+        HttpRequestUtil.setOkHttpClient(mediaClient)
         live.value = getSharedPreferences("ui", Context.MODE_PRIVATE).getBoolean("live", false)
         scheduleSync(this)
         scope.launch(Dispatchers.IO) { tbn.feature.chat.ChatDb.get(this@App).dao().pruneMessages(System.currentTimeMillis() - 30L * 86_400_000) }
@@ -143,7 +146,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
         .diskCache { DiskCache.Builder().directory(cacheDir.resolve("image_cache").toOkioPath()).maxSizeBytes(96L shl 20).build() }
         .components {
             add(StableImageKey)
-            add(OkHttpNetworkFetcherFactory(callFactory = { site.session.client }))
+            add(OkHttpNetworkFetcherFactory(callFactory = { mediaClient }))
         }
         .build()
 }

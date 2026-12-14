@@ -92,7 +92,7 @@ class Session(cookieFile: File, cacheDir: File? = null) {
         .readTimeout(20, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         // Honours the server's cache headers only; one-time-token popins and API posts are not cacheable.
-        .apply { if (cacheDir != null) cache(Cache(File(cacheDir, "http"), 16L shl 20)) }
+        .apply { if (cacheDir != null) cache(Cache(File(cacheDir, "http"), 8L shl 20)) }
         .addInterceptor(BrotliInterceptor)
         .addInterceptor { chain ->
             val req = chain.request()

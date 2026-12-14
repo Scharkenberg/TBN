@@ -131,6 +131,10 @@ Baseline profile, R8 full mode, frame-time and battery measurements against the 
 - Map markers are GPU layers, not views. Video thumbnails only until tapped.
 - Images requested at display size, hardware bitmaps, no animation in lists.
 - Location only on demand, coarse.
+- Caches (sizes explicit, Settings → Storage shows and clears them): Coil memory 15 % of heap, Coil disk 96 MB of the server's WebP bytes; video 128 MB LRU keyed by URL path (view-once uncached); MapLibre ambient tiles 64 MB; OkHttp disk cache 8 MB for header-cacheable session GETs only (media clients run without it, so nothing is stored twice). Chat DB: threads windowed (60 + 60 per page), messages of threads not opened for 30 days pruned at start.
+- Image variants: card HTML carries one signed `medium.webp` (avatars) or `croped_thumb.webp` (photos); the signature is per variant, so lists use those and only the fullscreen viewer fetches `large.webp` (signed URLs from `version5/popins/user_galerie.php?uid=`).
+- Cold start: with a stored uid and cookies the UI paints from cache at once (members first page from disk, chats from Room) and the session is checked behind it.
+- Map: MapLibre `android-sdk-opengl` (the default artifact uses Vulkan); needs GLES 3.0, guarded. Avatar images from zoom 11 only, 8 parallel loads, 240-entry LRU.
 
 ## 7. Design
 
