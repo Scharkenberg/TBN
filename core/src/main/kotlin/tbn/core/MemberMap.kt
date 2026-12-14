@@ -7,7 +7,7 @@ interface MemberMap {
     suspend fun style(dark: Boolean): String
     /** Own location from the last member search; null when not set. */
     suspend fun center(): Pair<Double, Double>?
-    /** Mode, age, role and mobility of [filter] apply; keyword, username and city do not. */
+    /** Online/new mode, age, role and mobility of [filter] apply; favorites, keyword, username and city do not. */
     suspend fun users(south: Double, west: Double, north: Double, east: Double, filter: MemberFilter): List<MapUser>
     suspend fun favorites(of: Boolean = false): Set<String>
     suspend fun info(uid: String): Member

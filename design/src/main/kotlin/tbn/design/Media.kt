@@ -52,8 +52,6 @@ import androidx.media3.ui.compose.state.rememberPresentationState
 import coil3.compose.AsyncImage
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
-import coil3.size.Size
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import tbn.core.friendly
 
@@ -312,9 +310,13 @@ private fun ZoomableImage(url: String, cache: Boolean, label: String?, onShown: 
         val maxY = box.height * (scale - 1) / 2
         return Offset(o.x.coerceIn(-maxX, maxX), o.y.coerceIn(-maxY, maxY))
     }
-    val transform = rememberTransformableState { zoom, pan, _ ->
-        scale = (scale * zoom).coerceIn(1f, 5f)
-        offset = if (scale == 1f) Offset.Zero else clamp(offset + pan)
+    // Zooms around the fingers: the point under the centroid stays put.
+    val transform = rememberTransformableState { centroid: Offset, zoom: Float, pan: Offset, _: Float ->
+        val next = (scale * zoom).coerceIn(1f, 5f)
+        val c = centroid - Offset(box.width / 2f, box.height / 2f)
+        val applied = next / scale
+        scale = next
+        offset = if (scale == 1f) Offset.Zero else clamp(offset * applied + c * (1 - applied) + pan)
         onZoom(scale > 1f)
     }
     Box(Modifier.fillMaxSize().onSizeChanged { box = it }, contentAlignment = Alignment.Center) {

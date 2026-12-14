@@ -2,7 +2,6 @@ package tbn.feature.members
 
 import android.content.res.Configuration
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -11,13 +10,11 @@ import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,7 +45,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -103,7 +99,7 @@ fun MembersScreen(members: Members, onOpen: (String) -> Unit, onMessage: (String
     val filter by vm.filter.collectAsStateWithLifecycle()
     val photos by vm.photos.collectAsStateWithLifecycle()
     val prefs = LocalUiPrefs.current
-    val asList = prefs.membersAsList
+    val asList = prefs.membersAsList.on
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
     var sheet by rememberSaveable { mutableStateOf(false) }
     var pulled by remember { mutableStateOf(false) }
@@ -126,7 +122,7 @@ fun MembersScreen(members: Members, onOpen: (String) -> Unit, onMessage: (String
     OnNearEnd(grid, 12, vm.pager::more)
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     Column(Modifier.fillMaxSize()) {
-        Header(filter, ::apply, asList, { prefs.setMembersAsList(!asList) }) { sheet = true }
+        Header(filter, ::apply, asList, { prefs.membersAsList.set(!asList) }) { sheet = true }
         val l = items
         val e = error
         if (l != null && e != null) ErrorState(e, vm.pager::retry)
@@ -137,7 +133,7 @@ fun MembersScreen(members: Members, onOpen: (String) -> Unit, onMessage: (String
         }, Modifier.fillMaxSize()) {
             when {
                 l == null && e != null -> ErrorState(e, vm.pager::retry, Modifier.align(Alignment.Center))
-                l == null -> Progress(Modifier.align(Alignment.Center))
+                l == null -> LoadingState()
                 l.isEmpty() -> EmptyState(if (filter.mode == MemberMode.Favorites) "No favorites" else "No members", Modifier.align(Alignment.Center))
                 else -> LazyVerticalGrid(
                     if (asList) GridCells.Adaptive(if (landscape) 300.dp else 340.dp) else GridCells.Adaptive(116.dp),
@@ -182,7 +178,7 @@ private fun Header(filter: MemberFilter, onApply: (MemberFilter) -> Unit, asList
             CompactField(
                 keyword, { keyword = it }, "Search", Modifier.weight(1f), leading = Icons.Rounded.Search,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onApply(filter.copy(keyword = keyword.trim())) }),
+                onAction = { onApply(filter.copy(keyword = keyword.trim())) },
             )
             Box {
                 IconAction(Icons.Rounded.Tune, "Filters", onFilters, tint = if (filter.narrowed) p.accent else p.text)

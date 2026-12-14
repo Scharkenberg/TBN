@@ -30,7 +30,7 @@ class SiteVideos(private val s: Session, private val socket: Socket) : Videos {
                 val thumb = backgroundUrl(e.select(".thumbsCtn").attr("style"))
                 Video(
                     uid = card.uid,
-                    uuid = thumb.substringAfter("video-thumb/").substringBefore('_'),
+                    uuid = videoUuid(thumb),
                     userUid = e.attr("data-user-uid"),
                     title = e.select(".uv_title").text(),
                     duration = e.select(".duration").text(),

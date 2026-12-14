@@ -36,16 +36,13 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
             MemberMode.New -> 4
             else -> 0
         }
-        val all = s.post(
+        return s.post(
             "api/map/bound_users",
             "action" to "map_bound_users2", "south_lat" to south, "south_lng" to west, "north_lat" to north, "north_lng" to east,
             "online" to online, "minAge" to filter.minAge, "maxAge" to filter.maxAge,
             "pumping" to if (filter.pumpingNarrowed) filter.pumping.sorted().joinToString("/") else "",
             "mobility" to (filter.mobility.singleOrNull() ?: "both"),
         ).getValue("users_list").decode<List<User>>().map { MapUser(it.uid, it.icon, it.lat, it.lng, it.avatar) }
-        if (filter.mode != MemberMode.Favorites) return all
-        val keep = favorites(filter.favoritesOf)
-        return all.filter { it.uid in keep }
     }
 
     override suspend fun favorites(of: Boolean) = s.listIds("favoris", if (of) "from" else "to", "").toSet()

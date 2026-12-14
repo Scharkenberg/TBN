@@ -17,7 +17,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import androidx.media3.exoplayer.source.MediaSource
 import tbn.core.Account
@@ -25,7 +24,6 @@ import tbn.core.Albums
 import tbn.core.ListKind
 import tbn.core.Storage
 import tbn.core.StorageItem
-import tbn.core.friendly
 import tbn.design.*
 
 private enum class Page { Edit, Albums, SiteSettings, Location, Theme, Delete, Storage }
@@ -128,9 +126,9 @@ fun SettingsScreen(
                 Divider()
                 ToggleRow("Live messages", live, onLive)
                 Divider()
-                ToggleRow("Effects", prefs.effects, prefs::setEffects)
+                ToggleRow("Effects", prefs.effects.on, prefs.effects::set)
                 Divider()
-                ToggleRow("Favorites first on the map", prefs.mapFavoritesFirst, prefs::setMapFavoritesFirst)
+                ToggleRow("Favorites first on the map", prefs.mapFavoritesFirst.on, prefs.mapFavoritesFirst::set)
                 Divider()
                 ListRow("Site settings", { page = Page.SiteSettings }, end = RowEnd.Push)
                 Divider()
@@ -158,7 +156,7 @@ fun SettingsScreen(
     Pushed(page, { page = null }) { pg ->
         when (pg) {
             Page.Edit -> FormScreen("Edit profile", account::profileForm, account::saveProfile) { page = null }
-            Page.SiteSettings -> FormScreen("Site settings", account::settingsForm, account::saveSettings, { v -> v["daltonien"]?.let { prefs.setColorblind(it == "1") } }) { page = null }
+            Page.SiteSettings -> FormScreen("Site settings", account::settingsForm, account::saveSettings, { v -> v["daltonien"]?.let { prefs.colorblind.set(it == "1") } }) { page = null }
             Page.Albums -> AlbumsScreen(albums, mediaSources) { page = null }
             Page.Location -> LocationScreen(account) { page = null }
             Page.Theme -> ThemeScreen { page = null }

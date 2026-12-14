@@ -1,17 +1,15 @@
 package tbn.app
 
 import android.Manifest
-import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -39,14 +37,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import java.io.IOException
 import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
-import androidx.lifecycle.viewmodel.compose.viewModel
 import tbn.core.Event
 import tbn.core.ListKind
 import tbn.core.friendly
@@ -67,7 +63,6 @@ import tbn.feature.profile.ProfileScreen
 import tbn.feature.videos.VideosScreen
 
 const val CHAT_WITH = "chat_with"
-private const val ASKED_NOTIFICATIONS = "asked_notifications"
 
 private enum class Tab(val label: String, val icon: ImageVector) {
     Members("Members", Icons.Rounded.People),
@@ -93,7 +88,9 @@ class MainActivity : ComponentActivity() {
         if (intent.action == Intent.ACTION_SEND) pendingShare.value = intent.getStringExtra(Intent.EXTRA_TEXT)
     }
 
-    private fun launchStyle() = when (launchTheme(this)) {
+    private val app get() = application as App
+
+    private fun launchStyle() = when (launchTheme(app.uiPrefs, this)) {
         ThemeChoice.System, ThemeChoice.LightColorful -> R.style.Theme_TBN_LightColorful
         ThemeChoice.LightPlain -> R.style.Theme_TBN_LightPlain
         ThemeChoice.LightSolarized -> R.style.Theme_TBN_LightSolarized
@@ -111,12 +108,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(launchStyle())
         super.onCreate(savedInstanceState)
-        window.setBackgroundDrawable(ColorDrawable(windowBackground(this)))
+        window.setBackgroundDrawable(ColorDrawable(windowBackground(app.uiPrefs, this)))
         enableEdgeToEdge()
         // A restored or recents-launched activity must not replay its launch intent.
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) consume(intent)
-        val app = application as App
-        setContent { TbnTheme { CompositionLocalProvider(LocalSaveMedia provides app::saveMedia) { Root(app, pendingChat, pendingShare) } } }
+        setContent { TbnTheme(app.uiPrefs) { CompositionLocalProvider(LocalSaveMedia provides app::saveMedia) { Root(app, pendingChat, pendingShare) } } }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -207,10 +203,9 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val notifications = rememberPermission(Manifest.permission.POST_NOTIFICATIONS) {}
-    val uiPrefs = remember { context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE) }
     fun askNotificationsOnce(force: Boolean = false) {
-        if (Build.VERSION.SDK_INT < 33 || (!force && uiPrefs.getBoolean(ASKED_NOTIFICATIONS, false))) return
-        uiPrefs.edit().putBoolean(ASKED_NOTIFICATIONS, true).apply()
+        if (Build.VERSION.SDK_INT < 33 || (!force && app.uiPrefs.askedNotifications.on)) return
+        app.uiPrefs.askedNotifications.set(true)
         notifications {}
     }
     LaunchedEffect(Unit) {
@@ -256,7 +251,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                 remember { app.mapReady }
                 MapScreen(
                     site.map, !locationPrefs.system, tab == Tab.Map, openProfile, site::setFixedPosition, mapFocus, trimmed,
-                    memberFilter, LocalUiPrefs.current.mapFavoritesFirst, membersVm::apply,
+                    memberFilter, app.uiPrefs.mapFavoritesFirst.on, membersVm::apply,
                 ) { mapFilters = true }
             }
             val content: @Composable (Tab) -> Unit = { t ->
@@ -285,7 +280,8 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                     }
                 }
             }
-            if (LocalEffects.current) Crossfade(tab, animationSpec = motion(160), label = "tab") { content(it) } else content(tab)
+            // One structure either way: switching Effects must not drop the tabs' state (scroll, open pages).
+            Crossfade(tab, animationSpec = if (LocalEffects.current) motion(160) else snap(), label = "tab") { content(it) }
             if (mapFilters) MemberFilterSheet(memberFilter, {
                 membersVm.apply(it)
                 mapFilters = false

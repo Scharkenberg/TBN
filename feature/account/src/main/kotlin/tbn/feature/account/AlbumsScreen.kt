@@ -22,7 +22,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.media3.exoplayer.source.MediaSource
 import coil3.compose.AsyncImage
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -86,7 +85,7 @@ fun AlbumsScreen(albums: Albums, mediaSources: (Boolean) -> MediaSource.Factory,
                 error = null
                 tries++
             })
-            d == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Progress() }
+            d == null -> LoadingState()
             else -> {
                 Notice(e, error = true)
                 LazyVerticalGrid(

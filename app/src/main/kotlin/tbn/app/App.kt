@@ -11,7 +11,7 @@ import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import okhttp3.Request
 import tbn.design.MediaKind
-import tbn.design.UI_PREFS
+import tbn.design.UiPrefs
 import tbn.feature.account.LOCATION_PREFS
 import android.net.ConnectivityManager
 import android.net.Network
@@ -60,7 +60,6 @@ import tbn.feature.chat.ChatDb
 import tbn.site.Site
 
 private const val LOG_TAG = "TBN"
-private const val LIVE = "live"
 private const val MAP_TILES = "maptiles.theblowers.com"
 
 private object StableImageKey : Interceptor {
@@ -74,6 +73,9 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
     lateinit var site: Site
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val foreground = MutableStateFlow(false)
+    /** The UI preferences; one instance for the theme, Live and prompts. */
+    val uiPrefs by lazy { UiPrefs(this) }
+
     /** Live messages on; the only writer is [setLive]. */
     val live = MutableStateFlow(false)
     /** Set by the service itself, so bursts stay off only while it really runs. */
@@ -144,7 +146,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
         if (BuildConfig.DEBUG) site.session.log = { Log.d(LOG_TAG, it) }
         // TLS setup for the client happens here, not on the first frame.
         scope.launch(Dispatchers.Default) { site.session.client }
-        live.value = getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE).getBoolean(LIVE, false)
+        live.value = uiPrefs.live.on
         createChannels(this)
         scheduleSync(this)
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
@@ -221,7 +223,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
 
     fun setLive(on: Boolean) {
         live.value = on
-        getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE).edit().putBoolean(LIVE, on).apply()
+        uiPrefs.live.set(on)
         val intent = Intent(this, LiveService::class.java)
         if (on) ContextCompat.startForegroundService(this, intent) else stopService(intent)
     }

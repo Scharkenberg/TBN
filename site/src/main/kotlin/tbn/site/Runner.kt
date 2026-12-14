@@ -8,22 +8,31 @@ import tbn.core.MemberFilter
 import tbn.core.MemberMode
 import tbn.core.VideoFilter
 
-private const val USAGE = "commands: login, conversations, thread <uid>, unread, socket, members, map, videos, profile, people, forms, " +
-    "save <path> <file>, post <path> k=v..."
+private const val USAGE = "commands (several read-only ones may be joined with commas, e.g. members,map,videos): login, conversations, " +
+    "thread <uid>, unread, socket, members, map, videos, profile, people, forms, album, save <path> <file>, post <path> k=v..."
 
 suspend fun main(args: Array<String>) {
     val dir = File("captures").apply { mkdirs() }
-    val props = File("local.properties").readLines().filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }
     val site = Site(dir, File(dir, "cache").apply { mkdirs() })
     val s = site.session
     val rest = args.drop(1)
     val cmd = args.firstOrNull()
     if (cmd == "login") {
+        val props = File("local.properties").readLines().filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }
         site.login(props.getValue("tbn.email"), props.getValue("tbn.password"))
         println("logged in as ${s.myUid}")
         return
     }
     check(site.resume()) { "not logged in" }
+    cmd.orEmpty().split(',').forEach { run(site, it, rest, dir) }
+    s.client.dispatcher.executorService.shutdown()
+    s.client.connectionPool.evictAll()
+}
+
+private suspend fun run(site: Site, cmd: String, rest: List<String>, dir: File) {
+    val s = site.session
+    val started = System.currentTimeMillis()
+    println("== $cmd")
     when (cmd) {
         "conversations" -> {
             val heads = site.chat.heads()
@@ -48,11 +57,10 @@ suspend fun main(args: Array<String>) {
         "members" -> {
             val uids = site.members.search(MemberFilter())
             println("${uids.size} uids; online: ${site.members.search(MemberFilter(mode = MemberMode.Online)).size}")
-            site.members.search(MemberFilter())
             site.members.cards(uids.take(40)).forEach { println("${it.uid} ${it.name} ${it.age} ${it.city} ${it.presence} ${it.pumping} | ${it.lastSeen}") }
         }
         "map" -> {
-            val users = site.map.users(50.95, 13.6, 51.15, 13.9, tbn.core.MemberFilter())
+            val users = site.map.users(50.95, 13.6, 51.15, 13.9, MemberFilter())
             println("${users.size} users: " + users.groupingBy { it.icon }.eachCount() + " center: ${site.map.center()}")
             site.map.info(users.first().uid).let { println("${it.uid} ${it.name} ${it.age} ${it.city} ${it.presence}") }
         }
@@ -98,6 +106,5 @@ suspend fun main(args: Array<String>) {
         }
         else -> println(USAGE)
     }
-    s.client.dispatcher.executorService.shutdown()
-    s.client.connectionPool.evictAll()
+    println("   ${System.currentTimeMillis() - started} ms")
 }

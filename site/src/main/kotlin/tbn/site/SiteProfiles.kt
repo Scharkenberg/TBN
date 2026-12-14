@@ -38,7 +38,7 @@ class SiteProfiles(private val s: Session, private val socket: Socket) : Profile
         s.post("actions.php", "action" to "addComment", "uid" to uid, "message" to text).done()
     }
 
-    override suspend fun videoUrl(photo: Photo): String = videoSource(s, Regex("video-thumb/([A-Za-z0-9-]+)_").need(photo.url, "Video"))
+    override suspend fun videoUrl(photo: Photo): String = videoSource(s, videoUuid(photo.url).ifEmpty { throw SiteError("Video not available") })
 
     /** The photo list names the avatar "profile"; the popin lists it first under its file uid. */
     override suspend fun largePhotos(uid: String) = largePhotos(s, "uid=$uid").let { m -> m.values.firstOrNull()?.let { m + ("profile" to it) } ?: m }

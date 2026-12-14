@@ -30,12 +30,10 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.exoplayer.source.MediaSource
-import kotlinx.coroutines.CancellationException
 import tbn.core.Albums
 import tbn.core.Chat
 import tbn.core.Presence
 import tbn.core.Profiles
-import tbn.core.friendly
 import tbn.design.*
 
 /** A request to open the chat with [userUid]; a new instance each time. */
@@ -130,7 +128,7 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
         // One spinner: the pull indicator over a list, the page spinner when there is none.
         PullToRefreshBox(refreshing && !list.isNullOrEmpty(), vm::refresh, Modifier.fillMaxSize()) {
             when {
-                list.isNullOrEmpty() && refreshing -> Progress(Modifier.align(Alignment.Center))
+                list.isNullOrEmpty() && refreshing -> LoadingState()
                 list.isNullOrEmpty() && error != null -> Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
                     ErrorState(error!!, vm::refresh)
                 }

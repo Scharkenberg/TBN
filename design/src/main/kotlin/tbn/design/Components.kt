@@ -14,9 +14,15 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldDecorator
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material.icons.rounded.Check
@@ -32,7 +38,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -192,6 +199,10 @@ fun TopBar(
 }
 
 /** label: shown above the input for form fields; otherwise the placeholder labels the field. */
+/**
+ * The one text field. [value]/[onValueChange] as usual; the field keeps its own editing state and follows outside changes
+ * (a reset, a restored draft). [secret] masks the text; [onAction] runs on the keyboard's action key.
+ */
 @Composable
 fun CompactField(
     value: String,
@@ -204,44 +215,52 @@ fun CompactField(
     singleLine: Boolean = true,
     maxLines: Int = if (singleLine) 1 else 5,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    secret: Boolean = false,
+    onAction: (() -> Unit)? = null,
 ) {
     val p = LocalPalette.current
     var focused by remember { mutableStateOf(false) }
-    BasicTextField(
-        value, onValueChange,
-        modifier.onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label ?: placeholder },
-        singleLine = singleLine, maxLines = maxLines,
-        textStyle = MaterialTheme.typography.bodyLarge.copy(color = p.text),
-        cursorBrush = SolidColor(p.accent),
-        keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
-        decorationBox = { inner ->
-            Row(
-                Modifier
-                    .heightIn(min = RowHeight.compact)
-                    .background(p.surface3, CardShape)
-                    .border(Hairline, if (focused) p.accent else p.border, CardShape)
-                    .padding(start = 10.dp, end = if (trailing != null) 0.dp else 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (leading != null) {
-                    Icon(leading, null, Modifier.size(IconSize.sm), tint = p.textSecondary)
-                    Spacer(Modifier.width(Space.md))
-                }
-                Column(Modifier.weight(1f).padding(vertical = Space.md)) {
-                    if (label != null) Text(label, style = MaterialTheme.typography.labelSmall, color = p.textSecondary)
-                    Box {
-                        if (value.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = p.textSecondary, maxLines = 1)
-                        inner()
-                    }
-                }
-                // A fixed slot, so the field keeps its height whether or not the button shows.
-                if (trailing != null) Box(Modifier.size(RowHeight.compact), contentAlignment = Alignment.Center) { trailing() }
+    val state = rememberTextFieldState(value)
+    val current by rememberUpdatedState(value)
+    val change by rememberUpdatedState(onValueChange)
+    LaunchedEffect(value) { if (state.text.toString() != value) state.setTextAndPlaceCursorAtEnd(value) }
+    LaunchedEffect(state) { snapshotFlow { state.text.toString() }.collect { if (it != current) change(it) } }
+    val fieldModifier = modifier.onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label ?: placeholder }
+    val style = MaterialTheme.typography.bodyLarge.copy(color = p.text)
+    val action = onAction?.let { a -> KeyboardActionHandler { a() } }
+    val decorator = TextFieldDecorator { inner ->
+        Row(
+            Modifier
+                .heightIn(min = RowHeight.compact)
+                .background(p.surface3, CardShape)
+                .border(Hairline, if (focused) p.accent else p.border, CardShape)
+                .padding(start = 10.dp, end = if (trailing != null) 0.dp else 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (leading != null) {
+                Icon(leading, null, Modifier.size(IconSize.sm), tint = p.textSecondary)
+                Spacer(Modifier.width(Space.md))
             }
-        },
+            Column(Modifier.weight(1f).padding(vertical = Space.md)) {
+                if (label != null) Text(label, style = MaterialTheme.typography.labelSmall, color = p.textSecondary)
+                Box {
+                    if (state.text.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = p.textSecondary, maxLines = 1)
+                    inner()
+                }
+            }
+            // A fixed slot, so the field keeps its height whether or not the button shows.
+            if (trailing != null) Box(Modifier.size(RowHeight.compact), contentAlignment = Alignment.Center) { trailing() }
+        }
+    }
+    if (secret) BasicSecureTextField(
+        state, fieldModifier, textStyle = style, cursorBrush = SolidColor(p.accent), onKeyboardAction = action, decorator = decorator,
+        keyboardOptions = keyboardOptions.copy(keyboardType = KeyboardType.Password),
+    ) else BasicTextField(
+        state, fieldModifier, textStyle = style, cursorBrush = SolidColor(p.accent), keyboardOptions = keyboardOptions,
+        onKeyboardAction = action, lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(1, maxLines),
+        decorator = decorator,
     )
 }
-
 /** Multi-choice chip. */
 @Composable
 fun Pill(selected: Boolean, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -461,6 +480,10 @@ fun ErrorState(message: String, onRetry: () -> Unit, modifier: Modifier = Modifi
     }
 }
 
+/** A page still loading: one centred spinner, the only one on screen. */
+@Composable
+fun LoadingState(modifier: Modifier = Modifier) = Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Progress() }
+
 @Composable
 fun EmptyState(text: String, modifier: Modifier = Modifier) {
     Text(text, modifier.padding(Space.xxl), style = MaterialTheme.typography.bodyMedium, color = LocalPalette.current.textSecondary)
@@ -551,7 +574,7 @@ fun TbnSheet(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
     val p = LocalPalette.current
     val shape = RoundedCornerShape(topStart = Radius.lg, topEnd = Radius.lg)
     ModalBottomSheet(
-        onDismissRequest, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), shape = shape, containerColor = p.background,
+        onDismissRequest, sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)), shape = shape, containerColor = p.background,
         contentColor = p.text, tonalElevation = 0.dp, dragHandle = null, modifier = Modifier.border(Hairline, p.border, shape),
     ) { Box(Modifier.holdFocus()) { content() } }
 }

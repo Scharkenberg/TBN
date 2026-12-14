@@ -4,7 +4,6 @@ import java.io.File
 import java.util.Calendar
 import java.util.TimeZone
 import kotlin.math.abs
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -83,6 +82,13 @@ class ChatItem(val c: ConversationEntity, val time: String)
 
 private val listEvents = setOf(Event.MESSAGE, Event.FLASH, Event.DELETED)
 
+/** One conversation's card into the cache; false when the site lists no such conversation. */
+private suspend fun cacheCard(chat: Chat, dao: ChatDao, uid: String): Boolean {
+    val head = chat.heads().firstOrNull { it.uid == uid } ?: return false
+    dao.upsertConversations(chat.cards(listOf(head)).map { it.toEntity() })
+    return true
+}
+
 class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, time: (Long) -> String) : ViewModel() {
     val conversations = dao.conversations().map { l -> l.map { ChatItem(it, time(it.lastDate)) } }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
@@ -106,9 +112,7 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, t
     suspend fun resolve(userUid: String): String {
         dao.conversationWith(userUid)?.let { return it.uid }
         val uid = chat.openWith(userUid)
-        val head = chat.heads().firstOrNull { it.uid == uid }
-        if (head != null) dao.upsertConversations(chat.cards(listOf(head)).map { it.toEntity() })
-        else dao.upsertConversations(listOf(ConversationEntity(uid, userUid, "", "", "", "", "", System.currentTimeMillis(), 0, false, false, false, false)))
+        if (!cacheCard(chat, dao, uid)) dao.upsertConversations(listOf(ConversationEntity(uid, userUid, "", "", "", "", "", System.currentTimeMillis(), 0, false, false, false, false)))
         return uid
     }
 
@@ -186,10 +190,7 @@ class ThreadViewModel(
     suspend fun live() = coroutineScope {
         dao.opened(OpenedEntity(uid, System.currentTimeMillis()))
         attempt({ error.value = it }) {
-            if (dao.conversation(uid) == null) {
-                val head = chat.heads().firstOrNull { it.uid == uid } ?: throw SiteError("Chat not found")
-                dao.upsertConversations(chat.cards(listOf(head)).map { it.toEntity() })
-            }
+            if (dao.conversation(uid) == null && !cacheCard(chat, dao, uid)) throw SiteError("Chat not found")
             reload()
         }
         val user = userUid()

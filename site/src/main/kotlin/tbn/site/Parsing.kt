@@ -34,7 +34,13 @@ fun serverTime(s: String): Long {
 /** Card markup carries some text entity-encoded twice. */
 fun Elements.label(): String = Parser.unescapeEntities(text(), false)
 
-fun backgroundUrl(style: String) = Regex("url\\([\"']?([^\"')]+)").find(style)?.groupValues?.get(1).orEmpty()
+private val cssUrl = Regex("url\\([\"']?([^\"')]+)")
+private val cssWidth = Regex("width:\\s*(\\d+)")
+
+fun backgroundUrl(style: String) = cssUrl.find(style)?.groupValues?.get(1).orEmpty()
+
+/** The uuid a video thumbnail URL carries (`…/video-thumb/<uuid>_…`); what [videoSource] takes. */
+fun videoUuid(thumb: String) = thumb.substringAfter("video-thumb/", "").substringBefore('_')
 
 fun Element.presence() = when {
     hasClass("online") -> Presence.Online
@@ -80,7 +86,7 @@ fun parseComments(root: Element) = root.select(".comment_card").map {
         avatar = backgroundUrl(it.select(".cc_avatar").attr("style")),
         text = it.select(".cc_message2, .cc_message").text(),
         ago = it.select(".cc_date").text(),
-        rating = Regex("width:\\s*(\\d+)").find(it.select(".stars .bar").attr("style"))?.groupValues?.get(1)?.toInt()?.div(20) ?: 0,
+        rating = cssWidth.find(it.select(".stars .bar").attr("style"))?.groupValues?.get(1)?.toInt()?.div(20) ?: 0,
         deletable = it.select(".delete_comment_card").isNotEmpty(),
     )
 }

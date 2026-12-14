@@ -3,11 +3,8 @@ package tbn.feature.chat
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ClipData
-import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.location.Location
-import android.location.LocationManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -63,9 +60,6 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.*
-import androidx.core.content.ContextCompat
-import androidx.core.location.LocationManagerCompat
-import androidx.core.os.CancellationSignal
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -78,17 +72,13 @@ import androidx.media3.exoplayer.source.MediaSource
 import coil3.compose.AsyncImage
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.coroutines.resume
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import tbn.core.Albums
 import tbn.core.Chat
 import tbn.core.Profiles
-import tbn.core.friendly
 import tbn.core.reactions
 import tbn.design.*
 
@@ -485,7 +475,7 @@ private fun Composer(vm: ThreadViewModel, initialText: String, replyTo: MessageE
     var recording by remember { mutableStateOf(false) }
     var location by remember { mutableStateOf<Location?>(null) }
     fun locate() = scope.launch {
-        location = currentLocation(context)
+        location = deviceLocation(context, FIX_MAX_AGE_MS)
         if (location == null) vm.error.value = "No location yet"
     }
     val mic = rememberPermission(Manifest.permission.RECORD_AUDIO) { vm.error.value = "Microphone access needed" }
@@ -568,20 +558,6 @@ private fun Composer(vm: ThreadViewModel, initialText: String, replyTo: MessageE
             vm.sendLocation(l.latitude, l.longitude)
             location = null
         })
-    }
-}
-
-/** A fix younger than 2 min, else a fresh one; null when location is off. */
-@Suppress("MissingPermission")
-private suspend fun currentLocation(context: Context): Location? {
-    val lm = context.getSystemService(LocationManager::class.java)
-    if (!lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) return null
-    val last = lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
-    if (last != null && System.currentTimeMillis() - last.time < FIX_MAX_AGE_MS) return last
-    return suspendCancellableCoroutine { c ->
-        val signal = CancellationSignal()
-        c.invokeOnCancellation { signal.cancel() }
-        LocationManagerCompat.getCurrentLocation(lm, LocationManager.NETWORK_PROVIDER, signal, ContextCompat.getMainExecutor(context)) { c.resume(it) }
     }
 }
 

@@ -115,8 +115,7 @@ private val DarkAmoled = Palette(
     bubbleSelf = Color(0xFF2E0F19), bubbleOther = Color(0xFF111113), shadow = 0.dp,
 )
 
-/** The app's UI preferences file: theme, effects, layout, colorblind, Live and notification prompts. */
-const val UI_PREFS = "ui"
+private const val UI_PREFS = "ui"
 private const val THEME = "theme"
 
 /** System follows the device, with the black palette on OLED panels. */
@@ -142,13 +141,13 @@ fun isOledPanel(context: Context): Boolean {
 }
 
 /** The concrete theme the window shows before Compose draws. */
-fun launchTheme(context: Context): ThemeChoice {
-    val choice = ThemeChoice.valueOf(context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE).getString(THEME, ThemeChoice.System.name)!!)
+fun launchTheme(prefs: UiPrefs, context: Context): ThemeChoice {
+    val choice = prefs.choice
     val dark = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     return concrete(choice, dark, isOledPanel(context))
 }
 
-fun windowBackground(context: Context): Int = palette(launchTheme(context)).background.toArgb()
+fun windowBackground(prefs: UiPrefs, context: Context): Int = palette(launchTheme(prefs, context)).background.toArgb()
 
 private fun ColorScheme.mapped(p: Palette) = copy(
     primary = p.accent, onPrimary = p.onAccent, secondary = p.accent, onSecondary = p.onAccent,
@@ -201,20 +200,22 @@ private val TbnShapes = Shapes(
     extraLarge = RoundedCornerShape(Radius.lg),
 )
 
-/** Look and layout preferences; every setter persists. */
+/** The one reader and writer of the UI preferences file: look, layout, Live and prompts. Every setter persists. */
 class UiPrefs(context: Context) {
     private val prefs = context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
+
+    /** A persisted switch that recomposes its readers. */
+    inner class Flag(private val key: String, default: Boolean) {
+        var on by mutableStateOf(prefs.getBoolean(key, default))
+            private set
+
+        fun set(value: Boolean) {
+            on = value
+            prefs.edit().putBoolean(key, value).apply()
+        }
+    }
+
     var choice by mutableStateOf(ThemeChoice.valueOf(prefs.getString(THEME, ThemeChoice.System.name)!!))
-        private set
-    var effects by mutableStateOf(prefs.getBoolean("effects", true))
-        private set
-    var membersAsList by mutableStateOf(prefs.getBoolean("members_list", false))
-        private set
-    /** Where map avatars crowd, favorites win the space. */
-    var mapFavoritesFirst by mutableStateOf(prefs.getBoolean("map_favorites_first", false))
-        private set
-    /** The site's "daltonien" setting: presence colours become blue/orange. */
-    var colorblind by mutableStateOf(prefs.getBoolean("colorblind", false))
         private set
 
     fun choose(c: ThemeChoice) {
@@ -222,42 +223,27 @@ class UiPrefs(context: Context) {
         prefs.edit().putString(THEME, c.name).apply()
     }
 
-    @JvmName("saveEffects")
-    fun setEffects(on: Boolean) {
-        effects = on
-        prefs.edit().putBoolean("effects", on).apply()
-    }
-
-    @JvmName("saveMapFavoritesFirst")
-    fun setMapFavoritesFirst(on: Boolean) {
-        mapFavoritesFirst = on
-        prefs.edit().putBoolean("map_favorites_first", on).apply()
-    }
-
-    @JvmName("saveMembersAsList")
-    fun setMembersAsList(on: Boolean) {
-        membersAsList = on
-        prefs.edit().putBoolean("members_list", on).apply()
-    }
-
-    @JvmName("saveColorblind")
-    fun setColorblind(on: Boolean) {
-        colorblind = on
-        prefs.edit().putBoolean("colorblind", on).apply()
-    }
+    val effects = Flag("effects", true)
+    val membersAsList = Flag("members_list", false)
+    /** Where map avatars crowd, favorites win the space. */
+    val mapFavoritesFirst = Flag("map_favorites_first", false)
+    /** The site's "daltonien" setting: presence colours become blue/orange. */
+    val colorblind = Flag("colorblind", false)
+    /** Live messages kept running in the background. */
+    val live = Flag("live", false)
+    /** The notification permission was asked for once. */
+    val askedNotifications = Flag("asked_notifications", false)
 }
-
 val LocalUiPrefs = staticCompositionLocalOf<UiPrefs> { error("no ui prefs") }
 
 @Composable
-fun TbnTheme(content: @Composable () -> Unit) {
+fun TbnTheme(prefs: UiPrefs, content: @Composable () -> Unit) {
     val context = LocalContext.current
-    val prefs = remember { UiPrefs(context) }
     val systemDark = isSystemInDarkTheme()
     val oled = remember { isOledPanel(context) }
     val animations = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f }
     val base = palette(concrete(prefs.choice, systemDark, oled))
-    val p = if (!prefs.colorblind) base else base.copy(
+    val p = if (!prefs.colorblind.on) base else base.copy(
         online = if (base.dark) Color(0xFF60A5FA) else Color(0xFF1D4ED8),
         recent = if (base.dark) Color(0xFFFB923C) else Color(0xFFC2410C),
     )
@@ -274,7 +260,7 @@ fun TbnTheme(content: @Composable () -> Unit) {
             isAppearanceLightNavigationBars = !p.dark
         }
     }
-    CompositionLocalProvider(LocalPalette provides p, LocalUiPrefs provides prefs, LocalEffects provides (prefs.effects && animations)) {
+    CompositionLocalProvider(LocalPalette provides p, LocalUiPrefs provides prefs, LocalEffects provides (prefs.effects.on && animations)) {
         MaterialTheme(
             colorScheme = (if (p.dark) darkColorScheme() else lightColorScheme()).mapped(p),
             shapes = TbnShapes,

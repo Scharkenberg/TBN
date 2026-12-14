@@ -28,7 +28,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.exoplayer.source.MediaSource
 import coil3.compose.AsyncImage
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import tbn.core.Comment
@@ -37,7 +36,6 @@ import tbn.core.Presence
 import tbn.core.Profile
 import tbn.core.Profiles
 import tbn.core.SiteError
-import tbn.core.friendly
 import tbn.design.*
 
 class ProfileViewModel(private val profiles: Profiles, private val uid: String) : ViewModel() {
@@ -163,7 +161,7 @@ fun ProfileScreen(
         val e = error
         when {
             pr == null && e != null -> ErrorState(e, vm::load, Modifier.fillMaxSize())
-            pr == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Progress() }
+            pr == null -> LoadingState()
             else -> {
                 Notice(e, error = true)
                 ProfileBody(vm, pr, {

@@ -3,7 +3,6 @@ package tbn.feature.account
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.Icon
@@ -11,11 +10,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import tbn.core.Field
-import tbn.core.friendly
 import tbn.design.*
 
 private const val CONFIRM = "#confirm"
@@ -77,7 +73,7 @@ fun FormScreen(title: String, load: suspend () -> List<Field>, save: suspend (Ma
         val e = error
         when {
             list == null && e != null -> ErrorState(e, { tries++ })
-            list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Progress() }
+            list == null -> LoadingState()
             else -> Column(
                 Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())
                     .padding(start = Space.lg, end = Space.lg, top = Space.xs, bottom = Space.lg + LocalBottomInset.current),
@@ -113,14 +109,16 @@ fun FormScreen(title: String, load: suspend () -> List<Field>, save: suspend (Ma
     })
 }
 
-private fun Field.cleanLabel() = label.trimEnd(':').replace(Regex("\\s*\\((optional|recommended)\\)", RegexOption.IGNORE_CASE), "")
+private val labelNote = Regex("\\s*\\((optional|recommended)\\)", RegexOption.IGNORE_CASE)
+
+private fun Field.cleanLabel() = label.trimEnd(':').replace(labelNote, "")
 
 @Composable
 private fun Input(f: Field, value: String, onChange: (String) -> Unit) {
     CompactField(
         value, onChange, if (f.secret) "Unchanged" else "", Modifier.fillMaxWidth().padding(horizontal = Space.sm, vertical = Space.xs),
         label = f.cleanLabel(), singleLine = !f.multiline, maxLines = if (f.multiline) 10 else 1,
-        keyboardOptions = if (f.secret) KeyboardOptions(keyboardType = KeyboardType.Password) else KeyboardOptions.Default,
+        secret = f.secret,
     )
 }
 

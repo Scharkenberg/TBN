@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
@@ -120,7 +119,7 @@ fun VideosScreen(videos: Videos, mediaSources: (Boolean) -> MediaSource.Factory,
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 l == null && e != null -> ErrorState(e, vm.pager::retry, Modifier.align(Alignment.Center))
-                l == null -> Progress(Modifier.align(Alignment.Center))
+                l == null -> LoadingState()
                 l.isEmpty() -> EmptyState("No videos", Modifier.align(Alignment.Center))
                 else -> LazyVerticalGrid(
                     GridCells.Adaptive(110.dp),
@@ -174,7 +173,7 @@ private fun FilterBar(filter: VideoFilter, onSearch: (VideoFilter) -> Unit) {
         CompactField(
             keyword, { keyword = it }, "Search", Modifier.fillMaxWidth(), leading = Icons.Rounded.Search,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { onSearch(filter.copy(keyword = keyword.trim())) }),
+            onAction = { onSearch(filter.copy(keyword = keyword.trim())) },
         )
         LazyRow(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
             items(orders) { (k, label) -> Pill(filter.order == k, label, { onSearch(filter.copy(order = k)) }) }

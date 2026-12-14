@@ -15,7 +15,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.MaterialTheme
@@ -35,7 +34,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.imageLoader
 import coil3.request.ImageRequest
@@ -101,7 +99,6 @@ import tbn.core.Member
 import tbn.core.MemberFilter
 import tbn.core.MemberMap
 import tbn.core.MemberMode
-import tbn.core.friendly
 import tbn.design.*
 
 /** A location to fly to; a new instance flies again even to the same place. */
@@ -122,12 +119,17 @@ class MapViewModel(private val map: MemberMap) : ViewModel() {
     private var bounds: LatLngBounds? = null
     private var filter = MemberFilter()
     val favorites = MutableStateFlow<Set<String>>(emptySet())
+    /** Favorites lists by direction, fetched once per filter choice instead of once per region. */
+    private val favoriteSets = HashMap<Boolean, Set<String>>()
 
-    fun loadFavorites() = guarded(error) { favorites.value = map.favorites() }
+    private suspend fun favoritesOf(of: Boolean) = favoriteSets.getOrPut(of) { map.favorites(of) }
+
+    fun loadFavorites() = guarded(error) { favorites.value = favoritesOf(false) }
 
     fun filter(f: MemberFilter) {
         if (f == filter) return
         filter = f
+        favoriteSets.clear()
         bounds?.let { load(it, regionZoom.toDouble(), force = true) }
     }
 
@@ -156,7 +158,10 @@ class MapViewModel(private val map: MemberMap) : ViewModel() {
         regionZoom = zoom.toInt()
         loadJob?.cancel()
         val f = filter
-        loadJob = guarded(error) { users.value = map.users(next[0], next[1], next[2], next[3], f) }
+        loadJob = guarded(error) {
+            val all = map.users(next[0], next[1], next[2], next[3], f)
+            users.value = if (f.mode != MemberMode.Favorites) all else favoritesOf(f.favoritesOf).let { keep -> all.filter { it.uid in keep } }
+        }
     }
 
     fun select(uid: String?) {
