@@ -48,7 +48,9 @@ import tbn.feature.account.AccountScreen
 import tbn.feature.account.LoginScreen
 import tbn.feature.chat.ChatScreen
 import tbn.feature.map.MapScreen
+import tbn.core.ListKind
 import tbn.feature.members.MembersScreen
+import tbn.feature.members.PeopleScreen
 import tbn.feature.profile.ProfileScreen
 import tbn.feature.videos.VideosScreen
 import tbn.site.Site
@@ -101,6 +103,7 @@ private fun Main(site: Site) {
     var unread by remember { mutableIntStateOf(0) }
     var profile by rememberSaveable { mutableStateOf<String?>(null) }
     var chatWith by remember { mutableStateOf<String?>(null) }
+    var peopleList by rememberSaveable { mutableStateOf<ListKind?>(null) }
     val openProfile = { uid: String -> profile = uid }
     LaunchedEffect(Unit) {
         site.socket.start()
@@ -135,9 +138,10 @@ private fun Main(site: Site) {
                 Tab.Members -> MembersScreen(site.members, openProfile)
                 Tab.Chats -> ChatScreen(site.chat, chatWith, openProfile)
                 Tab.Map -> MapScreen(site.map, openProfile)
-                Tab.Me -> AccountScreen { profile = site.session.myUid }
+                Tab.Me -> AccountScreen({ profile = site.session.myUid }) { peopleList = it }
                 Tab.Videos -> VideosScreen(site.videos, (LocalContext.current.applicationContext as App).mediaSourceFactory, openProfile)
             }
+            peopleList?.let { k -> PeopleScreen(site.people, k, onBack = { peopleList = null }, onOpen = openProfile) }
             profile?.let { uid ->
                 ProfileScreen(site.profiles, uid, onBack = { profile = null }) { user ->
                     profile = null

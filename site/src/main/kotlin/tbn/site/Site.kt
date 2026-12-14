@@ -11,6 +11,7 @@ class Site(dir: File) : Account {
     val map = SiteMap(session)
     val videos = SiteVideos(session, socket)
     val profiles = SiteProfiles(session)
+    val people = SitePeople(session)
 
     override suspend fun resume(): Boolean {
         session.refreshTokens()

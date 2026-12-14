@@ -24,4 +24,5 @@ dependencies {
     implementation(project(":design"))
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.lifecycle.runtime.compose)
+    implementation(libs.activity.compose)
 }

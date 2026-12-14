@@ -19,20 +19,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import tbn.core.ListKind
 import tbn.design.Level
 import tbn.design.LocalThemeState
 import tbn.design.ThemeChoice
 import tbn.design.layer
 
 @Composable
-fun AccountScreen(onMyProfile: () -> Unit) {
+fun AccountScreen(onMyProfile: () -> Unit, onList: (ListKind) -> Unit) {
     val theme = LocalThemeState.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
-        Text(
-            "My profile",
-            Modifier.fillMaxWidth().layer(Level.Card).clickable(onClick = onMyProfile).heightIn(min = 48.dp).padding(14.dp),
-            style = MaterialTheme.typography.titleSmall,
-        )
+        Column(Modifier.fillMaxWidth().layer(Level.Card)) {
+            listOf<Pair<String, () -> Unit>>(
+                "My profile" to onMyProfile,
+                "Visits" to { onList(ListKind.Visits) },
+                "Favourites" to { onList(ListKind.Favorites) },
+                "Blocklist" to { onList(ListKind.Blocked) },
+            ).forEach { (label, action) ->
+                Text(label, Modifier.fillMaxWidth().clickable(onClick = action).heightIn(min = 48.dp).padding(14.dp), style = MaterialTheme.typography.titleSmall)
+            }
+        }
         Text("Theme", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(4.dp, 8.dp))
         Column(Modifier.fillMaxWidth().layer(Level.Card).selectableGroup()) {
             ThemeChoice.entries.forEach { c ->

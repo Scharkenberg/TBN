@@ -58,6 +58,11 @@ suspend fun main(args: Array<String>) {
             println("${p.member.name} ${p.member.age} ${p.member.city} self=${p.self} ${p.serology} photos=${p.photos.size} videos=${p.photos.count { it.video }} comments=${p.comments.size} more=${p.moreComments} socials=${p.socials.size}")
             println("more: " + site.profiles.moreComments(s.myUid, p.comments.size).let { "${it.first.size} has_more=${it.second}" })
         }
+        "people" -> tbn.core.ListKind.entries.forEach { k ->
+            val ids = site.people.ids(k)
+            val cards = site.people.cards(k, ids.take(10))
+            println("$k ${ids.size} ids, ${cards.size} cards: " + cards.take(3).joinToString { "${it.presence} ${it.ago} unread=${it.unread} avatar=${it.avatar.isNotEmpty()}" })
+        }
         "save" -> {
             File(dir, rest[1]).writeText(s.get(rest[0]))
             println("saved ${rest[0]} → captures/${rest[1]}")
