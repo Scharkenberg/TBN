@@ -42,6 +42,7 @@ import coil3.toBitmap
 import android.view.View
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -151,12 +152,12 @@ private const val PHOTO_ZOOM = 11.0
 private const val MAX_IMAGES = 240
 private val FRANCE = 46.6 to 2.4
 
-/** Every feature names its avatar image; the style asks for the ones it is about to draw. */
-private fun features(users: List<MapUser>) = FeatureCollection.fromFeatures(users.map {
+/** A feature names its avatar image only when the style holds it. */
+private fun features(users: List<MapUser>, held: Set<String>) = FeatureCollection.fromFeatures(users.map {
     Feature.fromGeometry(Point.fromLngLat(it.lng, it.lat)).apply {
         addStringProperty("uid", it.uid)
         addStringProperty("icon", it.icon)
-        addStringProperty("img", it.uid)
+        if (it.uid in held) addStringProperty("img", it.uid)
     }
 })
 
@@ -233,6 +234,7 @@ private fun MapContent(
     // Access-ordered: an LRU of the avatar images the style holds.
     val images = remember { LinkedHashMap<String, Unit>(256, 0.75f, true) }
     val loading = remember { HashSet<String>() }
+    var imagesVersion by remember { mutableIntStateOf(0) }
     val gate = remember { Semaphore(8) }
     // Looked up per image request; a map, not a scan per id.
     val byUid by rememberUpdatedState(remember(users) { users.associateBy { it.uid } })
@@ -270,6 +272,7 @@ private fun MapContent(
                     images.remove(oldest)
                     st.removeImage(oldest)
                 }
+                imagesVersion++
             } finally {
                 loading.remove(u.uid)
             }
@@ -345,22 +348,29 @@ private fun MapContent(
     }
     LaunchedEffect(source, users) {
         val src = source ?: return@LaunchedEffect
-        val fc = withContext(Dispatchers.Default) { features(users) }
+        val held = images.keys.toSet()
+        val fc = withContext(Dispatchers.Default) { features(users, held) }
         src.setGeoJson(fc)
+        // A new list arrives after the camera went idle; load its visible avatars now.
+        val map = mapRef ?: return@LaunchedEffect
+        if (map.cameraPosition.zoom < PHOTO_ZOOM) return@LaunchedEffect
+        val bounds = map.projection.visibleRegion.latLngBounds
+        users.forEach { if (bounds.contains(LatLng(it.lat, it.lng))) loadAvatar(it) }
     }
-    // The style asks for an avatar when it would draw a member (zoom 11 and up); only members on screen are loaded.
-    DisposableEffect(mapView) {
-        val missing = MapView.OnStyleImageMissingListener { id ->
-            val u = byUid[id] ?: return@OnStyleImageMissingListener
-            val bounds = mapRef?.projection?.visibleRegion?.latLngBounds ?: return@OnStyleImageMissingListener
-            if (bounds.contains(LatLng(u.lat, u.lng))) loadAvatar(u)
-        }
-        mapView.addOnStyleImageMissingListener(missing)
-        onDispose { mapView.removeOnStyleImageMissingListener(missing) }
+    // MapLibre does not redraw a symbol whose image arrives later, so a feature names its image only once the style has it;
+    // a batch of loaded avatars costs one refresh.
+    LaunchedEffect(imagesVersion) {
+        if (imagesVersion == 0) return@LaunchedEffect
+        delay(300)
+        val src = source ?: return@LaunchedEffect
+        val held = images.keys.toSet()
+        val list = byUid.values.toList()
+        src.setGeoJson(withContext(Dispatchers.Default) { features(list, held) })
     }
     LaunchedEffect(trimmed) {
         mapStyle?.let { st -> images.keys.forEach(st::removeImage) }
         images.clear()
+        imagesVersion++
         mapView.onLowMemory()
     }
 
