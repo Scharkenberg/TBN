@@ -38,7 +38,23 @@ import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.style.expressions.Expression.color
+import org.maplibre.android.style.expressions.Expression.has
+import org.maplibre.android.style.expressions.Expression.interpolate
+import org.maplibre.android.style.expressions.Expression.linear
+import org.maplibre.android.style.expressions.Expression.not
+import org.maplibre.android.style.expressions.Expression.step
+import org.maplibre.android.style.expressions.Expression.toString
+import org.maplibre.android.style.expressions.Expression.zoom
+import org.maplibre.android.style.layers.PropertyFactory.textAllowOverlap
+import org.maplibre.android.style.layers.PropertyFactory.textColor
+import org.maplibre.android.style.layers.PropertyFactory.textField
+import org.maplibre.android.style.layers.PropertyFactory.textFont
+import org.maplibre.android.style.layers.PropertyFactory.textIgnorePlacement
+import org.maplibre.android.style.layers.PropertyFactory.textSize
+import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.sources.GeoJsonOptions
 import org.maplibre.android.style.expressions.Expression.get
 import org.maplibre.android.style.expressions.Expression.literal
 import org.maplibre.android.style.expressions.Expression.match
@@ -59,7 +75,9 @@ import tbn.core.Member
 import tbn.core.MemberMap
 import androidx.compose.ui.graphics.toArgb
 import tbn.design.Avatar
+import tbn.design.Level
 import tbn.design.LocalPalette
+import tbn.design.layer
 import tbn.design.label
 
 class MapViewModel(private val map: MemberMap) : ViewModel() {
@@ -135,35 +153,64 @@ fun MapScreen(memberMap: MemberMap) {
     LaunchedEffect(center) {
         val c = center ?: return@LaunchedEffect
         mapView.getMapAsync { map ->
-            map.cameraPosition = CameraPosition.Builder().target(LatLng(c.first, c.second)).zoom(11.0).build()
+            map.setMinZoomPreference(6.0)
+            map.cameraPosition = CameraPosition.Builder().target(LatLng(c.first, c.second)).zoom(12.5).build()
+            map.addOnCameraIdleListener { vm.load(map.projection.visibleRegion.latLngBounds) }
+            map.addOnMapClickListener { p ->
+                val at = map.projection.toScreenLocation(p)
+                val cluster = map.queryRenderedFeatures(at, "clusters").firstOrNull()
+                if (cluster != null) {
+                    val zoom = source!!.getClusterExpansionZoom(cluster).toDouble()
+                    map.animateCamera(CameraUpdateFactory.newLatLngZoom(p, zoom))
+                } else vm.select(map.queryRenderedFeatures(at, "users").firstOrNull()?.getStringProperty("uid"))
+                true
+            }
+        }
+    }
+
+    LaunchedEffect(center, palette) {
+        if (center == null) return@LaunchedEffect
+        mapView.getMapAsync { map ->
             map.setStyle(Style.Builder().fromUri(memberMap.styleUrl(dark))) { style ->
-                val src = GeoJsonSource("users")
+                val src = GeoJsonSource("users", GeoJsonOptions().withCluster(true).withClusterRadius(60).withClusterMaxZoom(13))
                 style.addSource(src)
+                val dot = interpolate(linear(), zoom(), stop(10, 3.5f), stop(14, 5.5f), stop(17, 8f))
                 style.addLayer(
-                    CircleLayer("users", "users").withProperties(
-                        circleRadius(7f),
+                    CircleLayer("clusters", "users").withFilter(has("point_count")).withProperties(
+                        circleRadius(step(get("point_count"), literal(13f), stop(20, 16f), stop(100, 20f), stop(500, 25f))),
+                        circleColor(color(palette.surface2.toArgb())),
+                        circleOpacity(0.92f),
+                        circleStrokeWidth(1.5f),
+                        circleStrokeColor(color(palette.textSecondary.toArgb())),
+                    )
+                )
+                style.addLayer(
+                    SymbolLayer("cluster-count", "users").withFilter(has("point_count")).withProperties(
+                        textField(toString(get("point_count_abbreviated"))),
+                        textFont(arrayOf("Noto Sans Bold")),
+                        textSize(12f),
+                        textColor(color(palette.text.toArgb())),
+                        textAllowOverlap(true),
+                        textIgnorePlacement(true),
+                    )
+                )
+                style.addLayer(
+                    CircleLayer("users", "users").withFilter(not(has("point_count"))).withProperties(
+                        circleRadius(dot),
                         circleSortKey(match(get("icon"), literal(0f), stop(literal("offline24Icon"), literal(1f)), stop(literal("onlineIcon"), literal(2f)), stop(literal("boostedIcon"), literal(3f)))),
-                        circleColor(match(get("icon"), color(palette.offline.toArgb()),
+                        circleColor(match(get("icon"), color(palette.surface1.toArgb()),
                             stop(literal("onlineIcon"), color(palette.online.toArgb())),
                             stop(literal("offline24Icon"), color(palette.recent.toArgb())),
                             stop(literal("boostedIcon"), color(palette.accent.toArgb())))),
-                        circleOpacity(match(get("icon"), literal(1f), stop(literal("offlineIcon"), literal(0f)))),
-                        circleStrokeWidth(2f),
+                        circleStrokeWidth(match(get("icon"), literal(1.5f), stop(literal("offlineIcon"), literal(2f)))),
                         circleStrokeColor(match(get("icon"), color(palette.surface1.toArgb()), stop(literal("offlineIcon"), color(palette.offline.toArgb())))),
                     )
                 )
                 source = src
                 vm.load(map.projection.visibleRegion.latLngBounds)
             }
-            map.addOnCameraIdleListener { vm.load(map.projection.visibleRegion.latLngBounds) }
-            map.addOnMapClickListener { p ->
-                val f = map.queryRenderedFeatures(map.projection.toScreenLocation(p), "users").firstOrNull()
-                vm.select(f?.getStringProperty("uid"))
-                true
-            }
         }
     }
-
     LaunchedEffect(source, users) { source?.setGeoJson(FeatureCollection(users)) }
 
     Box(Modifier.fillMaxSize()) {
@@ -175,7 +222,7 @@ fun MapScreen(memberMap: MemberMap) {
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .padding(12.dp)
-                    .background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium)
+                    .layer(Level.Overlay)
                     .padding(12.dp)
                     .clearAndSetSemantics { contentDescription = "${m.name}, ${m.age}, ${m.city}, ${m.presence.label()}" },
                 verticalAlignment = Alignment.CenterVertically,
