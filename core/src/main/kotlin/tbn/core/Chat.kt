@@ -33,6 +33,10 @@ data class Message(
     val text: String,
     val type: String,
     val read: Boolean,
+    val postId: String,
+    val photoUrl: String,
+    val quote: String,
+    val deleted: Boolean,
 )
 
 class Thread(val messages: List<Message>, val hasMore: Boolean)
@@ -48,7 +52,10 @@ interface Chat {
     suspend fun base(conversationUid: String): Thread
     suspend fun previous(conversationUid: String, oldest: Message): Thread
     suspend fun newer(conversationUid: String, newest: Message): List<Message>
-    suspend fun send(conversationUid: String, userUid: String, text: String)
+    suspend fun send(conversationUid: String, userUid: String, text: String, replyTo: Message?)
+    suspend fun delete(conversationUid: String, userUid: String, message: Message)
+    suspend fun archive(conversationUid: String)
+    suspend fun openWith(userUid: String): String
     suspend fun counters(): Counters
     suspend fun typing(userUid: String)
     suspend fun markRead(userUid: String, lastMessageId: Long)

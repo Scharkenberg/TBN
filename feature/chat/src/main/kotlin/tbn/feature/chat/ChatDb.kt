@@ -37,13 +37,21 @@ data class MessageEntity(
     val text: String,
     val type: String,
     val read: Boolean,
+    val postId: String,
+    val photoUrl: String,
+    val quote: String,
+    val deleted: Boolean,
 )
 
 fun Conversation.entity() = ConversationEntity(uid, userUid, name, age, avatar, preview, lastMessageUid, lastDate, unread, online)
-fun Message.entity() = MessageEntity(id, conversationUid, senderUid, date, text, type, read)
+fun Message.entity() = MessageEntity(id, conversationUid, senderUid, date, text, type, read, postId, photoUrl, quote, deleted)
+fun MessageEntity.core() = Message(id, conversationUid, senderUid, date, text, type, read, postId, photoUrl, quote, deleted)
 
 @Dao
 interface ChatDao {
+    @Query("DELETE FROM ConversationEntity WHERE uid = :uid")
+    suspend fun deleteConversation(uid: String)
+
     @Query("SELECT * FROM ConversationEntity ORDER BY lastDate DESC")
     fun conversations(): Flow<List<ConversationEntity>>
 
@@ -72,7 +80,7 @@ interface ChatDao {
     suspend fun markRead(uid: String, sender: String, upTo: Long)
 }
 
-@Database(entities = [ConversationEntity::class, MessageEntity::class], version = 1, exportSchema = false)
+@Database(entities = [ConversationEntity::class, MessageEntity::class], version = 2, exportSchema = false)
 abstract class ChatDb : RoomDatabase() {
     abstract fun dao(): ChatDao
 
@@ -81,7 +89,7 @@ abstract class ChatDb : RoomDatabase() {
         private var db: ChatDb? = null
 
         fun get(context: Context) = db ?: synchronized(this) {
-            db ?: Room.databaseBuilder(context.applicationContext, ChatDb::class.java, "chat.db").build().also { db = it }
+            db ?: Room.databaseBuilder(context.applicationContext, ChatDb::class.java, "chat.db").fallbackToDestructiveMigration(true).build().also { db = it }
         }
     }
 }

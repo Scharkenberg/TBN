@@ -10,7 +10,6 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import tbn.core.Chat
-import tbn.core.Message
 
 private val quietEvents = setOf("chat_writing", "chat_read")
 
@@ -22,6 +21,24 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao) :
     init {
         refresh()
         viewModelScope.launch { chat.notifications().filter { it.type !in quietEvents }.collect { refresh() } }
+    }
+
+    fun archive(uid: String) = viewModelScope.launch {
+        try {
+            chat.archive(uid)
+            dao.deleteConversation(uid)
+        } catch (e: Exception) {
+            error.value = e.toString()
+        }
+    }
+
+    suspend fun resolve(userUid: String): String {
+        dao.conversationWith(userUid)?.let { return it.uid }
+        val uid = chat.openWith(userUid)
+        val head = chat.heads().firstOrNull { it.uid == uid }
+        if (head != null) dao.upsertConversations(chat.cards(listOf(head)).map { it.entity() })
+        else dao.upsertConversations(listOf(ConversationEntity(uid, userUid, "", "", "", "", "", System.currentTimeMillis(), 0, false)))
+        return uid
     }
 
     fun refresh() {
@@ -87,8 +104,6 @@ class ThreadViewModel(private val chat: Chat, private val dao: ChatDao, private 
         }
     }
 
-    private fun MessageEntity.core() = Message(id, conversationUid, senderUid, date, text, type, read)
-
     private suspend fun newer() {
         val fresh = chat.newer(uid, messages.value.first().core())
         dao.upsertMessages(fresh.map { it.entity() })
@@ -118,8 +133,13 @@ class ThreadViewModel(private val chat: Chat, private val dao: ChatDao, private 
         guarded { chat.typing(c.userUid) }
     }
 
-    fun send(text: String) = guarded {
-        chat.send(uid, conversation.value!!.userUid, text)
+    fun send(text: String, replyTo: MessageEntity?) = guarded {
+        chat.send(uid, conversation.value!!.userUid, text, replyTo?.core())
         newer()
+    }
+
+    fun delete(m: MessageEntity) = guarded {
+        chat.delete(uid, conversation.value!!.userUid, m.core())
+        dao.upsertMessages(listOf(m.copy(deleted = true)))
     }
 }

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -30,8 +31,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -39,6 +45,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,18 +58,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import coil3.compose.AsyncImage
 import tbn.core.Chat
 import tbn.core.Presence
 import tbn.design.Avatar
@@ -74,12 +89,13 @@ import java.util.Calendar
 @Composable
 fun ChatScreen(chat: Chat, openWith: String?, onOpenProfile: (String) -> Unit) {
     val dao = ChatDb.get(LocalContext.current).dao()
+    val list = viewModel { ConversationsViewModel(chat, dao) }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(openWith) {
-        if (openWith != null) dao.conversationWith(openWith)?.let { open = it.uid }
+        if (openWith != null) open = list.resolve(openWith)
     }
     val current = open
-    if (current == null) ConversationList(chat, dao) { open = it }
+    if (current == null) ConversationList(list) { open = it }
     else {
         BackHandler { open = null }
         ThreadScreen(chat, dao, current, onOpenProfile) { open = null }
@@ -103,57 +119,76 @@ private fun Context.listTime(t: Long): String =
     if (dayOf(t) == dayOf(System.currentTimeMillis())) time(t)
     else DateUtils.formatDateTime(this, t, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_NUMERIC_DATE)
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-private fun ConversationList(chat: Chat, dao: ChatDao, onOpen: (String) -> Unit) {
-    val vm = viewModel { ConversationsViewModel(chat, dao) }
+private fun ConversationList(vm: ConversationsViewModel, onOpen: (String) -> Unit) {
     val items by vm.conversations.collectAsStateWithLifecycle()
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val p = LocalPalette.current
-    PullToRefreshBox(refreshing, vm::refresh, Modifier.fillMaxSize()) {
-        val list = items
-        when {
-            list.isNullOrEmpty() && error != null -> Text(error!!, Modifier.align(Alignment.Center).padding(24.dp))
-            list.isNullOrEmpty() -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-            else -> LazyColumn(Modifier.fillMaxSize()) {
-                items(list, key = { it.uid }) { c ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable { onOpen(c.uid) }
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                            .clearAndSetSemantics {
-                                contentDescription = listOf(c.name, c.age, if (c.online) "online" else "", if (c.unread > 0) "${c.unread} unread" else "", c.preview)
-                                    .filter { it.isNotEmpty() }.joinToString(", ")
-                            },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Avatar(c.avatar, if (c.online) Presence.Online else Presence.Offline, 44.dp)
-                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    "${c.name} ${c.age}", Modifier.weight(1f),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = if (c.unread > 0) FontWeight.Bold else FontWeight.Medium,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(context.listTime(c.lastDate), style = MaterialTheme.typography.labelSmall, color = p.textSecondary)
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    c.preview, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
-                                    color = if (c.unread > 0) p.text else p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                )
-                                if (c.unread > 0) Badge(containerColor = p.accent, contentColor = p.onAccent) { Text("${c.unread}") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var archive by remember { mutableStateOf<ConversationEntity?>(null) }
+    Column(Modifier.fillMaxSize()) {
+        OutlinedTextField(
+            query, { query = it },
+            Modifier.fillMaxWidth().layer(Level.Raised, RectangleShape, border = false).padding(horizontal = 8.dp, vertical = 6.dp).heightIn(min = 48.dp),
+            placeholder = { Text("Search conversations") }, singleLine = true, shape = MaterialTheme.shapes.large,
+            leadingIcon = { Icon(Icons.Filled.Search, null) },
+            trailingIcon = { if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Filled.Close, "Clear") } },
+            textStyle = MaterialTheme.typography.bodyMedium,
+        )
+        PullToRefreshBox(refreshing, vm::refresh, Modifier.fillMaxSize()) {
+            val list = items?.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
+            when {
+                list.isNullOrEmpty() && error != null -> Text(error!!, Modifier.align(Alignment.Center).padding(24.dp))
+                list == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                else -> LazyColumn(Modifier.fillMaxSize()) {
+                    items(list, key = { it.uid }) { c ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .combinedClickable(onClick = { onOpen(c.uid) }, onLongClick = { archive = c })
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .clearAndSetSemantics {
+                                    contentDescription = listOf(c.name, c.age, if (c.online) "online" else "", if (c.unread > 0) "${c.unread} unread" else "", c.preview)
+                                        .filter { it.isNotEmpty() }.joinToString(", ")
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Avatar(c.avatar, if (c.online) Presence.Online else Presence.Offline, 44.dp)
+                            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        "${c.name} ${c.age}", Modifier.weight(1f),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = if (c.unread > 0) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(context.listTime(c.lastDate), style = MaterialTheme.typography.labelSmall, color = p.textSecondary)
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        c.preview, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                                        color = if (c.unread > 0) p.text else p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (c.unread > 0) Badge(containerColor = p.accent, contentColor = p.onAccent) { Text("${c.unread}") }
+                                }
                             }
                         }
+                        HorizontalDivider(Modifier.padding(start = 66.dp), color = p.border)
                     }
-                    HorizontalDivider(Modifier.padding(start = 66.dp), color = p.border)
                 }
             }
         }
+    }
+    archive?.let { c ->
+        AlertDialog(
+            onDismissRequest = { archive = null },
+            title = { Text("Archive conversation with ${c.name}?") },
+            confirmButton = { TextButton({ vm.archive(c.uid); archive = null }) { Text("Archive") } },
+            dismissButton = { TextButton({ archive = null }) { Text("Cancel") } },
+        )
     }
 }
 
@@ -183,9 +218,13 @@ private fun ThreadScreen(chat: Chat, dao: ChatDao, uid: String, onOpenProfile: (
     val typing by vm.typing.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val p = LocalPalette.current
     val list = rememberLazyListState()
-    var expanded by remember { mutableLongStateOf(-1L) }
+    var menu by remember { mutableLongStateOf(-1L) }
+    var replyTo by remember { mutableStateOf<MessageEntity?>(null) }
+    var deleting by remember { mutableStateOf<MessageEntity?>(null) }
+    var viewing by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(list) {
         snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index to list.layoutInfo.totalItemsCount }
             .collect { (last, total) -> if (last != null && total > 0 && last >= total - 5) vm.older() }
@@ -242,57 +281,112 @@ private fun ThreadScreen(chat: Chat, dao: ChatDao, uid: String, onOpenProfile: (
                         else RoundedCornerShape(if (r.firstOfGroup) big else small, big, big, small)
                         val time = context.time(m.date)
                         val ticks = if (!r.self) "" else if (m.read) " ✓✓" else " ✓"
+                        val meta = buildAnnotatedString {
+                            withStyle(SpanStyle(color = p.textSecondary, fontSize = MaterialTheme.typography.labelSmall.fontSize)) {
+                                append("  $time")
+                                withStyle(SpanStyle(color = if (m.read) p.accent else p.textSecondary)) { append(ticks) }
+                            }
+                        }
                         Column(
                             Modifier.fillMaxWidth().padding(top = if (r.firstOfGroup) 6.dp else 1.dp),
                             horizontalAlignment = if (r.self) Alignment.End else Alignment.Start,
                         ) {
-                            Text(
-                                buildAnnotatedString {
-                                    append(if (m.type == "text") m.text else "[${m.type}] ${m.text}")
-                                    withStyle(SpanStyle(color = p.textSecondary, fontSize = MaterialTheme.typography.labelSmall.fontSize)) {
-                                        append("  $time")
-                                        withStyle(SpanStyle(color = if (m.read) p.accent else p.textSecondary)) { append(ticks) }
+                            Box {
+                                Column(
+                                    Modifier
+                                        .widthIn(max = 300.dp)
+                                        .then(if (r.self) Modifier.background(p.bubbleSelf, shape) else Modifier.layer(Level.Card, shape))
+                                        .combinedClickable(
+                                            onClick = { if (m.photoUrl.isNotEmpty() && !m.deleted) viewing = m.photoUrl },
+                                            onLongClick = { menu = m.id },
+                                        )
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                        .clearAndSetSemantics {
+                                            contentDescription = "${if (r.self) "You" else conversation?.name.orEmpty()}: " +
+                                                (if (m.deleted) "message deleted" else if (m.photoUrl.isNotEmpty()) "photo ${m.text}" else m.text) +
+                                                ", ${context.fullTime(m.date)}" + if (r.self) if (m.read) ", read" else ", sent" else ""
+                                        },
+                                ) {
+                                    if (m.quote.isNotEmpty() && !m.deleted) Row(Modifier.padding(bottom = 4.dp)) {
+                                        Box(Modifier.width(3.dp).height(36.dp).background(p.accent, RoundedCornerShape(2.dp)))
+                                        Text(
+                                            m.quote, Modifier.padding(start = 6.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                            style = MaterialTheme.typography.bodySmall, color = p.textSecondary,
+                                        )
                                     }
-                                },
-                                Modifier
-                                    .widthIn(max = 300.dp)
-                                    .then(if (r.self) Modifier.background(p.bubbleSelf, shape) else Modifier.layer(Level.Card, shape))
-                                    .combinedClickable(onClick = {}, onLongClick = { expanded = if (expanded == m.id) -1 else m.id })
-                                    .padding(horizontal = 10.dp, vertical = 6.dp)
-                                    .clearAndSetSemantics {
-                                        contentDescription = "${if (r.self) "You" else conversation?.name.orEmpty()}: ${m.text}, ${context.fullTime(m.date)}" +
-                                            if (r.self) if (m.read) ", read" else ", sent" else ""
-                                    },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = p.text,
-                            )
-                            if (expanded == m.id) Text(
-                                context.fullTime(m.date) + if (r.self) if (m.read) " · read" else " · sent" else "",
-                                Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = p.textSecondary,
-                            )
+                                    if (m.photoUrl.isNotEmpty() && !m.deleted) AsyncImage(
+                                        m.photoUrl, null,
+                                        Modifier.size(200.dp).clip(RoundedCornerShape(8.dp)).background(p.media),
+                                        contentScale = ContentScale.Crop,
+                                    )
+                                    Text(
+                                        when {
+                                            m.deleted -> AnnotatedString("Message deleted", SpanStyle(fontStyle = FontStyle.Italic, color = p.textSecondary)) + meta
+                                            m.text.isEmpty() -> meta
+                                            else -> AnnotatedString(m.text) + meta
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = p.text,
+                                    )
+                                }
+                                DropdownMenu(menu == m.id, { menu = -1 }) {
+                                    DropdownMenuItem(
+                                        { Text(context.fullTime(m.date) + if (r.self) if (m.read) " · read" else " · sent" else "", style = MaterialTheme.typography.labelMedium) },
+                                        {}, enabled = false,
+                                    )
+                                    if (!m.deleted) {
+                                        DropdownMenuItem({ Text("Reply") }, { replyTo = m; menu = -1 })
+                                        if (m.text.isNotEmpty()) DropdownMenuItem({ Text("Copy") }, { clipboard.setText(AnnotatedString(m.text)); menu = -1 })
+                                        if (r.self) DropdownMenuItem({ Text("Delete") }, { deleting = m; menu = -1 })
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
         var text by remember { mutableStateOf("") }
-        Row(
-            Modifier.fillMaxWidth().layer(Level.Raised, RectangleShape, border = false).padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OutlinedTextField(
-                text, { text = it; vm.onInput() }, Modifier.weight(1f).heightIn(min = 48.dp),
-                placeholder = { Text("Message") }, shape = MaterialTheme.shapes.large, maxLines = 5,
-                textStyle = MaterialTheme.typography.bodyMedium,
-            )
-            Spacer(Modifier.size(6.dp))
-            IconButton(
-                onClick = { vm.send(text.trim()); text = "" },
-                enabled = text.isNotBlank(),
-                modifier = Modifier.size(48.dp).background(p.accent, CircleShape),
-            ) { Icon(Icons.AutoMirrored.Filled.Send, "Send", tint = p.onAccent) }
+        Column(Modifier.fillMaxWidth().layer(Level.Raised, RectangleShape, border = false).padding(horizontal = 8.dp, vertical = 6.dp)) {
+            replyTo?.let { q ->
+                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.width(3.dp).height(32.dp).background(p.accent, RoundedCornerShape(2.dp)))
+                    Text(
+                        q.text.ifEmpty { "Photo" }, Modifier.weight(1f).padding(start = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall, color = p.textSecondary,
+                    )
+                    IconButton({ replyTo = null }) { Icon(Icons.Filled.Close, "Cancel reply") }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    text, { text = it; vm.onInput() }, Modifier.weight(1f).heightIn(min = 48.dp),
+                    placeholder = { Text("Message") }, shape = MaterialTheme.shapes.large, maxLines = 5,
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(Modifier.size(6.dp))
+                IconButton(
+                    onClick = { vm.send(text.trim(), replyTo); text = ""; replyTo = null },
+                    enabled = text.isNotBlank(),
+                    modifier = Modifier.size(48.dp).background(p.accent, CircleShape),
+                ) { Icon(Icons.AutoMirrored.Filled.Send, "Send", tint = p.onAccent) }
+            }
+        }
+    }
+    deleting?.let { m ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Delete this message?") },
+            text = { Text(m.text.ifEmpty { "Photo" }, maxLines = 3, overflow = TextOverflow.Ellipsis) },
+            confirmButton = { TextButton({ vm.delete(m); deleting = null }) { Text("Delete") } },
+            dismissButton = { TextButton({ deleting = null }) { Text("Cancel") } },
+        )
+    }
+    viewing?.let { url ->
+        Dialog({ viewing = null }, DialogProperties(usePlatformDefaultWidth = false)) {
+            Box(Modifier.fillMaxSize().background(p.media).clickable { viewing = null }, contentAlignment = Alignment.Center) {
+                AsyncImage(url, "Photo", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            }
         }
     }
 }

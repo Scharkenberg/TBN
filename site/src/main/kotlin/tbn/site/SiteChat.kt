@@ -37,6 +37,7 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
     @Serializable
     private class Msg(
         val id: Long, val user_uid: String, val date: String, val message: String, val type: String, val read: Int,
+        val post_id: String, val photo_url: String = "", val deleted: Int = 0,
     )
 
     @Serializable
@@ -83,8 +84,12 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
         }
     }
 
-    private fun Msg.toMessage(conversationUid: String) =
-        Message(id, conversationUid, user_uid, serverTime(date), Jsoup.parseBodyFragment(message).text(), type, read == 1)
+    private fun Msg.toMessage(conversationUid: String): Message {
+        val body = Jsoup.parseBodyFragment(message.replace(Regex("\\[(photo|short|audio):[^\\]]*]"), "")).body()
+        val quote = body.select("q").text()
+        body.select("q").remove()
+        return Message(id, conversationUid, user_uid, serverTime(date), body.text(), type, read == 1, post_id, photo_url, quote, deleted == 1)
+    }
 
     private fun Messages.toThread(uid: String) = Thread(messages_list.map { it.toMessage(uid) }, haveMoreMessage == 1)
 
@@ -100,11 +105,27 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
         s.decode<Messages>(s.post("api/chat/load_new_messages", "uid" to conversationUid, "new" to 1, "last_message_id" to newest.id))
             .messages_list.map { it.toMessage(conversationUid) }
 
-    override suspend fun send(conversationUid: String, userUid: String, text: String) {
-        val r = s.post("api/chat/send_message", "uid" to conversationUid, "message" to text, "type" to "text", "post_id" to 0)
+    override suspend fun send(conversationUid: String, userUid: String, text: String, replyTo: Message?) {
+        val message = if (replyTo == null) text else "[q=${replyTo.postId}]$text"
+        val r = s.post("api/chat/send_message", "uid" to conversationUid, "message" to message, "type" to "text", "post_id" to 0)
         check(r.str("complete") == "1") { "send: ${r["errors_list"]}" }
         socket.notify(userUid, "chat_message_sent")
     }
+
+    override suspend fun delete(conversationUid: String, userUid: String, message: Message) {
+        val uri = message.photoUrl.substringAfter("chat-photo/").substringBefore('/').replaceFirst('_', '/')
+        val r = s.post("api/chat/delete_message", "post_id" to message.postId, "uid" to conversationUid, "uri" to if (message.photoUrl.isEmpty()) "" else uri)
+        check(r.str("complete") == "1") { "delete: $r" }
+        socket.notify(userUid, "chat_message_deleted")
+    }
+
+    override suspend fun archive(conversationUid: String) {
+        val r = s.post("actions.php", "action" to "conversation_archive", "uid" to conversationUid)
+        check(r.str("complete") == "1") { "archive: $r" }
+    }
+
+    override suspend fun openWith(userUid: String): String =
+        Jsoup.parse(s.getAsync("version5/chat_conversation.php?overlay&vars=0|$userUid")).selectFirst("form.chat_conversation_form")!!.attr("data-uid")
 
     override suspend fun counters(): Counters {
         val st = s.decode<Status>(
