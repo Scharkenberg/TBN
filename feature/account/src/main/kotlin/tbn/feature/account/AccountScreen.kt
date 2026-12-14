@@ -105,7 +105,7 @@ fun AccountScreen(account: Account, albums: Albums, onMyProfile: () -> Unit, onL
         }
     }
     Column(Modifier.fillMaxSize()) {
-        TopBar("Me")
+        TopBar("Settings")
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 12.dp + LocalBottomInset.current)) {
             error?.let { Text(it, Modifier.padding(8.dp), color = p.error) }
             SectionHeader("Status")

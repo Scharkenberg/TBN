@@ -38,12 +38,12 @@ suspend fun main(args: Array<String>) {
         }
         "members" -> {
             val uids = site.members.search(tbn.core.MemberFilter())
-            println("${uids.size} uids; online only: ${site.members.search(tbn.core.MemberFilter(onlineOnly = true)).size}; blowee+host: ${site.members.search(tbn.core.MemberFilter(pumping = "pumped", mobility = "recieve")).size}")
+            println("${uids.size} uids; online: ${site.members.search(tbn.core.MemberFilter(mode = tbn.core.MemberMode.Online)).size}; blowee+host in Berlin: ${site.members.search(tbn.core.MemberFilter(pumping = setOf("pumped", "both"), mobility = setOf("recieve"), city = "Berlin", country = "DE")).size}")
             site.members.cards(uids.take(40)).forEach { println("${it.uid} ${it.name} ${it.age} ${it.city} ${it.presence} photos=${it.photos} ${it.pumping} | ${it.lastSeen} | ${it.avatar.substringBefore('?')}") }
         }
         "map" -> {
             val users = site.map.users(50.95, 13.6, 51.15, 13.9)
-            println("${users.size} users: " + users.groupingBy { it.icon }.eachCount())
+            println("${users.size} users: " + users.groupingBy { it.icon }.eachCount() + " avatar: " + users.first { it.avatar.isNotEmpty() }.avatar.substringBefore('?'))
             site.map.info(users.first().uid).let { println("${it.uid} ${it.name} ${it.age} ${it.city} ${it.presence} ${it.avatar.substringBefore('?')}") }
         }
         "videos" -> {
@@ -71,7 +71,7 @@ suspend fun main(args: Array<String>) {
             site.albums.albums().let { a -> println("albums: ${a.items.count { !it.private }} public, ${a.items.count { it.private }} private, videos ${a.items.count { it.video }}, profile=${a.items.count { it.profile }}") }
         }
         "save" -> {
-            File(dir, rest[1]).writeText(s.get(rest[0]))
+            File(dir, rest[1]).writeText(s.getAsync(rest[0]))
             println("saved ${rest[0]} → captures/${rest[1]}")
         }
         "post" -> {

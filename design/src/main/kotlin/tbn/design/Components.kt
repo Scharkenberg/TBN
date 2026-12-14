@@ -66,18 +66,22 @@ import tbn.core.Presence
 @Composable
 fun StatusDot(presence: Presence, modifier: Modifier = Modifier, size: Dp = 9.dp) {
     val p = LocalPalette.current
-    Canvas(modifier.size(size)) {
-        val r = this.size.minDimension / 2
-        val w = 1.6.dp.toPx()
-        when (presence) {
-            Presence.Online -> drawCircle(p.online, r)
-            Presence.Recent -> {
-                drawCircle(p.recent, r - w / 2, style = Stroke(w))
-                drawArc(p.recent, 90f, 180f, true, Offset.Zero, androidx.compose.ui.geometry.Size(r * 2, r * 2))
-            }
-            Presence.Offline -> drawCircle(p.offline, r - w / 2, style = Stroke(w))
-        }
+    Canvas(modifier.size(size).clearAndSetSemantics { contentDescription = presence.label() }) {
+        drawCircle(presence.color(p))
     }
+}
+
+fun Presence.color(p: Palette) = when (this) {
+    Presence.Online -> p.online
+    Presence.Recent -> p.recent
+    Presence.Offline -> p.offline
+}
+
+/** Badge on avatars and photos: shown only for online and active-today, like the map's coloured dots. */
+@Composable
+fun PresenceBadge(presence: Presence, modifier: Modifier = Modifier, size: Dp = 10.dp, ring: Color = LocalPalette.current.background) {
+    if (presence == Presence.Offline) return
+    StatusDot(presence, modifier.background(ring, CircleShape).padding(size / 5), size)
 }
 
 fun Presence.label() = when (this) {
@@ -91,11 +95,7 @@ fun Avatar(url: String, presence: Presence?, size: Dp, modifier: Modifier = Modi
     val p = LocalPalette.current
     Box(modifier.size(size)) {
         AsyncImage(url, null, Modifier.size(size).clip(CircleShape).background(p.surface3), contentScale = ContentScale.Crop)
-        if (presence != null) StatusDot(
-            presence,
-            Modifier.align(Alignment.BottomEnd).background(p.surface1, CircleShape).padding(2.dp),
-            if (size > 40.dp) 10.dp else 8.dp,
-        )
+        if (presence != null) PresenceBadge(presence, Modifier.align(Alignment.BottomEnd), if (size > 40.dp) 11.dp else 9.dp)
     }
 }
 
@@ -288,8 +288,13 @@ fun ListRow(label: String, icon: ImageVector?, onClick: () -> Unit, modifier: Mo
             Icon(icon, null, Modifier.size(20.dp), tint = p.textSecondary)
             Spacer(Modifier.width(12.dp))
         }
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        if (value != null) Text(value, style = MaterialTheme.typography.bodyMedium, color = p.textSecondary, maxLines = 1)
+        if (value != null && value.length + label.length > 38) androidx.compose.foundation.layout.Column(Modifier.weight(1f).padding(vertical = 7.dp)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            Text(value, style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
+        } else {
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (value != null) Text(value, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyMedium, color = p.textSecondary, maxLines = 1)
+        }
         trailing?.invoke()
     }
 }

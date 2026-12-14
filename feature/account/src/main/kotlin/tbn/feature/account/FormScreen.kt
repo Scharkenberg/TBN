@@ -88,10 +88,10 @@ fun FormScreen(title: String, load: suspend () -> List<Field>, save: suspend (Ma
         else Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp + LocalBottomInset.current)) {
             status?.let { Text(it, Modifier.padding(8.dp), color = if (it == "Saved") p.online else p.error, style = MaterialTheme.typography.bodySmall) }
             val (texts, selects) = list.filter { it.editable }.partition { it.options.isEmpty() }
-            if (texts.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                texts.forEach { f ->
-                    SectionHeader(f.label)
-                    CompactField(values.getValue(f.name), { values[f.name] = it }, f.label, Modifier.fillMaxWidth(), singleLine = !f.multiline, maxLines = if (f.multiline) 8 else 1)
+            if (texts.isNotEmpty()) Column(Modifier.padding(top = 12.dp).fillMaxWidth().layer(Level.Card)) {
+                texts.forEachIndexed { i, f ->
+                    if (i > 0) HorizontalDivider(Modifier.padding(start = 14.dp), thickness = 0.5.dp, color = p.border)
+                    InlineField(f, values.getValue(f.name)) { values[f.name] = it }
                 }
             }
             if (selects.isNotEmpty()) {
@@ -104,6 +104,22 @@ fun FormScreen(title: String, load: suspend () -> List<Field>, save: suspend (Ma
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun InlineField(f: Field, value: String, onChange: (String) -> Unit) {
+    val p = LocalPalette.current
+    val label = f.label.trimEnd(':').replace(Regex("\\s*\\((optional|recommended)\\)", RegexOption.IGNORE_CASE), "")
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = p.textSecondary)
+        androidx.compose.foundation.text.BasicTextField(
+            value, onChange, Modifier.fillMaxWidth().padding(top = 2.dp),
+            singleLine = !f.multiline, maxLines = if (f.multiline) 10 else 1,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = p.text),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(p.accent),
+            decorationBox = { inner -> Box { if (value.isEmpty()) Text("—", style = MaterialTheme.typography.bodyLarge, color = p.textSecondary); inner() } },
+        )
     }
 }
 

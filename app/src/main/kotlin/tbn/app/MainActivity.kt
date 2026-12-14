@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.PlayCircle
@@ -91,7 +92,7 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     Map("Map", Icons.Rounded.Map),
     Chats("Chats", Icons.AutoMirrored.Rounded.Chat),
     Videos("Videos", Icons.Rounded.PlayCircle),
-    Me("Me", Icons.Rounded.AccountCircle),
+    Me("Settings", Icons.Rounded.Settings),
 }
 
 private sealed interface Start {

@@ -6,13 +6,17 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import tbn.core.AlbumItem
 import tbn.core.Albums
 import tbn.core.Chat
 import tbn.core.Presence
+
+data class Pending(val id: Long, val text: String, val replyTo: MessageEntity?, val failed: Boolean = false)
 
 private val quietEvents = setOf("chat_writing", "chat_read", "chat_short_read")
 
@@ -24,6 +28,7 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao) :
     init {
         refresh()
         viewModelScope.launch { chat.notifications().filter { it.type !in quietEvents }.collect { refresh() } }
+        viewModelScope.launch { chat.connected.drop(1).filter { it }.collect { refresh() } }
     }
 
     fun archive(uid: String) = viewModelScope.launch {
@@ -72,6 +77,7 @@ class ThreadViewModel(private val chat: Chat, private val albums: Albums, privat
     val busy = MutableStateFlow(false)
     val error = MutableStateFlow<String?>(null)
     val privateAlbum = MutableStateFlow<List<AlbumItem>?>(null)
+    val pending = MutableStateFlow<List<Pending>>(emptyList())
     private var loadingOlder = false
     private var typingReset: Job? = null
     private var lastTypingSent = 0L
@@ -80,19 +86,27 @@ class ThreadViewModel(private val chat: Chat, private val albums: Albums, privat
         guarded {
             val c = dao.conversation(uid)
             conversation.value = c
-            val t = chat.base(uid)
-            dao.upsertMessages(t.messages.map { it.entity() })
-            hasMore.value = t.hasMore
-            presence.value = t.presence
+            reload()
             chat.notifications().filter { it.userUid == c.userUid }.collect { e ->
-                when (e.type) {
-                    "chat_writing" -> showTyping()
-                    "chat_read" -> dao.markRead(uid, myUid, e.lastMessageId)
-                    "chat_short_read" -> dao.markViewed(e.postId)
-                    else -> newer()
-                }
+                runCatching {
+                    when (e.type) {
+                        "chat_writing" -> showTyping()
+                        "chat_read" -> dao.markRead(uid, myUid, e.lastMessageId)
+                        "chat_short_read" -> dao.markViewed(e.postId)
+                        else -> newer()
+                    }
+                }.onFailure { error.value = it.toString() }
             }
         }
+        viewModelScope.launch { chat.connected.drop(1).filter { it }.collect { runCatching { newer() } } }
+    }
+
+    private suspend fun reload() {
+        val t = chat.base(uid)
+        dao.upsertMessages(t.messages.map { it.entity() })
+        hasMore.value = t.hasMore
+        presence.value = t.presence
+        error.value = null
     }
 
     private fun guarded(block: suspend () -> Unit) = viewModelScope.launch {
@@ -113,7 +127,9 @@ class ThreadViewModel(private val chat: Chat, private val albums: Albums, privat
     }
 
     private suspend fun newer() {
-        val fresh = chat.newer(uid, messages.value.first().core())
+        val newest = messages.value.firstOrNull() ?: return reload()
+        val fresh = chat.newer(uid, newest.core())
+        error.value = null
         dao.upsertMessages(fresh.map { it.entity() })
         val incoming = fresh.filter { it.senderUid != myUid }
         if (incoming.isNotEmpty()) {
@@ -142,9 +158,21 @@ class ThreadViewModel(private val chat: Chat, private val albums: Albums, privat
         guarded { chat.typing(c.userUid) }
     }
 
-    fun send(text: String, replyTo: MessageEntity?) = guarded {
-        chat.send(uid, conversation.value!!.userUid, text, replyTo?.core())
-        newer()
+    fun send(text: String, replyTo: MessageEntity?) = deliver(Pending(System.nanoTime(), text, replyTo))
+
+    fun retry(p: Pending) = deliver(p.copy(failed = false))
+
+    fun discard(p: Pending) = pending.update { l -> l.filter { it.id != p.id } }
+
+    private fun deliver(p: Pending) = viewModelScope.launch {
+        pending.update { l -> l.filter { it.id != p.id } + p }
+        try {
+            chat.send(uid, conversation.value!!.userUid, p.text, p.replyTo?.core())
+            pending.update { l -> l.filter { it.id != p.id } }
+            runCatching { newer() }
+        } catch (e: Exception) {
+            pending.update { l -> l.map { if (it.id == p.id) it.copy(failed = true) else it } }
+        }
     }
 
     fun delete(m: MessageEntity) = guarded {

@@ -185,4 +185,5 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
         socket.notify(userUid, "chat_read", buildJsonObject { put("last_message_id", lastMessageId) })
 
     override fun notifications() = socket.events
+    override val connected get() = socket.connected
 }

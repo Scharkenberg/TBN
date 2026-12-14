@@ -1,6 +1,6 @@
 package tbn.core
 
-data class MapUser(val uid: String, val icon: String, val lat: Double, val lng: Double)
+data class MapUser(val uid: String, val icon: String, val lat: Double, val lng: Double, val avatar: String)
 
 interface MemberMap {
     fun styleUrl(dark: Boolean): String

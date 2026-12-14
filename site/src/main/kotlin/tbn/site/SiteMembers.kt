@@ -19,9 +19,11 @@ class SiteMembers(private val s: Session) : Members {
         last = s.decode(
             s.post(
                 "api/search/users",
-                "action" to "user_search4", "minAge" to filter.minAge, "maxAge" to filter.maxAge, "city" to "", "country" to "",
-                "city_search" to "", "postcode" to "", "pumping" to filter.pumping, "mobility" to filter.mobility, "keyword" to filter.keyword,
-                "pseudo" to "", "online" to if (filter.onlineOnly) 2 else 0, "trips" to "", "count" to 1, "display" to "mosaic",
+                "action" to "user_search4", "minAge" to filter.minAge, "maxAge" to filter.maxAge, "city" to filter.city, "country" to filter.country,
+                "city_search" to filter.city, "postcode" to "",
+                "pumping" to if (filter.pumping.size in 1..2) filter.pumping.sorted().joinToString("/") else "",
+                "mobility" to (filter.mobility.singleOrNull() ?: "both"), "keyword" to filter.keyword,
+                "pseudo" to filter.username, "online" to filter.mode.value, "trips" to "", "count" to 1, "display" to "mosaic",
             )
         )
         return last.uids

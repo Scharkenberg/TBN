@@ -19,14 +19,21 @@ data class Member(
     val lastSeen: String,
 )
 
+enum class MemberMode(val value: Int, val label: String) { Suggested(0, "Suggested"), Online(1, "Online"), New(4, "New"), All(2, "All") }
+
 data class MemberFilter(
     val keyword: String = "",
-    val onlineOnly: Boolean = false,
-    val pumping: String = "",
-    val mobility: String = "both",
+    val mode: MemberMode = MemberMode.Suggested,
+    val pumping: Set<String> = emptySet(),
+    val mobility: Set<String> = emptySet(),
     val minAge: Int = 18,
     val maxAge: Int = 99,
-)
+    val city: String = "",
+    val country: String = "",
+    val username: String = "",
+) {
+    val narrowed get() = pumping.size in 1..2 || mobility.size == 1 || minAge != 18 || maxAge != 99 || city.isNotEmpty() || username.isNotEmpty()
+}
 
 interface Members {
     suspend fun search(filter: MemberFilter): List<String>

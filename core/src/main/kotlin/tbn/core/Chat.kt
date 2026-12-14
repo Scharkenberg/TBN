@@ -68,4 +68,5 @@ interface Chat {
     suspend fun typing(userUid: String)
     suspend fun markRead(userUid: String, lastMessageId: Long)
     fun notifications(): Flow<ChatEvent>
+    val connected: Flow<Boolean>
 }

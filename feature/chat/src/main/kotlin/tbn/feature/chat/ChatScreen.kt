@@ -44,6 +44,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
@@ -312,6 +314,7 @@ private fun ThreadScreen(
     val presence by vm.presence.collectAsStateWithLifecycle()
     val typing by vm.typing.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
+    val pending by vm.pending.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -365,6 +368,23 @@ private fun ThreadScreen(
             reverseLayout = true,
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
         ) {
+            items(pending.asReversed(), key = { "p${it.id}" }) { m ->
+                Column(Modifier.fillMaxWidth().listItem(this).padding(top = 2.dp), horizontalAlignment = Alignment.End) {
+                    Row(
+                        Modifier.widthIn(max = 300.dp).background(p.bubbleSelf.copy(alpha = if (m.failed) 1f else 0.7f), RoundedCornerShape(14.dp))
+                            .clickable(enabled = m.failed) { vm.retry(m) }.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        Text(m.text, Modifier.weight(1f, false), style = MaterialTheme.typography.bodyLarge)
+                        Icon(if (m.failed) Icons.Rounded.ErrorOutline else Icons.Rounded.Schedule, if (m.failed) "Not sent, tap to retry" else "Sending",
+                            Modifier.padding(start = 6.dp).size(13.dp), tint = if (m.failed) p.error else p.textSecondary)
+                    }
+                    if (m.failed) Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Not sent · tap to retry", style = MaterialTheme.typography.labelSmall, color = p.error)
+                        IconAction(Icons.Rounded.Close, "Discard", { vm.discard(m) }, tint = p.textSecondary)
+                    }
+                }
+            }
             if (typing) item(key = "typing") {
                 Box(Modifier.listItem(this).padding(top = 6.dp)) {
                     Box(Modifier.layer(Level.Card, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 10.dp)) { TypingDots() }

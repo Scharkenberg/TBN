@@ -72,6 +72,28 @@ import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point
 import tbn.core.MapUser
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Shader
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.platform.LocalDensity
+import coil3.imageLoader
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
+import coil3.toBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.withContext
+import org.maplibre.android.style.layers.PropertyFactory.iconAllowOverlap
+import org.maplibre.android.style.layers.PropertyFactory.iconIgnorePlacement
+import org.maplibre.android.style.layers.PropertyFactory.iconImage
+import org.maplibre.android.style.layers.PropertyFactory.iconPadding
+import org.maplibre.android.style.layers.PropertyFactory.iconSize
+import org.maplibre.android.style.layers.PropertyFactory.symbolSortKey
 import tbn.core.Member
 import tbn.core.MemberMap
 import androidx.compose.ui.graphics.toArgb
@@ -119,12 +141,33 @@ class MapViewModel(private val map: MemberMap) : ViewModel() {
     }
 }
 
-private fun FeatureCollection(users: List<MapUser>) = FeatureCollection.fromFeatures(users.map {
+private fun FeatureCollection(users: List<MapUser>, images: Set<String>) = FeatureCollection.fromFeatures(users.map {
     Feature.fromGeometry(Point.fromLngLat(it.lng, it.lat)).apply {
         addStringProperty("uid", it.uid)
         addStringProperty("icon", it.icon)
+        if (it.uid in images) addStringProperty("img", it.uid)
     }
 })
+
+private fun ringed(src: Bitmap, px: Int, ring: Int): Bitmap {
+    val out = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+    val c = android.graphics.Canvas(out)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    paint.color = ring
+    c.drawCircle(px / 2f, px / 2f, px / 2f, paint)
+    val inner = px / 2f - px * 0.08f
+    val scale = 2 * inner / minOf(src.width, src.height)
+    paint.shader = BitmapShader(src, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+        setLocalMatrix(Matrix().apply {
+            postScale(scale, scale)
+            postTranslate(px / 2f - src.width * scale / 2, px / 2f - src.height * scale / 2)
+        })
+    }
+    c.drawCircle(px / 2f, px / 2f, inner, paint)
+    return out
+}
+
+private val priority = match(get("icon"), literal(2f), stop(literal("onlineIcon"), literal(0f)), stop(literal("boostedIcon"), literal(0f)), stop(literal("offline24Icon"), literal(1f)))
 
 @Composable
 fun MapScreen(memberMap: MemberMap, canPlace: Boolean, onOpen: (String) -> Unit, onPlace: suspend (Double, Double) -> String) {
@@ -141,6 +184,10 @@ fun MapScreen(memberMap: MemberMap, canPlace: Boolean, onOpen: (String) -> Unit,
     val context = LocalContext.current
     val mapView = remember { MapView(context).apply { onCreate(null) } }
     var source by remember { mutableStateOf<GeoJsonSource?>(null) }
+    var mapStyle by remember { mutableStateOf<Style?>(null) }
+    val images = remember { HashSet<String>() }
+    var imagesVersion by remember { mutableIntStateOf(0) }
+    val photoPx = with(LocalDensity.current) { 30.dp.roundToPx() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
 
     DisposableEffect(lifecycle) {
@@ -173,7 +220,7 @@ fun MapScreen(memberMap: MemberMap, canPlace: Boolean, onOpen: (String) -> Unit,
                 if (cluster != null) {
                     val zoom = source!!.getClusterExpansionZoom(cluster).toDouble()
                     map.animateCamera(CameraUpdateFactory.newLatLngZoom(p, zoom))
-                } else vm.select(map.queryRenderedFeatures(at, "users").firstOrNull()?.getStringProperty("uid"))
+                } else vm.select(map.queryRenderedFeatures(at, "photos", "users").firstOrNull()?.getStringProperty("uid"))
                 true
             }
             map.addOnMapLongClickListener { p ->
@@ -187,12 +234,13 @@ fun MapScreen(memberMap: MemberMap, canPlace: Boolean, onOpen: (String) -> Unit,
         if (center == null) return@LaunchedEffect
         mapView.getMapAsync { map ->
             map.setStyle(Style.Builder().fromUri(memberMap.styleUrl(dark))) { style ->
-                val src = GeoJsonSource("users", GeoJsonOptions().withCluster(true).withClusterRadius(60).withClusterMaxZoom(13))
+                images.clear()
+                val src = GeoJsonSource("users", GeoJsonOptions().withCluster(true).withClusterRadius(44).withClusterMaxZoom(10))
                 style.addSource(src)
-                val dot = interpolate(linear(), zoom(), stop(10, 3.5f), stop(14, 5.5f), stop(17, 8f))
+                val dot = interpolate(linear(), zoom(), stop(8, 2f), stop(12, 3f), stop(16, 4.5f))
                 style.addLayer(
                     CircleLayer("clusters", "users").withFilter(has("point_count")).withProperties(
-                        circleRadius(step(get("point_count"), literal(13f), stop(20, 16f), stop(100, 20f), stop(500, 25f))),
+                        circleRadius(step(get("point_count"), literal(11f), stop(20, 13f), stop(100, 16f), stop(500, 20f))),
                         circleColor(color(palette.surface2.toArgb())),
                         circleOpacity(0.92f),
                         circleStrokeWidth(1.5f),
@@ -212,21 +260,52 @@ fun MapScreen(memberMap: MemberMap, canPlace: Boolean, onOpen: (String) -> Unit,
                 style.addLayer(
                     CircleLayer("users", "users").withFilter(not(has("point_count"))).withProperties(
                         circleRadius(dot),
-                        circleSortKey(match(get("icon"), literal(0f), stop(literal("offline24Icon"), literal(1f)), stop(literal("onlineIcon"), literal(2f)), stop(literal("boostedIcon"), literal(3f)))),
-                        circleColor(match(get("icon"), color(palette.surface1.toArgb()),
+                        circleSortKey(org.maplibre.android.style.expressions.Expression.subtract(literal(2f), priority)),
+                        circleColor(match(get("icon"), color(palette.offline.toArgb()),
                             stop(literal("onlineIcon"), color(palette.online.toArgb())),
                             stop(literal("offline24Icon"), color(palette.recent.toArgb())),
-                            stop(literal("boostedIcon"), color(palette.accent.toArgb())))),
-                        circleStrokeWidth(match(get("icon"), literal(1.5f), stop(literal("offlineIcon"), literal(2f)))),
-                        circleStrokeColor(match(get("icon"), color(palette.surface1.toArgb()), stop(literal("offlineIcon"), color(palette.offline.toArgb())))),
+                            stop(literal("boostedIcon"), color(palette.online.toArgb())))),
+                        circleStrokeWidth(1f),
+                        circleStrokeColor(color(palette.background.toArgb())),
                     )
                 )
+                style.addLayer(
+                    SymbolLayer("photos", "users").withFilter(has("img")).withProperties(
+                        iconImage(get("img")),
+                        iconAllowOverlap(false),
+                        iconIgnorePlacement(false),
+                        iconPadding(1f),
+                        iconSize(interpolate(linear(), zoom(), stop(11, 0.8f), stop(15, 1f), stop(18, 1.25f))),
+                        symbolSortKey(priority),
+                    ).apply { minZoom = 11f }
+                )
                 source = src
+                mapStyle = style
                 vm.load(map.projection.visibleRegion.latLngBounds)
             }
         }
     }
-    LaunchedEffect(source, users) { source?.setGeoJson(FeatureCollection(users)) }
+    LaunchedEffect(source, users, imagesVersion) { source?.setGeoJson(FeatureCollection(users, images)) }
+    LaunchedEffect(mapStyle, users) {
+        val st = mapStyle ?: return@LaunchedEffect
+        val todo = users.filter { it.avatar.isNotEmpty() && it.uid !in images }.take(300)
+        if (todo.isEmpty()) return@LaunchedEffect
+        val loader = context.imageLoader
+        val loaded = withContext(Dispatchers.IO) {
+            todo.map { u ->
+                async {
+                    val r = loader.execute(ImageRequest.Builder(context).data(u.avatar).size(photoPx).allowHardware(false).build())
+                    (r as? SuccessResult)?.image?.toBitmap()?.let { b ->
+                        val ring = when (u.icon) { "onlineIcon", "boostedIcon" -> palette.online; "offline24Icon" -> palette.recent; else -> palette.surface3 }
+                        u.uid to ringed(b, photoPx, ring.toArgb())
+                    }
+                }
+            }.awaitAll().filterNotNull()
+        }
+        loaded.forEach { (uid, b) -> st.addImage(uid, b) }
+        images += loaded.map { it.first }
+        imagesVersion++
+    }
 
     Box(Modifier.fillMaxSize()) {
         AndroidView({ mapView }, Modifier.fillMaxSize())

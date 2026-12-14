@@ -1,7 +1,9 @@
 package tbn.feature.members
 
 import android.content.res.Configuration
+import android.location.Geocoder
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -9,7 +11,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +18,9 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,32 +32,42 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.ViewList
-import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.LocationCity
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RangeSlider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -64,6 +78,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
@@ -75,13 +90,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import tbn.core.Member
 import tbn.core.MemberFilter
+import tbn.core.MemberMode
 import tbn.core.Members
 import tbn.core.Photo
+import tbn.core.Presence
+import tbn.design.Avatar
 import tbn.design.CompactField
 import tbn.design.IconAction
 import tbn.design.Level
@@ -90,8 +110,8 @@ import tbn.design.LocalEffects
 import tbn.design.LocalPalette
 import tbn.design.LocalThemeState
 import tbn.design.NameAge
-import tbn.design.Pill
-import tbn.design.StatusDot
+import tbn.design.PresenceBadge
+import tbn.design.SectionHeader
 import tbn.design.glass
 import tbn.design.label
 import tbn.design.layer
@@ -118,6 +138,7 @@ class MembersViewModel(private val members: Members) : ViewModel() {
     fun refresh() = load(refresh = true)
 
     fun apply(f: MemberFilter) {
+        if (f == filter.value) return
         filter.value = f
         state.value = MembersState()
         refresh()
@@ -155,6 +176,8 @@ class MembersViewModel(private val members: Members) : ViewModel() {
     }
 }
 
+private fun shortSeen(s: String) = s.removePrefix("online ").replace(Regex(" minutes? ago"), " min").replace(Regex(" hours? ago"), " h").replace(Regex(" days? ago"), " d").replace("currently online", "online")
+
 private fun Member.description() = listOf(name, age, city, presence.label()).filter { it.isNotEmpty() }.joinToString(", ")
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -166,27 +189,29 @@ fun MembersScreen(members: Members, onOpen: (String) -> Unit, onMessage: (String
     val theme = LocalThemeState.current
     val asList = theme.membersAsList
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val columns = (if (asList) 1 else 2) * (if (landscape) 2 else 1)
+    val columns = (if (asList) 1 else 3) * (if (landscape) 2 else 1)
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
+    var sheet by rememberSaveable { mutableStateOf(false) }
     val grid = rememberLazyGridState()
     LaunchedEffect(grid) {
         snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index to grid.layoutInfo.totalItemsCount }
             .collect { (last, total) -> if (last != null && last >= total - 12) vm.more() }
     }
     Column(Modifier.fillMaxSize()) {
-        Filters(filter, vm::apply, asList, theme::toggleMembersLayout)
+        Header(filter, vm::apply, asList, theme::toggleMembersLayout) { sheet = true }
         PullToRefreshBox(s.refreshing, vm::refresh, Modifier.fillMaxSize()) {
             when {
                 s.error != null && s.items.isEmpty() -> Text(s.error!!, Modifier.align(Alignment.Center).padding(24.dp), color = LocalPalette.current.error)
                 s.items.isEmpty() && s.loading -> CircularProgressIndicator(Modifier.align(Alignment.Center).size(28.dp), strokeWidth = 2.5.dp)
+                s.items.isEmpty() -> Text("Nobody matches", Modifier.align(Alignment.Center), color = LocalPalette.current.textSecondary)
                 else -> LazyVerticalGrid(
                     GridCells.Fixed(columns),
                     state = grid,
-                    contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp + LocalBottomInset.current),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = LocalBottomInset.current),
+                    horizontalArrangement = Arrangement.spacedBy(if (asList) 0.dp else 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (asList) 0.dp else 2.dp),
                 ) {
-                    items(s.items, key = { it.uid }, span = { if (it.uid == expanded && !asList) GridItemSpan(maxLineSpan) else GridItemSpan(1) }) { m ->
+                    items(s.items, key = { it.uid }, span = { if (it.uid == expanded) GridItemSpan(maxLineSpan) else GridItemSpan(1) }) { m ->
                         val open = m.uid == expanded
                         val toggle = {
                             expanded = if (open) null else m.uid
@@ -204,6 +229,7 @@ fun MembersScreen(members: Members, onOpen: (String) -> Unit, onMessage: (String
             }
         }
     }
+    if (sheet) FilterSheet(filter, { vm.apply(it); sheet = false }) { sheet = false }
 }
 
 @Composable
@@ -213,33 +239,63 @@ private fun Modifier.gridItem(scope: LazyGridItemScope): Modifier = with(scope) 
 }
 
 @Composable
+private fun Header(filter: MemberFilter, onApply: (MemberFilter) -> Unit, asList: Boolean, onToggleLayout: () -> Unit, onFilters: () -> Unit) {
+    val p = LocalPalette.current
+    var keyword by remember(filter) { mutableStateOf(filter.keyword) }
+    Column(Modifier.fillMaxWidth().glass()) {
+        Row(Modifier.padding(start = 10.dp, end = 2.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            CompactField(
+                keyword, { keyword = it }, "Search", Modifier.weight(1f), leading = Icons.Rounded.Search,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onApply(filter.copy(keyword = keyword.trim())) }),
+            )
+            Box {
+                IconAction(Icons.Rounded.Tune, "Filters", onFilters, tint = if (filter.narrowed) p.accent else p.text)
+                if (filter.narrowed) Box(Modifier.align(Alignment.TopEnd).offset((-8).dp, 8.dp).size(7.dp).background(p.accent, CircleShape))
+            }
+            IconAction(if (asList) Icons.Rounded.GridView else Icons.AutoMirrored.Rounded.ViewList, if (asList) "Grid" else "List", onToggleLayout)
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+            MemberMode.entries.forEach { mode ->
+                val selected = filter.mode == mode
+                Column(
+                    Modifier.weight(1f).clickable { onApply(filter.copy(mode = mode)) }.padding(top = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(mode.label, style = MaterialTheme.typography.labelLarge, color = if (selected) p.text else p.textSecondary)
+                    val w by animateDpAsState(if (selected) 28.dp else 0.dp, spring(stiffness = 700f), label = "tab")
+                    Spacer(Modifier.height(6.dp))
+                    Box(Modifier.width(w).height(3.dp).background(p.accent, RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)))
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun MemberTile(m: Member, onClick: () -> Unit) {
     val p = LocalPalette.current
     val interaction = remember { MutableInteractionSource() }
     Box(
         Modifier
             .pressScale(interaction)
-            .layer(Level.Card)
-            .aspectRatio(0.82f)
+            .aspectRatio(0.8f)
+            .background(p.surface3)
             .clickable(interaction, null, onClick = onClick)
             .clearAndSetSemantics { contentDescription = m.description(); stateDescription = "collapsed" },
     ) {
-        AsyncImage(m.avatar, null, Modifier.fillMaxSize().background(p.surface3), contentScale = ContentScale.Crop)
-        Box(Modifier.fillMaxWidth().height(72.dp).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, p.media.copy(alpha = 0.72f)))))
-        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 9.dp, vertical = 7.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                StatusDot(m.presence, size = 8.dp)
-                Spacer(Modifier.width(5.dp))
-                Text(m.name, Modifier.weight(1f, false), style = MaterialTheme.typography.titleSmall, color = p.onMedia, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.width(5.dp))
-                Text(
-                    m.age, Modifier.background(p.onMedia.copy(alpha = 0.18f), RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
-                    style = MaterialTheme.typography.labelSmall, color = p.onMedia,
-                )
+        AsyncImage(m.avatar, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        Box(Modifier.fillMaxWidth().height(56.dp).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, p.media.copy(alpha = 0.75f)))))
+        Row(Modifier.align(Alignment.BottomStart).padding(horizontal = 6.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (m.presence != Presence.Offline) {
+                PresenceBadge(m.presence, size = 7.dp, ring = Color.Transparent)
+                Spacer(Modifier.width(4.dp))
             }
-            if (m.city.isNotEmpty()) Text(m.city, style = MaterialTheme.typography.labelSmall, color = p.onMedia.copy(alpha = 0.85f), maxLines = 1)
+            Text(m.name, Modifier.weight(1f, false), style = MaterialTheme.typography.labelLarge, color = p.onMedia, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.width(4.dp))
+            Text(m.age, style = MaterialTheme.typography.labelMedium, color = p.onMedia.copy(alpha = 0.75f))
         }
-        if (m.premium || m.certified) Row(Modifier.align(Alignment.TopEnd).padding(6.dp).background(p.scrim, RoundedCornerShape(6.dp)).padding(3.dp)) {
+        if (m.premium || m.certified) Row(Modifier.align(Alignment.TopEnd).padding(4.dp)) {
             if (m.certified) Icon(Icons.Rounded.Verified, "certified", Modifier.size(14.dp), tint = p.onMedia)
             if (m.premium) Icon(Icons.Rounded.WorkspacePremium, "premium", Modifier.size(14.dp), tint = p.recent)
         }
@@ -249,103 +305,148 @@ private fun MemberTile(m: Member, onClick: () -> Unit) {
 @Composable
 private fun MemberRow(m: Member, onClick: () -> Unit) {
     val p = LocalPalette.current
-    val interaction = remember { MutableInteractionSource() }
     Row(
         Modifier
-            .pressScale(interaction)
             .fillMaxWidth()
-            .layer(Level.Card)
-            .clickable(interaction, null, onClick = onClick)
+            .clickable(onClick = onClick)
+            .padding(start = 12.dp, top = 7.dp, bottom = 7.dp)
             .clearAndSetSemantics { contentDescription = m.description(); stateDescription = "collapsed" },
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        AsyncImage(m.avatar, null, Modifier.size(96.dp).background(p.surface3), contentScale = ContentScale.Crop)
-        Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Avatar(m.avatar, m.presence, 52.dp)
+        Column(Modifier.weight(1f).padding(start = 12.dp, end = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                StatusDot(m.presence, size = 8.dp)
-                Spacer(Modifier.width(5.dp))
-                NameAge(m.name, m.age, Modifier.weight(1f))
-                if (m.certified) Icon(Icons.Rounded.Verified, "certified", Modifier.size(15.dp), tint = p.online)
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    NameAge(m.name, m.age, Modifier.weight(1f, false))
+                    if (m.certified) Icon(Icons.Rounded.Verified, "certified", Modifier.padding(start = 4.dp).size(14.dp), tint = p.online)
+                }
+                Text(shortSeen(m.lastSeen), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelMedium, color = if (m.presence == Presence.Online) p.online else p.textSecondary, maxLines = 1)
             }
-            Text(listOf(m.city, m.lastSeen).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 1)
-            Text(listOf(m.pumping, m.mobility).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = p.text, maxLines = 1)
-            if (m.presentation.isNotEmpty()) Text(m.presentation, style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(listOf(m.city, m.pumping, m.mobility).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (m.presentation.isNotEmpty()) Text(m.presentation, style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
+    HorizontalDivider(Modifier.padding(start = 76.dp), 0.5.dp, p.border)
 }
 
 @Composable
 private fun Expanded(m: Member, photos: List<Photo>, onCollapse: () -> Unit, onProfile: () -> Unit, onMessage: () -> Unit) {
     val p = LocalPalette.current
     Column(
-        Modifier.fillMaxWidth().layer(Level.Raised).animateContentSize(spring(stiffness = 500f)).clickable(onClick = onCollapse)
+        Modifier.fillMaxWidth().background(p.surface1).animateContentSize(spring(stiffness = 500f)).clickable(onClick = onCollapse)
             .clearAndSetSemantics { contentDescription = m.description() + ". " + m.presentation; stateDescription = "expanded" },
     ) {
-        LazyRow(contentPadding = PaddingValues(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        LazyRow(contentPadding = PaddingValues(2.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             val list = photos.ifEmpty { listOf(Photo("avatar", m.avatar, false)) }
             items(list, key = { it.uid }) { ph ->
-                AsyncImage(ph.url, null, Modifier.height(180.dp).aspectRatio(0.8f).clip(RoundedCornerShape(8.dp)).background(p.surface3), contentScale = ContentScale.Crop)
+                AsyncImage(ph.url, null, Modifier.height(200.dp).aspectRatio(0.8f).background(p.surface3), contentScale = ContentScale.Crop)
             }
         }
-        Column(Modifier.padding(start = 12.dp, end = 6.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                StatusDot(m.presence)
-                Spacer(Modifier.width(6.dp))
+                PresenceBadge(m.presence, size = 8.dp, ring = Color.Transparent)
+                if (m.presence != Presence.Offline) Spacer(Modifier.width(6.dp))
                 NameAge(m.name, m.age, Modifier.weight(1f), MaterialTheme.typography.titleMedium)
-                IconAction(Icons.Rounded.Close, "Collapse", onCollapse, tint = p.textSecondary)
+                IconAction(Icons.AutoMirrored.Rounded.Chat, "Message", onMessage, tint = p.accent)
+                IconAction(Icons.AutoMirrored.Rounded.OpenInNew, "Full profile", onProfile)
             }
-            Text(listOf(m.city, m.lastSeen.ifEmpty { m.presence.label() }).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                listOf(m.pumping, m.mobility).filter { it.isNotEmpty() }.forEach {
-                    Text(it, Modifier.background(p.surface3, RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 3.dp), style = MaterialTheme.typography.labelMedium)
+            Text(listOf(m.city, m.lastSeen.ifEmpty { m.presence.label() }, m.pumping, m.mobility).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
+            if (m.presentation.isNotEmpty()) Text(m.presentation, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 2.dp))
+        }
+    }
+}
+
+private val lookingFor = listOf("pump" to "Blower", "pumped" to "Blowee", "both" to "Blower / Blowee")
+private val mobilities = listOf("move" to "Visits", "recieve" to "Hosts")
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FilterSheet(filter: MemberFilter, onApply: (MemberFilter) -> Unit, onDismiss: () -> Unit) {
+    val p = LocalPalette.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var f by remember { mutableStateOf(filter) }
+    var ages by remember { mutableStateOf(filter.minAge.toFloat()..filter.maxAge.toFloat()) }
+    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = p.background, dragHandle = null) {
+        Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Filters", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Text("Reset", Modifier.clip(RoundedCornerShape(8.dp)).clickable { f = MemberFilter(keyword = filter.keyword, mode = filter.mode); ages = 18f..99f }.padding(10.dp), color = p.accent, style = MaterialTheme.typography.labelLarge)
+                IconAction(Icons.Rounded.Check, "Apply", {
+                    val city = f.city.trim()
+                    scope.launch {
+                        val country = if (city.isEmpty()) "" else withContext(Dispatchers.IO) {
+                            runCatching { @Suppress("DEPRECATION") Geocoder(context).getFromLocationName(city, 1)?.firstOrNull()?.countryCode }.getOrNull()
+                        } ?: java.util.Locale.getDefault().country
+                        onApply(f.copy(city = city, country = country, username = f.username.trim(), minAge = ages.start.toInt(), maxAge = ages.endInclusive.toInt()))
+                    }
+                }, tint = p.accent)
+            }
+            Group {
+                Field(Icons.Rounded.LocationCity, f.city, { f = f.copy(city = it) }, "City (around me if empty)")
+                Divider()
+                Field(Icons.Rounded.Person, f.username, { f = f.copy(username = it) }, "Username")
+            }
+            SectionHeader("Age  ${ages.start.toInt()}–${ages.endInclusive.toInt()}${if (ages.endInclusive >= 99f) "+" else ""}")
+            Group {
+                RangeSlider(
+                    ages, { ages = it }, Modifier.padding(horizontal = 14.dp), valueRange = 18f..99f,
+                    colors = SliderDefaults.colors(thumbColor = p.accent, activeTrackColor = p.accent, inactiveTrackColor = p.surface3),
+                )
+            }
+            SectionHeader("Looking for")
+            Group {
+                lookingFor.forEachIndexed { i, (v, l) ->
+                    if (i > 0) Divider()
+                    CheckRow(l, v in f.pumping || f.pumping.isEmpty()) { f = f.copy(pumping = toggle(f.pumping, v, lookingFor.map { it.first })) }
                 }
             }
-            if (m.presentation.isNotEmpty()) Text(m.presentation, style = MaterialTheme.typography.bodyMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
-                Pill(false, "Message", onMessage, icon = Icons.AutoMirrored.Rounded.Chat)
-                Pill(false, "Full profile", onProfile, icon = Icons.AutoMirrored.Rounded.OpenInNew)
+            SectionHeader("Mobility")
+            Group {
+                mobilities.forEachIndexed { i, (v, l) ->
+                    if (i > 0) Divider()
+                    CheckRow(l, v in f.mobility || f.mobility.isEmpty()) { f = f.copy(mobility = toggle(f.mobility, v, mobilities.map { it.first })) }
+                }
             }
         }
     }
 }
 
-private val pumpings = listOf("" to "All", "pump" to "Blower", "pumped" to "Blowee", "both" to "Both")
-private val mobilities = listOf("both" to "Any", "recieve" to "Hosts", "move" to "Visits")
+/** Empty means "all"; unchecking from "all" leaves the others; checking the last one returns to "all". */
+private fun toggle(set: Set<String>, v: String, all: List<String>): Set<String> {
+    val current = set.ifEmpty { all.toSet() }
+    val next = if (v in current) current - v else current + v
+    return if (next.isEmpty() || next.size == all.size) emptySet() else next
+}
 
 @Composable
-private fun Filters(filter: MemberFilter, onApply: (MemberFilter) -> Unit, asList: Boolean, onToggleLayout: () -> Unit) {
+private fun Group(content: @Composable () -> Unit) {
+    Column(Modifier.padding(horizontal = 12.dp).fillMaxWidth().layer(Level.Card, RoundedCornerShape(12.dp))) { content() }
+}
+
+@Composable
+private fun Divider() = HorizontalDivider(Modifier.padding(start = 14.dp), 0.5.dp, LocalPalette.current.border)
+
+@Composable
+private fun CheckRow(label: String, checked: Boolean, onClick: () -> Unit) {
     val p = LocalPalette.current
-    var keyword by remember(filter) { mutableStateOf(filter.keyword) }
-    var ages by remember(filter) { mutableStateOf(filter.minAge.toFloat()..filter.maxAge.toFloat()) }
-    var more by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().glass().padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            CompactField(
-                keyword, { keyword = it }, "Search members", Modifier.weight(1f), leading = Icons.Rounded.Search,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onApply(filter.copy(keyword = keyword.trim())) }),
-            )
-            IconAction(Icons.Rounded.Tune, if (more) "Hide filters" else "Filters", { more = !more }, tint = if (more) p.accent else p.text)
-            IconAction(if (asList) Icons.Rounded.GridView else Icons.AutoMirrored.Rounded.ViewList, if (asList) "Grid layout" else "List layout", onToggleLayout)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Pill(filter.onlineOnly, "Online", { onApply(filter.copy(onlineOnly = !filter.onlineOnly)) })
-            if (filter.pumping.isNotEmpty() || filter.mobility != "both" || filter.minAge != 18 || filter.maxAge != 99)
-                Pill(true, "Filtered", { onApply(MemberFilter(keyword = filter.keyword, onlineOnly = filter.onlineOnly)) }, icon = Icons.Rounded.Close)
-        }
-        if (more) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                pumpings.forEach { (v, l) -> Pill(filter.pumping == v, l, { onApply(filter.copy(pumping = v)) }) }
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                mobilities.forEach { (v, l) -> Pill(filter.mobility == v, l, { onApply(filter.copy(mobility = v)) }) }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${ages.start.toInt()}–${ages.endInclusive.toInt()}", Modifier.width(52.dp), style = MaterialTheme.typography.labelMedium)
-                RangeSlider(
-                    ages, { ages = it }, Modifier.weight(1f).padding(end = 8.dp), valueRange = 18f..99f,
-                    onValueChangeFinished = { onApply(filter.copy(minAge = ages.start.toInt(), maxAge = ages.endInclusive.toInt())) },
-                )
-            }
-        }
+    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(onClick = onClick).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        if (checked) Icon(Icons.Rounded.Check, "selected", Modifier.size(20.dp), tint = p.accent)
+    }
+}
+
+@Composable
+private fun Field(icon: androidx.compose.ui.graphics.vector.ImageVector, value: String, onChange: (String) -> Unit, hint: String) {
+    val p = LocalPalette.current
+    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = 14.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(20.dp), tint = p.textSecondary)
+        Spacer(Modifier.width(12.dp))
+        androidx.compose.foundation.text.BasicTextField(
+            value, onChange, Modifier.weight(1f), singleLine = true,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = p.text),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(p.accent),
+            decorationBox = { inner -> Box { if (value.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = p.textSecondary); inner() } },
+        )
     }
 }
