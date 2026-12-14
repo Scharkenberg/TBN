@@ -9,6 +9,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
 import androidx.compose.animation.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -359,13 +360,16 @@ private fun MapContent(
     }
     // MapLibre does not redraw a symbol whose image arrives later, so a feature names its image only once the style has it;
     // a batch of loaded avatars costs one refresh.
-    LaunchedEffect(imagesVersion) {
-        if (imagesVersion == 0) return@LaunchedEffect
-        delay(300)
+    LaunchedEffect(source) {
         val src = source ?: return@LaunchedEffect
-        val held = images.keys.toSet()
-        val list = byUid.values.toList()
-        src.setGeoJson(withContext(Dispatchers.Default) { features(list, held) })
+        snapshotFlow { imagesVersion }.collect {
+            if (it == 0) return@collect
+            // Avatars that arrive during the wait ride along; the next refresh is at least 300 ms later.
+            delay(300)
+            val held = images.keys.toSet()
+            val list = byUid.values.toList()
+            src.setGeoJson(withContext(Dispatchers.Default) { features(list, held) })
+        }
     }
     LaunchedEffect(trimmed) {
         mapStyle?.let { st -> images.keys.forEach(st::removeImage) }
@@ -377,7 +381,9 @@ private fun MapContent(
     Box(Modifier.fillMaxSize()) {
         // Gone while another tab shows: the GL surface is released, camera, style and sources stay.
         AndroidView({ mapView }, Modifier.fillMaxSize(), update = { it.visibility = if (visible) View.VISIBLE else View.GONE })
-        Column(Modifier.align(Alignment.TopCenter).padding(Space.lg)) {
+        // Keeps the clock readable over map labels.
+        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(palette.background.copy(alpha = 0.7f)))
+        Column(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(Space.lg)) {
             Notice(error, error = true)
             Notice(placed) { placed = null }
             if (loaded && center == null) Text(

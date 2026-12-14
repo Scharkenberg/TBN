@@ -1,5 +1,6 @@
 package tbn.core
 
+import java.io.FileNotFoundException
 import java.io.IOException
 
 class SessionExpired : IllegalStateException()
@@ -13,6 +14,7 @@ class Rejected : SiteError("Not available")
 fun Throwable.friendly(): String = when (this) {
     is SessionExpired -> "Signed out"
     is SiteError -> message!!
+    is FileNotFoundException, is SecurityException -> "Storage access needed"
     is IOException -> "No connection"
     else -> "Failed"
 }
