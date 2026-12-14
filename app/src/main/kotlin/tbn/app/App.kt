@@ -75,6 +75,7 @@ class App : Application(), SingletonImageLoader.Factory {
                 if (wanted && site.session.myUid.isNotEmpty()) {
                     var wait = 2_000L
                     while (!site.socket.connected.value) {
+                        site.socket.stop()
                         site.socket.start()
                         delay(wait)
                         wait = (wait * 2).coerceAtMost(120_000)
