@@ -125,6 +125,7 @@ class Session(cookieFile: File, cacheDir: File? = null) {
     suspend fun post(path: String, vararg fields: Pair<String, Any>): JsonObject = post(path, fields.toList())
 
     suspend fun post(path: String, fields: List<Pair<String, Any>>): JsonObject = withContext(Dispatchers.IO) {
+        if (csrf.isEmpty()) refreshTokens()
         val flat = fields.flatMap { (k, v) ->
             if (v is List<*>) v.map { "$k[]" to it.toString() } else listOf(k to v.toString())
         }

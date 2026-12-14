@@ -1,5 +1,6 @@
 package tbn.feature.chat
 
+import kotlinx.coroutines.Dispatchers
 import tbn.core.Upload
 import tbn.core.friendly
 import androidx.lifecycle.ViewModel
@@ -36,11 +37,11 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao) :
 
     init {
         refresh()
-        viewModelScope.launch { chat.notifications().filter { it.type in listEvents }.debounce(400).collect { refresh() } }
-        viewModelScope.launch { chat.connected.drop(1).filter { it }.collect { refresh() } }
+        viewModelScope.launch(Dispatchers.Default) { chat.notifications().filter { it.type in listEvents }.debounce(400).collect { refresh() } }
+        viewModelScope.launch(Dispatchers.Default) { chat.connected.drop(1).filter { it }.collect { refresh() } }
     }
 
-    fun archive(uid: String) = viewModelScope.launch {
+    fun archive(uid: String) = viewModelScope.launch(Dispatchers.Default) {
         try {
             chat.archive(uid)
             dao.deleteConversation(uid)
@@ -68,7 +69,7 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao) :
             return
         }
         refreshing.value = true
-        refreshJob = viewModelScope.launch {
+        refreshJob = viewModelScope.launch(Dispatchers.Default) {
             do {
                 again = false
                 fetch()
@@ -132,7 +133,7 @@ class ThreadViewModel(private val chat: Chat, private val albums: Albums, privat
                 }.onFailure { error.value = it.friendly() }
             }
         }
-        viewModelScope.launch { chat.connected.drop(1).filter { it }.collect { runCatching { newer() } } }
+        viewModelScope.launch(Dispatchers.Default) { chat.connected.drop(1).filter { it }.collect { runCatching { newer() } } }
     }
 
     private suspend fun reload() {
@@ -143,7 +144,7 @@ class ThreadViewModel(private val chat: Chat, private val albums: Albums, privat
         error.value = null
     }
 
-    private fun guarded(block: suspend () -> Unit) = viewModelScope.launch {
+    private fun guarded(block: suspend () -> Unit) = viewModelScope.launch(Dispatchers.Default) {
         try {
             block()
         } catch (e: Exception) {
@@ -154,7 +155,7 @@ class ThreadViewModel(private val chat: Chat, private val albums: Albums, privat
     private fun showTyping() {
         typing.value = true
         typingReset?.cancel()
-        typingReset = viewModelScope.launch {
+        typingReset = viewModelScope.launch(Dispatchers.Default) {
             delay(11_000)
             typing.value = false
         }
@@ -210,7 +211,7 @@ class ThreadViewModel(private val chat: Chat, private val albums: Albums, privat
 
     fun discard(p: Pending) = pending.update { l -> l.filter { it.id != p.id } }
 
-    private fun deliver(p: Pending) = viewModelScope.launch {
+    private fun deliver(p: Pending) = viewModelScope.launch(Dispatchers.Default) {
         pending.update { l -> l.filter { it.id != p.id } + p }
         try {
             chat.send(uid, conversation.value!!.userUid, p.text, p.replyTo?.core())

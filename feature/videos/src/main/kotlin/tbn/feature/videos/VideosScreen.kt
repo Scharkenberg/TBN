@@ -1,5 +1,6 @@
 package tbn.feature.videos
 
+import kotlinx.coroutines.Dispatchers
 import tbn.design.VideoView
 import android.app.Activity
 import android.content.pm.ActivityInfo
@@ -120,7 +121,7 @@ class VideosViewModel(private val videos: Videos) : ViewModel() {
         search(VideoFilter())
     }
 
-    private fun guarded(block: suspend () -> Unit) = viewModelScope.launch {
+    private fun guarded(block: suspend () -> Unit) = viewModelScope.launch(Dispatchers.Default) {
         try {
             block()
         } catch (e: Exception) {

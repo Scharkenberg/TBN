@@ -9,13 +9,20 @@ import tbn.core.Members
 import tbn.core.Photo
 import tbn.core.Presence
 
-class SiteMembers(private val s: Session) : Members {
+class SiteMembers(private val s: Session, private val cache: java.io.File? = null) : Members {
+    private var defaultSearch = true
+
+    override suspend fun cached(): List<Member> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        if (cache?.exists() != true) emptyList() else Jsoup.parseBodyFragment(cache.readText()).select(".u_card[data-user-uid]").map(::parseMember)
+    }
+
     @Serializable
     private class SearchResult(val uids: List<String>, val has_boosted: Int)
 
     private var last = SearchResult(emptyList(), 0)
 
     override suspend fun search(filter: MemberFilter): List<String> {
+        defaultSearch = filter == MemberFilter()
         last = s.decode(
             s.post(
                 "api/search/users",
@@ -35,7 +42,9 @@ class SiteMembers(private val s: Session) : Members {
             "action" to "user_search4_get_cards", "currentIndex" to last.uids.indexOf(uids.first()),
             "uids" to uids, "has_boosted" to last.has_boosted, "first_uid" to last.uids.getOrElse(1) { "" },
         )
-        return Jsoup.parseBodyFragment(r.str("h")).select(".u_card[data-user-uid]").map(::parseMember)
+        val html = r.str("h")
+        if (defaultSearch && uids.first() == last.uids.firstOrNull()) cache?.writeText(html)
+        return Jsoup.parseBodyFragment(html).select(".u_card[data-user-uid]").map(::parseMember)
     }
 
     override suspend fun photos(uid: String): List<Photo> = memberPhotos(s, uid)

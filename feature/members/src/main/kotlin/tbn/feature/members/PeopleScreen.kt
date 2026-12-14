@@ -1,5 +1,6 @@
 package tbn.feature.members
 
+import kotlinx.coroutines.Dispatchers
 import tbn.core.friendly
 import tbn.design.LocalBottomInset
 import androidx.activity.compose.BackHandler
@@ -79,7 +80,7 @@ class PeopleViewModel(private val people: People, start: ListKind) : ViewModel()
         show(start)
     }
 
-    private fun guarded(block: suspend () -> Unit) = viewModelScope.launch {
+    private fun guarded(block: suspend () -> Unit) = viewModelScope.launch(Dispatchers.Default) {
         try {
             block()
         } catch (e: Exception) {

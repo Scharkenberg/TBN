@@ -30,3 +30,11 @@ interface Account {
     suspend fun disableGeoloc()
     suspend fun setFixedPosition(lat: Double, lng: Double): String
 }
+
+/** On-device caches as the Settings → Storage page lists them. */
+class StorageItem(val name: String, val bytes: Long, val clearable: Boolean)
+
+interface Storage {
+    suspend fun usage(): List<StorageItem>
+    suspend fun clear(name: String)
+}

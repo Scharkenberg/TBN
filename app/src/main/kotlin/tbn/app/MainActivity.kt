@@ -145,6 +145,12 @@ private fun Root(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     val expired by app.site.session.expired.collectAsState()
     val scope = rememberCoroutineScope()
     LaunchedEffect(attempt) {
+        // Stale-while-revalidate: with a stored session show cached screens at once and check the session behind them.
+        if (attempt == 0 && app.site.cachedUid()) {
+            start = Start.Ready
+            runCatching { if (!app.site.resume()) start = Start.Login }
+            return@LaunchedEffect
+        }
         start = Start.Loading
         start = try {
             if (app.site.resume()) Start.Ready else Start.Login
@@ -218,7 +224,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                     Tab.Members -> MembersScreen(site.members, openProfile, openChat)
                     Tab.Chats -> ChatScreen(site.chat, site.albums, site.profiles, app::mediaSources, chatWith, { chatWith = null }, pendingShare.value, { pendingShare.value = null }, openProfile)
                     Tab.Map -> MapScreen(site.map, !LocationPrefs(LocalContext.current).system, openProfile, site::setFixedPosition)
-                    Tab.Me -> AccountScreen(site, site.albums, { profile = site.session.myUid }, app::setLive, onLogout) { peopleList = it }
+                    Tab.Me -> AccountScreen(site, site.albums, app, { profile = site.session.myUid }, app::setLive, onLogout) { peopleList = it }
                     Tab.Videos -> VideosScreen(site.videos, app.mediaSourceFactory, openProfile)
                 }
             }

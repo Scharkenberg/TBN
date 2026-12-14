@@ -126,7 +126,7 @@ class MapViewModel(private val map: MemberMap) : ViewModel() {
         guarded { center.value = map.center() }
     }
 
-    private fun guarded(block: suspend () -> Unit) = viewModelScope.launch {
+    private fun guarded(block: suspend () -> Unit) = viewModelScope.launch(Dispatchers.Default) {
         try {
             block()
             error.value = null

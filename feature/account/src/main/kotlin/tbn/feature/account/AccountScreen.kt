@@ -1,5 +1,10 @@
 package tbn.feature.account
 
+import tbn.design.IconAction
+import tbn.core.Storage
+import tbn.core.StorageItem
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DeleteForever
@@ -67,7 +72,7 @@ import tbn.design.ThemeChoice
 import tbn.design.TopBar
 import tbn.design.layer
 
-private enum class Page { Edit, Albums, Settings, Location, Theme, Delete }
+private enum class Page { Edit, Albums, Settings, Location, Theme, Delete, Storage }
 
 @Composable
 private fun Group(content: @Composable () -> Unit) {
@@ -88,7 +93,7 @@ private fun Toggle(on: Boolean?, onChange: (Boolean) -> Unit) {
 }
 
 @Composable
-fun AccountScreen(account: Account, albums: Albums, onMyProfile: () -> Unit, onLive: (Boolean) -> Unit, onLogout: () -> Unit, onList: (ListKind) -> Unit) {
+fun AccountScreen(account: Account, albums: Albums, storage: Storage, onMyProfile: () -> Unit, onLive: (Boolean) -> Unit, onLogout: () -> Unit, onList: (ListKind) -> Unit) {
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
     when (page) {
         Page.Edit -> return FormScreen("Edit profile", account::profileForm, account::saveProfile) { page = null }
@@ -97,6 +102,7 @@ fun AccountScreen(account: Account, albums: Albums, onMyProfile: () -> Unit, onL
         Page.Location -> return LocationScreen(account) { page = null }
         Page.Theme -> return ThemeScreen { page = null }
         Page.Delete -> return DeleteAccountScreen(account, { page = null }, onLogout)
+        Page.Storage -> return StorageScreen(storage) { page = null }
         null -> {}
     }
     val theme = LocalThemeState.current
@@ -169,6 +175,8 @@ fun AccountScreen(account: Account, albums: Albums, onMyProfile: () -> Unit, onL
                 ListRow("UI effects", Icons.Rounded.AutoAwesome, { theme.toggleEffects(!theme.effects) }, trailing = { Toggle(theme.effects) { theme.toggleEffects(it) } })
                 Divider()
                 ListRow("Site settings", Icons.Rounded.Settings, { page = Page.Settings })
+                Divider()
+                ListRow("Storage", Icons.Rounded.Storage, { page = Page.Storage })
             }
             Spacer(Modifier.height(16.dp))
             Group {
@@ -261,4 +269,33 @@ private fun DeleteAccountScreen(account: Account, onBack: () -> Unit, onDeleted:
         },
         dismissButton = { androidx.compose.material3.TextButton({ confirm = false }) { Text("Cancel") } },
     )
+}
+
+@Composable
+private fun StorageScreen(storage: Storage, onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    HideNav()
+    val p = LocalPalette.current
+    val scope = rememberCoroutineScope()
+    var items by remember { mutableStateOf<List<StorageItem>?>(null) }
+    LaunchedEffect(Unit) { items = storage.usage() }
+    Column(Modifier.fillMaxSize().background(p.background)) {
+        TopBar("Storage", onBack)
+        Column(Modifier.padding(horizontal = 12.dp)) {
+            SectionHeader("On this device")
+            Group {
+                items?.forEachIndexed { i, s ->
+                    if (i > 0) Divider()
+                    ListRow(s.name, null, {}, value = android.text.format.Formatter.formatShortFileSize(LocalContext.current, s.bytes), trailing = {
+                        if (s.clearable) IconAction(Icons.Rounded.DeleteSweep, "Clear ${s.name}", {
+                            scope.launch {
+                                storage.clear(s.name)
+                                items = storage.usage()
+                            }
+                        }, tint = p.textSecondary)
+                    })
+                }
+            }
+        }
+    }
 }

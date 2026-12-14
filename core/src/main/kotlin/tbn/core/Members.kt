@@ -40,5 +40,7 @@ data class MemberFilter(
 interface Members {
     suspend fun search(filter: MemberFilter): List<String>
     suspend fun cards(uids: List<String>): List<Member>
+    /** First page of the last default search, from disk, for painting before the network answers. */
+    suspend fun cached(): List<Member>
     suspend fun photos(uid: String): List<Photo>
 }

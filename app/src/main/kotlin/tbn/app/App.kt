@@ -14,6 +14,9 @@ import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import coil3.ImageLoader
+import kotlinx.coroutines.withContext
+import tbn.core.Storage
+import tbn.core.StorageItem
 import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
 import okio.Path.Companion.toOkioPath
@@ -44,17 +47,39 @@ private object StableImageKey : Interceptor {
     }
 }
 
-class App : Application(), SingletonImageLoader.Factory {
+class App : Application(), SingletonImageLoader.Factory, Storage {
     lateinit var site: Site
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val foreground = MutableStateFlow(false)
     val live = MutableStateFlow(false)
 
+    private val videoCache by lazy { SimpleCache(File(cacheDir, "video"), LeastRecentlyUsedCacheEvictor(128L shl 20), StandaloneDatabaseProvider(this)) }
+
     val mediaSourceFactory by lazy {
-        val cache = SimpleCache(File(cacheDir, "video"), LeastRecentlyUsedCacheEvictor(128L shl 20), StandaloneDatabaseProvider(this))
         DefaultMediaSourceFactory(
-            CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(OkHttpDataSource.Factory(site.session.client))
+            CacheDataSource.Factory().setCache(videoCache).setUpstreamDataSourceFactory(OkHttpDataSource.Factory(site.session.client))
         )
+    }
+
+    private fun File.size(): Long = walkTopDown().filter { it.isFile }.sumOf { it.length() }
+
+    override suspend fun usage() = withContext(Dispatchers.IO) {
+        listOf(
+            StorageItem("Images", File(cacheDir, "image_cache").size(), true),
+            StorageItem("Videos", File(cacheDir, "video").size(), true),
+            StorageItem("Map", filesDir.listFiles { f -> f.name.startsWith("mbgl-offline") }.orEmpty().sumOf { it.length() }, true),
+            StorageItem("Web cache", File(cacheDir, "http").size(), true),
+            StorageItem("Chats", getDatabasePath("chat.db").parentFile!!.listFiles { f -> f.name.startsWith("chat.db") }.orEmpty().sumOf { it.length() }, false),
+        )
+    }
+
+    override suspend fun clear(name: String) = withContext(Dispatchers.IO) {
+        when (name) {
+            "Images" -> SingletonImageLoader.get(this@App).let { it.diskCache?.clear(); it.memoryCache?.clear() }
+            "Videos" -> videoCache.keys.toList().forEach(videoCache::removeResource)
+            "Map" -> withContext(Dispatchers.Main) { OfflineManager.getInstance(this@App).clearAmbientCache(null) }
+            "Web cache" -> site.session.client.cache?.evictAll()
+        }
     }
 
     private val uncached by lazy { DefaultMediaSourceFactory(OkHttpDataSource.Factory(site.session.client)) }

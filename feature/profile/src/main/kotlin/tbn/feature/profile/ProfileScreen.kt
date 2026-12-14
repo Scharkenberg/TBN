@@ -1,5 +1,6 @@
 package tbn.feature.profile
 
+import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.LaunchedEffect
 import tbn.design.ReportDialog
 import androidx.media3.exoplayer.source.MediaSource
@@ -95,7 +96,7 @@ class ProfileViewModel(private val profiles: Profiles, private val uid: String) 
         guarded { profile.value = profiles.profile(uid) }
     }
 
-    private fun guarded(block: suspend () -> Unit) = viewModelScope.launch {
+    private fun guarded(block: suspend () -> Unit) = viewModelScope.launch(Dispatchers.Default) {
         try {
             block()
         } catch (e: Exception) {

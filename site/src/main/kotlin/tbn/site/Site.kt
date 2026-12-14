@@ -25,10 +25,10 @@ private fun readForm(html: String, selector: String): List<Field> =
             )
         }
 
-class Site(private val dir: File, cacheDir: File? = null) : Account {
+class Site(private val dir: File, private val cacheDir: File? = null) : Account {
     val session = Session(File(dir, "cookies.txt"), cacheDir)
     val socket = Socket(session)
-    val members = SiteMembers(session)
+    val members = SiteMembers(session, cacheDir?.let { File(it, "members.html") })
     val chat = SiteChat(session, socket)
     val map = SiteMap(session)
     val videos = SiteVideos(session, socket)
@@ -37,6 +37,13 @@ class Site(private val dir: File, cacheDir: File? = null) : Account {
     val albums = SiteAlbums(session)
 
     private val uidFile = File(dir, "uid")
+
+    /** Stored uid from the last successful resume: lets the UI paint from cache before the network answers. */
+    fun cachedUid(): Boolean {
+        if (!uidFile.exists() || !File(dir, "cookies.txt").exists()) return false
+        session.myUid = uidFile.readText()
+        return session.myUid.isNotEmpty()
+    }
 
     /** Offline with a stored session: start on cached data with the last known uid. */
     override suspend fun resume(active: Boolean): Boolean {

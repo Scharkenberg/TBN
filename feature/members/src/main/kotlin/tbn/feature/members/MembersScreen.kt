@@ -135,7 +135,11 @@ class MembersViewModel(private val members: Members) : ViewModel() {
     private var uids = emptyList<String>()
 
     init {
-        refresh()
+        viewModelScope.launch(Dispatchers.Default) {
+            val cached = members.cached()
+            if (cached.isNotEmpty() && state.value.items.isEmpty()) state.update { it.copy(items = cached) }
+        }
+        load(refresh = true, quiet = true)
     }
 
     fun refresh() = load(refresh = true)
@@ -154,7 +158,7 @@ class MembersViewModel(private val members: Members) : ViewModel() {
     fun loadPhotos(uid: String) {
         if (uid in photos) return
         photos[uid] = emptyList()
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) {
             try {
                 photos[uid] = members.photos(uid)
             } catch (e: Exception) {
@@ -165,10 +169,11 @@ class MembersViewModel(private val members: Members) : ViewModel() {
 
     private var job: kotlinx.coroutines.Job? = null
 
-    private fun load(refresh: Boolean) {
+    /** quiet: revalidate behind cached items without the pull-to-refresh spinner. */
+    private fun load(refresh: Boolean, quiet: Boolean = false) {
         if (refresh) job?.cancel()
-        state.update { it.copy(loading = true, refreshing = refresh, error = null) }
-        job = viewModelScope.launch {
+        state.update { it.copy(loading = true, refreshing = refresh && !quiet, error = null) }
+        job = viewModelScope.launch(Dispatchers.Default) {
             try {
                 if (refresh) uids = members.search(filter.value)
                 val start = if (refresh) 0 else state.value.items.size
