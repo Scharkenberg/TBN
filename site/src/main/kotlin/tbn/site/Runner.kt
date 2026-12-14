@@ -1,0 +1,70 @@
+package tbn.site
+
+import kotlinx.coroutines.flow.first
+import java.io.File
+import java.util.Properties
+
+suspend fun main(args: Array<String>) {
+    val dir = File("captures").apply { mkdirs() }
+    val props = Properties().apply { File("local.properties").reader().use { load(it) } }
+    val site = Site(dir)
+    val s = site.session
+    val rest = args.drop(1)
+    val cmd = args.firstOrNull()
+    if (cmd == "login") {
+        site.login(props.getProperty("tbn.email"), props.getProperty("tbn.password"))
+        println("logged in as ${s.myUid}")
+        return
+    }
+    check(site.resume()) { "not logged in" }
+    when (cmd) {
+        "conversations" -> {
+            val heads = site.chat.heads()
+            println("${heads.size} conversations")
+            site.chat.cards(heads.take(10)).forEach { println("${it.uid} ${it.name} ${it.age} unread=${it.unread} online=${it.online} ${java.util.Date(it.lastDate)} | ${it.preview}") }
+        }
+        "thread" -> {
+            val t = site.chat.base(rest[0])
+            println("more=${t.hasMore}")
+            t.messages.forEach { println("${it.id} ${it.senderUid == s.myUid} ${java.util.Date(it.date)} ${it.type} ${it.text}") }
+            if (t.hasMore) site.chat.previous(rest[0], t.messages.last()).messages.forEach { println("old ${it.id} ${it.text.take(40)}") }
+        }
+        "counters" -> site.chat.counters().let { println("total=${it.total} chat=${it.chat} convs=${it.unread.size}") }
+        "socket" -> {
+            site.socket.start()
+            println("waiting for notificationsUpdated…")
+            site.chat.notifications().first()
+            println("notificationsUpdated received")
+            site.socket.stop()
+        }
+        "members" -> {
+            val uids = site.members.search()
+            println("${uids.size} uids")
+            site.members.cards(uids.take(40)).forEach { println("${it.uid} ${it.name} ${it.age} ${it.city} ${it.presence} photos=${it.photos} ${it.pumping} | ${it.lastSeen} | ${it.avatar.substringBefore('?')}") }
+        }
+        "map" -> {
+            val users = site.map.users(50.95, 13.6, 51.15, 13.9)
+            println("${users.size} users: " + users.groupingBy { it.icon }.eachCount())
+            site.map.info(users.first().uid).let { println("${it.uid} ${it.name} ${it.age} ${it.city} ${it.presence} ${it.avatar.substringBefore('?')}") }
+        }
+        "videos" -> {
+            val uids = site.videos.search()
+            println("${uids.size} videos")
+            val cards = site.videos.cards(uids.take(10))
+            cards.forEach { println("${it.uid} ${it.uuid} ${it.duration} ${it.userName} ${it.userAge} online=${it.online} | ${it.title}") }
+            println(site.videos.source(cards.first().uuid).substringAfterLast('_'))
+        }
+        "save" -> {
+            File(dir, rest[1]).writeText(s.get(rest[0]))
+            println("saved ${rest[0]} → captures/${rest[1]}")
+        }
+        "post" -> {
+            val raw = s.postRaw(rest[0], rest.drop(1).map { it.substringBefore('=') to it.substringAfter('=') })
+            File(dir, "last.json").writeText(raw)
+            println(raw.take(3000))
+        }
+        else -> println("commands: login, conversations, thread <uid>, counters, socket, members, save <path> <file>, post <path> k=v...")
+    }
+    s.client.dispatcher.executorService.shutdown()
+    s.client.connectionPool.evictAll()
+}

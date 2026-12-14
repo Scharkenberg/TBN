@@ -1,0 +1,125 @@
+package tbn.app
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.merge
+import tbn.design.TbnTheme
+import tbn.feature.account.LoginScreen
+import tbn.feature.chat.ChatScreen
+import tbn.feature.map.MapScreen
+import tbn.feature.members.MembersScreen
+import tbn.feature.videos.VideosScreen
+import tbn.site.Site
+
+private enum class Tab(val label: String, val icon: ImageVector) {
+    Members("Members", Icons.Filled.Person),
+    Map("Map", Icons.Filled.Place),
+    Chats("Chats", Icons.Filled.Email),
+    Videos("Videos", Icons.Filled.PlayArrow),
+    Me("Me", Icons.Filled.AccountCircle),
+}
+
+private sealed interface Start {
+    data object Loading : Start
+    data object Login : Start
+    data object Ready : Start
+    class Failed(val message: String?) : Start
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val site = (application as App).site
+        setContent { TbnTheme { Root(site) } }
+    }
+}
+
+@Composable
+private fun Root(site: Site) {
+    var start by remember { mutableStateOf<Start>(Start.Loading) }
+    LaunchedEffect(Unit) {
+        start = try {
+            if (site.resume()) Start.Ready else Start.Login
+        } catch (e: Exception) {
+            Start.Failed(e.toString())
+        }
+    }
+    when (val s = start) {
+        Start.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        Start.Login -> LoginScreen(site) { start = Start.Ready }
+        is Start.Failed -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(s.message ?: "error") }
+        Start.Ready -> Main(site)
+    }
+}
+
+@Composable
+private fun Main(site: Site) {
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var unread by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        site.socket.start()
+        merge(flowOf(Unit), site.chat.notifications()).collect {
+            unread = runCatching { site.chat.counters().chat }.getOrDefault(unread)
+        }
+    }
+    Scaffold(
+        bottomBar = {
+            NavigationBar {
+                Tab.entries.forEach {
+                    NavigationBarItem(
+                        selected = tab == it.ordinal,
+                        onClick = { tab = it.ordinal },
+                        icon = {
+                            if (it == Tab.Chats && unread > 0) BadgedBox({ Badge { Text("$unread") } }) { Icon(it.icon, null) }
+                            else Icon(it.icon, null)
+                        },
+                        label = { Text(it.label) },
+                    )
+                }
+            }
+        },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            when (Tab.entries[tab]) {
+                Tab.Members -> MembersScreen(site.members)
+                Tab.Chats -> ChatScreen(site.chat)
+                Tab.Map -> MapScreen(site.map)
+                Tab.Videos -> VideosScreen(site.videos, (LocalContext.current.applicationContext as App).mediaSourceFactory)
+                else -> Text(Tab.entries[tab].label, Modifier.align(Alignment.Center))
+            }
+        }
+    }
+}

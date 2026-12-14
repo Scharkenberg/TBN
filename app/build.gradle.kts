@@ -1,0 +1,62 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+}
+
+android {
+    namespace = "tbn.app"
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
+    buildToolsVersion = "37.0.0"
+
+    defaultConfig {
+        applicationId = "tbn.app"
+        minSdk = 24
+        targetSdk = 37
+        versionCode = 1
+        versionName = "0.1"
+    }
+
+    buildTypes {
+        release {
+            optimization { enable = true }
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
+    }
+
+    buildFeatures { compose = true }
+
+    packaging {
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += listOf("/META-INF/**/LICENSE.txt", "/kotlin/**.kotlin_builtins", "DebugProbesKt.bin", "/META-INF/*.version")
+        }
+    }
+}
+
+dependencies {
+    implementation(project(":core"))
+    implementation(project(":site"))
+    implementation(project(":design"))
+    implementation(project(":feature:members"))
+    implementation(project(":feature:profile"))
+    implementation(project(":feature:chat"))
+    implementation(project(":feature:map"))
+    implementation(project(":feature:videos"))
+    implementation(project(":feature:account"))
+    implementation(libs.coil.okhttp)
+    implementation(libs.maplibre)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.okhttp)
+    implementation(libs.activity.compose)
+    implementation(libs.lifecycle.process)
+    implementation(libs.core.ktx)
+}

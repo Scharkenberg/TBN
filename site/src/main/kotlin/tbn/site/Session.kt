@@ -1,0 +1,158 @@
+package tbn.site
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.Cookie
+import okhttp3.CookieJar
+import okhttp3.FormBody
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+import java.security.MessageDigest
+import java.util.TimeZone
+
+const val USER_AGENT =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0"
+
+val BASE = "https://www.theblowers.com/".toHttpUrl()
+
+fun JsonObject.str(key: String) = getValue(key).jsonPrimitive.content
+
+val json = Json {
+    ignoreUnknownKeys = true
+    isLenient = true
+    coerceInputValues = true
+    explicitNulls = false
+}
+
+class FileCookieJar(private val file: File) : CookieJar {
+    private val cookies = mutableMapOf<String, Cookie>()
+
+    init {
+        if (file.exists()) file.readLines().forEach { line ->
+            Cookie.parse(BASE, line)?.let { cookies[key(it)] = it }
+        }
+    }
+
+    private fun key(c: Cookie) = "${c.domain}|${c.path}|${c.name}"
+
+    @Synchronized
+    override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+        cookies.forEach { this.cookies[key(it)] = it }
+        file.writeText(this.cookies.values.joinToString("\n") { "$it; domain=${it.domain}" })
+    }
+
+    @Synchronized
+    override fun loadForRequest(url: HttpUrl): List<Cookie> {
+        val now = System.currentTimeMillis()
+        return cookies.values.filter { it.expiresAt > now && it.matches(url) }
+    }
+
+    @Synchronized
+    fun clear() {
+        cookies.clear()
+        file.delete()
+    }
+}
+
+class Session(cookieFile: File) {
+    val cookies = FileCookieJar(cookieFile)
+
+    @Volatile
+    private var csrf = ""
+
+    var myUid = ""
+
+    val client: OkHttpClient = OkHttpClient.Builder()
+        .cookieJar(cookies)
+        .addInterceptor { chain ->
+            val req = chain.request()
+            val b = req.newBuilder().header("User-Agent", USER_AGENT)
+            if (req.url.host == BASE.host) {
+                b.header("Origin", "https://www.theblowers.com")
+                    .header("Referer", "https://www.theblowers.com/")
+                if (req.method == "POST") b.header("X-Requested-With", "XMLHttpRequest")
+                if (csrf.isNotEmpty()) b.header("X-CSRF-TOKEN", csrf)
+            }
+            chain.proceed(b.build())
+        }
+        .build()
+
+    fun get(path: String): String = client.newCall(Request.Builder().url(BASE.resolve(path)!!).build()).execute().use {
+        check(it.isSuccessful) { "GET $path → ${it.code}" }
+        it.body!!.string()
+    }
+
+    fun postRaw(path: String, fields: List<Pair<String, String>>): String {
+        val body = FormBody.Builder().apply { fields.forEach { (k, v) -> add(k, v) } }.build()
+        val req = Request.Builder().url(BASE.resolve(path)!!).post(body).build()
+        return client.newCall(req).execute().use {
+            check(it.isSuccessful) { "POST $path → ${it.code}" }
+            it.body!!.string()
+        }
+    }
+
+    suspend fun post(path: String, vararg fields: Pair<String, Any>): JsonObject = post(path, fields.toList())
+
+    suspend fun post(path: String, fields: List<Pair<String, Any>>): JsonObject = withContext(Dispatchers.IO) {
+        val flat = fields.flatMap { (k, v) ->
+            if (v is List<*>) v.map { "$k[]" to it.toString() } else listOf(k to v.toString())
+        }
+        json.parseToJsonElement(postRaw(path, flat)).jsonObject["results"]!!.jsonObject
+    }
+
+    inline fun <reified T> decode(e: JsonElement): T = json.decodeFromJsonElement(e)
+
+    private fun tokens(): Map<String, String> =
+        Regex("\"(\\w+)\":\"([^\"]*)\"").findAll(get("runtime_tokens?v=3")).associate { it.groupValues[1] to it.groupValues[2] }
+
+    suspend fun refreshTokens() = withContext(Dispatchers.IO) {
+        csrf = tokens().getValue("csrf_token")
+    }
+
+    suspend fun login(email: String, password: String) = withContext(Dispatchers.IO) {
+        cookies.clear()
+        csrf = ""
+        get("en/login")
+        val t = tokens()
+        csrf = t.getValue("csrf_token")
+        val now = System.currentTimeMillis()
+        val hash = csrf.take(10).sumOf { it.code }
+        val nonce = generateSequence(0) { it + 1 }.first { sha256("${csrf}_${now}_$it").startsWith("000") }
+        val r = post(
+            "api/users/login",
+            "action" to "connection",
+            "connection" to 1,
+            "email" to email,
+            "password" to password,
+            "auto" to 1,
+            "sig" to t.getValue("login_sig"),
+            "fp" to fingerprint(),
+            "js_ts" to now,
+            "js_proof" to hash.toLong() * now,
+            "js_nonce" to nonce,
+            "csrf_token" to csrf,
+        )
+        check(r["complete"]?.jsonPrimitive?.content == "1") { "login: ${r["error_message"]}" }
+        refreshTokens()
+    }
+
+    private fun sha256(s: String) =
+        MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
+
+    private fun fingerprint(): String {
+        val tz = TimeZone.getDefault()
+        val offset = -tz.getOffset(System.currentTimeMillis()) / 60000
+        return "1920,1032,1920,1080,24,1920,945,1920,945,1920,1032,1,$offset,0,8,8,0,1,1,Win32,en-US|en," +
+            "ANGLE (Intel  Intel(R) UHD Graphics (0x00009A49) Direct3D11 vs_5_0 ps_5_0  D3D11),${tz.id},8,1,1,0,0,1,0,1,4g,50,10,0," +
+            "Windows,Chromium~158|Microsoft Edge~158|Not)A;Brand~99,Google Inc. (Intel),0,0,1,5"
+    }
+}

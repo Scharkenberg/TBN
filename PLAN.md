@@ -1,0 +1,135 @@
+# TBN — native Android client for theblowers.com
+
+Status: v0, feasibility. Nothing built yet. Protocol findings gathered 2026-12-14 from the logged-in desktop site.
+
+Goal: every feature native, fast and fluid, on as many phones as possible. No WebView, no "open in browser".
+
+## 1. Ground rules
+
+- Lean code. No DI framework, no base classes, no abstraction without a second user, no wrappers around libraries.
+- No defensive programming. Trust the server's shape; a parse or network failure throws and becomes that screen's error state. No fallbacks, retries or null-guards "just in case".
+- No test suites. Protocol work is checked with the `:site` command-line runner against the live site (§5). Write a targeted test only where a bug is otherwise hard to pin down.
+- Every HTTP request (API, images, video, map tiles, websocket handshake) sends this user agent, defined once:
+  `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0`
+- Credentials never go in code, chat or git. The runner reads `tbn.email` / `tbn.password` from the git-ignored `local.properties`, which the owner fills in.
+- Saved server responses contain other members' data: keep them under a git-ignored `captures/` folder.
+
+## 2. Platform
+
+- `minSdk` 24 (Android 7.0), `targetSdk`/`compileSdk` 37.2. Covers ~99% of active phones.
+- Why 24 and not lower: current Compose, Media3 and WorkManager need 23; 24 adds direct-reply notifications and Quick Settings tiles, has current TLS roots, and an API 24 AVD already exists on this PC to prove it. 23 would add well under 1% of devices. If a library in the first build demands more, raise it and note why.
+- Nothing the web app does needs a newer API. Newer OS extras are gated with a version check and simply absent below: bubbles and conversation shortcuts (30), themed icon and predictive back (33). The photo picker falls back to the document picker by itself.
+- `java.time` is missing below 26: parse server dates to epoch millis by hand in `:site`; no desugaring.
+- Toolchain on this PC: SDK `C:\Program Files (x86)\Android\android-sdk` (no `ANDROID_HOME`; set `sdk.dir` in `local.properties`), build-tools 37.0.0, JDK 21, Gradle 9.9.3, AGP 9.5.3, Kotlin 2.5.0, Compose BOM 2026.12.00 (all in the Gradle cache). For AGP 9 / SDK 37.2 build syntax, copy from the other Android projects under `C:\Users\Joe\source\repos` rather than guessing. Emulator `emulator-5554` is running; AVDs: Pixel 10a API 36.1, Pixel API 24.
+
+## 3. Modules
+
+```
+:core      models + the interfaces features use (Members, Chat, Map, Videos, Account). Pure Kotlin.
+:site      theblowers implementation: session, endpoints, HTML→model parsing, socket. Pure Kotlin/JVM, has the CLI runner.
+:design    theme and shared composables (member card, avatar with status, pill field, photo pager).
+:feature:members  :feature:profile  :feature:chat  :feature:map  :feature:videos  :feature:account
+:app       navigation, wiring, notifications, background sync.
+```
+
+Features depend on `:core` and `:design` only; they never see HTTP, HTML or cookies. `:app` constructs the `:site` objects and passes them in. State is `StateFlow` in ViewModels.
+
+Libraries: OkHttp, kotlinx.serialization, jsoup, Room, Coil 3, Media3 ExoPlayer, MapLibre Native, WorkManager. The socket is a small Engine.IO client on OkHttp's WebSocket, not the socket.io Java library.
+
+## 4. Protocol reference
+
+Base `https://www.theblowers.com/`. Three kinds of call:
+
+- `POST api/<group>/<action>`, form-encoded → `{"version": "...", "results": {...}}`
+- `POST actions.php` with form field `action=<name>` (older calls)
+- `GET version5/*.php` → HTML fragment
+
+Session: cookies `PHPSESSID`, `SERVERID`; header `X-CSRF-TOKEN`. `runtime_tokens?v=3` is a script containing `{"csrf_token":"…","login_sig":"…","signup_sig":"…"}`; a regex reads it. jQuery also sends `X-Requested-With: XMLHttpRequest`; send it too, plus `Origin`/`Referer`. Cloudflare accepts OkHttp with the Edge UA (it serves a JS challenge to .NET's client).
+
+Login: `GET en/login` (sets the cookies), `runtime_tokens`, then `POST api/users/login` with `action=connection, connection=1, email, password, auto=1, sig` (= `login_sig`), `fp`, `js_ts, js_proof, js_nonce, csrf_token`. `fp` is the comma-joined browser fingerprint from `$_CORE.getFP()` (screen, window, timezone, languages, GPU, UA brands…); a fixed Edge/Windows string with the device's timezone is accepted. Proof: `js_ts` = now in ms, `js_proof` = (sum of the char codes of the first 10 CSRF chars) × `js_ts`, `js_nonce` = smallest n with `sha256("<csrf>_<js_ts>_<n>")` starting `000`. → `results.complete == 1`, else `error`, `error_message`. Refetch `runtime_tokens` after login. No captcha.
+
+Own uid and logged-in check: `update_status` with an empty `user_uid` returns `user_uid` (empty when logged out). Server dates are `YYYY-MM-DD HH:MM:SS` in Europe/Paris.
+
+The recurring pattern: one call returns ids, a second returns cards for a batch of ids.
+
+| Feature | Calls (request fields seen) | Response |
+|---|---|---|
+| Members | `api/search/users` (`action=user_search4, minAge, maxAge, city, country, city_search, postcode, pumping, mobility=both, keyword, pseudo, online=0, trips, count=1, display`) → `uids[]` (up to 1000), `has_boosted, nb_results, lat, lng, country_code`. `api/search/ucards` (`action=user_search4_get_cards, currentIndex, uids[]` batches of 40, `has_boosted, first_uid` = `uids[1]`) → `h` (HTML). `api/search/suggestions` | cards: HTML |
+| Profile | `version5/user_profil.php?overlay&uid&v`; `api/medias/get_photos_list`; `api/users/record_visit`; `api/users/get_comments_form`; actions `send_favorite`, `addComment`, `ucard_loadMoreComments` | one `u_card` HTML + JSON photos |
+| Chat list | `api/chat/get_conversations` (`action=get_conversations, order=date, keyword`) → `conversations[]: uid, other_user_uid, notifications, lastMessageUid, lastMessageDate, lastMessageSenderUid, is_online, last_connection, is_favorite, is_boosted, is_moderator`. `api/chat/get_conversations_cards` (`action, uids[], users_uids[], messages_uids[], notifications[], sender_uids[]`, batches of 30) → `cards[]: uid, html` | JSON + small HTML |
+| Chat thread | `api/chat/load_base_messages` (`uid, base`) → `messages_list[]: id, user_uid, post_id, date, message, read, read_date, status, type, deleted, suspicious, reacts, is_live`; `haveMoreMessage`, `other_user_status`; newest first; `message` is HTML (quotes as `<q><b>name</b>…</q>`). Loading a thread marks it read. `load_new_messages` (`uid, new=1, last_message_id`), `load_previous_messages` (`uid, previous=1, last_message_id, last_message_post_id`). Header data: `version5/chat_conversation_box.php?conversation_uid&mode` (`div.datas` holds name, avatar, online, premium, blocked flags) | JSON |
+| Chat send | `api/chat/send_message` (`uid, message, type=text, post_id=0`; a quote prefixes `[q=<post_id>]`), `send_medias`, `send_position`, `recordAudioMessage`, `delete_message`; action `conversation_archive`. After sending, the web client emits on the socket (below). Message types seen: text, image, video, audio, system. Extras: 7 reactions, reply/quote, translate, private photos, ephemeral "shorts", typing, read receipts | JSON |
+| Status | `api/users/update_status` (`action=u_up3, date` = previous response's `date` or 0, `first, user_uid, get_al=, activated_discution_uid, inactif`) → `date, user_uid, total_notify, chat_notify_total, visits_notify, comments_notify, videos_comments_notify, conversations[]: uid, other_user_uid, lastMessage_date, notifications, archive_date`, `premium_expiration, dispo_now, reload_delay` | JSON |
+| Map | `api/map/bound_users` (`action=map_bound_users2, south_lat, south_lng, north_lat, north_lng, online` (2 online only, 1 + last 24 h, 3 + offline, 0 all), `minAge, maxAge, pumping, mobility`) → `users_list[]: uid, icon, lat, lng, title, avatar`; `icon` ∈ `onlineIcon, offline24Icon, offlineIcon, boostedIcon, selfIcon`. `api/map/user_infos` (`action=map_user_infos, uid`) → `card`: `div.map_card[data-user-uid]`, same inner classes as `u_card`, avatar as `.ac_avatar` background-image. Actions `map_record_position`, `map_my_position`, `map_set_ghost`, `map_get_address_lnglat`. Style: `version5/_css/map_style.php?s=map_dark3|map_light3&v=2`; tiles `maptiles.theblowers.com/data/openmaptiles.json`, glyphs `maptiles.theblowers.com/fonts/`, sprite `version5/_css/sprite_sdf_v2@2x` | JSON, vector tiles |
+| Videos | `api/videos/search` (`action=user_videos_search, keyword, order=dates, visited=all, minAge, maxAge`) → `videos_list[]` (uids). `api/videos/get_cards` (`action=user_videos_getCards, uids[], week_uid`) → `cards[]: uid, html`. `api/videos/get_html_player` (`action=video_getHTMLplayer, uuid`; the media uuid is in the card's thumbnail path `gphoto/video-thumb/<uuid>_N/…`) → `html`. `api/videos/get_comments`; `version5/popins/user_video.php?overlay&uid&v`. Media: MP4 `videos.theblowers.com/<sig>_<uuid>_480.mp4` (`<video><source src>` in the player HTML; cache on the uuid) | cards HTML, MP4 |
+| Visits | `api/notify/get_list`, `api/notify/get_cards`; actions `notify_read_all`, `notify_remove_item` | JSON + HTML |
+| Favourites, blocklist, testimonials | actions `v5_favoritesDisplay_getList`, `v5_favoritesDisplay_cards`, `user_deblacklist`, `remove_comment` | JSON + HTML |
+| Edit profile | `api/users/update`; fields `pseudo, city_search, presentation, pumping, mobility, age, serologie, twitter_name, snapchat_name, instagram_name, email, new_abango`; actions `switch_hideAge`, `enableGeoloc`, `disableGeoloc`; `api/users/update_geoloc` | form |
+| Albums | actions `v5_getAlbumsDatas`, `user_to_avatar`, `photos_toPrivate`, `privatePhotos_toPublic`, `user_rotate_photo`, `user_remove_photo`, `privatePhotos_add/remove/checkSpace`; upload `version5/_js/plupload/upload.php` | |
+| Settings | action `user_reglages_update`; fields `notify, can_relance, chat_sound, pushNotifs, show_premium, daltonien, lang_id, third_party_cookies`; links for invisible mode, suspend, delete, `en/export-datas` | form |
+| Misc | actions `setDispoNow`, `setDiscretMode`, `activate_boost`, `get_share_link`; labels `api/lang/get_labels` | |
+
+Member card markup (list and profile share it): `li.u_card[data-uid][data-user-uid]` with state classes (`online`, `last24h`, `offline`, `is_premium`, `true_premium`, `is_certified`, `is_favorite`, `is_new`, `no_photo`, `self`); search batches also contain ad cards `div.u_card.pub` without `data-user-uid`; `.uc_comments` holds its own `.uc_name`, so scope name/age to the first one; inside: `.uc_avatar img`, `.uc_nbPhotos`, `.uc_loc .uc_city`, `.uc_name .pseudo`, `.age`, `.uc_prefs .uc_pref.pumping|.mobility|.serologie`, `.uc_presentation .pTxt`, `.last_connection_date`, `.uc_sns a`, `.uc_comments .comment_card`, gallery `.uc_sg_photo[data-uid]` (`.is_video`). Conversation card: `div.di_card[data-uid][data-user-uid][data-lastmessagedate][data-lastconnection]` with `.pseudo`, `.age`, `.dic_avatar` (background-image), `.dic_message` (contains `.dic_read_infos`, the read-receipt label of one's own last message), `.dic_date`. Video card: `div.uv_card[data-uid][data-user-uid][data-thumbs]` with `.duration`, `.thumbsCtn` (background-image), `.uv_title`, `.uv_note`, `.uc_user` (`.online`, `.pseudo`, `.age`).
+
+Images: WebP on `static.theblowers.com/gphoto/<kind>/<id>/medium.webp?ts&sig&uuid`. The query is a signature; cache on host + path.
+
+Socket: Socket.IO 4.8.1, Engine.IO 4: `wss://socket.theblowers.com/socket.io/?EIO=4&transport=websocket`. `api/chat/get_node_token` (no fields) → `token, expiration` (unix seconds); refetch 30 s before expiry. Own channel `lespompeurs|U|<own uid>`. Every emit carries `memberUID` (own uid), `site_name: "lespompeurs"`, `token`, `expiration`. On connect emit `subscribeChannel {channelID}`, get `subscribeChannel:success`; server sends `notificationsUpdated {type, memberUID, vars}` and `globalMessage`. After `send_message` the web client emits `notificationsUpdated {channelID: "lespompeurs|U|<other user uid>", type: "chat_message_sent", vars: null}`. Framing: open `0{sid, pingInterval, pingTimeout}`, connect `40`, event `42["name", data]`, server ping `2` → pong `3`.
+
+Before implementing an endpoint whose request fields are not listed, capture them from the logged-in Edge session (Claude in Chrome tools; a jQuery `ajaxComplete` hook that logs URL, field names and response shape works well). Reading is fine; do not message or visit other members to test — use the owner's own profile and already-read conversations.
+
+## 5. Phases
+
+### A — feasibility
+
+Each step ends with something visibly working; commit after each.
+
+1. **Skeleton.** `git init`, `.gitignore` (`local.properties`, `captures/`, build output), Gradle wrapper, version catalog, the modules from §3, an empty Compose activity running on the emulator and on the API 24 AVD.
+2. **Session** (`:site`). OkHttp client with a persistent cookie jar and one interceptor for UA / CSRF / XHR headers; login; the response envelope. CLI runner: `gradlew :site:run --args="<command>"`, each command calls the live site and prints parsed models (`login`, `conversations`, `members`, …). Done when `conversations` prints the list. This settles whether Cloudflare accepts OkHttp; if it does not, stop and report — do not build workarounds.
+3. **Members.** Search + card parsing in `:site` (runner command first), then the list screen: paged grid, Coil images, pull to refresh.
+4. **Chat.** Conversation list, one thread, the socket, send text. Room for conversations and messages. Done when a message sent from Edge appears in the app without polling, and one sent from the app appears in Edge.
+5. **Map.** MapLibre Native with the site's style; OkHttp client handed to MapLibre for the UA; users as one GeoJSON source with circle/symbol layers; refetch on camera idle; tap → `user_infos`.
+6. **Video.** Video list and ExoPlayer playback through OkHttp, shared disk cache.
+
+Report after A: what worked, what the protocol required that §4 does not mention, cold-start time and APK size.
+
+### B — towards usable
+
+Profile; full chat (media, audio, position, reactions, reply, delete, private photos, shorts, typing, read receipts, archive, search); visits; favourites; blocklist; testimonials; notifications with direct reply plus background sync (`update_status` every 15 min via WorkManager; optional foreground-service socket for instant delivery); edit profile; albums and upload; settings; video search, comments, ratings; search filters; available-now tile; share-to-chat.
+
+### C — polish
+
+Baseline profile, R8 full mode, frame-time and battery measurements against the web app, TalkBack pass, release signing.
+
+### Backlog
+
+- Webcam: 1:1 WebRTC via Apizee, started by a cam request in chat. Call code loads only when a call starts; to be captured between the owner's account and a throwaway account.
+- Premium purchase, boost purchase, Google/Apple sign-in, sign-up.
+
+## 6. Efficiency
+
+- Never load a page. A list refresh is a few KB instead of 520 KB.
+- Start from Room; fetch only changes (`load_new_messages`, uid diff against cached cards).
+- Foreground: one websocket, no timers. Closed when the app is backgrounded.
+- Map markers are GPU layers, not views. Video thumbnails only until tapped.
+- Images requested at display size, hardware bitmaps, no animation in lists.
+- Location only on demand, coarse.
+
+## 7. Design
+
+Based on the site's dark look, corrected for accessibility.
+
+- **Colour.** Dark and light themes following the system. Dark: background `#121212`, surface `#1E1E1E`, text `#FFFFFF` / secondary `#B3B3B3`. Red `#C8102E` is the accent (primary buttons, unread badges, selected tab), not a full-width bar; the top bar is the surface colour. All text pairs meet 4.5:1, controls 3:1.
+- **Status is never colour alone.** Online = filled green dot, last 24 h = half-filled amber dot, offline = hollow grey ring; each with a text label on the profile and a content description. Premium is a crown icon, certified a check badge. The site's colour-blind setting switches green/amber to blue/orange.
+- **Type.** System font (no bundled typeface; full script coverage for the 26 languages). All sizes in `sp`; layouts hold at 200% font scale.
+- **Touch.** 48 dp minimum targets; the site's small icon rows become labelled actions or an overflow sheet.
+- **Motion.** Short, and off when the system animator scale is 0.
+- **Shape.** Pill fields and 12 dp cards, as on the site.
+- **Structure.** Bottom bar: Members, Map, Chats, Videos, Me. Unread counts as badges. Member lists in grid or compact rows (the site's two modes).
+- **Privacy.** Discreet mode (blurred photos until tapped), optional biometric lock, hide from recents.
+- **Screen readers.** Every image-only control has a label; cards read as one item ("name, age, city, online").
+
+## 8. Risks
+
+1. **Cloudflare** may treat OkHttp differently from a browser despite the UA. Answered in step A2.
+2. **HTML cards** can change without notice. All parsing is in `:site`, so a change is a one-file fix, but it is recurring maintenance.
+3. **No native push.** The site uses Firebase web push, which a third-party app cannot register for; background delivery is the 15-minute sync or the always-connected mode.
