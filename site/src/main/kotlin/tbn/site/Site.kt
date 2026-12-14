@@ -9,7 +9,7 @@ class Site(dir: File) : Account {
     val members = SiteMembers(session)
     val chat = SiteChat(session, socket)
     val map = SiteMap(session)
-    val videos = SiteVideos(session)
+    val videos = SiteVideos(session, socket)
     val profiles = SiteProfiles(session)
 
     override suspend fun resume(): Boolean {

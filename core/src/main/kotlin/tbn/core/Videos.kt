@@ -3,6 +3,7 @@ package tbn.core
 data class Video(
     val uid: String,
     val uuid: String,
+    val userUid: String,
     val title: String,
     val duration: String,
     val thumb: String,
@@ -11,8 +12,20 @@ data class Video(
     val online: Boolean,
 )
 
+data class VideoFilter(
+    val keyword: String = "",
+    val order: String = "dates",
+    val visited: String = "all",
+    val minAge: Int = 18,
+    val maxAge: Int = 99,
+)
+
+class VideoDetails(val summary: String, val commentsTitle: String, val comments: List<Comment>)
+
 interface Videos {
-    suspend fun search(): List<String>
+    suspend fun search(filter: VideoFilter): List<String>
     suspend fun cards(uids: List<String>): List<Video>
     suspend fun source(uuid: String): String
+    suspend fun details(uid: String): VideoDetails
+    suspend fun rate(video: Video, note: Int, comment: String)
 }

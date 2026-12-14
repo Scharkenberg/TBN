@@ -8,21 +8,22 @@ import tbn.core.Photo
 import tbn.core.Profile
 import tbn.core.Profiles
 
+fun parseComments(root: Element) = root.select(".comment_card").map {
+    Comment(
+        id = it.attr("data-id"),
+        userUid = it.attr("data-user-uid"),
+        name = it.select(".pseudo").text(),
+        age = it.select(".age").text(),
+        avatar = backgroundUrl(it.select(".cc_avatar").attr("style")),
+        text = it.select(".cc_message2, .cc_message").text(),
+        ago = it.select(".cc_date").text(),
+        rating = Regex("width:(\\d+)").find(it.select(".stars .bar").attr("style"))?.groupValues?.get(1)?.toInt()?.div(20) ?: 0,
+    )
+}
+
 class SiteProfiles(private val s: Session) : Profiles {
     @Serializable
     private class P(val path: String, val uid: String, val type: String)
-
-    private fun comments(root: Element) = root.select(".comment_card").map {
-        Comment(
-            id = it.attr("data-id"),
-            userUid = it.attr("data-user-uid"),
-            name = it.select(".pseudo").text(),
-            age = it.select(".age").text(),
-            avatar = backgroundUrl(it.select(".cc_avatar").attr("style")),
-            text = it.select(".cc_message2").text(),
-            ago = it.select(".cc_date").text(),
-        )
-    }
 
     override suspend fun profile(uid: String): Profile {
         val html = s.getAsync("version5/user_profil.php?overlay&uid=$uid&v=1")
@@ -33,7 +34,7 @@ class SiteProfiles(private val s: Session) : Profiles {
             serology = card.select(".uc_pref.serologie").text(),
             socials = card.select(".uc_sns a").map { it.attr("href") },
             photos = photos.map { Photo(it.uid, it.path, it.type == "video") },
-            comments = comments(card),
+            comments = parseComments(card),
             moreComments = card.hasClass("hasComments") && !card.hasClass("noMore"),
             self = card.hasClass("self"),
         )
@@ -41,7 +42,7 @@ class SiteProfiles(private val s: Session) : Profiles {
 
     override suspend fun moreComments(uid: String, start: Int): Pair<List<Comment>, Boolean> {
         val r = s.post("actions.php", "action" to "ucard_loadMoreComments", "user_uid" to uid, "startIndex" to start)
-        return comments(Jsoup.parseBodyFragment(r.str("cards_html")).body()) to (r.str("has_more") == "1")
+        return parseComments(Jsoup.parseBodyFragment(r.str("cards_html")).body()) to (r.str("has_more") == "1")
     }
 
     override suspend fun toggleFavorite(uid: String): Boolean =

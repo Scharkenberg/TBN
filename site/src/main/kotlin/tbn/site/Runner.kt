@@ -46,11 +46,12 @@ suspend fun main(args: Array<String>) {
             site.map.info(users.first().uid).let { println("${it.uid} ${it.name} ${it.age} ${it.city} ${it.presence} ${it.avatar.substringBefore('?')}") }
         }
         "videos" -> {
-            val uids = site.videos.search()
+            val uids = site.videos.search(tbn.core.VideoFilter())
             println("${uids.size} videos")
             val cards = site.videos.cards(uids.take(10))
             cards.forEach { println("${it.uid} ${it.uuid} ${it.duration} ${it.userName} ${it.userAge} online=${it.online} | ${it.title}") }
             println(site.videos.source(cards.first().uuid).substringAfterLast('_'))
+            site.videos.details("KkVZebl8tKF8ln2ioSPU").let { d -> println("${d.summary} | ${d.commentsTitle} | " + d.comments.joinToString { "${it.rating}* ${it.ago}" }) }
         }
         "profile" -> {
             val p = site.profiles.profile(s.myUid)

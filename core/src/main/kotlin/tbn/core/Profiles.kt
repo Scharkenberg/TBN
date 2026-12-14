@@ -10,6 +10,7 @@ data class Comment(
     val avatar: String,
     val text: String,
     val ago: String,
+    val rating: Int,
 )
 
 data class Profile(

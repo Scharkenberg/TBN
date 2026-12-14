@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -87,7 +88,7 @@ private fun Root(site: Site) {
         }
     }
     when (val s = start) {
-        Start.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        Start.Loading -> Box(Modifier.fillMaxSize().background(LocalPalette.current.background), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         Start.Login -> LoginScreen(site) { start = Start.Ready }
         is Start.Failed -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(s.message ?: "error") }
         Start.Ready -> Main(site)
@@ -135,7 +136,7 @@ private fun Main(site: Site) {
                 Tab.Chats -> ChatScreen(site.chat, chatWith, openProfile)
                 Tab.Map -> MapScreen(site.map, openProfile)
                 Tab.Me -> AccountScreen { profile = site.session.myUid }
-                Tab.Videos -> VideosScreen(site.videos, (LocalContext.current.applicationContext as App).mediaSourceFactory)
+                Tab.Videos -> VideosScreen(site.videos, (LocalContext.current.applicationContext as App).mediaSourceFactory, openProfile)
             }
             profile?.let { uid ->
                 ProfileScreen(site.profiles, uid, onBack = { profile = null }) { user ->

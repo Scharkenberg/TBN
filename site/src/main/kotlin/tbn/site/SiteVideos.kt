@@ -3,16 +3,19 @@ package tbn.site
 import kotlinx.serialization.Serializable
 import org.jsoup.Jsoup
 import tbn.core.Video
+import tbn.core.VideoDetails
+import tbn.core.VideoFilter
 import tbn.core.Videos
 
-class SiteVideos(private val s: Session) : Videos {
+class SiteVideos(private val s: Session, private val socket: Socket) : Videos {
     @Serializable
     private class Card(val uid: String, val html: String)
 
-    override suspend fun search(): List<String> = s.decode(
+    override suspend fun search(filter: VideoFilter): List<String> = s.decode(
         s.post(
             "api/videos/search",
-            "action" to "user_videos_search", "keyword" to "", "order" to "dates", "visited" to "all", "minAge" to 18, "maxAge" to 99,
+            "action" to "user_videos_search", "keyword" to filter.keyword, "order" to filter.order, "visited" to filter.visited,
+            "minAge" to filter.minAge, "maxAge" to filter.maxAge,
         ).getValue("videos_list")
     )
 
@@ -25,6 +28,7 @@ class SiteVideos(private val s: Session) : Videos {
                 Video(
                     uid = card.uid,
                     uuid = thumb.substringAfter("video-thumb/").substringBefore('_'),
+                    userUid = e.attr("data-user-uid"),
                     title = e.select(".uv_title").text(),
                     duration = e.select(".duration").text(),
                     thumb = thumb,
@@ -37,4 +41,19 @@ class SiteVideos(private val s: Session) : Videos {
     override suspend fun source(uuid: String): String =
         Jsoup.parseBodyFragment(s.post("api/videos/get_html_player", "action" to "video_getHTMLplayer", "uuid" to uuid).str("html"))
             .selectFirst("video source")!!.attr("src")
+
+    override suspend fun details(uid: String): VideoDetails {
+        val r = s.post("api/videos/get_comments", "action" to "user_video_get_comments", "uid" to uid)
+        return VideoDetails(
+            summary = Jsoup.parseBodyFragment(r.str("html_note")).text(),
+            commentsTitle = r.str("titleV5"),
+            comments = parseComments(Jsoup.parseBodyFragment(r.str("html_comments")).body()),
+        )
+    }
+
+    override suspend fun rate(video: Video, note: Int, comment: String) {
+        val r = s.post("actions.php", "action" to "user_videos_set_note", "uid" to video.uid, "note" to note, "comment" to comment)
+        check(r.str("complete") == "1") { "rate: $r" }
+        socket.notify(video.userUid, "video_comment_sent", r)
+    }
 }
