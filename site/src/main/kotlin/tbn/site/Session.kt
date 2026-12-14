@@ -138,6 +138,7 @@ class Session(cookieFile: File, cacheDir: File? = null) {
             expired.value = true
             throw SessionExpired()
         }
+        if (error.isNotEmpty() && error != "0" && error != "false") log?.invoke("SITE error on $path: ${results.toString().take(200)}")
         if (error.isNotEmpty() && error != "0" && error != "false") throw SiteError((results["error_message"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull ?: error)
         results
     }

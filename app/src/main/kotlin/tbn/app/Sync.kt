@@ -173,6 +173,11 @@ private suspend fun showMessage(context: Context, c: ConversationEntity, count: 
     )
 }
 
+/** Debug builds only: shows the local summary notification without contacting the site (icon and shade checks). */
+fun debugNotification(context: Context) {
+    if (BuildConfig.DEBUG) showVisits(context, 3)
+}
+
 private fun showVisits(context: Context, visits: Int) = showCount(context, "visits", if (visits == 1) "1 new visit" else "$visits new visits")
 
 /** One summary notification per kind (visits, testimonials, video comments), replaced on each change. */

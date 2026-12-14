@@ -124,10 +124,12 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
             combine(foreground, live, site.socket.connected, network) { fg, lv, up, net -> (fg || lv) to (up || !net) }.collectLatest { (wanted, up) ->
                 if (wanted && site.session.myUid.isNotEmpty()) {
                     var wait = 2_000L
+                    site.socket.start() // no-op while a connection is already being set up
                     while (!site.socket.connected.value) {
+                        delay(wait)
+                        if (site.socket.connected.value) break
                         site.socket.stop()
                         site.socket.start()
-                        delay(wait)
                         wait = (wait * 2).coerceAtMost(120_000)
                     }
                 } else if (!wanted && up) site.socket.stop()

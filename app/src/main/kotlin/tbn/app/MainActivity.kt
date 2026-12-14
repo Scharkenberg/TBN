@@ -137,6 +137,7 @@ class MainActivity : ComponentActivity() {
     private val pendingShare = mutableStateOf<String?>(null)
 
     private fun read(intent: Intent) {
+        if (BuildConfig.DEBUG && intent.getBooleanExtra("debug_notify", false)) debugNotification(this)
         pendingChat.value = intent.getStringExtra("chat_with")
         if (intent.action == Intent.ACTION_SEND) pendingShare.value = intent.getStringExtra(Intent.EXTRA_TEXT)
     }
