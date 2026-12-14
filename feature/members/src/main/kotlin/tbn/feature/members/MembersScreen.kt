@@ -28,7 +28,31 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import tbn.core.Member
+import tbn.core.MemberFilter
 import tbn.core.Members
+import tbn.design.Level
+import tbn.design.layer
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RangeSlider
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.text.input.ImeAction
 import tbn.design.MemberCard
 
 data class MembersState(
@@ -41,6 +65,7 @@ data class MembersState(
 
 class MembersViewModel(private val members: Members) : ViewModel() {
     val state = MutableStateFlow(MembersState())
+    val filter = MutableStateFlow(MemberFilter())
     private var uids = emptyList<String>()
 
     init {
@@ -48,6 +73,12 @@ class MembersViewModel(private val members: Members) : ViewModel() {
     }
 
     fun refresh() = load(refresh = true)
+
+    fun apply(f: MemberFilter) {
+        filter.value = f
+        state.value = MembersState()
+        refresh()
+    }
 
     fun more() {
         if (!state.value.loading && !state.value.end) load(refresh = false)
@@ -57,7 +88,7 @@ class MembersViewModel(private val members: Members) : ViewModel() {
         state.update { it.copy(loading = true, refreshing = refresh, error = null) }
         viewModelScope.launch {
             try {
-                if (refresh) uids = members.search()
+                if (refresh) uids = members.search(filter.value)
                 val start = if (refresh) 0 else state.value.items.size
                 val batch = uids.subList(start, minOf(start + 40, uids.size))
                 val cards = if (batch.isEmpty()) emptyList() else members.cards(batch)
@@ -79,11 +110,14 @@ class MembersViewModel(private val members: Members) : ViewModel() {
 fun MembersScreen(members: Members, onOpen: (String) -> Unit) {
     val vm = viewModel { MembersViewModel(members) }
     val s by vm.state.collectAsStateWithLifecycle()
+    val filter by vm.filter.collectAsStateWithLifecycle()
     val grid = rememberLazyGridState()
     LaunchedEffect(grid) {
         snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index to grid.layoutInfo.totalItemsCount }
             .collect { (last, total) -> if (last != null && last >= total - 12) vm.more() }
     }
+    Column(Modifier.fillMaxSize()) {
+    Filters(filter, vm::apply)
     PullToRefreshBox(s.refreshing, vm::refresh, Modifier.fillMaxSize()) {
         when {
             s.error != null && s.items.isEmpty() -> Text(s.error!!, Modifier.align(Alignment.Center))
@@ -97,6 +131,44 @@ fun MembersScreen(members: Members, onOpen: (String) -> Unit) {
             ) {
                 items(s.items, key = { it.uid }) { MemberCard(it, Modifier.clickable { onOpen(it.uid) }) }
             }
+        }
+    }
+    }
+}
+
+private val pumpings = listOf("" to "All", "pump" to "Blower", "pumped" to "Blowee", "both" to "Both")
+private val mobilities = listOf("both" to "Any", "recieve" to "Hosts", "move" to "Visits")
+
+@Composable
+private fun Filters(filter: MemberFilter, onApply: (MemberFilter) -> Unit) {
+    var keyword by remember(filter) { mutableStateOf(filter.keyword) }
+    var ages by remember(filter) { mutableStateOf(filter.minAge.toFloat()..filter.maxAge.toFloat()) }
+    var expanded by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().layer(Level.Raised, RectangleShape, border = false).padding(horizontal = 8.dp, vertical = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                keyword, { keyword = it }, Modifier.weight(1f).heightIn(min = 48.dp),
+                placeholder = { Text("Search members") }, singleLine = true, shape = MaterialTheme.shapes.large,
+                leadingIcon = { Icon(Icons.Filled.Search, null) },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onApply(filter.copy(keyword = keyword.trim())) }),
+                textStyle = MaterialTheme.typography.bodyMedium,
+            )
+            TextButton({ expanded = !expanded }) { Text(if (expanded) "Less" else "Filters") }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(filter.onlineOnly, { onApply(filter.copy(onlineOnly = !filter.onlineOnly)) }, { Text("Online now") })
+            if (expanded) {
+                pumpings.forEach { (v, l) -> FilterChip(filter.pumping == v, { onApply(filter.copy(pumping = v)) }, { Text(l) }) }
+                mobilities.forEach { (v, l) -> FilterChip(filter.mobility == v, { onApply(filter.copy(mobility = v)) }, { Text(l) }) }
+            }
+        }
+        if (expanded) {
+            Text("Age ${ages.start.toInt()}–${ages.endInclusive.toInt()}", style = MaterialTheme.typography.labelMedium)
+            RangeSlider(
+                ages, { ages = it }, valueRange = 18f..99f,
+                onValueChangeFinished = { onApply(filter.copy(minAge = ages.start.toInt(), maxAge = ages.endInclusive.toInt())) },
+            )
         }
     }
 }

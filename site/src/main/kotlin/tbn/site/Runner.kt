@@ -36,8 +36,8 @@ suspend fun main(args: Array<String>) {
             site.socket.stop()
         }
         "members" -> {
-            val uids = site.members.search()
-            println("${uids.size} uids")
+            val uids = site.members.search(tbn.core.MemberFilter())
+            println("${uids.size} uids; online only: ${site.members.search(tbn.core.MemberFilter(onlineOnly = true)).size}; blowee+host: ${site.members.search(tbn.core.MemberFilter(pumping = "pumped", mobility = "recieve")).size}")
             site.members.cards(uids.take(40)).forEach { println("${it.uid} ${it.name} ${it.age} ${it.city} ${it.presence} photos=${it.photos} ${it.pumping} | ${it.lastSeen} | ${it.avatar.substringBefore('?')}") }
         }
         "map" -> {

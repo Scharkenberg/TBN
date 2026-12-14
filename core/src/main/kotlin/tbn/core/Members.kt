@@ -19,7 +19,16 @@ data class Member(
     val lastSeen: String,
 )
 
+data class MemberFilter(
+    val keyword: String = "",
+    val onlineOnly: Boolean = false,
+    val pumping: String = "",
+    val mobility: String = "both",
+    val minAge: Int = 18,
+    val maxAge: Int = 99,
+)
+
 interface Members {
-    suspend fun search(): List<String>
+    suspend fun search(filter: MemberFilter): List<String>
     suspend fun cards(uids: List<String>): List<Member>
 }

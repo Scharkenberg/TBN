@@ -78,23 +78,29 @@ private sealed interface Start {
 
 class MainActivity : ComponentActivity() {
     private val pendingChat = mutableStateOf<String?>(null)
+    private val pendingShare = mutableStateOf<String?>(null)
+
+    private fun read(intent: Intent) {
+        pendingChat.value = intent.getStringExtra("chat_with")
+        if (intent.action == Intent.ACTION_SEND) pendingShare.value = intent.getStringExtra(Intent.EXTRA_TEXT)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        pendingChat.value = intent.getStringExtra("chat_with")
+        read(intent)
         val site = (application as App).site
-        setContent { TbnTheme { Root(site, pendingChat) } }
+        setContent { TbnTheme { Root(site, pendingChat, pendingShare) } }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        pendingChat.value = intent.getStringExtra("chat_with")
+        read(intent)
     }
 }
 
 @Composable
-private fun Root(site: Site, pendingChat: MutableState<String?>) {
+private fun Root(site: Site, pendingChat: MutableState<String?>, pendingShare: MutableState<String?>) {
     var start by remember { mutableStateOf<Start>(Start.Loading) }
     LaunchedEffect(Unit) {
         start = try {
@@ -107,12 +113,12 @@ private fun Root(site: Site, pendingChat: MutableState<String?>) {
         Start.Loading -> Box(Modifier.fillMaxSize().background(LocalPalette.current.background), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         Start.Login -> LoginScreen(site) { start = Start.Ready }
         is Start.Failed -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(s.message ?: "error") }
-        Start.Ready -> Main(site, pendingChat)
+        Start.Ready -> Main(site, pendingChat, pendingShare)
     }
 }
 
 @Composable
-private fun Main(site: Site, pendingChat: MutableState<String?>) {
+private fun Main(site: Site, pendingChat: MutableState<String?>, pendingShare: MutableState<String?>) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var unread by remember { mutableIntStateOf(0) }
     var profile by rememberSaveable { mutableStateOf<String?>(null) }
@@ -122,6 +128,9 @@ private fun Main(site: Site, pendingChat: MutableState<String?>) {
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+    LaunchedEffect(pendingShare.value) {
+        if (pendingShare.value != null) tab = Tab.Chats.ordinal
     }
     LaunchedEffect(pendingChat.value) {
         pendingChat.value?.let {
@@ -161,7 +170,7 @@ private fun Main(site: Site, pendingChat: MutableState<String?>) {
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
             when (Tab.entries[tab]) {
                 Tab.Members -> MembersScreen(site.members, openProfile)
-                Tab.Chats -> ChatScreen(site.chat, chatWith, openProfile)
+                Tab.Chats -> ChatScreen(site.chat, chatWith, pendingShare.value, { pendingShare.value = null }, openProfile)
                 Tab.Map -> MapScreen(site.map, openProfile)
                 Tab.Me -> AccountScreen(site, site.albums, { profile = site.session.myUid }) { peopleList = it }
                 Tab.Videos -> VideosScreen(site.videos, (LocalContext.current.applicationContext as App).mediaSourceFactory, openProfile)

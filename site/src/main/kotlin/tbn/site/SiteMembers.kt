@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import tbn.core.Member
+import tbn.core.MemberFilter
 import tbn.core.Members
 import tbn.core.Presence
 
@@ -13,13 +14,13 @@ class SiteMembers(private val s: Session) : Members {
 
     private var last = SearchResult(emptyList(), 0)
 
-    override suspend fun search(): List<String> {
+    override suspend fun search(filter: MemberFilter): List<String> {
         last = s.decode(
             s.post(
                 "api/search/users",
-                "action" to "user_search4", "minAge" to 18, "maxAge" to 99, "city" to "", "country" to "",
-                "city_search" to "", "postcode" to "", "pumping" to "", "mobility" to "both", "keyword" to "",
-                "pseudo" to "", "online" to 0, "trips" to "", "count" to 1, "display" to "mosaic",
+                "action" to "user_search4", "minAge" to filter.minAge, "maxAge" to filter.maxAge, "city" to "", "country" to "",
+                "city_search" to "", "postcode" to "", "pumping" to filter.pumping, "mobility" to filter.mobility, "keyword" to filter.keyword,
+                "pseudo" to "", "online" to if (filter.onlineOnly) 2 else 0, "trips" to "", "count" to 1, "display" to "mosaic",
             )
         )
         return last.uids

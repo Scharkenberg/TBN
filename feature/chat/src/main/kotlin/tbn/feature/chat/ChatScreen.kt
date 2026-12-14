@@ -87,7 +87,7 @@ import tbn.design.layer
 import java.util.Calendar
 
 @Composable
-fun ChatScreen(chat: Chat, openWith: String?, onOpenProfile: (String) -> Unit) {
+fun ChatScreen(chat: Chat, openWith: String?, draft: String?, onDraftUsed: () -> Unit, onOpenProfile: (String) -> Unit) {
     val dao = ChatDb.get(LocalContext.current).dao()
     val list = viewModel { ConversationsViewModel(chat, dao) }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
@@ -95,10 +95,24 @@ fun ChatScreen(chat: Chat, openWith: String?, onOpenProfile: (String) -> Unit) {
         if (openWith != null) open = list.resolve(openWith)
     }
     val current = open
-    if (current == null) ConversationList(list) { open = it }
+    var text by rememberSaveable { mutableStateOf("") }
+    if (current == null) Column {
+        if (draft != null) Text(
+            "Choose a conversation to share to",
+            Modifier.fillMaxWidth().background(LocalPalette.current.bubbleSelf).padding(12.dp),
+            style = MaterialTheme.typography.labelLarge,
+        )
+        ConversationList(list) {
+            if (draft != null) {
+                text = draft
+                onDraftUsed()
+            }
+            open = it
+        }
+    }
     else {
-        BackHandler { open = null }
-        ThreadScreen(chat, dao, current, onOpenProfile) { open = null }
+        BackHandler { open = null; text = "" }
+        ThreadScreen(chat, dao, current, text, { text = it }, onOpenProfile) { open = null; text = "" }
     }
 }
 
@@ -211,7 +225,7 @@ private fun rows(messages: List<MessageEntity>, me: String): List<ChatRow> {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ThreadScreen(chat: Chat, dao: ChatDao, uid: String, onOpenProfile: (String) -> Unit, onBack: () -> Unit) {
+private fun ThreadScreen(chat: Chat, dao: ChatDao, uid: String, text: String, onText: (String) -> Unit, onOpenProfile: (String) -> Unit, onBack: () -> Unit) {
     val vm = viewModel(key = uid) { ThreadViewModel(chat, dao, uid) }
     val messages by vm.messages.collectAsStateWithLifecycle()
     val conversation by vm.conversation.collectAsStateWithLifecycle()
@@ -346,7 +360,6 @@ private fun ThreadScreen(chat: Chat, dao: ChatDao, uid: String, onOpenProfile: (
                 }
             }
         }
-        var text by remember { mutableStateOf("") }
         Column(Modifier.fillMaxWidth().layer(Level.Raised, RectangleShape, border = false).padding(horizontal = 8.dp, vertical = 6.dp)) {
             replyTo?.let { q ->
                 Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -360,13 +373,13 @@ private fun ThreadScreen(chat: Chat, dao: ChatDao, uid: String, onOpenProfile: (
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
-                    text, { text = it; vm.onInput() }, Modifier.weight(1f).heightIn(min = 48.dp),
+                    text, { onText(it); vm.onInput() }, Modifier.weight(1f).heightIn(min = 48.dp),
                     placeholder = { Text("Message") }, shape = MaterialTheme.shapes.large, maxLines = 5,
                     textStyle = MaterialTheme.typography.bodyMedium,
                 )
                 Spacer(Modifier.size(6.dp))
                 IconButton(
-                    onClick = { vm.send(text.trim(), replyTo); text = ""; replyTo = null },
+                    onClick = { vm.send(text.trim(), replyTo); onText(""); replyTo = null },
                     enabled = text.isNotBlank(),
                     modifier = Modifier.size(48.dp).background(p.accent, CircleShape),
                 ) { Icon(Icons.AutoMirrored.Filled.Send, "Send", tint = p.onAccent) }
