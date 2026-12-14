@@ -201,6 +201,12 @@ fun AccountScreen(
                 ListRow("Delete account", Icons.Rounded.DeleteForever, { page = Page.Delete }, tint = p.error)
             }
             Text("TB $version", Modifier.fillMaxWidth().padding(top = Space.lg), style = MaterialTheme.typography.labelSmall, color = p.textSecondary, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            // LGPL notice for the bundled encoder; its licence text ships in the APK (assets/licenses/LAME-COPYING.txt).
+            Text(
+                "Voice messages are encoded with LAME 3.100 (LGPL 2) · source at lame.sourceforge.io",
+                Modifier.fillMaxWidth().clickable { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://lame.sourceforge.io"))) }.padding(Space.xs),
+                style = MaterialTheme.typography.labelSmall, color = p.textSecondary, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
         }
     }
     if (confirmLogout) TbnDialog(

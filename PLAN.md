@@ -189,6 +189,9 @@ Based on the site's dark look, corrected for accessibility.
   - So a browser-saved login sits under `www.theblowers.com`, or under `lespompeurs.com` for old French saves.
 - Password managers, what the app does: both login fields are platform EditTexts with autofill hints (username + emailAddress, password) and `importantForAutofill=yes`, in one window. Each field reports the web domain `www.theblowers.com` in its autofill structure. A successful login calls `AutofillManager.commit()`, which ends the session and triggers the save prompt. The manifest carries the app half of the Digital Asset Links statement (`asset_statements` → the site's assetlinks.json).
 - Password managers, the limit: `https://www.theblowers.com/.well-known/assetlinks.json` exists but is an empty list (`[]`). Automatic, verified app↔site sharing needs the site's operator to publish a statement for `dev.Scharkenberg.TB` with the signing certificate's SHA-256. Until then, matching relies on each manager: those that honour the web domain in the autofill structure offer the site's login directly; others need the user to link the app to the site entry once. The autofill framework exists from API 26; API 24–25 has none.
+- **MP3 encoder.** `third_party/lame` holds LAME 3.100's `libmp3lame` sources, unmodified: the upstream tarball (SHA-256 `ddfe36ca…b1da1e`, fetched from Debian's archive because SourceForge serves HTML to browser user agents), plus `COPYING`. `:feature:chat` builds them with `src/main/cpp/CMakeLists.txt` into one shared library, `libtbmp3.so`. The build has no autoconf (a few `-D` defines instead), only the JNI symbols are visible, and unused code is garbage-collected at link time. `mp3.c` bridges through direct ByteBuffers. `Mp3Recorder` reads PCM16 mono at 44.1 kHz from AudioRecord in 100 ms blocks on one audio-priority thread and writes MP3 frames as they come; it holds no WAV and stops itself at 5 minutes.
+  - Build needs NDK 30.0.16248370 and CMake 3.31.6. The SDK under Program Files is read-only, so CMake sits in `%LOCALAPPDATA%\Android\tbn-sdk` and `local.properties` points to it with `cmake.dir`.
+  - LGPL: the library is linked dynamically. The licence text ships as `assets/licenses/LAME-COPYING.txt`, and the Settings footer names LAME with a link to its source.
 ## Numbers (first measured → now)
 
 Emulators: API 36 x86_64 (pixel_10a, release build unless noted) and API 24 x86_64.
@@ -229,7 +232,7 @@ An ordered checklist. Steps 1–12 and 17–29 are write paths built from the si
 18. **Translate** a message of B's (premium; non-premium gets `premium_needed`).
 19. **Predefined messages**: find out why `getPredefMessages` answers `connection_needed` with `error_fields: uid` (premium-only? another parameter?). Then pick one and check the text lands in the input only (`usePredefMessage` was never called).
 20. **Send position** to B; B's web chat shows the map card.
-21. **Audio message** to B: the app uploads AAC (ADTS) under the site's `.mp3` name because Android has no MP3 encoder. Check that the upload is accepted and that B can play it in Chrome, Firefox and Safari; if not, the site needs to accept `audio/aac`.
+21. **Audio message** to B (MP3 from the bundled LAME): the upload is accepted, B can play it on the web, and its length and quality are right.
 22. **Report a video** of B's (`more[video_uid]`), type "autre", test text.
 23. **Rotate** a public and a private album photo.
 24. **Show or hide age** (premium) twice; the site message appears.
@@ -269,7 +272,7 @@ Legend: ✓ done · ✗ missing · – deliberately out (backlog)
 | Thread | Text, reply/quote, delete, copy | ✓ |
 | Thread | Photos/videos from album or device, view once | ✓ |
 | Thread | Audio messages: play | ✓ (round 2) |
-| Thread | Audio messages: record (`api/chat/recordAudioMessage`) | ✓ (platform recorder, AAC) |
+| Thread | Audio messages: record (`api/chat/recordAudioMessage`) | ✓ (real MP3: AudioRecord → LAME, 44.1 kHz mono 64 kbit/s CBR) |
 | Thread | Reactions (`chat_sendReact`, ids 1–8) | ✓ |
 | Thread | Translate (`translate`) | ✓ (premium on the site) |
 | Thread | Predefined messages (`getPredefMessages`, `usePredefMessage`) | built; the site refuses the list for this account (`connection_needed` with `error_fields: uid` for every uid tried), so the picker says so |

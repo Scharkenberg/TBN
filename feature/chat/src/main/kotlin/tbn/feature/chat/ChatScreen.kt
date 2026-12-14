@@ -766,43 +766,20 @@ private fun PredefPicker(vm: ThreadViewModel, onDismiss: () -> Unit, onPick: (St
     }
 }
 
-/** Platform recorder (AAC in an ADTS stream, up to the site's 5 minutes); the timer runs only while this dialog is open. */
+/** Records straight to MP3 (LAME, see Mp3.kt), up to the site's 5 minutes; the timer runs only while this dialog is open. */
 @Composable
 private fun Recorder(onDismiss: () -> Unit, onSend: (java.io.File) -> Unit) {
     val context = LocalContext.current
     val p = LocalPalette.current
+    val scope = rememberCoroutineScope()
     val file = remember { java.io.File(context.cacheDir, "voice_${System.currentTimeMillis()}.mp3") }
+    val recorder = remember { Mp3Recorder(file) }
     var seconds by remember { mutableStateOf(0) }
-    val recorder = remember {
-        runCatching {
-            (if (android.os.Build.VERSION.SDK_INT >= 31) android.media.MediaRecorder(context) else @Suppress("DEPRECATION") android.media.MediaRecorder()).apply {
-                setAudioSource(android.media.MediaRecorder.AudioSource.MIC)
-                setOutputFormat(android.media.MediaRecorder.OutputFormat.AAC_ADTS)
-                setAudioEncoder(android.media.MediaRecorder.AudioEncoder.AAC)
-                setAudioSamplingRate(44_100)
-                setAudioEncodingBitRate(64_000)
-                setMaxDuration(300_000)
-                setOutputFile(file.absolutePath)
-                prepare()
-                start()
-            }
-        }.getOrNull()
-    }
-    var stopped by remember { mutableStateOf(false) }
-    val sent = remember { booleanArrayOf(false) }
-    fun stop(): Boolean {
-        if (stopped) return true
-        stopped = true
-        return runCatching { recorder?.stop() }.isSuccess.also { recorder?.release() }
-    }
-    DisposableEffect(Unit) {
-        onDispose {
-            stop()
-            if (!sent[0]) file.delete()
-        }
-    }
-    LaunchedEffect(recorder) {
-        while (recorder != null && !stopped && seconds < 300) {
+    var finishing by remember { mutableStateOf(false) }
+    // Leaving without Send discards the recording; stopping joins the audio thread, so it happens off the main thread.
+    DisposableEffect(Unit) { onDispose { if (!finishing) Thread(recorder::cancel).start() } }
+    LaunchedEffect(Unit) {
+        while (recorder.started && !finishing && seconds < 300) {
             kotlinx.coroutines.delay(1_000)
             seconds++
         }
@@ -812,15 +789,24 @@ private fun Recorder(onDismiss: () -> Unit, onSend: (java.io.File) -> Unit) {
         title = { Text("Audio message", style = MaterialTheme.typography.titleMedium) },
         text = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Mic, null, tint = if (recorder != null) p.error else p.textSecondary)
+                Icon(Icons.Rounded.Mic, null, tint = if (recorder.started) p.error else p.textSecondary)
                 Text(
-                    if (recorder == null) "The microphone is not available" else formatTime(seconds * 1000L),
+                    if (recorder.started) formatTime(seconds * 1000L) else "The microphone is not available",
                     Modifier.padding(start = Space.md), style = MaterialTheme.typography.titleMedium,
                 )
             }
         },
         confirmButton = {
-            TbnTextButton({ if (stop()) { sent[0] = true; onSend(file) } else onDismiss() }, enabled = recorder != null && seconds >= 1) { Text("Send") }
+            TbnTextButton({
+                finishing = true
+                scope.launch {
+                    if (withContext(Dispatchers.IO) { recorder.finish() }) onSend(file)
+                    else {
+                        file.delete()
+                        onDismiss()
+                    }
+                }
+            }, enabled = recorder.started && !finishing && seconds >= 1) { Text("Send") }
         },
         dismissButton = { TbnTextButton(onDismiss) { Text("Cancel") } },
     )
