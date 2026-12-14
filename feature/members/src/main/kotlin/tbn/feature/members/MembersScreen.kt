@@ -1,5 +1,10 @@
 package tbn.feature.members
 
+import tbn.design.Radius
+import tbn.design.TbnSheet
+import tbn.design.TbnRangeSlider
+import tbn.design.Space
+import tbn.design.Progress
 import androidx.compose.ui.platform.LocalFocusManager
 import tbn.design.ErrorState
 import tbn.core.friendly
@@ -53,7 +58,6 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.WorkspacePremium
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -218,7 +222,7 @@ fun MembersScreen(members: Members, onOpen: (String) -> Unit, onMessage: (String
         PullToRefreshBox(s.refreshing, vm::refresh, Modifier.fillMaxSize()) {
             when {
                 s.error != null && s.items.isEmpty() -> ErrorState(s.error!!, vm::refresh, Modifier.align(Alignment.Center))
-                s.items.isEmpty() && s.loading -> CircularProgressIndicator(Modifier.align(Alignment.Center).size(28.dp), strokeWidth = 2.5.dp)
+                s.items.isEmpty() && s.loading -> Progress(Modifier.align(Alignment.Center).size(28.dp), strokeWidth = 2.5.dp)
                 s.items.isEmpty() -> Text("Nobody matches", Modifier.align(Alignment.Center), color = LocalPalette.current.textSecondary)
                 else -> LazyVerticalGrid(
                     GridCells.Fixed(columns),
@@ -256,7 +260,7 @@ private fun Header(filter: MemberFilter, onApply: (MemberFilter) -> Unit, asList
     val p = LocalPalette.current
     var keyword by remember(filter) { mutableStateOf(filter.keyword) }
     Column(Modifier.fillMaxWidth().glass()) {
-        Row(Modifier.padding(start = 10.dp, end = 2.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 10.dp, end = Space.xxs, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
             CompactField(
                 keyword, { keyword = it }, "Search", Modifier.weight(1f), leading = Icons.Rounded.Search,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -268,11 +272,11 @@ private fun Header(filter: MemberFilter, onApply: (MemberFilter) -> Unit, asList
             }
             IconAction(if (asList) Icons.Rounded.GridView else Icons.AutoMirrored.Rounded.ViewList, if (asList) "Grid" else "List", onToggleLayout)
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = Space.xs)) {
             MemberMode.entries.forEach { mode ->
                 val selected = filter.mode == mode
                 Column(
-                    Modifier.weight(1f).clickable { onApply(filter.copy(mode = mode)) }.padding(top = 8.dp),
+                    Modifier.weight(1f).clickable { onApply(filter.copy(mode = mode)) }.padding(top = Space.md),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(mode.label, style = MaterialTheme.typography.labelLarge, color = if (selected) p.text else p.textSecondary)
@@ -297,7 +301,7 @@ private fun MemberTile(m: Member, onClick: () -> Unit) {
     ) {
         AsyncImage(m.avatar, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         Box(Modifier.fillMaxWidth().height(56.dp).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, p.media.copy(alpha = 0.75f)))))
-        Row(Modifier.align(Alignment.BottomStart).padding(horizontal = 6.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.align(Alignment.BottomStart).padding(horizontal = Space.sm, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             if (m.presence != Presence.Offline) {
                 PresenceBadge(m.presence, size = 7.dp, ring = Color.Transparent)
                 Spacer(Modifier.width(4.dp))
@@ -308,10 +312,10 @@ private fun MemberTile(m: Member, onClick: () -> Unit) {
         }
         if (m.availableNow || m.isNew) Text(
             if (m.availableNow) "NOW" else "NEW",
-            Modifier.align(Alignment.TopStart).padding(4.dp).background(if (m.availableNow) p.online else p.accent, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
+            Modifier.align(Alignment.TopStart).padding(Space.xs).background(if (m.availableNow) p.online else p.accent, RoundedCornerShape(Radius.xs)).padding(horizontal = Space.xs),
             style = MaterialTheme.typography.labelSmall, color = p.onAccent,
         )
-        if (m.premium || m.certified) Row(Modifier.align(Alignment.TopEnd).padding(4.dp)) {
+        if (m.premium || m.certified) Row(Modifier.align(Alignment.TopEnd).padding(Space.xs)) {
             if (m.certified) Icon(Icons.Rounded.Verified, "certified", Modifier.size(14.dp), tint = p.onMedia)
             if (m.premium) Icon(Icons.Rounded.WorkspacePremium, "premium", Modifier.size(14.dp), tint = p.recent)
         }
@@ -325,23 +329,23 @@ private fun MemberRow(m: Member, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(start = 12.dp, top = 7.dp, bottom = 7.dp)
+            .padding(start = Space.lg, top = 7.dp, bottom = 7.dp)
             .clearAndSetSemantics { contentDescription = m.description(); stateDescription = "collapsed" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Avatar(m.avatar, m.presence, 52.dp)
-        Column(Modifier.weight(1f).padding(start = 12.dp, end = 12.dp)) {
+        Column(Modifier.weight(1f).padding(start = Space.lg, end = Space.lg)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     NameAge(m.name, m.age, Modifier.weight(1f, false))
-                    if (m.certified) Icon(Icons.Rounded.Verified, "certified", Modifier.padding(start = 4.dp).size(14.dp), tint = p.online)
+                    if (m.certified) Icon(Icons.Rounded.Verified, "certified", Modifier.padding(start = Space.xs).size(14.dp), tint = p.online)
                     if (m.availableNow || m.isNew) Text(
                         if (m.availableNow) "NOW" else "NEW",
-                        Modifier.padding(start = 6.dp).background(if (m.availableNow) p.online else p.accent, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
+                        Modifier.padding(start = Space.sm).background(if (m.availableNow) p.online else p.accent, RoundedCornerShape(Radius.xs)).padding(horizontal = Space.xs),
                         style = MaterialTheme.typography.labelSmall, color = p.onAccent,
                     )
                 }
-                Text(shortSeen(m.lastSeen), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelMedium, color = if (m.presence == Presence.Online) p.online else p.textSecondary, maxLines = 1)
+                Text(shortSeen(m.lastSeen), Modifier.padding(start = Space.md), style = MaterialTheme.typography.labelMedium, color = if (m.presence == Presence.Online) p.online else p.textSecondary, maxLines = 1)
             }
             Text(listOf(m.city, m.pumping, m.mobility).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (m.presentation.isNotEmpty()) Text(m.presentation, style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -357,13 +361,13 @@ private fun Expanded(m: Member, photos: List<Photo>, onCollapse: () -> Unit, onP
         Modifier.fillMaxWidth().background(p.surface1).animateContentSize(spring(stiffness = 500f)).clickable(onClick = onCollapse)
             .clearAndSetSemantics { contentDescription = m.description() + ". " + m.presentation; stateDescription = "expanded" },
     ) {
-        LazyRow(contentPadding = PaddingValues(2.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        LazyRow(contentPadding = PaddingValues(2.dp), horizontalArrangement = Arrangement.spacedBy(Space.xxs)) {
             val list = photos.ifEmpty { listOf(Photo("avatar", m.avatar, false)) }
             items(list, key = { it.uid }) { ph ->
                 AsyncImage(ph.url, null, Modifier.height(200.dp).aspectRatio(0.8f).background(p.surface3), contentScale = ContentScale.Crop)
             }
         }
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(Modifier.padding(horizontal = Space.lg, vertical = Space.md), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PresenceBadge(m.presence, size = 8.dp, ring = Color.Transparent)
                 if (m.presence != Presence.Offline) Spacer(Modifier.width(6.dp))
@@ -372,7 +376,7 @@ private fun Expanded(m: Member, photos: List<Photo>, onCollapse: () -> Unit, onP
                 IconAction(Icons.AutoMirrored.Rounded.OpenInNew, "Full profile", onProfile)
             }
             Text(listOf(m.city, m.lastSeen.ifEmpty { m.presence.label() }, m.pumping, m.mobility).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
-            if (m.presentation.isNotEmpty()) Text(m.presentation, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 2.dp))
+            if (m.presentation.isNotEmpty()) Text(m.presentation, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = Space.xxs))
         }
     }
 }
@@ -388,11 +392,11 @@ private fun FilterSheet(filter: MemberFilter, onApply: (MemberFilter) -> Unit, o
     val scope = rememberCoroutineScope()
     var f by remember { mutableStateOf(filter) }
     var ages by remember { mutableStateOf(filter.minAge.toFloat()..filter.maxAge.toFloat()) }
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = p.background, dragHandle = null) {
-        Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 8.dp)) {
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    TbnSheet(onDismiss) {
+        Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = Space.md)) {
+            Row(Modifier.fillMaxWidth().padding(start = Space.xl, end = Space.xs, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
                 Text("Filters", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                Text("Reset", Modifier.clip(RoundedCornerShape(8.dp)).clickable { f = MemberFilter(keyword = filter.keyword, mode = filter.mode); ages = 18f..99f }.padding(10.dp), color = p.accent, style = MaterialTheme.typography.labelLarge)
+                Text("Reset", Modifier.clip(RoundedCornerShape(Radius.md)).clickable { f = MemberFilter(keyword = filter.keyword, mode = filter.mode); ages = 18f..99f }.padding(10.dp), color = p.accent, style = MaterialTheme.typography.labelLarge)
                 IconAction(Icons.Rounded.Check, "Apply", {
                     val city = f.city.trim()
                     scope.launch {
@@ -410,10 +414,7 @@ private fun FilterSheet(filter: MemberFilter, onApply: (MemberFilter) -> Unit, o
             }
             SectionHeader("Age  ${ages.start.toInt()}–${ages.endInclusive.toInt()}${if (ages.endInclusive >= 99f) "+" else ""}")
             Group {
-                RangeSlider(
-                    ages, { ages = it }, Modifier.padding(horizontal = 14.dp), valueRange = 18f..99f,
-                    colors = SliderDefaults.colors(thumbColor = p.accent, activeTrackColor = p.accent, inactiveTrackColor = p.surface3),
-                )
+                TbnRangeSlider(ages, { ages = it }, 18f..99f, Modifier.padding(horizontal = Space.md))
             }
             SectionHeader("Looking for")
             Group {
@@ -442,7 +443,7 @@ private fun toggle(set: Set<String>, v: String, all: List<String>): Set<String> 
 
 @Composable
 private fun Group(content: @Composable () -> Unit) {
-    Column(Modifier.padding(horizontal = 12.dp).fillMaxWidth().layer(Level.Card, RoundedCornerShape(12.dp))) { content() }
+    Column(Modifier.padding(horizontal = Space.lg).fillMaxWidth().layer(Level.Card, RoundedCornerShape(Radius.md))) { content() }
 }
 
 @Composable

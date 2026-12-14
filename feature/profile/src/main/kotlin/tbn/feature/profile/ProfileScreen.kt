@@ -1,5 +1,10 @@
 package tbn.feature.profile
 
+import tbn.design.Space
+import tbn.design.Radius
+import tbn.design.TbnDialog
+import tbn.design.TbnTextButton
+import tbn.design.Progress
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.LaunchedEffect
 import tbn.design.ReportDialog
@@ -48,12 +53,9 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Verified
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -182,9 +184,9 @@ fun ProfileScreen(profiles: Profiles, uid: String, mediaSources: (Boolean) -> Me
                 }
             }
         }
-        error?.let { Text(it, Modifier.padding(12.dp), color = p.error, style = MaterialTheme.typography.bodySmall) }
-        notice?.let { Text(it, Modifier.padding(horizontal = 12.dp, vertical = 6.dp), color = p.online, style = MaterialTheme.typography.bodySmall) }
-        if (pr == null) return@Column Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { if (error == null) CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
+        error?.let { Text(it, Modifier.padding(Space.lg), color = p.error, style = MaterialTheme.typography.bodySmall) }
+        notice?.let { Text(it, Modifier.padding(horizontal = Space.lg, vertical = Space.sm), color = p.online, style = MaterialTheme.typography.bodySmall) }
+        if (pr == null) return@Column Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { if (error == null) Progress(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
         val m = pr.member
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp + LocalBottomInset.current)) {
             item {
@@ -194,12 +196,12 @@ fun ProfileScreen(profiles: Profiles, uid: String, mediaSources: (Boolean) -> Me
                         val photo = pr.photos.getOrNull(i)
                         Box(Modifier.clickable { if (pr.photos.isNotEmpty()) viewing = i }) {
                             AsyncImage(photo?.url ?: m.avatar, "Photo ${i + 1} of ${pr.photos.size}", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                            if (photo?.video == true) Icon(Icons.Rounded.PlayArrow, "Video", Modifier.align(Alignment.Center).size(44.dp).background(p.scrim, CircleShape).padding(6.dp), tint = p.onMedia)
+                            if (photo?.video == true) Icon(Icons.Rounded.PlayArrow, "Video", Modifier.align(Alignment.Center).size(44.dp).background(p.scrim, CircleShape).padding(Space.sm), tint = p.onMedia)
                         }
                     }
                     if (pr.photos.size > 1) Text(
                         "${pager.currentPage + 1}/${pr.photos.size}",
-                        Modifier.align(Alignment.BottomEnd).padding(8.dp).background(p.scrim, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 1.dp),
+                        Modifier.align(Alignment.BottomEnd).padding(Space.md).background(p.scrim, RoundedCornerShape(Radius.sm)).padding(horizontal = Space.sm, vertical = 1.dp),
                         color = p.onMedia, style = MaterialTheme.typography.labelSmall,
                     )
                 }
@@ -208,7 +210,7 @@ fun ProfileScreen(profiles: Profiles, uid: String, mediaSources: (Boolean) -> Me
                 Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         NameAge(m.name, m.age, Modifier.weight(1f, false), MaterialTheme.typography.titleLarge)
-                        if (m.certified) Icon(Icons.Rounded.Verified, "certified", Modifier.padding(start = 6.dp).size(18.dp), tint = p.online)
+                        if (m.certified) Icon(Icons.Rounded.Verified, "certified", Modifier.padding(start = Space.sm).size(18.dp), tint = p.online)
                     }
                     Row(Modifier.clearAndSetSemantics { contentDescription = (if (pr.self && m.presence == tbn.core.Presence.Offline) "invisible" else m.presence.label()) + ", " + m.lastSeen }, verticalAlignment = Alignment.CenterVertically) {
                         StatusDot(m.presence)
@@ -218,12 +220,12 @@ fun ProfileScreen(profiles: Profiles, uid: String, mediaSources: (Boolean) -> Me
                             style = MaterialTheme.typography.bodySmall, color = p.textSecondary,
                         )
                     }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(top = 2.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(top = Space.xxs)) {
                         listOf(m.pumping, m.mobility, pr.serology.substringAfter(": ")).filter { it.isNotEmpty() }.forEach {
-                            Text(it, Modifier.background(p.surface3, RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 3.dp), style = MaterialTheme.typography.labelMedium)
+                            Text(it, Modifier.background(p.surface3, RoundedCornerShape(Radius.sm)).padding(horizontal = 7.dp, vertical = 3.dp), style = MaterialTheme.typography.labelMedium)
                         }
                     }
-                    if (m.presentation.isNotEmpty()) Text(m.presentation, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
+                    if (m.presentation.isNotEmpty()) Text(m.presentation, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = Space.xs))
                 }
             }
             item {
@@ -247,40 +249,39 @@ fun ProfileScreen(profiles: Profiles, uid: String, mediaSources: (Boolean) -> Me
     when (sheet) {
         Sheet.Flash -> {
             val texts by vm.flashTexts.collectAsStateWithLifecycle()
-            AlertDialog(
-                onDismissRequest = { sheet = null }, containerColor = p.surface3,
+            TbnDialog(
+                onDismissRequest = { sheet = null },
                 title = { Text("Send a flash", style = MaterialTheme.typography.titleMedium) },
                 text = {
                     Column {
                         texts?.forEach { (id, label) -> MenuItem(label, Icons.Rounded.Bolt, { vm.flash(id); sheet = null }) }
-                            ?: CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                            ?: Progress(Modifier.size(24.dp), strokeWidth = 2.dp)
                     }
                 },
-                confirmButton = {}, dismissButton = { TextButton({ sheet = null }) { Text("Cancel") } },
+                confirmButton = {}, dismissButton = { TbnTextButton({ sheet = null }) { Text("Cancel") } },
             )
         }
-        Sheet.Block -> AlertDialog(
-            onDismissRequest = { sheet = null }, containerColor = p.surface3,
+        Sheet.Block -> TbnDialog(
+            onDismissRequest = { sheet = null },
             title = { Text("Block ${pr?.member?.name.orEmpty()}?", style = MaterialTheme.typography.titleMedium) },
             text = { Text("They can no longer see you or write to you. You can unblock them in Settings → Blocklist.", style = MaterialTheme.typography.bodyMedium) },
-            confirmButton = { TextButton({ vm.block(); sheet = null }) { Text("Block", color = p.error) } },
-            dismissButton = { TextButton({ sheet = null }) { Text("Cancel") } },
+            confirmButton = { TbnTextButton({ vm.block(); sheet = null }) { Text("Block", color = p.error) } },
+            dismissButton = { TbnTextButton({ sheet = null }) { Text("Cancel") } },
         )
         Sheet.Report -> ReportDialog({ sheet = null }) { type, message, mine -> vm.report(type, message, mine); sheet = null }
         null -> {}
     }
     if (writing) {
         var text by remember { mutableStateOf("") }
-        AlertDialog(
+        TbnDialog(
             onDismissRequest = { writing = false },
-            containerColor = p.surface3,
             title = { Text("Testimonial", style = MaterialTheme.typography.titleMedium) },
             text = {
                 if (canComment) CompactField(text, { text = it }, "Write something…", singleLine = false, maxLines = 6)
                 else Text("You can write a testimonial after chatting with this member.", style = MaterialTheme.typography.bodyMedium)
             },
-            confirmButton = { if (canComment) TextButton({ vm.comment(text.trim()); writing = false }, enabled = text.isNotBlank()) { Text("Publish") } },
-            dismissButton = { TextButton({ writing = false }) { Text("Cancel") } },
+            confirmButton = { if (canComment) TbnTextButton({ vm.comment(text.trim()); writing = false }, enabled = text.isNotBlank()) { Text("Publish") } },
+            dismissButton = { TbnTextButton({ writing = false }) { Text("Cancel") } },
         )
     }
 }
@@ -288,7 +289,7 @@ fun ProfileScreen(profiles: Profiles, uid: String, mediaSources: (Boolean) -> Me
 @Composable
 private fun CommentRow(c: Comment) {
     val p = LocalPalette.current
-    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = Space.sm)) {
         Avatar(c.avatar, null, 36.dp)
         Column(Modifier.padding(start = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

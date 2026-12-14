@@ -1,5 +1,9 @@
 package tbn.feature.members
 
+import tbn.design.Space
+import tbn.design.TbnDialog
+import tbn.design.TbnTextButton
+import tbn.design.Progress
 import kotlinx.coroutines.Dispatchers
 import tbn.core.friendly
 import tbn.design.LocalBottomInset
@@ -22,14 +26,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -133,16 +134,16 @@ fun PeopleScreen(people: People, start: ListKind, onBack: () -> Unit, onOpen: (S
     HideNav()
     Column(Modifier.fillMaxSize().background(p.background)) {
         TopBar(if (start == ListKind.Visits || start == ListKind.Blocked) start.label else "Favourites", onBack)
-        if (start == ListKind.Favorites || start == ListKind.FavoriteOf) Row(Modifier.fillMaxWidth().glass().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (start == ListKind.Favorites || start == ListKind.FavoriteOf) Row(Modifier.fillMaxWidth().glass().padding(horizontal = Space.lg, vertical = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
             listOf(ListKind.Favorites, ListKind.FavoriteOf).forEach { k -> Pill(kind == k, k.label, { vm.show(k) }) }
         }
-        error?.let { Text(it, Modifier.padding(12.dp), color = p.error, style = MaterialTheme.typography.bodySmall) }
+        error?.let { Text(it, Modifier.padding(Space.lg), color = p.error, style = MaterialTheme.typography.bodySmall) }
         val l = items
-        if (l == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
+        if (l == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Progress(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
         else LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(top = 4.dp, bottom = 4.dp + LocalBottomInset.current)) {
             items(l, key = { it.id.ifEmpty { it.uid } }) { m ->
                 Row(
-                    Modifier.fillMaxWidth().clickable { onOpen(m.uid) }.padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                    Modifier.fillMaxWidth().clickable { onOpen(m.uid) }.padding(start = 14.dp, end = Space.xs, top = Space.sm, bottom = Space.sm),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Avatar(m.avatar, m.presence, 44.dp)
@@ -153,7 +154,7 @@ fun PeopleScreen(people: People, start: ListKind, onBack: () -> Unit, onOpen: (S
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             NameAge(m.name, m.age, Modifier.weight(1f, false))
-                            if (kind == ListKind.Visits && m.unread) Box(Modifier.padding(start = 6.dp).size(7.dp).background(p.accent, CircleShape))
+                            if (kind == ListKind.Visits && m.unread) Box(Modifier.padding(start = Space.sm).size(7.dp).background(p.accent, CircleShape))
                         }
                         Text(listOf(m.city, m.ago).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
                     }
@@ -164,11 +165,11 @@ fun PeopleScreen(people: People, start: ListKind, onBack: () -> Unit, onOpen: (S
         }
     }
     confirm?.let { m ->
-        AlertDialog(
+        TbnDialog(
             onDismissRequest = { confirm = null },
             title = { Text(if (kind == ListKind.Blocked) "Unblock ${m.name}?" else "Remove ${m.name}?") },
-            confirmButton = { TextButton({ vm.remove(m); confirm = null }) { Text("Yes") } },
-            dismissButton = { TextButton({ confirm = null }) { Text("Cancel") } },
+            confirmButton = { TbnTextButton({ vm.remove(m); confirm = null }) { Text("Yes") } },
+            dismissButton = { TbnTextButton({ confirm = null }) { Text("Cancel") } },
         )
     }
 }

@@ -1,5 +1,8 @@
 package tbn.feature.videos
 
+import tbn.design.Space
+import tbn.design.Radius
+import tbn.design.Progress
 import androidx.compose.ui.draw.clip
 import tbn.design.Pushed
 import kotlinx.coroutines.Dispatchers
@@ -51,7 +54,6 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -201,13 +203,13 @@ fun VideosScreen(videos: Videos, mediaSourceFactory: MediaSource.Factory, onOpen
             when {
                 items.isEmpty() && error != null -> ErrorState(error!!, { vm.search(filter) }, Modifier.align(Alignment.Center))
                 items.isEmpty() && !searching -> Text("No videos", Modifier.align(Alignment.Center), color = p.textSecondary)
-                items.isEmpty() -> CircularProgressIndicator(Modifier.align(Alignment.Center).size(28.dp), strokeWidth = 2.5.dp)
+                items.isEmpty() -> Progress(Modifier.align(Alignment.Center).size(28.dp), strokeWidth = 2.5.dp)
                 else -> LazyVerticalGrid(
                     GridCells.Fixed(if (landscape) 6 else 3),
                     state = grid,
                     contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp + LocalBottomInset.current),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                    verticalArrangement = Arrangement.spacedBy(Space.md),
                 ) {
                     items(items, key = { it.uid }, contentType = { 0 }) { v -> VideoTile(v) { vm.play(v) } }
                     if (error != null) item(span = { GridItemSpan(maxLineSpan) }) { ErrorState(error!!, vm::more) }
@@ -226,20 +228,20 @@ private fun VideoTile(v: Video, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .clearAndSetSemantics { contentDescription = "${v.title.ifEmpty { "Video" }}, ${v.duration}, by ${v.userName} ${v.userAge}" },
     ) {
-        Box(Modifier.clip(RoundedCornerShape(8.dp))) {
+        Box(Modifier.clip(RoundedCornerShape(Radius.md))) {
             AsyncImage(v.thumb, null, Modifier.fillMaxWidth().aspectRatio(0.72f).background(p.media), contentScale = ContentScale.Crop)
             Text(
                 v.duration,
-                Modifier.align(Alignment.BottomEnd).padding(4.dp).background(p.scrim, RoundedCornerShape(5.dp)).padding(horizontal = 4.dp),
+                Modifier.align(Alignment.BottomEnd).padding(Space.xs).background(p.scrim, RoundedCornerShape(Radius.xs)).padding(horizontal = Space.xs),
                 color = p.onMedia, style = MaterialTheme.typography.labelSmall,
             )
         }
         Text(
-            v.title.ifEmpty { v.userName }, Modifier.padding(top = 4.dp, start = 2.dp, end = 2.dp),
+            v.title.ifEmpty { v.userName }, Modifier.padding(top = Space.xs, start = Space.xxs, end = Space.xxs),
             style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
         if (v.title.isNotEmpty()) Text(
-            v.userName, Modifier.padding(horizontal = 2.dp),
+            v.userName, Modifier.padding(horizontal = Space.xxs),
             style = MaterialTheme.typography.labelSmall, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }
@@ -251,13 +253,13 @@ private val visits = listOf("all" to "All", "not_visited" to "Unseen", "visited"
 @Composable
 private fun FilterBar(filter: VideoFilter, onSearch: (VideoFilter) -> Unit) {
     var keyword by remember(filter) { mutableStateOf(filter.keyword) }
-    Column(Modifier.fillMaxWidth().glass().padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().glass().padding(horizontal = 10.dp, vertical = Space.sm), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
         CompactField(
             keyword, { keyword = it }, "Search videos", Modifier.fillMaxWidth(), leading = Icons.Rounded.Search,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { onSearch(filter.copy(keyword = keyword.trim())) }),
         )
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
             items(orders) { (k, label) -> Pill(filter.order == k, label, { onSearch(filter.copy(order = k)) }) }
             item { Spacer(Modifier.width(4.dp)) }
             items(visits) { (k, label) -> Pill(filter.visited == k, label, { onSearch(filter.copy(visited = k)) }) }
@@ -286,9 +288,9 @@ private fun PlayerScreen(vm: VideosViewModel, v: Video, mediaSourceFactory: Medi
     Column(Modifier.fillMaxSize().background(p.background).imePadding()) {
         TopBar(v.title.ifEmpty { v.userName }, { vm.play(null) }, subtitle = "${v.userName} · ${v.duration}", onTitleClick = { onOpenProfile(v.userUid) })
         Box(Modifier.fillMaxWidth().weight(1.2f).background(p.media), contentAlignment = Alignment.Center) {
-            if (player != null) VideoView(player, Modifier.fillMaxSize()) { full = true } else CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp, color = p.onMedia)
+            if (player != null) VideoView(player, Modifier.fillMaxSize()) { full = true } else Progress(Modifier.size(28.dp), strokeWidth = 2.5.dp, color = p.onMedia)
         }
-        LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp + LocalBottomInset.current), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp + LocalBottomInset.current), verticalArrangement = Arrangement.spacedBy(Space.md)) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     NameAge(v.userName, v.userAge, Modifier.weight(1f).clickable { onOpenProfile(v.userUid) })
@@ -297,7 +299,7 @@ private fun PlayerScreen(vm: VideosViewModel, v: Video, mediaSourceFactory: Medi
             }
             item { RateForm(vm::rate) }
             details?.let { d ->
-                item { Text(d.commentsTitle, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp)) }
+                item { Text(d.commentsTitle, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = Space.xs)) }
                 items(d.comments, key = { it.id }) { VideoComment(it) }
             }
         }
@@ -309,11 +311,11 @@ private fun RateForm(onRate: (Int, String) -> Unit) {
     val p = LocalPalette.current
     var note by remember { mutableIntStateOf(0) }
     var text by remember { mutableStateOf("") }
-    Row(Modifier.fillMaxWidth().layer(Level.Card).padding(start = 4.dp, end = 2.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().layer(Level.Card).padding(start = Space.xs, end = Space.xxs, top = Space.xs, bottom = Space.xs), verticalAlignment = Alignment.CenterVertically) {
         (1..5).forEach { i ->
             IconAction(if (i <= note) Icons.Rounded.Star else Icons.Rounded.StarOutline, "Rate $i of 5", { note = i }, tint = if (i <= note) p.recent else p.textSecondary)
         }
-        CompactField(text, { text = it.take(150) }, "Comment", Modifier.weight(1f).padding(horizontal = 4.dp))
+        CompactField(text, { text = it.take(150) }, "Comment", Modifier.weight(1f).padding(horizontal = Space.xs))
         IconAction(Icons.AutoMirrored.Rounded.Send, "Send rating", { onRate(note, text.trim()); note = 0; text = "" }, tint = p.accent, enabled = note > 0)
     }
 }
@@ -321,7 +323,7 @@ private fun RateForm(onRate: (Int, String) -> Unit) {
 @Composable
 private fun VideoComment(c: Comment) {
     val p = LocalPalette.current
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+    Row(Modifier.fillMaxWidth().padding(vertical = Space.xxs)) {
         Avatar(c.avatar, null, 34.dp)
         Column(Modifier.padding(start = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

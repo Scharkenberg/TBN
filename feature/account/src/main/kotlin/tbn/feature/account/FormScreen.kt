@@ -1,5 +1,7 @@
 package tbn.feature.account
 
+import tbn.design.Space
+import tbn.design.Progress
 import tbn.core.friendly
 import tbn.design.LocalBottomInset
 import androidx.compose.foundation.layout.imePadding
@@ -17,7 +19,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.UnfoldMore
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -67,7 +68,7 @@ fun FormScreen(title: String, load: suspend () -> List<Field>, save: suspend (Ma
     }
     Column(Modifier.fillMaxSize().background(p.background)) {
         TopBar(title, onBack) {
-            if (busy) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }
+            if (busy) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Progress(Modifier.size(20.dp), strokeWidth = 2.dp) }
             else IconAction(Icons.Rounded.Check, "Save", {
                 if (fields.orEmpty().filter { it.secret }.any { values[it.name].orEmpty() != values[it.name + "#confirm"].orEmpty() }) {
                     status = "Passwords do not match"
@@ -87,12 +88,12 @@ fun FormScreen(title: String, load: suspend () -> List<Field>, save: suspend (Ma
         }
         val list = fields
         if (list == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            if (status == null) CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) else Text(status!!, color = p.error)
+            if (status == null) Progress(Modifier.size(28.dp), strokeWidth = 2.5.dp) else Text(status!!, color = p.error)
         }
-        else Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp + LocalBottomInset.current)) {
-            status?.let { Text(it, Modifier.padding(8.dp), color = if (it == "Saved") p.online else p.error, style = MaterialTheme.typography.bodySmall) }
+        else Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(start = Space.lg, end = Space.lg, top = Space.xs, bottom = Space.lg + LocalBottomInset.current)) {
+            status?.let { Text(it, Modifier.padding(Space.md), color = if (it == "Saved") p.online else p.error, style = MaterialTheme.typography.bodySmall) }
             val (texts, selects) = list.filter { it.editable }.partition { it.options.isEmpty() }
-            if (texts.isNotEmpty()) Column(Modifier.padding(top = 12.dp).fillMaxWidth().layer(Level.Card)) {
+            if (texts.isNotEmpty()) Column(Modifier.padding(top = Space.lg).fillMaxWidth().layer(Level.Card)) {
                 texts.forEachIndexed { i, f ->
                     if (i > 0) HorizontalDivider(Modifier.padding(start = 14.dp), thickness = 0.5.dp, color = p.border)
                     InlineField(f, values.getValue(f.name)) { values[f.name] = it }
@@ -119,10 +120,10 @@ fun FormScreen(title: String, load: suspend () -> List<Field>, save: suspend (Ma
 private fun InlineField(f: Field, value: String, onChange: (String) -> Unit) {
     val p = LocalPalette.current
     val label = f.label.trimEnd(':').replace(Regex("\\s*\\((optional|recommended)\\)", RegexOption.IGNORE_CASE), "")
-    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = Space.md)) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = p.textSecondary)
         androidx.compose.foundation.text.BasicTextField(
-            value, onChange, Modifier.fillMaxWidth().padding(top = 2.dp),
+            value, onChange, Modifier.fillMaxWidth().padding(top = Space.xxs),
             singleLine = !f.multiline, maxLines = if (f.multiline) 10 else 1,
             visualTransformation = if (f.secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
             keyboardOptions = if (f.secret) androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password) else androidx.compose.foundation.text.KeyboardOptions.Default,
@@ -139,7 +140,7 @@ private fun Select(f: Field, value: String, onChange: (String) -> Unit) {
     val p = LocalPalette.current
     Box {
         ListRow(f.label.trimEnd(':'), null, { open = true }, value = f.options.firstOrNull { it.first == value }?.second ?: value, trailing = {
-            Icon(Icons.Rounded.UnfoldMore, null, Modifier.padding(start = 4.dp).size(16.dp), tint = p.textSecondary)
+            Icon(Icons.Rounded.UnfoldMore, null, Modifier.padding(start = Space.xs).size(16.dp), tint = p.textSecondary)
         })
         CompactMenu(open, { open = false }) {
             f.options.forEach { (v, label) -> MenuItem(label, if (v == value) Icons.Rounded.Check else null, { onChange(v); open = false }) }

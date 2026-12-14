@@ -1,5 +1,7 @@
 package tbn.app
 
+import tbn.design.Space
+import tbn.design.Progress
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
@@ -61,7 +63,6 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.PlayCircle
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -180,7 +181,7 @@ private fun Root(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     }
     val p = LocalPalette.current
     when (val s = start) {
-        Start.Loading -> Box(Modifier.fillMaxSize().background(p.background), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
+        Start.Loading -> Box(Modifier.fillMaxSize().background(p.background), contentAlignment = Alignment.Center) { Progress(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
         Start.Login -> LoginScreen(app.site) { start = Start.Ready }
         is Start.Failed -> Box(Modifier.fillMaxSize().background(p.background), contentAlignment = Alignment.Center) { ErrorState(s.message, { attempt++ }) }
         Start.Ready -> Main(app, pendingChat, pendingShare, logout)
@@ -282,7 +283,7 @@ private fun NavBar(selected: Int, unread: Int, onSelect: (Int) -> Unit) {
                             if (unread > 99) "99+" else "$unread", label = "badge",
                             transitionSpec = { (slideInVertically(motion()) { it / 2 } + fadeIn(motion())) togetherWith fadeOut(motion(120)) },
                         ) { n ->
-                            Text(n, Modifier.background(p.accent, CircleShape).padding(horizontal = 4.dp), color = p.onAccent, style = MaterialTheme.typography.labelSmall)
+                            Text(n, Modifier.background(p.accent, CircleShape).padding(horizontal = Space.xs), color = p.onAccent, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }

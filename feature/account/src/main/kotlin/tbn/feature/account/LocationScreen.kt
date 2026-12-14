@@ -1,5 +1,6 @@
 package tbn.feature.account
 
+import tbn.design.Space
 import tbn.core.friendly
 import tbn.design.LocalBottomInset
 import android.Manifest
@@ -76,10 +77,10 @@ fun LocationScreen(account: Account, onBack: () -> Unit) {
     LaunchedEffect(Unit) { run { display = account.locationDisplay() } }
     Column(Modifier.fillMaxSize().background(p.background)) {
         TopBar("Location", onBack)
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 12.dp + LocalBottomInset.current)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = Space.lg, end = Space.lg, bottom = Space.lg + LocalBottomInset.current)) {
             SectionHeader("Source")
-            Column(Modifier.fillMaxWidth().layer(Level.Card).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.fillMaxWidth().layer(Level.Card).padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.md)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                     Pill(system, "Device location", {
                         system = true
                         prefs.system = true
@@ -100,8 +101,8 @@ fun LocationScreen(account: Account, onBack: () -> Unit) {
                 }
             }
             SectionHeader("Shown to others on the map")
-            Column(Modifier.fillMaxWidth().layer(Level.Card).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.fillMaxWidth().layer(Level.Card).padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.md)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                     displays.forEach { (mode, label) ->
                         Pill(display == mode, label, { display = mode; run { account.setLocationDisplay(mode) } },
                             icon = when (mode) { "real" -> Icons.Rounded.GpsFixed; "approximative" -> Icons.Rounded.BlurOn; else -> Icons.Rounded.VisibilityOff })
@@ -117,7 +118,7 @@ fun LocationScreen(account: Account, onBack: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall, color = p.textSecondary,
                 )
             }
-            status?.let { Text(it, Modifier.padding(12.dp), color = p.error, style = MaterialTheme.typography.bodySmall) }
+            status?.let { Text(it, Modifier.padding(Space.lg), color = p.error, style = MaterialTheme.typography.bodySmall) }
         }
     }
 }

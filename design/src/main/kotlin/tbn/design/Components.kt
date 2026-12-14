@@ -106,8 +106,8 @@ fun AgeBadge(age: String, modifier: Modifier = Modifier) {
     Text(
         age,
         modifier
-            .background(p.accentSoft, RoundedCornerShape(5.dp))
-            .border(0.75.dp, p.accent.copy(alpha = 0.35f), RoundedCornerShape(5.dp))
+            .background(p.accentSoft, RoundedCornerShape(Radius.xs))
+            .border(0.75.dp, p.accent.copy(alpha = 0.35f), RoundedCornerShape(Radius.xs))
             .padding(horizontal = 5.dp, vertical = 1.dp),
         style = MaterialTheme.typography.labelSmall,
         color = p.text,
@@ -152,7 +152,7 @@ fun TopBar(
     ) {
         if (onBack != null) IconAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack) else Spacer(Modifier.width(8.dp))
         Row(
-            Modifier.weight(1f).then(if (onTitleClick != null) Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onTitleClick) else Modifier).padding(4.dp),
+            Modifier.weight(1f).then(if (onTitleClick != null) Modifier.clip(RoundedCornerShape(Radius.md)).clickable(onClick = onTitleClick) else Modifier).padding(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             leading?.invoke()
@@ -182,7 +182,7 @@ fun CompactField(
 ) {
     val p = LocalPalette.current
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(if (singleLine) 10.dp else 18.dp)
+    val shape = RoundedCornerShape(if (singleLine) Radius.md else Radius.lg)
     BasicTextField(
         value, onValueChange,
         modifier.onFocusChanged { focused = it.isFocused },
@@ -242,7 +242,7 @@ fun CompactMenu(expanded: Boolean, onDismiss: () -> Unit, offset: DpOffset = DpO
     val p = LocalPalette.current
     DropdownMenu(
         expanded, onDismiss, offset = offset,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(Radius.md),
         containerColor = p.surface3,
         tonalElevation = 0.dp,
         shadowElevation = 8.dp,
@@ -335,7 +335,7 @@ fun ErrorState(message: String, onRetry: (() -> Unit)?, modifier: Modifier = Mod
     Row(modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(message, Modifier.weight(1f, false), style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
         if (onRetry != null) Text(
-            "Retry", Modifier.padding(start = 8.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onRetry).padding(horizontal = 8.dp, vertical = 6.dp),
+            "Retry", Modifier.padding(start = 8.dp).clip(RoundedCornerShape(Radius.md)).clickable(onClick = onRetry).padding(horizontal = 8.dp, vertical = 6.dp),
             style = MaterialTheme.typography.labelLarge, color = p.accent,
         )
     }

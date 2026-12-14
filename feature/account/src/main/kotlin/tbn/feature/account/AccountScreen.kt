@@ -1,5 +1,9 @@
 package tbn.feature.account
 
+import tbn.design.Space
+import tbn.design.Radius
+import tbn.design.TbnDialog
+import tbn.design.TbnTextButton
 import tbn.design.Pushed
 import tbn.design.IconAction
 import tbn.core.Storage
@@ -84,14 +88,7 @@ private fun Group(content: @Composable () -> Unit) {
 private fun Divider() = HorizontalDivider(Modifier.padding(start = 46.dp), thickness = 0.5.dp, color = LocalPalette.current.border)
 
 @Composable
-private fun Toggle(on: Boolean?, onChange: (Boolean) -> Unit) {
-    val p = LocalPalette.current
-    Switch(
-        on == true, onChange, enabled = on != null,
-        modifier = Modifier.padding(start = 8.dp),
-        colors = SwitchDefaults.colors(checkedTrackColor = p.accent, uncheckedTrackColor = p.surface3, uncheckedBorderColor = p.border),
-    )
-}
+private fun Toggle(on: Boolean?, onChange: (Boolean) -> Unit) = tbn.design.Toggle(on, onChange)
 
 @Composable
 fun AccountScreen(account: Account, albums: Albums, storage: Storage, onMyProfile: () -> Unit, onLive: (Boolean) -> Unit, onLogout: () -> Unit, onList: (ListKind) -> Unit) {
@@ -129,8 +126,8 @@ fun AccountScreen(account: Account, albums: Albums, storage: Storage, onMyProfil
     }
     Column(Modifier.fillMaxSize()) {
         TopBar("Settings")
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 12.dp + LocalBottomInset.current)) {
-            error?.let { Text(it, Modifier.padding(8.dp), color = p.error) }
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = Space.lg, end = Space.lg, bottom = Space.lg + LocalBottomInset.current)) {
+            error?.let { Text(it, Modifier.padding(Space.md), color = p.error) }
             SectionHeader("Status")
             Group {
                 ListRow("Available now", Icons.Rounded.Bolt, { available?.let { setAvailable(!it) } }, trailing = { Toggle(available, ::setAvailable) })
@@ -179,13 +176,12 @@ fun AccountScreen(account: Account, albums: Albums, storage: Storage, onMyProfil
             }
         }
     }
-    if (confirmLogout) androidx.compose.material3.AlertDialog(
+    if (confirmLogout) TbnDialog(
         onDismissRequest = { confirmLogout = false },
-        containerColor = p.surface3,
         title = { Text("Log out?", style = MaterialTheme.typography.titleMedium) },
         text = { Text("Cached chats on this device are removed.", style = MaterialTheme.typography.bodyMedium) },
-        confirmButton = { androidx.compose.material3.TextButton({ confirmLogout = false; onLogout() }) { Text("Log out", color = p.error) } },
-        dismissButton = { androidx.compose.material3.TextButton({ confirmLogout = false }) { Text("Cancel") } },
+        confirmButton = { TbnTextButton({ confirmLogout = false; onLogout() }) { Text("Log out", color = p.error) } },
+        dismissButton = { TbnTextButton({ confirmLogout = false }) { Text("Cancel") } },
     )
     Pushed(page, { page = null }) { pg ->
         when (pg) {
@@ -208,7 +204,7 @@ private fun ThemeScreen(onBack: () -> Unit) {
     val p = LocalPalette.current
     Column(Modifier.fillMaxSize().background(p.background)) {
         TopBar("Theme", onBack)
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.padding(Space.lg)) {
             Group {
                 ThemeChoice.entries.forEachIndexed { i, c ->
                     if (i > 0) HorizontalDivider(Modifier.padding(start = 14.dp), thickness = 0.5.dp, color = p.border)
@@ -231,7 +227,7 @@ private fun DeleteAccountScreen(account: Account, onBack: () -> Unit, onDeleted:
     var error by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().background(p.background)) {
         TopBar("Delete account", onBack)
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(Space.lg), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 "Your profile, photos, messages and all your content disappear from the site immediately. Your e-mail cannot be used to sign up again for 30 days.",
                 style = MaterialTheme.typography.bodyMedium,
@@ -239,23 +235,23 @@ private fun DeleteAccountScreen(account: Account, onBack: () -> Unit, onDeleted:
             CompactField(reason, { reason = it }, "Why are you leaving? (optional)", Modifier.fillMaxWidth(), singleLine = false, maxLines = 5)
             error?.let { Text(it, color = p.error, style = MaterialTheme.typography.bodySmall) }
             Text(
-                "Delete permanently", Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(p.error).clickable { confirm = true }.padding(12.dp),
+                "Delete permanently", Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.md)).background(p.error).clickable { confirm = true }.padding(Space.lg),
                 color = p.onAccent, style = MaterialTheme.typography.labelLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
         }
     }
     var typed by remember { mutableStateOf("") }
-    if (confirm) androidx.compose.material3.AlertDialog(
-        onDismissRequest = { confirm = false; typed = "" }, containerColor = p.surface3,
+    if (confirm) TbnDialog(
+        onDismissRequest = { confirm = false; typed = "" },
         title = { Text("This cannot be undone", style = MaterialTheme.typography.titleMedium) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Space.md)) {
                 Text("Type your username to delete the account and everything in it.", style = MaterialTheme.typography.bodyMedium)
                 CompactField(typed, { typed = it }, username, Modifier.fillMaxWidth())
             }
         },
         confirmButton = {
-            androidx.compose.material3.TextButton(enabled = username.isNotEmpty() && typed.trim() == username, onClick = {
+            TbnTextButton(enabled = username.isNotEmpty() && typed.trim() == username, onClick = {
                 confirm = false
                 scope.launch {
                     try {
@@ -267,7 +263,7 @@ private fun DeleteAccountScreen(account: Account, onBack: () -> Unit, onDeleted:
                 }
             }) { Text("Delete", color = p.error) }
         },
-        dismissButton = { androidx.compose.material3.TextButton({ confirm = false }) { Text("Cancel") } },
+        dismissButton = { TbnTextButton({ confirm = false }) { Text("Cancel") } },
     )
 }
 
@@ -280,7 +276,7 @@ private fun StorageScreen(storage: Storage, onBack: () -> Unit) {
     LaunchedEffect(Unit) { items = storage.usage() }
     Column(Modifier.fillMaxSize().background(p.background)) {
         TopBar("Storage", onBack)
-        Column(Modifier.padding(horizontal = 12.dp)) {
+        Column(Modifier.padding(horizontal = Space.lg)) {
             SectionHeader("On this device")
             Group {
                 items?.forEachIndexed { i, s ->

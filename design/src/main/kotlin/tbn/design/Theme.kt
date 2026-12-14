@@ -71,7 +71,7 @@ enum class ThemeChoice(val label: String) {
 private val LightPlain = Palette(
     dark = false,
     background = Color(0xFFF4F4F5), surface1 = Color(0xFFFFFFFF), surface2 = Color(0xFFFAFAFA), surface3 = Color(0xFFFFFFFF),
-    border = Color(0xFFE4E4E7), text = Color(0xFF18181B), textSecondary = Color(0xFF52525B),
+    border = Color(0xFFD6D6DB), text = Color(0xFF18181B), textSecondary = Color(0xFF52525B),
     accent = Color(0xFF27272A), onAccent = Color.White, accentSoft = Color(0xFFE4E4E7),
     online = Color(0xFF15803D), recent = Color(0xFFA16207), offline = Color(0xFF71717A), error = Color(0xFFB91C1C),
     bubbleSelf = Color(0xFFE9E9EC), bubbleOther = Color(0xFFFFFFFF), shadow = 2.dp, glassAlpha = 0.86f,
@@ -80,34 +80,34 @@ private val LightPlain = Palette(
 private val LightColorful = Palette(
     dark = false,
     background = Color(0xFFF6F5F7), surface1 = Color(0xFFFFFFFF), surface2 = Color(0xFFFBFAFC), surface3 = Color(0xFFFFFFFF),
-    border = Color(0xFFE6E3E9), text = Color(0xFF17151A), textSecondary = Color(0xFF57525E),
+    border = Color(0xFFD8D4DC), text = Color(0xFF17151A), textSecondary = Color(0xFF57525E),
     accent = Color(0xFFD1193E), onAccent = Color.White, accentSoft = Color(0xFFFCE4EA),
-    online = Color(0xFF16A34A), recent = Color(0xFFCA8A04), offline = Color(0xFF8B8792), error = Color(0xFFB91C1C),
+    online = Color(0xFF16A34A), recent = Color(0xFFA16207), offline = Color(0xFF8B8792), error = Color(0xFFB91C1C),
     bubbleSelf = Color(0xFFFBE1E7), bubbleOther = Color(0xFFFFFFFF), shadow = 2.dp, glassAlpha = 0.84f,
 )
 
 private val LightSolarized = Palette(
     dark = false,
     background = Color(0xFFEEE8D5), surface1 = Color(0xFFFDF6E3), surface2 = Color(0xFFF7F0DC), surface3 = Color(0xFFFDF6E3),
-    border = Color(0xFFDCD3BC), text = Color(0xFF073642), textSecondary = Color(0xFF586E75),
-    accent = Color(0xFFDC322F), onAccent = Color(0xFFFDF6E3), accentSoft = Color(0xFFF5DDD0),
-    online = Color(0xFF859900), recent = Color(0xFFB58900), offline = Color(0xFF93A1A1), error = Color(0xFFDC322F),
+    border = Color(0xFFD3C9AE), text = Color(0xFF073642), textSecondary = Color(0xFF4F6369),
+    accent = Color(0xFFB42825), onAccent = Color(0xFFFDF6E3), accentSoft = Color(0xFFF5DDD0),
+    online = Color(0xFF5F6E00), recent = Color(0xFF8A6800), offline = Color(0xFF66736F), error = Color(0xFFB42825),
     bubbleSelf = Color(0xFFF3E3C3), bubbleOther = Color(0xFFFDF6E3), shadow = 1.dp, glassAlpha = 0.88f,
 )
 
 private val DarkSolarized = Palette(
     dark = true,
     background = Color(0xFF002B36), surface1 = Color(0xFF073642), surface2 = Color(0xFF0B3D4A), surface3 = Color(0xFF114552),
-    border = Color(0xFF1E4F5B), text = Color(0xFFEEE8D5), textSecondary = Color(0xFF93A1A1),
-    accent = Color(0xFFDC322F), onAccent = Color(0xFFFDF6E3), accentSoft = Color(0xFF3B2A2C),
-    online = Color(0xFF859900), recent = Color(0xFFB58900), offline = Color(0xFF839496), error = Color(0xFFDC322F),
+    border = Color(0xFF235664), text = Color(0xFFEEE8D5), textSecondary = Color(0xFFADB9B9),
+    accent = Color(0xFFEF6A65), onAccent = Color(0xFF002B36), accentSoft = Color(0xFF3B2A2C),
+    online = Color(0xFF859900), recent = Color(0xFFB58900), offline = Color(0xFF839496), error = Color(0xFFF47B76),
     bubbleSelf = Color(0xFF1C4A55), bubbleOther = Color(0xFF073642), shadow = 1.dp, glassAlpha = 0.86f,
 )
 
 private val DarkColorful = Palette(
     dark = true,
     background = Color(0xFF0F0F12), surface1 = Color(0xFF17171B), surface2 = Color(0xFF1D1D22), surface3 = Color(0xFF25252B),
-    border = Color(0xFF2C2C33), text = Color(0xFFF4F4F5), textSecondary = Color(0xFFA1A1AA),
+    border = Color(0xFF33333B), text = Color(0xFFF4F4F5), textSecondary = Color(0xFFA1A1AA),
     accent = Color(0xFFE11D48), onAccent = Color.White, accentSoft = Color(0xFF3A1621),
     online = Color(0xFF34D399), recent = Color(0xFFFBBF24), offline = Color(0xFF8B8B94), error = Color(0xFFF87171),
     bubbleSelf = Color(0xFF3B1622), bubbleOther = Color(0xFF1D1D22), shadow = 1.dp, glassAlpha = 0.82f,
@@ -186,11 +186,11 @@ fun HideNav() {
 }
 
 private val TbnShapes = Shapes(
-    extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(6.dp),
-    medium = RoundedCornerShape(8.dp),
-    large = RoundedCornerShape(10.dp),
-    extraLarge = RoundedCornerShape(14.dp),
+    extraSmall = RoundedCornerShape(Radius.xs),
+    small = RoundedCornerShape(Radius.sm),
+    medium = RoundedCornerShape(Radius.md),
+    large = RoundedCornerShape(Radius.md),
+    extraLarge = RoundedCornerShape(Radius.lg),
 )
 
 class ThemeState(context: Context) {

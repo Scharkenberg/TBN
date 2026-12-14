@@ -1,5 +1,10 @@
 package tbn.feature.chat
 
+import tbn.design.Space
+import tbn.design.Radius
+import tbn.design.TbnDialog
+import tbn.design.TbnTextButton
+import tbn.design.Progress
 import tbn.design.Pushed
 import androidx.compose.material.icons.rounded.MarkChatUnread
 import tbn.core.Profiles
@@ -85,11 +90,9 @@ import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -237,8 +240,8 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
     var unreadOnly by rememberSaveable { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxWidth().glass().padding(horizontal = 12.dp, vertical = 8.dp)) {
-            if (sharing) Text("Share to…", Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.titleSmall, color = p.accent)
+        Column(Modifier.fillMaxWidth().glass().padding(horizontal = Space.lg, vertical = Space.md)) {
+            if (sharing) Text("Share to…", Modifier.padding(bottom = Space.sm), style = MaterialTheme.typography.titleSmall, color = p.accent)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CompactField(
                     query, { query = it }, "Search", Modifier.weight(1f), leading = Icons.Rounded.Search,
@@ -250,8 +253,8 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
         PullToRefreshBox(refreshing, vm::refresh, Modifier.fillMaxSize()) {
             val list = items?.filter { (query.isBlank() || it.name.contains(query.trim(), ignoreCase = true)) && (!unreadOnly || it.unread > 0) }
             when {
-                list.isNullOrEmpty() && error != null -> Text(error!!, Modifier.align(Alignment.Center).padding(24.dp), color = p.error)
-                list == null -> CircularProgressIndicator(Modifier.align(Alignment.Center).size(28.dp), strokeWidth = 2.5.dp)
+                list.isNullOrEmpty() && error != null -> Text(error!!, Modifier.align(Alignment.Center).padding(Space.xxl), color = p.error)
+                list == null -> Progress(Modifier.align(Alignment.Center).size(28.dp), strokeWidth = 2.5.dp)
                 else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 8.dp + LocalBottomInset.current)) {
                     items(list, key = { it.uid }, contentType = { 0 }) { c ->
                         Box {
@@ -274,14 +277,14 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         NameAge(c.name, c.age, Modifier.weight(1f))
                                         Text(
-                                            context.listTime(c.lastDate), Modifier.padding(start = 6.dp),
+                                            context.listTime(c.lastDate), Modifier.padding(start = Space.sm),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = if (c.unread > 0) p.accent else p.textSecondary,
                                         )
                                     }
                                     Spacer(Modifier.height(2.dp))
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        if (c.lastFromMe) Ticks(c.lastRead, Modifier.padding(end = 4.dp))
+                                        if (c.lastFromMe) Ticks(c.lastRead, Modifier.padding(end = Space.xs))
                                         Text(
                                             c.preview, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
                                             color = if (c.unread > 0) p.text else p.textSecondary,
@@ -290,7 +293,7 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
                                         )
                                         if (c.unread > 0) Text(
                                             "${c.unread}",
-                                            Modifier.padding(start = 6.dp).background(p.accent, CircleShape).padding(horizontal = 6.dp, vertical = 1.dp),
+                                            Modifier.padding(start = Space.sm).background(p.accent, CircleShape).padding(horizontal = Space.sm, vertical = 1.dp),
                                             color = p.onAccent, style = MaterialTheme.typography.labelSmall,
                                         )
                                     }
@@ -325,8 +328,8 @@ private fun rows(messages: List<MessageEntity>, me: String, format: java.text.Da
 }
 
 private val ticksContent = mapOf(
-    "read" to InlineTextContent(Placeholder(19.sp, 10.sp, PlaceholderVerticalAlign.TextCenter)) { Ticks(true, Modifier.padding(start = 4.dp)) },
-    "sent" to InlineTextContent(Placeholder(19.sp, 10.sp, PlaceholderVerticalAlign.TextCenter)) { Ticks(false, Modifier.padding(start = 4.dp)) },
+    "read" to InlineTextContent(Placeholder(19.sp, 10.sp, PlaceholderVerticalAlign.TextCenter)) { Ticks(true, Modifier.padding(start = Space.xs)) },
+    "sent" to InlineTextContent(Placeholder(19.sp, 10.sp, PlaceholderVerticalAlign.TextCenter)) { Ticks(false, Modifier.padding(start = Space.xs)) },
 )
 
 private class Viewing(val url: String, val video: Boolean, val once: Boolean)
@@ -418,8 +421,8 @@ private fun ThreadScreen(
                 }
             }
         }
-        error?.let { Text(it, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = p.error, style = MaterialTheme.typography.bodySmall) }
-        notice?.let { Text(it, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = p.online, style = MaterialTheme.typography.bodySmall) }
+        error?.let { Text(it, Modifier.padding(horizontal = Space.lg, vertical = Space.xs), color = p.error, style = MaterialTheme.typography.bodySmall) }
+        notice?.let { Text(it, Modifier.padding(horizontal = Space.lg, vertical = Space.xs), color = p.online, style = MaterialTheme.typography.bodySmall) }
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
             state = list,
@@ -427,15 +430,15 @@ private fun ThreadScreen(
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
         ) {
             items(pending.asReversed(), key = { "p${it.id}" }) { m ->
-                Column(Modifier.fillMaxWidth().listItem(this).padding(top = 2.dp), horizontalAlignment = Alignment.End) {
+                Column(Modifier.fillMaxWidth().listItem(this).padding(top = Space.xxs), horizontalAlignment = Alignment.End) {
                     Row(
-                        Modifier.widthIn(max = 300.dp).background(p.bubbleSelf.copy(alpha = if (m.failed) 1f else 0.7f), RoundedCornerShape(14.dp))
-                            .clickable(enabled = m.failed) { vm.retry(m) }.padding(horizontal = 10.dp, vertical = 6.dp),
+                        Modifier.widthIn(max = 300.dp).background(p.bubbleSelf.copy(alpha = if (m.failed) 1f else 0.7f), RoundedCornerShape(Radius.lg))
+                            .clickable(enabled = m.failed) { vm.retry(m) }.padding(horizontal = 10.dp, vertical = Space.sm),
                         verticalAlignment = Alignment.Bottom,
                     ) {
                         Text(m.text, Modifier.weight(1f, false), style = MaterialTheme.typography.bodyLarge)
                         Icon(if (m.failed) Icons.Rounded.ErrorOutline else Icons.Rounded.Schedule, if (m.failed) "Not sent, tap to retry" else "Sending",
-                            Modifier.padding(start = 6.dp).size(13.dp), tint = if (m.failed) p.error else p.textSecondary)
+                            Modifier.padding(start = Space.sm).size(13.dp), tint = if (m.failed) p.error else p.textSecondary)
                     }
                     if (m.failed) Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Not sent · tap to retry", style = MaterialTheme.typography.labelSmall, color = p.error)
@@ -444,16 +447,16 @@ private fun ThreadScreen(
                 }
             }
             if (typing) item(key = "typing") {
-                Box(Modifier.listItem(this).padding(top = 6.dp)) {
-                    Box(Modifier.layer(Level.Card, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 10.dp)) { TypingDots() }
+                Box(Modifier.listItem(this).padding(top = Space.sm)) {
+                    Box(Modifier.layer(Level.Card, RoundedCornerShape(Radius.md)).padding(horizontal = Space.lg, vertical = 10.dp)) { TypingDots() }
                 }
             }
             items(rows, key = { r -> if (r is ChatRow.Msg) r.m.postId else "day${(r as ChatRow.Day).t}" }, contentType = { r -> if (r is ChatRow.Msg) if (r.m.mediaRef.isNotEmpty()) 1 else 0 else 2 }) { r ->
                 when (r) {
-                    is ChatRow.Day -> Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                    is ChatRow.Day -> Box(Modifier.fillMaxWidth().padding(vertical = Space.md), contentAlignment = Alignment.Center) {
                         Text(
                             context.dayLabel(r.t),
-                            Modifier.glass(CircleShape, hairlineBottom = false).padding(horizontal = 10.dp, vertical = 2.dp),
+                            Modifier.glass(CircleShape, hairlineBottom = false).padding(horizontal = 10.dp, vertical = Space.xxs),
                             style = MaterialTheme.typography.labelSmall, color = p.textSecondary,
                         )
                     }
@@ -471,12 +474,12 @@ private fun ThreadScreen(
                 }
             }
         }
-        Column(Modifier.fillMaxWidth().glass(hairlineTop = true, hairlineBottom = false).padding(horizontal = 6.dp, vertical = 5.dp)) {
+        Column(Modifier.fillMaxWidth().glass(hairlineTop = true, hairlineBottom = false).padding(horizontal = Space.sm, vertical = 5.dp)) {
             replyTo?.let { q ->
-                Row(Modifier.fillMaxWidth().padding(start = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(start = Space.md, bottom = Space.xs), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.width(2.dp).height(28.dp).background(p.accent, RoundedCornerShape(1.dp)))
                     Text(
-                        q.text.ifEmpty { "Photo" }, Modifier.weight(1f).padding(start = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        q.text.ifEmpty { "Photo" }, Modifier.weight(1f).padding(start = Space.md), maxLines = 1, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodySmall, color = p.textSecondary,
                     )
                     IconAction(Icons.Rounded.Close, "Cancel reply", { replyTo = null })
@@ -486,7 +489,7 @@ private fun ThreadScreen(
                 Box {
                     if (busy) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                         val f = progress
-                        if (f != null) CircularProgressIndicator({ f }, Modifier.size(20.dp), strokeWidth = 2.dp) else CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        if (f != null) Progress({ f }, Modifier.size(20.dp), strokeWidth = 2.dp) else Progress(Modifier.size(20.dp), strokeWidth = 2.dp)
                     }
                     else IconAction(Icons.Rounded.Add, "Attach", { attach = true }, tint = p.textSecondary)
                     CompactMenu(attach, { attach = false }) {
@@ -499,7 +502,7 @@ private fun ThreadScreen(
                     }
                 }
                 CompactField(
-                    text, { onText(it); vm.onInput() }, "Message", Modifier.weight(1f).padding(vertical = 4.dp),
+                    text, { onText(it); vm.onInput() }, "Message", Modifier.weight(1f).padding(vertical = Space.xs),
                     singleLine = false, maxLines = 6,
                     trailing = { if (expiring) Icon(Icons.Rounded.Timer, "View once on", Modifier.size(16.dp), tint = p.accent) },
                 )
@@ -521,19 +524,19 @@ private fun ThreadScreen(
     if (picking) AlbumPicker(vm, onDismiss = { picking = false }) { uids -> vm.sendFromAlbum(uids, expiring); picking = false }
     val other = conversation
     when (confirm) {
-        "block" -> androidx.compose.material3.AlertDialog(
-            onDismissRequest = { confirm = null }, containerColor = p.surface3,
+        "block" -> TbnDialog(
+            onDismissRequest = { confirm = null },
             title = { Text("Block ${other?.name.orEmpty()}?", style = MaterialTheme.typography.titleMedium) },
-            confirmButton = { androidx.compose.material3.TextButton({ confirm = null; act("Blocked") { profiles.block(other!!.userUid) } }) { Text("Block", color = p.error) } },
-            dismissButton = { androidx.compose.material3.TextButton({ confirm = null }) { Text("Cancel") } },
+            confirmButton = { TbnTextButton({ confirm = null; act("Blocked") { profiles.block(other!!.userUid) } }) { Text("Block", color = p.error) } },
+            dismissButton = { TbnTextButton({ confirm = null }) { Text("Cancel") } },
         )
         "report" -> ReportDialog({ confirm = null }) { type, message, mine -> confirm = null; act("Report sent") { profiles.report(other!!.userUid, type, message, mine) } }
-        "delete" -> androidx.compose.material3.AlertDialog(
-            onDismissRequest = { confirm = null }, containerColor = p.surface3,
+        "delete" -> TbnDialog(
+            onDismissRequest = { confirm = null },
             title = { Text("Delete this discussion?", style = MaterialTheme.typography.titleMedium) },
             text = { Text("It is removed from your list; the site calls this archiving.", style = MaterialTheme.typography.bodyMedium) },
-            confirmButton = { androidx.compose.material3.TextButton({ confirm = null; act("Deleted", onBack) { chat.archive(uid); dao.deleteConversation(uid) } }) { Text("Delete", color = p.error) } },
-            dismissButton = { androidx.compose.material3.TextButton({ confirm = null }) { Text("Cancel") } },
+            confirmButton = { TbnTextButton({ confirm = null; act("Deleted", onBack) { chat.archive(uid); dao.deleteConversation(uid) } }) { Text("Delete", color = p.error) } },
+            dismissButton = { TbnTextButton({ confirm = null }) { Text("Cancel") } },
         )
     }
     viewing?.let { v -> MediaViewer(listOf(MediaPage(v.url, v.video)), 0, mediaSources, { viewing = null }, cache = !v.once) }
@@ -556,8 +559,8 @@ private fun Bubble(
 ) {
     val p = LocalPalette.current
     val m = r.m
-    val big = 16.dp
-    val small = 4.dp
+    val big = Radius.lg
+    val small = Radius.xs
     val shape = if (r.self) RoundedCornerShape(big, if (r.firstOfGroup) big else small, if (r.lastOfGroup) small else small, big)
     else RoundedCornerShape(if (r.firstOfGroup) big else small, big, big, if (r.lastOfGroup) small else small)
     val meta = buildAnnotatedString {
@@ -587,29 +590,29 @@ private fun Bubble(
             ) {
                 if (m.quote.isNotEmpty() && !m.deleted) Row(Modifier.padding(bottom = 3.dp)) {
                     Box(Modifier.width(2.dp).height(30.dp).background(p.accent, RoundedCornerShape(1.dp)))
-                    Text(m.quote, Modifier.padding(start = 6.dp), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
+                    Text(m.quote, Modifier.padding(start = Space.sm), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
                 }
                 if (m.mediaRef.isNotEmpty() && !m.deleted) {
                     if (hiddenForMe) Row(
-                        Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                        Modifier.padding(horizontal = Space.md, vertical = Space.sm),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(if (m.viewed) Icons.Rounded.VisibilityOff else Icons.Rounded.Timer, null, Modifier.size(18.dp), tint = if (m.viewed) p.textSecondary else p.accent)
                         Text(
                             if (m.viewed) "Viewed" else "View once · tap to open",
-                            Modifier.padding(start = 6.dp), style = MaterialTheme.typography.bodyMedium,
+                            Modifier.padding(start = Space.sm), style = MaterialTheme.typography.bodyMedium,
                             color = if (m.viewed) p.textSecondary else p.text,
                         )
                     }
                     else Box {
                         AsyncImage(
                             m.photoUrl, null,
-                            Modifier.size(210.dp).clip(RoundedCornerShape(12.dp)).background(p.media),
+                            Modifier.size(210.dp).clip(RoundedCornerShape(Radius.md)).background(p.media),
                             contentScale = ContentScale.Crop,
                         )
-                        if (m.video) Icon(Icons.Rounded.PlayArrow, null, Modifier.align(Alignment.Center).size(40.dp).background(p.scrim, CircleShape).padding(6.dp), tint = p.onMedia)
+                        if (m.video) Icon(Icons.Rounded.PlayArrow, null, Modifier.align(Alignment.Center).size(40.dp).background(p.scrim, CircleShape).padding(Space.sm), tint = p.onMedia)
                         if (m.expiring) Row(
-                            Modifier.align(Alignment.TopStart).padding(6.dp).background(p.scrim, CircleShape).padding(horizontal = 6.dp, vertical = 2.dp),
+                            Modifier.align(Alignment.TopStart).padding(Space.sm).background(p.scrim, CircleShape).padding(horizontal = Space.sm, vertical = Space.xxs),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(if (m.viewed) Icons.Rounded.VisibilityOff else Icons.Rounded.Timer, null, Modifier.size(12.dp), tint = p.onMedia)
@@ -629,7 +632,7 @@ private fun Bubble(
             }
             CompactMenu(menuOpen, onDismissMenu) {
                 Text(
-                    context.fullTime(m.date), Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                    context.fullTime(m.date), Modifier.padding(horizontal = 14.dp, vertical = Space.sm),
                     style = MaterialTheme.typography.labelSmall, color = p.textSecondary,
                 )
                 if (!m.deleted) {
@@ -648,24 +651,24 @@ private fun AlbumPicker(vm: ThreadViewModel, onDismiss: () -> Unit, onSend: (Lis
     val p = LocalPalette.current
     val selected = remember { mutableStateListOf<String>() }
     Dialog(onDismiss) {
-        Column(Modifier.fillMaxWidth().layer(Level.Overlay, RoundedCornerShape(16.dp)).padding(10.dp)) {
+        Column(Modifier.fillMaxWidth().layer(Level.Overlay, RoundedCornerShape(Radius.lg)).padding(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Private album", Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.titleMedium)
-                TextButton({ onSend(selected.toList()) }, enabled = selected.isNotEmpty()) { Text("Send ${if (selected.isEmpty()) "" else selected.size}") }
+                Text("Private album", Modifier.weight(1f).padding(start = Space.xs), style = MaterialTheme.typography.titleMedium)
+                TbnTextButton({ onSend(selected.toList()) }, enabled = selected.isNotEmpty()) { Text("Send ${if (selected.isEmpty()) "" else selected.size}") }
             }
             val list = items
-            if (list == null) Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp)) }
-            else LazyVerticalGrid(GridCells.Adaptive(88.dp), Modifier.height(360.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (list == null) Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { Progress(Modifier.size(24.dp)) }
+            else LazyVerticalGrid(GridCells.Adaptive(88.dp), Modifier.height(360.dp), horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                 items(list.size) { i ->
                     val it = list[i]
                     val on = it.uid in selected
                     Box(
-                        Modifier.aspectRatio(1f).clip(RoundedCornerShape(8.dp))
-                            .border(if (on) 3.dp else 0.dp, p.accent, RoundedCornerShape(8.dp))
+                        Modifier.aspectRatio(1f).clip(RoundedCornerShape(Radius.md))
+                            .border(if (on) 3.dp else 0.dp, p.accent, RoundedCornerShape(Radius.md))
                             .clickable { if (on) selected.remove(it.uid) else selected.add(it.uid) },
                     ) {
                         AsyncImage(it.thumb, if (it.video) "Video" else "Photo", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                        if (on) Icon(Icons.Rounded.CheckCircle, "Selected", Modifier.align(Alignment.TopEnd).padding(4.dp).size(20.dp), tint = p.accent)
+                        if (on) Icon(Icons.Rounded.CheckCircle, "Selected", Modifier.align(Alignment.TopEnd).padding(Space.xs).size(20.dp), tint = p.accent)
                     }
                 }
             }
@@ -679,7 +682,7 @@ private fun AlbumPicker(vm: ThreadViewModel, onDismiss: () -> Unit, onSend: (Lis
 private fun AudioClip(url: String, sources: MediaSource.Factory) {
     val p = LocalPalette.current
     var started by remember { mutableStateOf(false) }
-    Row(Modifier.width(220.dp).padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.width(220.dp).padding(vertical = Space.xxs), verticalAlignment = Alignment.CenterVertically) {
         if (!started) {
             IconAction(Icons.Rounded.PlayArrow, "Play audio message", { started = true }, tint = p.accent)
             Text("Audio message", style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
@@ -697,6 +700,6 @@ private fun AudioClip(url: String, sources: MediaSource.Factory) {
             { if (duration > 0) position.toFloat() / duration else 0f }, Modifier.weight(1f).height(3.dp),
             color = p.accent, trackColor = p.border,
         )
-        Text(formatTime(if (playing) position else duration), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelSmall, color = p.textSecondary)
+        Text(formatTime(if (playing) position else duration), Modifier.padding(start = Space.md), style = MaterialTheme.typography.labelSmall, color = p.textSecondary)
     }
 }

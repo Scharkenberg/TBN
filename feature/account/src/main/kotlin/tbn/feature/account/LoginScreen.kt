@@ -1,5 +1,7 @@
 package tbn.feature.account
 
+import tbn.design.Space
+import tbn.design.Radius
 import tbn.core.friendly
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -44,13 +46,13 @@ fun LoginScreen(account: Account, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     val ready = !busy && email.isNotBlank() && password.isNotEmpty()
     Box(Modifier.fillMaxSize().background(p.background), contentAlignment = Alignment.Center) {
-        Column(Modifier.widthIn(max = 380.dp).padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.widthIn(max = 380.dp).padding(Space.xxl), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Sign in", style = MaterialTheme.typography.headlineSmall)
             CompactField(email, { email = it }, "Email", Modifier.fillMaxWidth(), leading = Icons.Rounded.Mail, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
             CompactField(password, { password = it }, "Password", Modifier.fillMaxWidth(), leading = Icons.Rounded.Lock, password = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
             error?.let { Text(it, color = p.error, style = MaterialTheme.typography.bodySmall) }
             Box(
-                Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp)).background(if (ready) p.accent else p.surface3)
+                Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(Radius.md)).background(if (ready) p.accent else p.surface3)
                     .clickable(enabled = ready) {
                         busy = true
                         error = null

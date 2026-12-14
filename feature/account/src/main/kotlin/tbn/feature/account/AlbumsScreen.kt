@@ -1,5 +1,7 @@
 package tbn.feature.account
 
+import tbn.design.Space
+import tbn.design.Progress
 import tbn.design.upload
 import tbn.core.friendly
 import tbn.design.LocalBottomInset
@@ -27,7 +29,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -97,23 +98,23 @@ fun AlbumsScreen(albums: Albums, onBack: () -> Unit) {
     Box(Modifier.fillMaxSize().background(p.background)) {
         Column(Modifier.fillMaxSize()) {
             TopBar("Photos and videos", onBack)
-            status?.let { Text(it, Modifier.padding(12.dp), color = p.textSecondary) }
+            status?.let { Text(it, Modifier.padding(Space.lg), color = p.textSecondary) }
             val d = data
-            if (d == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            if (d == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Progress() }
             else LazyVerticalGrid(
                 GridCells.Adaptive(104.dp),
                 contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp + LocalBottomInset.current),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                verticalArrangement = Arrangement.spacedBy(Space.sm),
             ) {
                 listOf(false to "Public", true to "Private").forEach { (private, label) ->
-                    item(span = { GridItemSpan(maxLineSpan) }) { Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(4.dp)) }
+                    item(span = { GridItemSpan(maxLineSpan) }) { Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(Space.xs)) }
                     items(d.items.filter { it.private == private }, key = { it.uid }) { item ->
                         Box(Modifier.layer(Level.Card).aspectRatio(1f).combinedClickable(onClick = { menu = item }, onLongClick = { menu = item })) {
                             AsyncImage(item.thumb, if (item.video) "Video" else "Photo", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                             if (item.video) Icon(Icons.Filled.PlayArrow, null, Modifier.align(Alignment.Center).background(p.scrim, MaterialTheme.shapes.small), tint = p.onMedia)
                             if (item.uid == d.avatarUid) Text(
-                                "Profile", Modifier.align(Alignment.BottomStart).padding(4.dp).background(p.accent, MaterialTheme.shapes.small).padding(horizontal = 4.dp),
+                                "Profile", Modifier.align(Alignment.BottomStart).padding(Space.xs).background(p.accent, MaterialTheme.shapes.small).padding(horizontal = Space.xs),
                                 color = p.onAccent, style = MaterialTheme.typography.labelSmall,
                             )
                             CompactMenu(menu == item, { menu = null }) {
@@ -126,9 +127,9 @@ fun AlbumsScreen(albums: Albums, onBack: () -> Unit) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Text(
                             "Add to ${label.lowercase()}",
-                            Modifier.fillMaxWidth().padding(vertical = 4.dp).layer(Level.Card, MaterialTheme.shapes.small)
+                            Modifier.fillMaxWidth().padding(vertical = Space.xs).layer(Level.Card, MaterialTheme.shapes.small)
                                 .combinedClickable(onClick = { uploadPrivate = private; pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) })
-                                .padding(12.dp),
+                                .padding(Space.lg),
                             color = p.accent, style = MaterialTheme.typography.labelLarge,
                         )
                     }

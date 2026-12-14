@@ -1,5 +1,9 @@
 package tbn.feature.map
 
+import tbn.design.Space
+import tbn.design.Radius
+import tbn.design.TbnDialog
+import tbn.design.TbnTextButton
 import kotlinx.coroutines.sync.Semaphore
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.material.icons.rounded.MyLocation
@@ -185,7 +189,7 @@ fun MapScreen(memberMap: MemberMap, canPlace: Boolean, visible: Boolean, onOpen:
     // MapLibre needs OpenGL ES 3.0; without it the native renderer crashes the process.
     val gles3 = LocalContext.current.getSystemService(android.app.ActivityManager::class.java).deviceConfigurationInfo.reqGlEsVersion >= 0x30000
     if (!gles3) {
-        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().padding(Space.xxl), contentAlignment = Alignment.Center) {
             Text("The map needs OpenGL ES 3.0, which this device does not offer.", style = MaterialTheme.typography.bodyMedium, color = LocalPalette.current.textSecondary)
         }
         return
@@ -381,7 +385,7 @@ private fun MapContent(memberMap: MemberMap, canPlace: Boolean, visible: Boolean
             Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp + LocalBottomInset.current + if (selected != null) 96.dp else 0.dp)
                 .glass(CircleShape, hairlineBottom = false),
         )
-        (error ?: placed)?.let { Text(it, Modifier.align(Alignment.TopCenter).padding(12.dp).glass(RoundedCornerShape(10.dp), hairlineBottom = false).padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall) }
+        (error ?: placed)?.let { Text(it, Modifier.align(Alignment.TopCenter).padding(Space.lg).glass(RoundedCornerShape(Radius.md), hairlineBottom = false).padding(horizontal = 10.dp, vertical = Space.sm), style = MaterialTheme.typography.bodySmall) }
         androidx.compose.animation.AnimatedVisibility(
             selected != null, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalBottomInset.current),
             enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
@@ -392,7 +396,7 @@ private fun MapContent(memberMap: MemberMap, canPlace: Boolean, visible: Boolean
                 Modifier
                     .fillMaxWidth()
                     .padding(10.dp)
-                    .layer(Level.Overlay, RoundedCornerShape(14.dp))
+                    .layer(Level.Overlay, RoundedCornerShape(Radius.lg))
                     .clickable { onOpen(m.uid) }
                     .padding(10.dp)
                     .clearAndSetSemantics { contentDescription = "${m.name}, ${m.age}, ${m.city}, ${m.presence.label()}" },
@@ -408,17 +412,16 @@ private fun MapContent(memberMap: MemberMap, canPlace: Boolean, visible: Boolean
             }
         }
         placing?.let { pos ->
-            androidx.compose.material3.AlertDialog(
+            TbnDialog(
                 onDismissRequest = { placing = null },
-                containerColor = palette.surface3,
                 title = { Text("Set your position here?", style = MaterialTheme.typography.titleMedium) },
                 confirmButton = {
-                    androidx.compose.material3.TextButton({
+                    TbnTextButton({
                         placing = null
                         placeScope.launch { placed = try { "Position set: " + onPlace(pos.latitude, pos.longitude) } catch (e: Exception) { e.friendly() } }
                     }) { Text("Set") }
                 },
-                dismissButton = { androidx.compose.material3.TextButton({ placing = null }) { Text("Cancel") } },
+                dismissButton = { TbnTextButton({ placing = null }) { Text("Cancel") } },
             )
         }
     }
