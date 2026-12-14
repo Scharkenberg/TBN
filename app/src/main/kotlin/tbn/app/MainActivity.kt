@@ -1,5 +1,7 @@
 package tbn.app
 
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import tbn.design.Space
 import tbn.design.Progress
@@ -279,7 +281,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
 @Composable
 private fun NavBar(selected: Int, unread: Int, onSelect: (Int) -> Unit) {
     val p = LocalPalette.current
-    Row(Modifier.fillMaxWidth().glass(hairlineTop = true, hairlineBottom = false).navigationBarsPadding().heightIn(min = 56.dp)) {
+    Row(Modifier.fillMaxWidth().glass(hairlineTop = true, hairlineBottom = false).navigationBarsPadding().height(IntrinsicSize.Min).heightIn(min = 56.dp)) {
         Tab.entries.forEach { t ->
             val on = selected == t.ordinal
             val tint by animateColorAsState(if (on) p.accent else p.textSecondary, tween(150), label = "tint")
@@ -287,7 +289,7 @@ private fun NavBar(selected: Int, unread: Int, onSelect: (Int) -> Unit) {
             Column(
                 Modifier
                     .weight(1f)
-                    .fillMaxSize()
+                    .fillMaxHeight()
                     .clickable(remember { MutableInteractionSource() }, ripple(bounded = false, radius = 32.dp), role = Role.Tab) { onSelect(t.ordinal) }
                     .semantics { contentDescription = t.label + if (t == Tab.Chats && unread > 0) ", $unread unread" else "" },
                 horizontalAlignment = Alignment.CenterHorizontally,
