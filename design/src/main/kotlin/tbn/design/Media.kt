@@ -1,9 +1,9 @@
 package tbn.design
 
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -37,42 +37,51 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.ui.compose.PlayerSurface
+import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
-import androidx.compose.ui.draw.clipToBounds
 import androidx.media3.ui.compose.modifiers.resizeWithContentScale
 import androidx.media3.ui.compose.state.rememberPresentationState
 import coil3.compose.AsyncImage
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
+import coil3.size.Size
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import tbn.core.friendly
 
-/** Pauses when the app goes to the background, takes audio focus, keeps the screen on while playing. */
+/** Pauses in the background and takes audio focus; video players keep the screen on while playing. */
 @Composable
-fun rememberPlayer(key: Any, factory: MediaSource.Factory, autoplay: Boolean = true, item: () -> MediaItem): ExoPlayer {
+fun rememberPlayer(key: Any, factory: MediaSource.Factory, video: Boolean = true, item: () -> MediaItem): ExoPlayer {
     val context = LocalContext.current
     val player = remember(key) {
         ExoPlayer.Builder(context).setMediaSourceFactory(factory)
@@ -80,7 +89,7 @@ fun rememberPlayer(key: Any, factory: MediaSource.Factory, autoplay: Boolean = t
             .setHandleAudioBecomingNoisy(true)
             .build().apply {
                 setMediaItem(item())
-                playWhenReady = autoplay
+                playWhenReady = true
                 prepare()
             }
     }
@@ -88,12 +97,12 @@ fun rememberPlayer(key: Any, factory: MediaSource.Factory, autoplay: Boolean = t
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                view.keepScreenOn = isPlaying
+                if (video) view.keepScreenOn = isPlaying
             }
         }
         player.addListener(listener)
         onDispose {
-            view.keepScreenOn = false
+            if (video) view.keepScreenOn = false
             player.removeListener(listener)
             player.release()
         }
@@ -102,16 +111,12 @@ fun rememberPlayer(key: Any, factory: MediaSource.Factory, autoplay: Boolean = t
     return player
 }
 
-fun formatTime(ms: Long): String {
-    val s = (ms / 1000).coerceAtLeast(0)
-    return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
-}
-
-/** Position and duration, polled only while playing. */
+/** Position and duration; polled only while playing. */
 @Composable
 fun rememberProgress(player: Player): Pair<Long, Long> {
+    fun duration() = player.duration.coerceAtLeast(0)
     var position by remember { mutableLongStateOf(player.currentPosition) }
-    var duration by remember { mutableLongStateOf(player.duration.coerceAtLeast(0)) }
+    var duration by remember { mutableLongStateOf(duration()) }
     var playing by remember { mutableStateOf(player.isPlaying) }
     DisposableEffect(player) {
         val l = object : Player.Listener {
@@ -121,7 +126,7 @@ fun rememberProgress(player: Player): Pair<Long, Long> {
             }
 
             override fun onPlaybackStateChanged(state: Int) {
-                duration = player.duration.coerceAtLeast(0)
+                duration = duration()
                 position = player.currentPosition
             }
         }
@@ -131,63 +136,85 @@ fun rememberProgress(player: Player): Pair<Long, Long> {
     LaunchedEffect(playing) {
         while (playing) {
             position = player.currentPosition
-            duration = player.duration.coerceAtLeast(0)
-            delay(250)
+            duration = duration()
+            delay(500)
         }
     }
     return position to duration
 }
 
-/** Video surface with tap-to-show controls: play/pause, seek bar, time, optional fullscreen toggle. */
 @Composable
 fun VideoView(player: ExoPlayer, modifier: Modifier = Modifier, fullscreen: Boolean = false, onFullscreen: (() -> Unit)? = null) {
     val p = LocalPalette.current
     val presentation = rememberPresentationState(player)
     var controls by remember { mutableStateOf(true) }
     var playing by remember { mutableStateOf(player.isPlaying || player.playWhenReady) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var seeking by remember { mutableStateOf<Float?>(null) }
     DisposableEffect(player) {
         val l = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 playing = isPlaying || (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)
             }
+
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_ENDED) controls = true
+            }
+
+            override fun onPlayerError(e: PlaybackException) {
+                error = e.friendly()
+                playing = false
+                controls = true
+            }
         }
         player.addListener(l)
         onDispose { player.removeListener(l) }
     }
-    val (position, duration) = rememberProgress(player)
-    // A new TextureView (e.g. after switching to fullscreen) stays black until the next frame; seek in place to redraw a paused video.
-    LaunchedEffect(player) { if (!player.isPlaying) player.seekTo(player.currentPosition) }
-    var seeking by remember { mutableStateOf<Float?>(null) }
-    LaunchedEffect(controls, playing) {
-        if (controls && playing) {
+    // A new TextureView stays black until the next frame; seek in place.
+    LaunchedEffect(player) { if (player.playbackState == Player.STATE_READY && !player.playWhenReady) player.seekTo(player.currentPosition) }
+    LaunchedEffect(controls, playing, seeking) {
+        if (controls && playing && seeking == null) {
             delay(3000)
             controls = false
         }
     }
     Box(modifier.clipToBounds().clickable(remember { MutableInteractionSource() }, null) { controls = !controls }, contentAlignment = Alignment.Center) {
-        // TextureView: a SurfaceView is not clipped by its parent on older Android and covered the whole window on API 24.
-        PlayerSurface(player, Modifier.resizeWithContentScale(ContentScale.Fit, presentation.videoSizeDp), surfaceType = SURFACE_TYPE_TEXTURE_VIEW)
+        // TextureView on API 24-25 only: there SurfaceView ignores clipping.
+        PlayerSurface(
+            player, Modifier.resizeWithContentScale(ContentScale.Fit, presentation.videoSizeDp),
+            surfaceType = if (Build.VERSION.SDK_INT >= 26) SURFACE_TYPE_SURFACE_VIEW else SURFACE_TYPE_TEXTURE_VIEW,
+        )
         AnimatedVisibility(controls, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
             Box(Modifier.fillMaxSize().background(p.scrim.copy(alpha = 0.35f))) {
                 Icon(
                     if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play",
                     Modifier.align(Alignment.Center).size(56.dp).background(p.scrim, CircleShape).clickable {
+                        error = null
+                        if (player.playbackState == Player.STATE_IDLE) player.prepare()
                         if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
                         player.playWhenReady = !playing
                         playing = !playing
                     }.padding(10.dp),
                     tint = p.onMedia,
                 )
-                Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                error?.let { Text(it, Modifier.align(Alignment.TopCenter).padding(Space.lg), color = p.onMedia, style = MaterialTheme.typography.bodySmall) }
+                val (position, duration) = rememberProgress(player)
+                Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 10.dp, vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
                     Text(formatTime(seeking?.toLong() ?: position), style = MaterialTheme.typography.labelSmall, color = p.onMedia)
                     Slider(
-                        seeking ?: position.toFloat(), { seeking = it }, Modifier.weight(1f).padding(horizontal = 8.dp),
+                        seeking ?: position.toFloat(), { seeking = it }, Modifier.weight(1f).padding(horizontal = Space.md),
                         valueRange = 0f..duration.coerceAtLeast(1).toFloat(),
-                        onValueChangeFinished = { seeking?.let { player.seekTo(it.toLong()) }; seeking = null },
+                        onValueChangeFinished = {
+                            seeking?.let { player.seekTo(it.toLong()) }
+                            seeking = null
+                        },
                         colors = SliderDefaults.colors(thumbColor = p.onMedia, activeTrackColor = p.accent, inactiveTrackColor = p.onMedia.copy(alpha = 0.3f)),
                     )
                     Text(formatTime(duration), style = MaterialTheme.typography.labelSmall, color = p.onMedia)
-                    if (onFullscreen != null) IconAction(if (fullscreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, if (fullscreen) "Exit fullscreen" else "Fullscreen", onFullscreen, tint = p.onMedia)
+                    if (onFullscreen != null) IconAction(
+                        if (fullscreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, if (fullscreen) "Exit full screen" else "Full screen",
+                        onFullscreen, tint = p.onMedia,
+                    )
                 }
             }
         }
@@ -196,70 +223,128 @@ fun VideoView(player: ExoPlayer, modifier: Modifier = Modifier, fullscreen: Bool
 
 class MediaPage(val url: String, val video: Boolean)
 
-/**
- * Fullscreen viewer: swipe between pages, pinch or double-tap to zoom photos, videos play inline.
- * [cache] false keeps view-once media out of every cache.
- */
-@OptIn(ExperimentalFoundationApi::class)
+/** [cache] false keeps view-once media out of every cache and off screenshots; [onShown] fires once a page is visible. */
 @Composable
-fun MediaViewer(pages: List<MediaPage>, start: Int, mediaSources: (Boolean) -> MediaSource.Factory, onDismiss: () -> Unit, cache: Boolean = true, resolveVideo: suspend (Int) -> String = { pages[it].url }) {
+fun MediaViewer(
+    pages: List<MediaPage>,
+    start: Int,
+    mediaSources: (Boolean) -> MediaSource.Factory,
+    onDismiss: () -> Unit,
+    cache: Boolean = true,
+    onShown: () -> Unit = {},
+    resolveVideo: suspend (Int) -> String = { pages[it].url },
+) {
     val p = LocalPalette.current
-    Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    val secure = if (cache) SecureFlagPolicy.Inherit else SecureFlagPolicy.SecureOn
+    Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, securePolicy = secure)) {
         val pager = rememberPagerState(start) { pages.size }
         var zoomed by remember { mutableStateOf(false) }
         Box(Modifier.fillMaxSize().background(p.media)) {
             HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoomed, beyondViewportPageCount = 1) { i ->
                 val page = pages[i]
+                val label = if (pages.size > 1) "${if (page.video) "Video" else "Photo"} ${i + 1} of ${pages.size}" else null
                 if (page.video) {
-                    var url by remember { mutableStateOf<String?>(null) }
-                    LaunchedEffect(i) { url = runCatching { resolveVideo(i) }.getOrNull() }
-                    if (pager.currentPage == i) url?.let { u ->
-                        // Signed URLs change per request; the cache key is the path so a replay hits the cache.
-                        val player = rememberPlayer(u, mediaSources(cache)) { MediaItem.Builder().setUri(u).setCustomCacheKey(u.substringBefore('?')).build() }
-                        VideoView(player, Modifier.fillMaxSize().navigationBarsPadding())
-                    }
-                } else ZoomableImage(page.url, cache, onZoom = { zoomed = it })
+                    // Resolved only once settled: neighbours are not requested from the site.
+                    if (pager.settledPage == i) VideoPage(i, resolveVideo, mediaSources(cache), onShown)
+                } else ZoomableImage(page.url, cache, label, onShown, onZoom = { zoomed = it })
             }
             if (pages.size > 1) Text(
-                "${pager.currentPage + 1}/${pages.size}",
-                Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 14.dp),
+                "${pager.currentPage + 1} / ${pages.size}",
+                Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = Space.row),
                 color = p.onMedia, style = MaterialTheme.typography.labelLarge,
             )
-            IconAction(Icons.Rounded.Close, "Close", onDismiss, Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(4.dp), tint = p.onMedia)
+            IconAction(Icons.Rounded.Close, "Close", onDismiss, Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(Space.xs), tint = p.onMedia)
         }
     }
 }
 
 @Composable
-private fun ZoomableImage(url: String, cache: Boolean, onZoom: (Boolean) -> Unit) {
+private fun VideoPage(i: Int, resolve: suspend (Int) -> String, sources: MediaSource.Factory, onShown: () -> Unit) {
+    val p = LocalPalette.current
+    var url by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var attempt by remember { mutableIntStateOf(0) }
+    LaunchedEffect(i, attempt) {
+        error = null
+        url = try {
+            resolve(i)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e.friendly()
+            null
+        }
+    }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val u = url
+        when {
+            u != null -> {
+                // Cache key is the path; the signature changes per request.
+                val player = rememberPlayer(u, sources) { MediaItem.Builder().setUri(u).setCustomCacheKey(u.substringBefore('?')).build() }
+                DisposableEffect(player) {
+                    val l = object : Player.Listener {
+                        override fun onRenderedFirstFrame() = onShown()
+                    }
+                    player.addListener(l)
+                    onDispose { player.removeListener(l) }
+                }
+                VideoView(player, Modifier.fillMaxSize().navigationBarsPadding())
+            }
+            error != null -> Box(Modifier.background(p.surface3, CardShape)) { ErrorState(error!!, { attempt++ }) }
+            else -> Progress(color = p.onMedia)
+        }
+    }
+}
+
+@Composable
+private fun ZoomableImage(url: String, cache: Boolean, label: String?, onShown: () -> Unit, onZoom: (Boolean) -> Unit) {
+    val p = LocalPalette.current
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
-    val state = rememberTransformableState { zoom, pan, _ ->
+    var box by remember { mutableStateOf(IntSize.Zero) }
+    var state by remember { mutableIntStateOf(0) } // 0 loading, 1 shown, 2 failed
+    fun clamp(o: Offset): Offset {
+        val maxX = box.width * (scale - 1) / 2
+        val maxY = box.height * (scale - 1) / 2
+        return Offset(o.x.coerceIn(-maxX, maxX), o.y.coerceIn(-maxY, maxY))
+    }
+    val transform = rememberTransformableState { zoom, pan, _ ->
         scale = (scale * zoom).coerceIn(1f, 5f)
-        offset = if (scale == 1f) Offset.Zero else offset + pan
+        offset = if (scale == 1f) Offset.Zero else clamp(offset + pan)
         onZoom(scale > 1f)
     }
-    AsyncImage(
-        ImageRequest.Builder(LocalContext.current).data(url).apply {
-            if (!cache) diskCachePolicy(CachePolicy.DISABLED).memoryCachePolicy(CachePolicy.DISABLED)
-        }.build(),
-        null,
-        Modifier
-            .fillMaxSize()
-            .pointerInput(Unit) {
-                detectTapGestures(onDoubleTap = {
-                    scale = if (scale > 1f) 1f else 2.5f
-                    offset = Offset.Zero
-                    onZoom(scale > 1f)
-                })
-            }
-            .transformable(state, canPan = { scale > 1f })
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-                translationX = offset.x
-                translationY = offset.y
+    Box(Modifier.fillMaxSize().onSizeChanged { box = it }, contentAlignment = Alignment.Center) {
+        AsyncImage(
+            ImageRequest.Builder(LocalContext.current).data(url).size(Size.ORIGINAL).apply {
+                if (!cache) diskCachePolicy(CachePolicy.DISABLED).memoryCachePolicy(CachePolicy.DISABLED)
+            }.build(),
+            label ?: "Photo",
+            Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = {
+                        scale = if (scale > 1f) 1f else 2.5f
+                        offset = Offset.Zero
+                        onZoom(scale > 1f)
+                    })
+                }
+                .transformable(transform, canPan = { scale > 1f })
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = offset.x
+                    translationY = offset.y
+                },
+            contentScale = ContentScale.Fit,
+            onSuccess = {
+                state = 1
+                onShown()
             },
-        contentScale = ContentScale.Fit,
-    )
+            onError = { state = 2 },
+        )
+        when (state) {
+            0 -> Progress(color = p.onMedia)
+            2 -> Text("Failed", color = p.onMedia, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
 }

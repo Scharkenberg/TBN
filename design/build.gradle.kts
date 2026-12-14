@@ -3,21 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-android {
-    namespace = "tbn.design"
-    compileSdk {
-        version = release(37) {
-            minorApiLevel = 2
-        }
-    }
-    buildToolsVersion = "37.0.0"
-    defaultConfig { minSdk = 24 }
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_21
-        targetCompatibility = JavaVersion.VERSION_21
-    }
-    buildFeatures { compose = true }
-}
+android { namespace = "tbn.design" }
 
 dependencies {
     api(project(":core"))
@@ -30,10 +16,7 @@ dependencies {
     api(libs.media3.exoplayer)
     api(libs.media3.ui.compose)
     api(libs.lifecycle.runtime.compose)
+    api(libs.lifecycle.viewmodel.compose)
     api(libs.activity.compose)
     implementation(libs.core.ktx)
-}
-
-composeCompiler {
-    stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("compose_stability.conf"))
 }

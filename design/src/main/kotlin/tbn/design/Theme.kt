@@ -1,14 +1,17 @@
 package tbn.design
 
-import androidx.compose.ui.graphics.toArgb
 import android.app.Activity
 import android.content.Context
+import android.content.res.Configuration
+import android.graphics.drawable.ColorDrawable
+import android.hardware.display.DisplayManager
+import android.os.Build
 import android.provider.Settings
 import android.view.Display
-import android.view.WindowManager
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -16,13 +19,17 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -99,8 +106,8 @@ private val DarkSolarized = Palette(
     background = Color(0xFF002B36), surface1 = Color(0xFF073642), surface2 = Color(0xFF0B3D4A), surface3 = Color(0xFF114552),
     border = Color(0xFF235664), text = Color(0xFFEEE8D5), textSecondary = Color(0xFFADB9B9),
     accent = Color(0xFFEF6A65), onAccent = Color(0xFF002B36), accentSoft = Color(0xFF3B2A2C),
-    online = Color(0xFF859900), recent = Color(0xFFB58900), offline = Color(0xFF839496), error = Color(0xFFF47B76),
-    bubbleSelf = Color(0xFF1C4A55), bubbleOther = Color(0xFF073642), shadow = 1.dp,
+    online = Color(0xFF859900), recent = Color(0xFFB58900), offline = Color(0xFF839496), error = Color(0xFFFF8F8A),
+    bubbleSelf = Color(0xFF1C4A55), bubbleOther = Color(0xFF073642), shadow = 0.dp,
 )
 
 private val DarkColorful = Palette(
@@ -109,44 +116,58 @@ private val DarkColorful = Palette(
     border = Color(0xFF33333B), text = Color(0xFFF4F4F5), textSecondary = Color(0xFFA1A1AA),
     accent = Color(0xFFE11D48), onAccent = Color.White, accentSoft = Color(0xFF3A1621),
     online = Color(0xFF34D399), recent = Color(0xFFFBBF24), offline = Color(0xFF8B8B94), error = Color(0xFFF87171),
-    bubbleSelf = Color(0xFF3B1622), bubbleOther = Color(0xFF1D1D22), shadow = 1.dp,
+    bubbleSelf = Color(0xFF3B1622), bubbleOther = Color(0xFF1D1D22), shadow = 0.dp,
 )
 
 private val DarkAmoled = Palette(
     dark = true,
-    background = Color(0xFF000000), surface1 = Color(0xFF0A0A0B), surface2 = Color(0xFF111113), surface3 = Color(0xFF18181B),
-    border = Color(0xFF26262B), text = Color(0xFFFAFAFA), textSecondary = Color(0xFFA1A1AA),
+    background = Color(0xFF000000), surface1 = Color(0xFF000000), surface2 = Color(0xFF111113), surface3 = Color(0xFF18181B),
+    border = Color(0xFF303036), text = Color(0xFFFAFAFA), textSecondary = Color(0xFFA1A1AA),
     accent = Color(0xFFE11D48), onAccent = Color.White, accentSoft = Color(0xFF2A0D16),
     online = Color(0xFF34D399), recent = Color(0xFFFBBF24), offline = Color(0xFF8B8B94), error = Color(0xFFF87171),
     bubbleSelf = Color(0xFF2E0F19), bubbleOther = Color(0xFF111113), shadow = 0.dp,
 )
 
-private fun paletteFor(choice: ThemeChoice, systemDark: Boolean, oled: Boolean) = when (choice) {
-    ThemeChoice.System -> if (!systemDark) LightColorful else if (oled) DarkAmoled else DarkColorful
+private const val PREFS = "ui"
+private const val THEME = "theme"
+
+/** System follows the device, with the black palette on OLED panels. */
+private fun concrete(choice: ThemeChoice, systemDark: Boolean, oled: Boolean) = when (choice) {
+    ThemeChoice.System -> if (!systemDark) ThemeChoice.LightColorful else if (oled) ThemeChoice.DarkAmoled else ThemeChoice.DarkColorful
+    else -> choice
+}
+
+private fun palette(choice: ThemeChoice) = when (choice) {
+    ThemeChoice.System, ThemeChoice.LightColorful -> LightColorful
     ThemeChoice.LightPlain -> LightPlain
-    ThemeChoice.LightColorful -> LightColorful
     ThemeChoice.LightSolarized -> LightSolarized
     ThemeChoice.DarkSolarized -> DarkSolarized
     ThemeChoice.DarkColorful -> DarkColorful
     ThemeChoice.DarkAmoled -> DarkAmoled
 }
 
-/** The chosen theme's background, for the window before Compose draws its first frame. */
-fun windowBackground(context: Context): Int {
-    val choice = ThemeChoice.valueOf(context.getSharedPreferences("ui", Context.MODE_PRIVATE).getString("theme", ThemeChoice.System.name)!!)
-    val dark = (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
-    val oled = isOledPanel(context.getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY))
-    return paletteFor(choice, dark, oled).background.toArgb()
+/** Self-emissive panels report a near-zero minimum luminance, range (0, 0.01]. */
+fun isOledPanel(context: Context): Boolean {
+    val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+    val min = display.hdrCapabilities?.desiredMinLuminance ?: 0f
+    return min > 0f && min <= 0.01f
 }
 
-fun isOledPanel(display: Display): Boolean = (display.hdrCapabilities?.desiredMinLuminance ?: 0f) in 0.0001f..0.01f
+/** The concrete theme the window shows before Compose draws. */
+fun launchTheme(context: Context): ThemeChoice {
+    val choice = ThemeChoice.valueOf(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(THEME, ThemeChoice.System.name)!!)
+    val dark = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+    return concrete(choice, dark, isOledPanel(context))
+}
 
-private fun ColorScheme.with(p: Palette) = copy(
+fun windowBackground(context: Context): Int = palette(launchTheme(context)).background.toArgb()
+
+private fun ColorScheme.mapped(p: Palette) = copy(
     primary = p.accent, onPrimary = p.onAccent, secondary = p.accent, onSecondary = p.onAccent,
     primaryContainer = p.accentSoft, onPrimaryContainer = p.text,
     secondaryContainer = p.accentSoft, onSecondaryContainer = p.text,
     background = p.background, onBackground = p.text,
-    surface = p.surface1, onSurface = p.text, surfaceVariant = p.surface2, onSurfaceVariant = p.textSecondary,
+    surface = p.surface1, onSurface = p.text, surfaceVariant = p.surface2, onSurfaceVariant = p.textSecondary, surfaceTint = p.surface1,
     surfaceContainerLowest = p.background, surfaceContainerLow = p.surface1, surfaceContainer = p.surface2,
     surfaceContainerHigh = p.surface3, surfaceContainerHighest = p.surface3, surfaceBright = p.surface3, surfaceDim = p.background,
     outline = p.textSecondary, outlineVariant = p.border, error = p.error,
@@ -172,13 +193,13 @@ val TbnType = Typography(
 
 val LocalPalette = staticCompositionLocalOf { LightColorful }
 val LocalEffects = staticCompositionLocalOf { true }
-val LocalBottomInset = androidx.compose.runtime.compositionLocalOf { 0.dp }
-val LocalNavHidden = staticCompositionLocalOf<androidx.compose.runtime.MutableIntState> { error("no nav state") }
+val LocalBottomInset = compositionLocalOf { 0.dp }
+val LocalNavHidden = staticCompositionLocalOf<MutableIntState> { error("no nav state") }
 
 @Composable
 fun HideNav() {
     val hidden = LocalNavHidden.current
-    androidx.compose.runtime.DisposableEffect(Unit) {
+    DisposableEffect(Unit) {
         hidden.intValue++
         onDispose { hidden.intValue-- }
     }
@@ -192,73 +213,74 @@ private val TbnShapes = Shapes(
     extraLarge = RoundedCornerShape(Radius.lg),
 )
 
-class ThemeState(context: Context) {
-    private val prefs = context.getSharedPreferences("ui", Context.MODE_PRIVATE)
-    var choice by mutableStateOf(ThemeChoice.valueOf(prefs.getString("theme", ThemeChoice.System.name)!!))
+/** Look and layout preferences; every setter persists. */
+class UiPrefs(context: Context) {
+    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    var choice by mutableStateOf(ThemeChoice.valueOf(prefs.getString(THEME, ThemeChoice.System.name)!!))
         private set
     var effects by mutableStateOf(prefs.getBoolean("effects", true))
         private set
     var membersAsList by mutableStateOf(prefs.getBoolean("members_list", false))
         private set
-    var live by mutableStateOf(prefs.getBoolean("live", false))
-        private set
-    /** Mirrors the site's "daltonien" setting: presence colours become blue/orange. */
+    /** The site's "daltonien" setting: presence colours become blue/orange. */
     var colorblind by mutableStateOf(prefs.getBoolean("colorblind", false))
         private set
 
-    fun useColorblind(on: Boolean) {
-        colorblind = on
-        prefs.edit().putBoolean("colorblind", on).apply()
-    }
-
-    fun toggleLive(on: Boolean) {
-        live = on
-        prefs.edit().putBoolean("live", on).apply()
-    }
-
-    fun toggleMembersLayout() {
-        membersAsList = !membersAsList
-        prefs.edit().putBoolean("members_list", membersAsList).apply()
-    }
-
-    fun set(c: ThemeChoice) {
+    fun choose(c: ThemeChoice) {
         choice = c
-        prefs.edit().putString("theme", c.name).apply()
+        prefs.edit().putString(THEME, c.name).apply()
     }
 
-    fun toggleEffects(on: Boolean) {
+    @JvmName("saveEffects")
+    fun setEffects(on: Boolean) {
         effects = on
         prefs.edit().putBoolean("effects", on).apply()
     }
+
+    @JvmName("saveMembersAsList")
+    fun setMembersAsList(on: Boolean) {
+        membersAsList = on
+        prefs.edit().putBoolean("members_list", on).apply()
+    }
+
+    @JvmName("saveColorblind")
+    fun setColorblind(on: Boolean) {
+        colorblind = on
+        prefs.edit().putBoolean("colorblind", on).apply()
+    }
 }
 
-val LocalThemeState = staticCompositionLocalOf<ThemeState> { error("no theme state") }
+val LocalUiPrefs = staticCompositionLocalOf<UiPrefs> { error("no ui prefs") }
 
 @Composable
 fun TbnTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
-    val state = remember { ThemeState(context) }
+    val prefs = remember { UiPrefs(context) }
     val systemDark = isSystemInDarkTheme()
-    val oled = remember { isOledPanel(context.getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(android.view.Display.DEFAULT_DISPLAY)) }
+    val oled = remember { isOledPanel(context) }
     val animations = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f }
-    val base = paletteFor(state.choice, systemDark, oled)
-    val p = if (!state.colorblind) base else base.copy(
+    val base = palette(concrete(prefs.choice, systemDark, oled))
+    val p = if (!prefs.colorblind) base else base.copy(
         online = if (base.dark) Color(0xFF60A5FA) else Color(0xFF1D4ED8),
         recent = if (base.dark) Color(0xFFFB923C) else Color(0xFFC2410C),
     )
     val view = LocalView.current
     SideEffect {
-        (view.context as Activity).window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(p.background.toArgb()))
-        WindowCompat.getInsetsController((view.context as Activity).window, view).run {
+        val window = (view.context as Activity).window
+        window.setBackgroundDrawable(ColorDrawable(p.background.toArgb()))
+        // Below API 29 the edge-to-edge scrim follows the system night mode, not the app theme.
+        @Suppress("DEPRECATION")
+        if (Build.VERSION.SDK_INT < 29) window.navigationBarColor = p.background.toArgb()
+        WindowCompat.getInsetsController(window, view).run {
             isAppearanceLightStatusBars = !p.dark
             isAppearanceLightNavigationBars = !p.dark
         }
     }
-    CompositionLocalProvider(LocalPalette provides p, LocalThemeState provides state, LocalEffects provides (state.effects && animations)) {
+    CompositionLocalProvider(LocalPalette provides p, LocalUiPrefs provides prefs, LocalEffects provides (prefs.effects && animations)) {
         MaterialTheme(
-            colorScheme = (if (p.dark) darkColorScheme() else lightColorScheme()).with(p),
+            colorScheme = (if (p.dark) darkColorScheme() else lightColorScheme()).mapped(p),
             shapes = TbnShapes,
             typography = TbnType,
-        ) { CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides p.text, content = content) }
+        ) { CompositionLocalProvider(LocalContentColor provides p.text, content = content) }
     }
 }
