@@ -1,5 +1,7 @@
 package tbn.feature.chat
 
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import tbn.design.Space
 import tbn.design.Radius
 import tbn.design.TbnDialog
@@ -238,6 +240,7 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
     val p = LocalPalette.current
     var query by rememberSaveable { mutableStateOf("") }
     var unreadOnly by rememberSaveable { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
     var menuFor by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().glass().padding(horizontal = Space.lg, vertical = Space.md)) {
@@ -261,7 +264,7 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .combinedClickable(onClick = { onOpen(c.uid) }, onLongClick = { menuFor = c.uid })
+                                    .combinedClickable(onClick = { onOpen(c.uid) }, onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menuFor = c.uid })
                                     .padding(horizontal = 14.dp, vertical = 7.dp)
                                     .clearAndSetSemantics {
                                         contentDescription = listOf(
@@ -370,6 +373,7 @@ private fun ThreadScreen(
     var expiring by rememberSaveable { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
     var threadMenu by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
     var confirm by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     fun act(done: String, after: () -> Unit = {}, block: suspend () -> Unit) = scope.launch {
@@ -463,7 +467,7 @@ private fun ThreadScreen(
                     is ChatRow.Msg -> Bubble(
                         r, context, Modifier.listItem(this),
                         onOpen = { open(r.m) },
-                        onMenu = { menu = r.m.postId },
+                        onMenu = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menu = r.m.postId },
                         menuOpen = menu == r.m.postId,
                         onDismissMenu = { menu = null },
                         onReply = { replyTo = r.m; menu = null },
@@ -510,6 +514,7 @@ private fun ThreadScreen(
                     androidx.compose.animation.AnimatedVisibility(visible = text.isNotBlank(), enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
                         Box(
                             Modifier.size(36.dp).clip(CircleShape).background(p.accent).clickable(onClickLabel = "Send") {
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                 vm.send(text.trim(), replyTo)
                                 onText("")
                                 replyTo = null

@@ -340,3 +340,13 @@ fun ErrorState(message: String, onRetry: (() -> Unit)?, modifier: Modifier = Mod
         )
     }
 }
+
+/** Empty list or screen: one muted icon and one short line, centred, the same everywhere. */
+@Composable
+fun EmptyState(icon: ImageVector, text: String, modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    androidx.compose.foundation.layout.Column(modifier.padding(Space.xxl), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icon, null, Modifier.size(40.dp), tint = p.textSecondary.copy(alpha = 0.6f))
+        Text(text, Modifier.padding(top = Space.md), style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
+    }
+}

@@ -49,7 +49,7 @@ import tbn.design.TopBar
 import tbn.design.layer
 
 @Composable
-fun FormScreen(title: String, load: suspend () -> List<Field>, save: suspend (Map<String, String>) -> Unit, onBack: () -> Unit) {
+fun FormScreen(title: String, load: suspend () -> List<Field>, save: suspend (Map<String, String>) -> Unit, onValues: (Map<String, String>) -> Unit = {}, onBack: () -> Unit) {
     HideNav()
     val p = LocalPalette.current
     var fields by remember { mutableStateOf<List<Field>?>(null) }
@@ -62,6 +62,7 @@ fun FormScreen(title: String, load: suspend () -> List<Field>, save: suspend (Ma
             val f = load()
             f.forEach { values[it.name] = it.value }
             fields = f
+            onValues(values.toMap())
         } catch (e: Exception) {
             status = e.friendly()
         }
@@ -78,6 +79,7 @@ fun FormScreen(title: String, load: suspend () -> List<Field>, save: suspend (Ma
                 scope.launch {
                     status = try {
                         save(values.filterKeys { !it.endsWith("#confirm") })
+                        onValues(values.toMap())
                         "Saved"
                     } catch (e: Exception) {
                         e.friendly()

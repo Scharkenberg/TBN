@@ -1,5 +1,7 @@
 package tbn.feature.videos
 
+import tbn.design.EmptyState
+import androidx.compose.material.icons.rounded.VideoLibrary
 import tbn.design.Space
 import tbn.design.Radius
 import tbn.design.Progress
@@ -202,7 +204,7 @@ fun VideosScreen(videos: Videos, mediaSourceFactory: MediaSource.Factory, onOpen
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 items.isEmpty() && error != null -> ErrorState(error!!, { vm.search(filter) }, Modifier.align(Alignment.Center))
-                items.isEmpty() && !searching -> Text("No videos", Modifier.align(Alignment.Center), color = p.textSecondary)
+                items.isEmpty() && !searching -> EmptyState(Icons.Rounded.VideoLibrary, "No videos", Modifier.align(Alignment.Center))
                 items.isEmpty() -> Progress(Modifier.align(Alignment.Center).size(28.dp), strokeWidth = 2.5.dp)
                 else -> LazyVerticalGrid(
                     GridCells.Fixed(if (landscape) 6 else 3),

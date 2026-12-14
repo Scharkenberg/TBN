@@ -1,5 +1,7 @@
 package tbn.feature.members
 
+import tbn.design.EmptyState
+import androidx.compose.material.icons.rounded.PersonSearch
 import tbn.design.Radius
 import tbn.design.TbnSheet
 import tbn.design.TbnRangeSlider
@@ -223,7 +225,7 @@ fun MembersScreen(members: Members, onOpen: (String) -> Unit, onMessage: (String
             when {
                 s.error != null && s.items.isEmpty() -> ErrorState(s.error!!, vm::refresh, Modifier.align(Alignment.Center))
                 s.items.isEmpty() && s.loading -> Progress(Modifier.align(Alignment.Center).size(28.dp), strokeWidth = 2.5.dp)
-                s.items.isEmpty() -> Text("Nobody matches", Modifier.align(Alignment.Center), color = LocalPalette.current.textSecondary)
+                s.items.isEmpty() -> EmptyState(Icons.Rounded.PersonSearch, "Nobody matches these filters", Modifier.align(Alignment.Center))
                 else -> LazyVerticalGrid(
                     GridCells.Fixed(columns),
                     state = grid,

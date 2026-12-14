@@ -203,6 +203,14 @@ class ThemeState(context: Context) {
         private set
     var live by mutableStateOf(prefs.getBoolean("live", false))
         private set
+    /** Mirrors the site's "daltonien" setting: presence colours become blue/orange. */
+    var colorblind by mutableStateOf(prefs.getBoolean("colorblind", false))
+        private set
+
+    fun useColorblind(on: Boolean) {
+        colorblind = on
+        prefs.edit().putBoolean("colorblind", on).apply()
+    }
 
     fun toggleLive(on: Boolean) {
         live = on
@@ -234,7 +242,11 @@ fun TbnTheme(content: @Composable () -> Unit) {
     val systemDark = isSystemInDarkTheme()
     val oled = remember { isOledPanel(context.getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(android.view.Display.DEFAULT_DISPLAY)) }
     val animations = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f }
-    val p = paletteFor(state.choice, systemDark, oled)
+    val base = paletteFor(state.choice, systemDark, oled)
+    val p = if (!state.colorblind) base else base.copy(
+        online = if (base.dark) Color(0xFF60A5FA) else Color(0xFF1D4ED8),
+        recent = if (base.dark) Color(0xFFFB923C) else Color(0xFFC2410C),
+    )
     val view = LocalView.current
     SideEffect {
         (view.context as Activity).window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(p.background.toArgb()))

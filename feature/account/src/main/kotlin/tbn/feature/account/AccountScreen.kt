@@ -186,7 +186,7 @@ fun AccountScreen(account: Account, albums: Albums, storage: Storage, onMyProfil
     Pushed(page, { page = null }) { pg ->
         when (pg) {
             Page.Edit -> FormScreen("Edit profile", account::profileForm, account::saveProfile) { page = null }
-            Page.Settings -> FormScreen("Site settings", account::settingsForm, account::saveSettings) { page = null }
+            Page.Settings -> FormScreen("Site settings", account::settingsForm, account::saveSettings, { v -> v["daltonien"]?.let { theme.useColorblind(it == "1") } }) { page = null }
             Page.Albums -> AlbumsScreen(albums) { page = null }
             Page.Location -> LocationScreen(account) { page = null }
             Page.Theme -> ThemeScreen { page = null }
