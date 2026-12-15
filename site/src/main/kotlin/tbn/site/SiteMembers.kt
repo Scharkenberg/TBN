@@ -1,10 +1,12 @@
 package tbn.site
 
 import java.io.File
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import org.jsoup.Jsoup
@@ -26,6 +28,10 @@ class SiteMembers(private val s: Session, private val cache: File) : Members {
     @Volatile
     private var last: Pair<MemberFilter, SearchResult>? = null
 
+    /** Completed by the first finished search: [center] waits for it rather than searching on its own. */
+    @Volatile
+    private var searched = CompletableDeferred<Unit>()
+
     override suspend fun cached(): List<Member> = withContext(Dispatchers.IO) {
         if (!cache.exists()) emptyList() else Jsoup.parseBodyFragment(cache.readText()).select(".u_card[data-user-uid]").map(::parseMember)
     }
@@ -33,6 +39,7 @@ class SiteMembers(private val s: Session, private val cache: File) : Members {
     override suspend fun search(filter: MemberFilter): List<List<String>> {
         val result = query(filter)
         last = filter to result
+        searched.complete(Unit)
         return if (result.split < 0) listOf(result.uids) else listOf(result.uids.take(result.split), result.uids.drop(result.split))
     }
 
@@ -73,14 +80,19 @@ class SiteMembers(private val s: Session, private val cache: File) : Members {
 
     override suspend fun photos(uid: String): List<Photo> = memberPhotos(s, uid)
 
-    /** Own location from the last search; one default search (not kept) when that has none. */
+    /**
+     * Own location from the last search. At start it waits for the members list's first search: a search of its own at the
+     * same time would race it. One default search (not kept) only when none comes.
+     */
     suspend fun center(): Pair<Double, Double>? {
+        withTimeoutOrNull(15_000) { searched.await() }
         val r = last?.second?.takeIf { it.lat != null } ?: query(MemberFilter())
         return (r.lat ?: return null) to (r.lng ?: return null)
     }
 
     fun reset() {
         last = null
+        searched = CompletableDeferred()
         cache.delete()
     }
 }

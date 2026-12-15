@@ -50,8 +50,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.exoplayer.source.MediaSource
 import coil3.compose.AsyncImage
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -76,19 +74,16 @@ class MembersViewModel(private val members: Members, private val stored: UiPrefs
 
     /**
      * One rule for every mode: nearest first, then the members without a known position in the site's order. Active keeps
-     * its two groups (online now, then earlier today), each nearest first; New stays newest first. The positions load
-     * alongside the search, so ordering costs no extra wait.
+     * its two groups (online now, then earlier today), each nearest first; New stays newest first. The positions come after
+     * the search, which gives them the own location (cached for the session after the first time).
      */
-    private suspend fun ranked(f: MemberFilter): List<String> = coroutineScope {
-        val refresh = freshPositions.also { freshPositions = false }
-        val positions = async {
-            var d = distances.value
-            attempt({}) { d = distanceSource(refresh) }
-            d
-        }
+    private suspend fun ranked(f: MemberFilter): List<String> {
         val groups = members.search(f)
-        val far = positions.await().also { distances.value = it }
-        if (f.mode == MemberMode.New) groups.flatten() else groups.flatMap { g -> g.sortedBy { far[it] ?: Double.MAX_VALUE } }
+        val refresh = freshPositions.also { freshPositions = false }
+        var far = distances.value
+        attempt({}) { far = distanceSource(refresh) }
+        distances.value = far
+        return if (f.mode == MemberMode.New) groups.flatten() else groups.flatMap { g -> g.sortedBy { far[it] ?: Double.MAX_VALUE } }
     }
 
     // Online means online now; Active adds members active earlier today. Cards decide, as the site's lists can lag.
@@ -105,7 +100,8 @@ class MembersViewModel(private val members: Members, private val stored: UiPrefs
 
     init {
         viewModelScope.launch {
-            val cached = members.cached()
+            // The cache holds the default search's first page: shown only when that is the search being made.
+            val cached = if (filter.value == MemberFilter()) members.cached() else emptyList()
             if (cached.isNotEmpty()) pager.items.compareAndSet(null, cached)
         }
         pager.refresh()
@@ -242,7 +238,8 @@ fun MembersScreen(
                 DetailsOverlay(opened, { opened = null }) { m ->
                     MemberDetails(
                         m, far[m.uid]?.let(::distanceLabel), photos[m.uid].orEmpty(), thumb, videoUrl, mediaSources(true),
-                        { open?.invoke(m.uid) }, { word -> apply(filter.copy(keyword = word)) }, { onMessage(m.uid) },
+                        // Every action closes the card first: left open under a profile or another tab, it would take the next back.
+                        { opened = null; open?.invoke(m.uid) }, { word -> opened = null; apply(filter.copy(keyword = word)) }, { opened = null; onMessage(m.uid) },
                     )
                 }
             }

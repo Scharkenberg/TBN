@@ -59,6 +59,7 @@ import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.AttributionDialogManager
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression.color
@@ -289,7 +290,8 @@ private fun MapContent(
     val place by rememberUpdatedState(canPlace)
     var placing by remember { mutableStateOf<LatLng?>(null) }
     var placed by remember { mutableStateOf<String?>(null) }
-    val mapView = remember { MapView(context).apply { onCreate(null) } }
+    // A TextureView, not a SurfaceView: the card's scrim and morph fade over the map, and a separate surface flickers under them.
+    val mapView = remember { MapView(context, MapLibreMapOptions.createFromAttributes(context).textureMode(true)).apply { onCreate(null) } }
     var source by remember { mutableStateOf<GeoJsonSource?>(null) }
     var mapStyle by remember { mutableStateOf<Style?>(null) }
     // Access-ordered: an LRU of the avatar images the style holds.
@@ -340,6 +342,8 @@ private fun MapContent(
         }
     }
 
+    // The map stays composed under other tabs: a card left open there would take their back gestures.
+    LaunchedEffect(visible) { if (!visible) vm.select(null) }
     LaunchedEffect(vm) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.loadCenter() } }
 
     // The map stays composed while its tab is hidden (camera, style and sources survive); it renders only while shown and started.
@@ -504,7 +508,11 @@ private fun MapContent(
             val u = users.firstOrNull { it.uid == m.uid }
             val c = center
             val far = if (u != null && c != null) distanceLabel(distanceKm(c.first, c.second, u.lat, u.lng)) else null
-            MemberDetails(m, far, cardPhotos, thumb, card.videoUrl, card.mediaSources(true), { onOpen(m.uid) }, card.onHashtag, { card.onMessage(m.uid) })
+            // Every action closes the card first: left open under a profile or another tab, it would take the next back.
+            MemberDetails(
+                m, far, cardPhotos, thumb, card.videoUrl, card.mediaSources(true),
+                { vm.select(null); onOpen(m.uid) }, { vm.select(null); card.onHashtag(it) }, { vm.select(null); card.onMessage(m.uid) },
+            )
         }
         placing?.let { pos ->
             TbnDialog("Set your location here?", { placing = null }, confirm = "Set", onConfirm = {

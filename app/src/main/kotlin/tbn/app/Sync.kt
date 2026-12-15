@@ -57,7 +57,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import tbn.core.Event
-import tbn.design.hhmm
 import tbn.design.launchAccent
 import tbn.design.NotificationTag
 import tbn.feature.chat.ChatDb
@@ -250,9 +249,10 @@ private fun base(context: Context, channel: String, kind: String, time: Long?, c
     return NotificationCompat.Builder(context, channel)
         .setSmallIcon(R.drawable.ic_notification)
         .setColor(accent)
-        // System time would follow the 12/24 h setting.
-        .setShowWhen(false)
-        .apply { if (time != null) setSubText(if (count > 1) "${hhmm(time)} · $count new" else hhmm(time)) }
+        // The system's own timestamp in the header: shown in every layout (a conversation drops the subtext), relative
+        // when recent, with the date when older, in the device's 12/24 h format.
+        .apply { if (time != null && time > 0) setWhen(time).setShowWhen(true) else setShowWhen(false) }
+        .apply { if (count > 1) setSubText("$count new") }
         .setAutoCancel(true)
         // Discreet mode, or a notification put back after an update: no sound, no vibration.
         .setSilent(quiet || app.uiPrefs.discreet.on)

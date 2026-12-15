@@ -7,16 +7,17 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
-import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
-import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.CancellationException
 
 val MotionEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
@@ -35,7 +36,8 @@ fun <T : Any> Pushed(value: T?, onBack: () -> Unit, fullWidth: Boolean = false, 
     val last = remember { arrayOfNulls<Any>(1) }
     if (value != null) last[0] = value
     var progress by remember { mutableFloatStateOf(0f) }
-    PredictiveBackHandler(enabled = value != null) { events ->
+    // Registered anew with each page, so it comes before back handlers left enabled by the screens underneath.
+    key(value) { PredictiveBackHandler(enabled = value != null) { events ->
         try {
             events.collect { progress = it.progress }
             // The gesture already moved the page; whatever shows next starts from rest, not from where the finger left off.
@@ -45,7 +47,7 @@ fun <T : Any> Pushed(value: T?, onBack: () -> Unit, fullWidth: Boolean = false, 
             progress = 0f
             throw e
         }
-    }
+    } }
     AnimatedVisibility(
         value != null,
         enter = if (effects) slideInHorizontally(motion()) { it / 4 } + fadeIn(motion()) else EnterTransition.None,
