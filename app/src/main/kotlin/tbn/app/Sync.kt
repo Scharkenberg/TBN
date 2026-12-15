@@ -293,10 +293,9 @@ private suspend fun showMessage(context: Context, c: ConversationEntity, count: 
     // on the notification only when it shows that many messages, so the system's count never promises more than it holds.
     val cached = ChatDb.get(context).dao().messages(c.uid, count).first().takeWhile { it.senderUid == c.userUid }
     val shown = if (count > 1 && cached.size == count && cached.first().date >= c.lastDate - 60_000) cached.asReversed() else emptyList()
-    val style = NotificationCompat.MessagingStyle(Person.Builder().setName("You").build()).apply {
-        if (shown.isEmpty()) addMessage(c.preview, c.lastDate, sender)
-        else shown.forEach { m -> addMessage(m.notificationText(), m.date, sender) }
-    }
+    val style = NotificationCompat.MessagingStyle(Person.Builder().setName("You").build())
+    if (shown.isEmpty()) style.addMessage(c.preview, c.lastDate, sender)
+    else shown.forEach { m -> style.addMessage(m.notificationText(), m.date, sender) }
     val n = base(context, if (c.flash) CH_FLASHES else CH_MESSAGES, kind, c.lastDate, count, quiet)
         .setStyle(style)
         .apply { if (shown.isNotEmpty()) setNumber(count) }
