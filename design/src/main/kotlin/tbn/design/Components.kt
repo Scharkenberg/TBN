@@ -362,6 +362,41 @@ fun CompactField(
         decorator = decorator,
     )
 }
+/**
+ * The one control button for actions beside fields and chips, on bars and over the map: a circle with the chips' fill and
+ * hairline rim; [active] takes the selected chip's accent tint. [small] for minor ones (the map's credits).
+ */
+@Composable
+fun ControlButton(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, active: Boolean = false, small: Boolean = false) {
+    val p = LocalPalette.current
+    val interaction = remember { MutableInteractionSource() }
+    val size = if (small) 28.dp else 36.dp
+    Box(
+        modifier
+            .minimumInteractiveComponentSize()
+            .pressScale(interaction)
+            .size(size)
+            .clip(CircleShape)
+            .background(animateColorAsState(if (active) p.accentSoft else p.surface3, motion(), label = "control").value)
+            .border(Hairline, animateColorAsState(if (active) p.accent.copy(alpha = 0.5f) else p.border, motion(), label = "controlRim").value, CircleShape)
+            .clickable(interaction, ripple(), role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, Modifier.size(if (small) 16.dp else IconSize.md), tint = if (active) p.accent else p.text) }
+}
+
+/** A chip over a photo: the media scrim and text, with a faint rim, so it reads on any picture. */
+@Composable
+fun MediaChip(text: String, modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    Text(
+        text,
+        modifier.background(p.scrim, RoundedCornerShape(Radius.xs)).border(Hairline, p.onMedia.copy(alpha = 0.35f), RoundedCornerShape(Radius.xs))
+            .padding(horizontal = Space.xs),
+        style = MaterialTheme.typography.labelSmall, color = p.onMedia, maxLines = 1,
+    )
+}
+
 /** Multi-choice chip. */
 @Composable
 fun Pill(selected: Boolean, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {

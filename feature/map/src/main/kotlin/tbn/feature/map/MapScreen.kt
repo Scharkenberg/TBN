@@ -8,43 +8,43 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
+import android.view.View
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.imageLoader
+import coil3.request.allowHardware
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
-import coil3.request.allowHardware
 import coil3.toBitmap
-import android.view.View
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -53,6 +53,7 @@ import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.maps.AttributionDialogManager
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
@@ -94,6 +95,8 @@ import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point
+import tbn.core.distanceKm
+import tbn.core.distanceLabel
 import tbn.core.MapUser
 import tbn.core.Member
 import tbn.core.MemberFilter
@@ -291,9 +294,6 @@ private fun MapContent(
     val currentPalette by rememberUpdatedState(palette)
     val photoPx = with(density) { 30.dp.roundToPx() }
     val slop = with(density) { 12.dp.toPx() }
-    val bottom = with(density) { (LocalBottomInset.current + Space.sm).roundToPx() }
-    val edge = with(density) { Space.md.roundToPx() }
-    val attribution = with(density) { 96.dp.roundToPx() }
 
     /** One avatar into the style: 8 at a time, kept in the LRU, skipped when present or already loading. */
     fun loadAvatar(u: MapUser) {
@@ -355,8 +355,8 @@ private fun MapContent(
         val c = center ?: FRANCE
         mapView.getMapAsync { map ->
             map.setMinZoomPreference(5.0)
-            map.uiSettings.setLogoMargins(edge, 0, 0, bottom)
-            map.uiSettings.setAttributionMargins(edge + attribution, 0, 0, bottom)
+            map.uiSettings.isLogoEnabled = false
+            map.uiSettings.isAttributionEnabled = false
             map.cameraPosition = CameraPosition.Builder().target(LatLng(c.first, c.second)).zoom(startZoom(center)).build()
             mapRef = map
             map.addOnCameraIdleListener {
@@ -447,23 +447,28 @@ private fun MapContent(
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                     MemberMode.entries.forEach { mode -> Pill(filter.mode == mode, mode.label, { onFilter(filter.copy(mode = mode)) }) }
                 }
-                IconAction(Icons.Rounded.Tune, "Filters", onFilters, Modifier.bar(CircleShape, hairlineBottom = false), tint = if (filter.narrowed) palette.accent else palette.text)
+                ControlButton(Icons.Rounded.Tune, if (filter.narrowed) "Filters, narrowed" else "Filters", onFilters, Modifier.padding(start = Space.xs), active = filter.narrowed)
             }
             Notice(error, error = true)
             Notice(placed) { placed = null }
             if (loaded && center == null) Text(
                 if (canPlace) "Long press the map to set your location" else "Set your location",
-                Modifier.bar(CardShape, hairlineBottom = false).padding(horizontal = 10.dp, vertical = Space.sm),
+                Modifier.background(palette.surface3, CardShape).border(Hairline, palette.border, CardShape).padding(horizontal = 10.dp, vertical = Space.sm),
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-        IconAction(
+        val lift = Space.md + LocalBottomInset.current + if (selected != null) 96.dp else 0.dp
+        ControlButton(
             Icons.Rounded.MyLocation, "My location", {
                 val me = users.firstOrNull { it.icon == "selfIcon" }?.let { LatLng(it.lat, it.lng) } ?: center?.let { LatLng(it.first, it.second) }
                 if (me != null) mapView.getMapAsync { it.animateCamera(CameraUpdateFactory.newLatLngZoom(me, 14.0)) }
             },
-            Modifier.align(Alignment.BottomEnd).padding(end = Space.md, bottom = Space.md + LocalBottomInset.current + if (selected != null) 96.dp else 0.dp)
-                .bar(CircleShape, hairlineBottom = false),
+            Modifier.align(Alignment.BottomEnd).padding(end = Space.md, bottom = lift),
+        )
+        // The map data's credits, in place of MapLibre's logo and its larger "i": the same dialog, behind a small control.
+        ControlButton(
+            Icons.Rounded.Info, "Map credits", { mapRef?.let { AttributionDialogManager(context, it).onClick(mapView) } },
+            Modifier.align(Alignment.BottomStart).padding(start = Space.md, bottom = lift), small = true,
         )
         AnimatedVisibility(
             selected != null, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalBottomInset.current),
@@ -471,7 +476,10 @@ private fun MapContent(
             exit = slideOutVertically { it } + fadeOut(),
         ) {
             val m = selected ?: return@AnimatedVisibility
-            SelectedCard(m, { onOpen(m.uid) }) { vm.select(null) }
+            // The distance from the own position, as on the members' cards.
+            val u = users.firstOrNull { it.uid == m.uid }
+            val far = if (u != null && center != null) distanceLabel(distanceKm(center!!.first, center!!.second, u.lat, u.lng)) else null
+            SelectedCard(m, far, { onOpen(m.uid) }) { vm.select(null) }
         }
         placing?.let { pos ->
             TbnDialog("Set your location here?", { placing = null }, confirm = "Set", onConfirm = {
@@ -483,7 +491,7 @@ private fun MapContent(
 }
 
 @Composable
-private fun SelectedCard(m: Member, onOpen: () -> Unit, onClose: () -> Unit) {
+private fun SelectedCard(m: Member, distance: String?, onOpen: () -> Unit, onClose: () -> Unit) {
     val p = LocalPalette.current
     Row(
         Modifier
@@ -496,7 +504,10 @@ private fun SelectedCard(m: Member, onOpen: () -> Unit, onClose: () -> Unit) {
     ) {
         Avatar(m.avatar, m.presence, 52.dp)
         Column(Modifier.weight(1f).padding(start = 10.dp).clearAndSetSemantics { contentDescription = m.description() }) {
-            NameAge(m.name, m.age, uid = m.uid)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                NameAge(m.name, m.age, Modifier.weight(1f, false), uid = m.uid)
+                if (distance != null) Chip(distance, Modifier.padding(start = Space.xs), compact = true)
+            }
             Text(listOf(m.city, m.lastSeen).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 1)
             Text(listOf(m.pumping, m.mobility).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.labelMedium, maxLines = 1)
         }

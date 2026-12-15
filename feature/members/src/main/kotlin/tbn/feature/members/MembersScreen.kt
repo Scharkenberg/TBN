@@ -76,7 +76,14 @@ import tbn.core.stored
 import tbn.design.*
 
 /** [stored] keeps the filter (not the keyword) over restarts; the map follows the same filter. */
-class MembersViewModel(private val members: Members, private val stored: UiPrefs.Text) : ViewModel() {
+class MembersViewModel(private val members: Members, private val stored: UiPrefs.Text, private val distanceSource: suspend (Boolean) -> Map<String, String>) : ViewModel() {
+    /** Distance labels by uid; empty until known. */
+    val distances = MutableStateFlow<Map<String, String>>(emptyMap())
+
+    /** [refresh] fetches the positions again (a pull to refresh); otherwise the session's are used. */
+    fun loadDistances(refresh: Boolean = false) {
+        viewModelScope.launch { attempt({}) { distances.value = distanceSource(refresh) } }
+    }
     val filter = MutableStateFlow(memberFilterOf(stored.value))
     // Online means online now; Active adds members active earlier today. Cards decide, as the site's lists can lag.
     val pager = Pager(viewModelScope, 40, Member::uid, { members.search(filter.value) }, { uids ->
@@ -97,14 +104,17 @@ class MembersViewModel(private val members: Members, private val stored: UiPrefs
             if (cached.isNotEmpty()) pager.items.compareAndSet(null, cached)
         }
         pager.refresh()
+        loadDistances()
     }
 
     fun apply(f: MemberFilter) {
         if (f == filter.value) return
         filter.value = f
         stored.set(f.stored())
+        loadDistances()
         pager.items.value = null
         pager.refresh()
+        loadDistances()
     }
 
     fun loadPhotos(uid: String) {
@@ -127,6 +137,7 @@ class MembersViewModel(private val members: Members, private val stored: UiPrefs
 @Composable
 fun MembersScreen(
     members: Members,
+    distances: suspend (Boolean) -> Map<String, String>,
     videoUrl: suspend (Photo) -> String,
     mediaSources: (Boolean) -> MediaSource.Factory,
     onMessage: (String) -> Unit,
@@ -135,7 +146,8 @@ fun MembersScreen(
     onVisits: () -> Unit,
 ) {
     val stored = LocalUiPrefs.current.memberFilter
-    val vm = viewModel { MembersViewModel(members, stored) }
+    val vm = viewModel { MembersViewModel(members, stored, distances) }
+    val far by vm.distances.collectAsStateWithLifecycle()
     val items by vm.pager.items.collectAsStateWithLifecycle()
     val loading by vm.pager.loading.collectAsStateWithLifecycle()
     val error by vm.pager.error.collectAsStateWithLifecycle()
@@ -194,6 +206,7 @@ fun MembersScreen(
         PullToRefreshBox(pulled && loading && !l.isNullOrEmpty(), {
             pulled = true
             vm.pager.refresh()
+            vm.loadDistances(refresh = true)
         }, Modifier.fillMaxSize()) {
             when {
                 l == null && e != null -> ErrorState(e, vm.pager::retry, Modifier.align(Alignment.Center))
@@ -212,14 +225,14 @@ fun MembersScreen(
                             opened = if (opened?.first?.uid == m.uid) null else (m to at).also { vm.loadPhotos(m.uid) }
                         }
                         val isOpen = opened?.first?.uid == m.uid
-                        Box(Modifier.animateItem()) { if (asList) MemberRow(m, isOpen, toggle) else MemberTile(m, isOpen, toggle) }
+                        Box(Modifier.animateItem()) { if (asList) MemberRow(m, far[m.uid], isOpen, toggle) else MemberTile(m, far[m.uid], isOpen, toggle) }
                     }
                 }
             }
             // Over the grid, which never moves: the card morphs out of the tapped tile and back into it.
             DetailsOverlay(opened, { opened = null }) { m ->
                 Details(
-                    m, photos[m.uid].orEmpty(), videoUrl, mediaSources(true),
+                    m, far[m.uid], photos[m.uid].orEmpty(), videoUrl, mediaSources(true),
                     { open?.invoke(m.uid) }, { word -> apply(filter.copy(keyword = word)) }, { onMessage(m.uid) },
                 )
             }
@@ -246,13 +259,10 @@ private fun Header(filter: MemberFilter, onApply: (MemberFilter) -> Unit, visits
                 onAction = { onApply(filter.copy(keyword = keyword.trim())) },
                 onClear = { onApply(filter.copy(keyword = "")) },
             )
-            Box {
-                IconAction(Icons.Rounded.Tune, "Filters", onFilters, tint = if (filter.narrowed) p.accent else p.text)
-                if (filter.narrowed) Box(Modifier.align(Alignment.TopEnd).offset((-8).dp, 8.dp).size(7.dp).background(p.accent, CircleShape))
-            }
+            ControlButton(Icons.Rounded.Tune, if (filter.narrowed) "Filters, narrowed" else "Filters", onFilters, Modifier.padding(start = Space.xs), active = filter.narrowed)
             // Visits, counted like the chats: the site updates them as they happen.
             Box {
-                IconAction(Icons.Rounded.Visibility, if (visits > 0) "Visits, $visits new" else "Visits", onVisits)
+                ControlButton(Icons.Rounded.Visibility, if (visits > 0) "Visits, $visits new" else "Visits", onVisits)
                 CountBadge(visits, Modifier.align(Alignment.TopEnd))
             }
         }
@@ -278,7 +288,7 @@ private fun Badge(m: Member, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun MemberTile(m: Member, open: Boolean, onClick: (Rect) -> Unit) {
+private fun MemberTile(m: Member, distance: String?, open: Boolean, onClick: (Rect) -> Unit) {
     val p = LocalPalette.current
     val interaction = remember { MutableInteractionSource() }
     val scrim = p.media
@@ -319,7 +329,10 @@ private fun MemberTile(m: Member, open: Boolean, onClick: (Rect) -> Unit) {
             Spacer(Modifier.width(Space.xs))
             Text(m.age, style = MaterialTheme.typography.labelMedium, color = p.onMedia.copy(alpha = 0.75f))
         }
-        Badge(m, Modifier.align(Alignment.TopStart).padding(Space.xs))
+        Column(Modifier.align(Alignment.TopStart).padding(Space.xs), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Badge(m)
+            if (distance != null) MediaChip(distance)
+        }
         Marks(m, Modifier.align(Alignment.TopEnd).padding(Space.xs))
         // The opened tile stays put and takes an accent rim while its card is up.
         val rim by animateFloatAsState(if (open) 1f else 0f, motion(), label = "rim")
@@ -338,7 +351,7 @@ private fun Marks(m: Member, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun MemberRow(m: Member, open: Boolean, onClick: (Rect) -> Unit) {
+private fun MemberRow(m: Member, distance: String?, open: Boolean, onClick: (Rect) -> Unit) {
     val p = LocalPalette.current
     val at = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val tint by animateColorAsState(if (open) p.accentSoft else p.accentSoft.copy(alpha = 0f), motion(), label = "row")
@@ -371,7 +384,10 @@ private fun MemberRow(m: Member, open: Boolean, onClick: (Rect) -> Unit) {
                     color = if (m.presence == Presence.Online) p.online else p.textSecondary, maxLines = 1,
                 )
             }
-            Text(listOf(m.city, m.pumping, m.mobility).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (distance != null) Chip(distance, Modifier.padding(end = Space.xs), compact = true)
+                Text(listOf(m.city, m.pumping, m.mobility).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             if (m.presentation.isNotEmpty()) Text(m.presentation, style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -403,6 +419,8 @@ private fun DetailsOverlay(opened: Pair<Member, Rect>?, onDismiss: () -> Unit, c
     val frame = remember { floatArrayOf(0f, 0f, 1f, 1f) }
     val from = remember { floatArrayOf(0f, 0f, 1f, 1f) }
     val margin = with(LocalDensity.current) { Space.md.toPx() }
+    // The nav bar floats over the bottom of this area: the card stays above it.
+    val navBar = with(LocalDensity.current) { LocalBottomInset.current.toPx() }
     Box(
         Modifier
             .fillMaxSize()
@@ -431,13 +449,19 @@ private fun DetailsOverlay(opened: Pair<Member, Rect>?, onDismiss: () -> Unit, c
         }
     }) { measurables, constraints ->
         val width = (constraints.maxWidth - 2 * margin).toInt().coerceAtMost(ReadableWidth.roundToPx())
-        val card = measurables.first().measure(Constraints(width, width, 0, (constraints.maxHeight - 2 * margin).toInt()))
+        val usable = constraints.maxHeight - navBar
+        val card = measurables.first().measure(Constraints(width, width, 0, (usable - 2 * margin).toInt().coerceAtLeast(0)))
         layout(constraints.maxWidth, constraints.maxHeight) {
             val o = coordinates?.positionInRoot() ?: Offset.Zero
             val a = anchor.translate(-o.x, -o.y)
+            // Below the tile when it fits above the nav bar, else above the tile, else wherever there is most room.
             val below = a.bottom + margin / 2
-            val top = (if (below + card.height <= constraints.maxHeight - margin) below else a.top - margin / 2 - card.height)
-                .coerceIn(margin, (constraints.maxHeight - margin - card.height).coerceAtLeast(margin))
+            val above = a.top - margin / 2 - card.height
+            val top = when {
+                below + card.height <= usable - margin -> below
+                above >= margin -> above
+                else -> if (usable - a.bottom > a.top) usable - margin - card.height else margin
+            }.coerceIn(margin, (usable - margin - card.height).coerceAtLeast(margin))
             val left = (constraints.maxWidth - width) / 2f
             frame[0] = left; frame[1] = top; frame[2] = width.toFloat(); frame[3] = card.height.toFloat().coerceAtLeast(1f)
             from[0] = a.left; from[1] = a.top; from[2] = a.width; from[3] = a.height
@@ -453,6 +477,7 @@ private fun DetailsOverlay(opened: Pair<Member, Rect>?, onDismiss: () -> Unit, c
 @Composable
 private fun Details(
     m: Member,
+    distance: String?,
     photos: List<Photo>,
     videoUrl: suspend (Photo) -> String,
     sources: MediaSource.Factory,
@@ -484,10 +509,13 @@ private fun Details(
             }
         }
         Column(Modifier.padding(horizontal = Space.md), verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
-            Text(
-                listOf(m.city, m.pumping, m.mobility).filter { it.isNotEmpty() }.joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (distance != null) Chip(distance, Modifier.padding(end = Space.xs), compact = true)
+                Text(
+                    listOf(m.city, m.pumping, m.mobility).filter { it.isNotEmpty() }.joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
             if (m.presentation.isNotEmpty()) HashtagText(m.presentation, onTag, Modifier.heightIn(max = 88.dp), MaterialTheme.typography.bodyMedium)
         }
         Row(Modifier.padding(horizontal = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {

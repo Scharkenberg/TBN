@@ -1,8 +1,8 @@
 package tbn.app
 
-import android.Manifest
 import android.content.Intent
 import android.graphics.drawable.ColorDrawable
+import android.Manifest
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -16,40 +16,42 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.io.IOException
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.launch
+import tbn.core.distanceKm
+import tbn.core.distanceLabel
 import tbn.core.Event
-import tbn.core.ListKind
 import tbn.core.friendly
+import tbn.core.ListKind
 import tbn.design.*
 import tbn.feature.account.LocationPrefs
 import tbn.feature.account.LoginScreen
@@ -234,7 +236,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     val locationPrefs = remember { LocationPrefs(context) }
     val navHidden = remember { mutableIntStateOf(0) }
     // The map follows the Members filter: one filter, one sheet.
-    val membersVm = viewModel { MembersViewModel(site.members, app.uiPrefs.memberFilter) }
+    val membersVm = viewModel { MembersViewModel(site.members, app.uiPrefs.memberFilter, site.map::distances) }
     val memberFilter by membersVm.filter.collectAsState()
     var mapFilters by remember { mutableStateOf(false) }
     val openProfile = { uid: String -> if ((pages.lastOrNull() as? ProfilePage)?.uid != uid) push { ProfilePage(it, uid) } }
@@ -346,7 +348,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                         tabState.SaveableStateProvider(t.name) {
                             CompositionLocalProvider(LocalTabReselect provides (reselects[t] ?: 0)) {
                                 when (t) {
-                                    Tab.Members -> MembersScreen(site.members, site.profiles::videoUrl, app::mediaSources, openChat, showFavorites, visits) {
+                                    Tab.Members -> MembersScreen(site.members, site.map::distances, site.profiles::videoUrl, app::mediaSources, openChat, showFavorites, visits) {
                                         // The site counts the visits as seen once the list opens.
                                         visits = 0
                                         push { ListPage(it, ListKind.Visits) }
@@ -383,7 +385,12 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                     pageStates.SaveableStateProvider(page.id) {
                         when (page) {
                             is ListPage -> PeopleScreen(site.people, page.kind, onBack = ::pop, onOpen = openProfile)
-                            is ProfilePage -> ProfileScreen(site.profiles, page.uid, app::mediaSources, onBack = ::pop, onMessage = openChat, onShowOnMap = { lat, lng ->
+                            is ProfilePage -> ProfileScreen(site.profiles, page.uid, app::mediaSources, { uid ->
+                                // From the profile's own position when it has one, so any member, however far, gets a distance.
+                                val me = site.map.center()
+                                val at = site.profiles.location(uid)
+                                if (me != null && at != null) distanceLabel(distanceKm(me.first, me.second, at.first, at.second)) else site.map.distances()[uid]
+                            }, onBack = ::pop, onMessage = openChat, onShowOnMap = { lat, lng ->
                                 mapFocus = MapFocus(lat, lng)
                                 clearPages()
                                 select(Tab.Map)

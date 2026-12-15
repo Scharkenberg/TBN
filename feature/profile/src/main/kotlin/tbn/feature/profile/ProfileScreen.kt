@@ -8,23 +8,24 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.exoplayer.source.MediaSource
 import coil3.compose.AsyncImage
@@ -136,6 +137,7 @@ fun ProfileScreen(
     profiles: Profiles,
     uid: String,
     mediaSources: (Boolean) -> MediaSource.Factory,
+    distanceOf: suspend (String) -> String?,
     onBack: () -> Unit,
     onMessage: (String) -> Unit,
     onShowOnMap: (Double, Double) -> Unit,
@@ -143,6 +145,7 @@ fun ProfileScreen(
 ) {
     val vm = viewModel(key = "profile$uid") { ProfileViewModel(profiles, uid) }
     OnDiscreetChange { vm.load() }
+    val distance by produceState<String?>(null, uid) { attempt({}) { value = distanceOf(uid) } }
     val profile by vm.profile.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val notice by vm.notice.collectAsStateWithLifecycle()
@@ -166,7 +169,7 @@ fun ProfileScreen(
             pr == null -> LoadingState()
             else -> {
                 Notice(e, error = true)
-                ProfileBody(vm, pr, onHashtag, {
+                ProfileBody(vm, pr, distance, onHashtag, {
                     vm.loadLarge()
                     viewing = it
                 }) { prompt = it }
@@ -225,14 +228,14 @@ private fun ProfileTopBar(vm: ProfileViewModel, pr: Profile?, onBack: () -> Unit
 }
 
 @Composable
-private fun ProfileBody(vm: ProfileViewModel, pr: Profile, onHashtag: (String) -> Unit, onView: (Int) -> Unit, onPrompt: (Prompt) -> Unit) {
+private fun ProfileBody(vm: ProfileViewModel, pr: Profile, distance: String?, onHashtag: (String) -> Unit, onView: (Int) -> Unit, onPrompt: (Prompt) -> Unit) {
     // The own profile shows the testimonials a notification announced.
     if (pr.self) ClearNotification(NotificationTag.COMMENTS)
     val p = LocalPalette.current
     val busy by vm.busy.collectAsStateWithLifecycle()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Space.lg + LocalBottomInset.current)) {
         item { Photos(pr, onView) }
-        item { Details(pr, onHashtag) }
+        item { Details(pr, distance, onHashtag) }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SectionHeader("Testimonials", Modifier.weight(1f))
@@ -277,7 +280,7 @@ private fun Photos(pr: Profile, onView: (Int) -> Unit) {
 }
 
 @Composable
-private fun Details(pr: Profile, onHashtag: (String) -> Unit) {
+private fun Details(pr: Profile, distance: String?, onHashtag: (String) -> Unit) {
     val p = LocalPalette.current
     val m = pr.member
     val invisible = pr.self && m.presence == Presence.Offline
@@ -298,6 +301,7 @@ private fun Details(pr: Profile, onHashtag: (String) -> Unit) {
             )
         }
         FlowRow(Modifier.padding(top = Space.xxs), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            if (distance != null && !pr.self) Chip(distance, emphasis = true)
             listOf(m.pumping, m.mobility, pr.serology.substringAfter(": ")).filter { it.isNotEmpty() }.forEach {
                 Chip(it)
             }

@@ -20,6 +20,8 @@ data class Member(
     val lastSeenShort: String,
     val availableNow: Boolean,
     val isNew: Boolean,
+    /** The site's distance from the own location ("3 km"), empty when it has none. */
+    val distance: String,
 )
 
 /** value: the search's `online` parameter; Favorites uses the favorites list instead. */

@@ -75,6 +75,7 @@ fun parseMember(e: Element): Member {
         lastSeenShort = shortSeen(seen),
         availableNow = e.hasClass("dispo_now"),
         isNew = e.hasClass("is_new"),
+        distance = e.select(".uc_loc .distance").text(),
     )
 }
 

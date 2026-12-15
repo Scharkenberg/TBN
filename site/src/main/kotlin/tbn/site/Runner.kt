@@ -62,11 +62,12 @@ private suspend fun run(site: Site, cmd: String, rest: List<String>, dir: File) 
                 println("$mode ${list.size}: " + list.chunked(100).map { c -> site.members.cards(c.take(8)).joinToString("") { it.presence.ordinal.toString() } }.joinToString(" "))
             }
             println("${uids.size} uids")
-            site.members.cards(uids.take(40)).forEach { println("${it.uid} ${it.name} ${it.age} ${it.city} ${it.presence} ${it.pumping} | ${it.lastSeen}") }
+            site.members.cards(uids.take(40)).forEach { println("${it.uid} ${it.name} ${it.age} ${it.city} [${it.distance}] ${it.presence} ${it.pumping} | ${it.lastSeen}") }
         }
         "map" -> {
             val users = site.map.users(50.95, 13.6, 51.15, 13.9, MemberFilter())
             println("${users.size} users: " + users.groupingBy { it.icon }.eachCount() + " center: ${site.map.center()}")
+            site.map.distances().let { d -> println("distances: ${d.size}, e.g. " + d.entries.take(5).joinToString { "${it.key}=${it.value}" }) }
             site.map.info(users.first().uid).let { println("${it.uid} ${it.name} ${it.age} ${it.city} ${it.presence}") }
         }
         "videos" -> {
