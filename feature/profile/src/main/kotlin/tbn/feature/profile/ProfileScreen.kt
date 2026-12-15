@@ -301,7 +301,8 @@ private fun Details(pr: Profile, distance: String?, onHashtag: (String) -> Unit)
             )
         }
         FlowRow(Modifier.padding(top = Space.xxs), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            if (distance != null && !pr.self) Chip(distance, emphasis = true)
+            // Always there on someone else's profile: the distance, or that the member shares no position.
+            if (!pr.self) Chip(distance ?: "Distance hidden", emphasis = distance != null)
             listOf(m.pumping, m.mobility, pr.serology.substringAfter(": ")).filter { it.isNotEmpty() }.forEach {
                 Chip(it)
             }

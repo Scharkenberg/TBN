@@ -34,6 +34,8 @@ import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
+import androidx.media3.ui.compose.modifiers.resizeWithContentScale
+import androidx.media3.ui.compose.state.rememberPresentationState
 import coil3.compose.AsyncImage
 
 /** The one press-and-hold preview: what a [peek] modifier hands over shows while the finger stays down. */
@@ -94,7 +96,11 @@ fun PeekMedia(url: String, video: Boolean, sources: MediaSource.Factory, resolve
             val player = if (s == null) null else rememberPlayer(s, sources, muted = true) { MediaItem.fromUri(s) }
             Box(Modifier.size(side, side * 1.25f), contentAlignment = Alignment.Center) {
                 AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                if (player != null) PlayerSurface(player, Modifier.fillMaxSize(), SURFACE_TYPE_TEXTURE_VIEW)
+                // The video keeps its own aspect ratio inside the frame, as the full player does.
+                if (player != null) {
+                    val presentation = rememberPresentationState(player)
+                    PlayerSurface(player, Modifier.resizeWithContentScale(ContentScale.Fit, presentation.videoSizeDp), SURFACE_TYPE_TEXTURE_VIEW)
+                }
                 else Progress(color = LocalPalette.current.onMedia)
             }
         }

@@ -1,9 +1,9 @@
 package tbn.core
 
+import java.util.Locale
 import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.pow
-import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -14,5 +14,12 @@ fun distanceKm(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
     return 12_742 * asin(sqrt(a))
 }
 
-/** As the site shows it: "< 1 km", then whole kilometres. */
-fun distanceLabel(km: Double) = if (km < 1) "< 1 km" else "${km.roundToInt()} km"
+/** Three significant figures in the device's number format: 0.43 km, 4.27 km, 42.7 km, 223 km. */
+fun distanceLabel(km: Double): String {
+    val decimals = when {
+        km >= 100 -> 0
+        km >= 10 -> 1
+        else -> 2
+    }
+    return String.format(Locale.getDefault(), "%.${decimals}f km", km)
+}

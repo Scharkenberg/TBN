@@ -55,6 +55,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.ViewModel
@@ -230,11 +231,17 @@ fun MembersScreen(
                 }
             }
             // Over the grid, which never moves: the card morphs out of the tapped tile and back into it.
-            DetailsOverlay(opened, { opened = null }) { m ->
-                Details(
-                    m, far[m.uid], photos[m.uid].orEmpty(), videoUrl, mediaSources(true),
-                    { open?.invoke(m.uid) }, { word -> apply(filter.copy(keyword = word)) }, { onMessage(m.uid) },
-                )
+            BoxWithConstraints(Modifier.matchParentSize()) {
+                // The card's photos are the size of a grid tile, worked out as the adaptive grid does, in either view.
+                val available = maxWidth - Space.xs * 2
+                val cols = ((available + Space.xs) / (116.dp + Space.xs)).toInt().coerceAtLeast(1)
+                val thumb = (available - Space.xs * (cols - 1)) / cols
+                DetailsOverlay(opened, { opened = null }) { m ->
+                    Details(
+                        m, far[m.uid], photos[m.uid].orEmpty(), thumb, videoUrl, mediaSources(true),
+                        { open?.invoke(m.uid) }, { word -> apply(filter.copy(keyword = word)) }, { onMessage(m.uid) },
+                    )
+                }
             }
         }
     }
@@ -479,6 +486,7 @@ private fun Details(
     m: Member,
     distance: String?,
     photos: List<Photo>,
+    thumb: Dp,
     videoUrl: suspend (Photo) -> String,
     sources: MediaSource.Factory,
     onProfile: () -> Unit,
@@ -500,7 +508,7 @@ private fun Details(
             val list = photos.ifEmpty { listOf(Photo("avatar", m.avatar, false)) }
             items(list, key = { it.uid }) { ph ->
                 Box(
-                    Modifier.height(132.dp).aspectRatio(0.8f).clip(RoundedCornerShape(Radius.md)).background(p.surface3)
+                    Modifier.width(thumb).aspectRatio(0.8f).clip(CardShape).background(p.surface3)
                         .peek { PeekMedia(ph.url, ph.video, sources) { videoUrl(ph) } },
                 ) {
                     AsyncImage(ph.url, null, Modifier.fillMaxSize().discreet(discreet, p.surface3), contentScale = ContentScale.Crop)

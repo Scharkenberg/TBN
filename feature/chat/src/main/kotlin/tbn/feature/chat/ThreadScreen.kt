@@ -278,7 +278,7 @@ private fun MessageList(
 
 /** Incoming bubbles: a step above the background, so they stand out on AMOLED black too. */
 /** The other side's bubble colour; the chat list's preview uses it too. */
-internal fun Palette.incoming() = if (dark) surface2 else surface1
+internal fun Palette.incoming() = bubbleOther
 
 /** One material for every bubble: fill, a soft sheen at the top and a rim that catches the light. */
 @Composable
@@ -289,7 +289,7 @@ private fun Modifier.bubble(shape: Shape, fill: Color, rim: Color? = null, clip:
         {
             val outline = shape.createOutline(size, layoutDirection, this)
             val sheen = Brush.verticalGradient(0f to Color.White.copy(alpha = if (dark) 0.05f else 0.3f), 0.6f to Color.Transparent)
-            val edge = rim ?: if (dark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.08f)
+            val edge = rim ?: if (dark) Color.White.copy(alpha = 0.1f) else Color.Black.copy(alpha = 0.13f)
             val rimBrush = Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.16f else 0.9f), edge))
             val stroke = Stroke(Hairline.toPx())
             onDrawBehind {
