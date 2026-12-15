@@ -1,5 +1,7 @@
 package tbn.site
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.Serializable
 import org.jsoup.Jsoup
 import tbn.core.Event
@@ -44,12 +46,17 @@ class SiteVideos(private val s: Session, private val socket: Socket) : Videos {
 
     override suspend fun source(uuid: String): String = videoSource(s, uuid)
 
-    override suspend fun details(uid: String): VideoDetails {
+    /** The comments, and the own grade from the video's popin (its rating form starts at the grade given), fetched together. */
+    override suspend fun details(uid: String): VideoDetails = coroutineScope {
+        val form = async { Jsoup.parse(s.get("version5/popins/user_video.php?overlay&uid=$uid&v=1")).selectFirst("#user_video_popin_form") }
         val r = s.post("api/videos/get_comments", "action" to "user_video_get_comments", "uid" to uid)
-        return VideoDetails(
+        val f = form.await()
+        VideoDetails(
             summary = Jsoup.parseBodyFragment(r.str("html_note")).text(),
             commentsTitle = r.str("titleV5"),
             comments = parseComments(Jsoup.parseBodyFragment(r.str("html_comments")).body()),
+            mine = f?.let(::stars) ?: 0,
+            myComment = f?.select("textarea[name=comment]")?.text().orEmpty(),
         )
     }
 

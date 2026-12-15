@@ -9,6 +9,8 @@ object NotificationTag {
     const val VISITS = "visits"
     const val COMMENTS = "comments"
     const val VIDEO_COMMENTS = "vcomments"
+    /** The chat notifications' summary: opens the chat list. */
+    const val CHATS = "chats"
 }
 
 /** Cancels the app's notification with a tag; the app provides it. */

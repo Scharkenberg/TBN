@@ -9,7 +9,7 @@ import tbn.core.MemberMode
 import tbn.core.VideoFilter
 
 private const val USAGE = "commands (several read-only ones may be joined with commas, e.g. members,map,videos): login, conversations, " +
-    "thread <uid>, unread, socket, members, map, videos, profile, people, forms, album, save <path> <file>, post <path> k=v..."
+    "thread <uid>, unread, socket, members, map, videos, rated, profile, people, forms, album, save <path> <file>, post <path> k=v..."
 
 suspend fun main(args: Array<String>) {
     val dir = File("captures").apply { mkdirs() }
@@ -77,6 +77,13 @@ private suspend fun run(site: Site, cmd: String, rest: List<String>, dir: File) 
             cards.forEach { println("${it.uid} ${it.uuid} ${it.duration} ${it.userName} ${it.userAge} | ${it.title}") }
             println(site.videos.source(cards.first().uuid).substringAfterLast('_'))
             site.videos.details(cards.first().uid).let { d -> println("${d.summary} | ${d.commentsTitle} | " + d.comments.joinToString { "${it.rating}* ${it.ago}" }) }
+        }
+        "rated" -> {
+            // Own grades: what the video popin says for each seen video (read-only GETs).
+            for (uid in site.videos.search(VideoFilter(visited = "visited")).take(30)) {
+                val d = org.jsoup.Jsoup.parse(s.get("version5/popins/user_video.php?overlay&uid=$uid&v=1"))
+                println("$uid popin='${d.select("#user_video_popin").attr("class")}' form=${d.select("#user_video_popin_form").size} mine=${d.select("#popin_video_note_stars .bar").attr("style")}")
+            }
         }
         "profile" -> {
             val p = site.profiles.profile(s.myUid)

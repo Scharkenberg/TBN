@@ -149,6 +149,12 @@ fun SettingsScreen(
                 Divider()
                 ListRow("Storage", { page = Page.Storage }, end = RowEnd.Push)
             }
+            SectionHeader("About")
+            Group {
+                ListRow("Help and contact", { context.open("https://www.theblowers.com/en/help-contact") }, end = RowEnd.External)
+                Divider()
+                ListRow("Terms of use", { context.open("https://www.theblowers.com/en/infos-cgu") }, end = RowEnd.External)
+            }
             SectionHeader("Account")
             Group {
                 ListRow("Export data", { context.open("https://www.theblowers.com/en/export-datas") }, end = RowEnd.External)

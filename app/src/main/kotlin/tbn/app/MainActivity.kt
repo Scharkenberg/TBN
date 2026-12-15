@@ -10,7 +10,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.*
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -37,7 +36,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -143,7 +141,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // A restored or recents-launched activity must not replay its launch intent.
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) consume(intent)
-        val clear: (String) -> Unit = { tag -> NotificationManagerCompat.from(this).cancel(tag, 0) }
+        val clear: (String) -> Unit = { tag -> clearNotification(this, tag) }
         setContent {
             TbnTheme(app.uiPrefs) {
                 CompositionLocalProvider(LocalSaveMedia provides app::saveMedia, LocalFetchOnce provides app::fetchOnce, LocalClearNotification provides clear) { Root(app, pendingChat, pendingShare, pendingOpen) }
@@ -293,6 +291,10 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                 showMine++
                 select(Tab.Videos)
             }
+            NotificationTag.CHATS -> {
+                clearPages()
+                select(Tab.Chats)
+            }
         }
         pendingOpen.value = null
     }
@@ -381,7 +383,9 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                     }
                 }
                 // One structure either way: switching Effects must not drop the tabs' state (scroll, open pages).
-                Crossfade(tab, animationSpec = if (LocalEffects.current) motion(160) else snap(), label = "tab") { content(it) }
+                // Fade-through: the old tab goes, then the new one comes; never both at once, see-through over each other.
+                    val effects = LocalEffects.current
+                    AnimatedContent(tab, label = "tab", transitionSpec = { if (effects) fadeIn(tween(120, delayMillis = 60)) togetherWith fadeOut(tween(60)) else EnterTransition.None togetherWith ExitTransition.None }) { content(it) }
                 if (mapFilters) MemberFilterSheet(memberFilter, {
                     membersVm.apply(it)
                     mapFilters = false

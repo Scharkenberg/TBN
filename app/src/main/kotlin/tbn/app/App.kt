@@ -174,6 +174,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
 
             override fun onStop(owner: LifecycleOwner) {
                 foreground.value = false
+                rememberShown(this@App)
                 // Only a visit that touched the chats changes what counts as new; other visits leave it to the periodic check.
                 if (!chatsSeen || !NotificationManagerCompat.from(this@App).areNotificationsEnabled()) return
                 chatsSeen = false

@@ -282,7 +282,7 @@ private fun PlayerScreen(vm: VideosViewModel, v: Video, sources: MediaSource.Fac
                     details?.let { Text(it.summary, style = MaterialTheme.typography.labelSmall, color = p.textSecondary) }
                 }
             }
-            item { RateForm(vm) }
+            item { RateForm(vm, details?.mine ?: 0, details?.myComment.orEmpty()) }
             item { FromUploader(vm, v, sources) }
             details?.let { d ->
                 item { Text(d.commentsTitle, Modifier.padding(top = Space.xs), style = MaterialTheme.typography.titleSmall) }
@@ -338,10 +338,11 @@ private fun FromUploader(vm: VideosViewModel, v: Video, sources: MediaSource.Fac
 }
 
 @Composable
-private fun RateForm(vm: VideosViewModel) {
+private fun RateForm(vm: VideosViewModel, mine: Int, myComment: String) {
     val p = LocalPalette.current
-    var note by rememberSaveable { mutableIntStateOf(0) }
-    var text by rememberSaveable { mutableStateOf("") }
+    // Starts at the grade already given, as on the site; sending again changes it.
+    var note by rememberSaveable(mine) { mutableIntStateOf(mine) }
+    var text by rememberSaveable(myComment) { mutableStateOf(myComment) }
     Column(Modifier.fillMaxWidth().layer(Level.Card).padding(Space.xs)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             (1..5).forEach { i ->
@@ -349,10 +350,7 @@ private fun RateForm(vm: VideosViewModel) {
             }
             Spacer(Modifier.weight(1f))
             IconAction(Icons.AutoMirrored.Rounded.Send, "Rate", {
-                vm.rate(note, text.trim()) {
-                    note = 0
-                    text = ""
-                }
+                vm.rate(note, text.trim()) {}
             }, tint = p.accent, enabled = note > 0)
         }
         CompactField(text, { text = it.take(150) }, "Comment", Modifier.fillMaxWidth().padding(Space.xs))

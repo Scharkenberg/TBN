@@ -153,13 +153,19 @@ class MapViewModel(private val map: MemberMap) : ViewModel() {
 
     suspend fun style(dark: Boolean) = map.style(dark)
 
-    /** Requests 1.5× the visible area; a pan or zoom that stays inside it and on the same whole zoom level asks for nothing. */
+    /** Whether the last answer was cut at the site's cap (about 570 an area): zooming in then shows members it left out. */
+    private var capped = false
+
+    /**
+     * Requests 1.5× the visible area. A pan or zoom that stays inside it asks for nothing; zooming in asks again only
+     * when the last answer was capped. Answers are merged, not swapped: markers outside the new area stay, so nothing
+     * blinks out and back while panning.
+     */
     fun load(b: LatLngBounds, zoom: Double, force: Boolean = false) {
         bounds = b
         val r = region
-        if (!force && r != null && zoom.toInt() == regionZoom &&
-            b.latitudeSouth >= r[0] && b.longitudeWest >= r[1] && b.latitudeNorth <= r[2] && b.longitudeEast <= r[3]
-        ) return
+        val inside = r != null && b.latitudeSouth >= r[0] && b.longitudeWest >= r[1] && b.latitudeNorth <= r[2] && b.longitudeEast <= r[3]
+        if (!force && inside && (zoom.toInt() <= regionZoom || !capped)) return
         val dLat = (b.latitudeNorth - b.latitudeSouth) / 4
         val dLng = (b.longitudeEast - b.longitudeWest) / 4
         val next = doubleArrayOf(b.latitudeSouth - dLat, b.longitudeWest - dLng, b.latitudeNorth + dLat, b.longitudeEast + dLng)
@@ -167,9 +173,12 @@ class MapViewModel(private val map: MemberMap) : ViewModel() {
         regionZoom = zoom.toInt()
         loadJob?.cancel()
         val f = filter
+        val keepOld = !force
         loadJob = guarded(error) {
             val all = map.users(next[0], next[1], next[2], next[3], f)
-            users.value = if (f.mode != MemberMode.Favorites) all else favoritesOf(f.favoritesOf).let { keep -> all.filter { it.uid in keep } }
+            capped = all.size >= CAP_NEAR
+            val fresh = if (f.mode != MemberMode.Favorites) all else favoritesOf(f.favoritesOf).let { keep -> all.filter { it.uid in keep } }
+            users.value = if (!keepOld) fresh else withContext(Dispatchers.Default) { merged(users.value, fresh, next) }
         }
     }
 
@@ -444,8 +453,8 @@ private fun MapContent(
         val src = source ?: return@LaunchedEffect
         snapshotFlow { imagesVersion }.collect {
             if (it == 0) return@collect
-            // Avatars that arrive during the wait ride along; the next refresh is at least 300 ms later.
-            delay(300)
+            // Avatars that arrive during the wait ride along; the next refresh is at least 600 ms later, so a pan costs one or two.
+            delay(600)
             val held = images.keys.toSet()
             val list = byUid.values.toList()
             val ranked = currentFirst
@@ -523,6 +532,20 @@ private fun MapContent(
     }
 }
 
+/** Below the site's per-area cap (about 570): an answer this large is taken as cut short. */
+private const val CAP_NEAR = 540
+/** At most this many markers held; the farthest from the newest area go first. */
+private const val HELD_MAX = 4000
+
+/** The new answer for [area] (south, west, north, east) replaces what was there; markers elsewhere stay, up to [HELD_MAX]. */
+private fun merged(old: List<MapUser>, fresh: List<MapUser>, area: DoubleArray): List<MapUser> {
+    val ids = fresh.mapTo(HashSet()) { it.uid }
+    val outside = old.filter { it.uid !in ids && (it.lat < area[0] || it.lng < area[1] || it.lat > area[2] || it.lng > area[3]) }
+    if (outside.size + fresh.size <= HELD_MAX) return fresh + outside
+    val cLat = (area[0] + area[2]) / 2
+    val cLng = (area[1] + area[3]) / 2
+    return fresh + outside.sortedBy { (it.lat - cLat) * (it.lat - cLat) + (it.lng - cLng) * (it.lng - cLng) }.take(HELD_MAX - fresh.size)
+}
 private fun addLayers(style: Style, palette: tbn.design.Palette, onReady: (GeoJsonSource) -> Unit) {
     val src = GeoJsonSource("users", GeoJsonOptions().withCluster(true).withClusterRadius(44).withClusterMaxZoom(10))
     style.addSource(src)

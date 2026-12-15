@@ -18,4 +18,7 @@ interface People {
     suspend fun ids(kind: ListKind): List<String>
     suspend fun cards(kind: ListKind, ids: List<String>): List<Listed>
     suspend fun remove(kind: ListKind, item: Listed)
+
+    /** Everything in the list counted as seen, as the site's "read all": its unread count back to zero. */
+    suspend fun markSeen(kind: ListKind)
 }

@@ -23,7 +23,8 @@ data class VideoFilter(
     val maxAge: Int = 99,
 )
 
-class VideoDetails(val summary: String, val commentsTitle: String, val comments: List<Comment>)
+/** [mine] is the own grade (0 when none) and [myComment] its text, as the site's rating form holds them. */
+class VideoDetails(val summary: String, val commentsTitle: String, val comments: List<Comment>, val mine: Int = 0, val myComment: String = "")
 
 interface Videos {
     suspend fun search(filter: VideoFilter): List<String>

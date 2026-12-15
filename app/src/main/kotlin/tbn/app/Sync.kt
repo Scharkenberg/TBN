@@ -20,6 +20,7 @@ import androidx.core.content.LocusIdCompat
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
+import androidx.core.os.bundleOf
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -66,11 +67,12 @@ import tbn.feature.chat.toEntity
 
 private const val CH_MESSAGES = "messages_private"
 private const val CH_FLASHES = "flashes"
-private const val CH_VISITS = "visits"
+private const val CH_VISITS = "visits_min"
 private const val CH_COMMENTS = "comments"
 private const val CH_LIVE = "live"
 /** Channels of earlier versions, deleted where the current ones are created. */
-private val RETIRED_CHANNELS = listOf("messages", "activity")
+// A channel keeps its importance once created: a new id is the only way to change it.
+private val RETIRED_CHANNELS = listOf("messages", "activity", "visits")
 private const val KEY_REPLY = "reply"
 private const val READ = "read"
 private const val LIVE_OFF = "live_off"
@@ -88,6 +90,11 @@ private const val SCHEDULED = "scheduled"
 private const val LAST_OPEN = "last_open"
 /** The install time last seen, to notice an update. */
 private const val INSTALLED = "installed"
+private const val SHOWN = "shown"
+/** Chat notifications fold into one group under a summary, as messengers do. */
+private const val GROUP_CHATS = "chats"
+private const val SUMMARY = "chats_summary"
+private const val COUNT = "tbn.count"
 private const val SYNC_FAST = "sync15"
 private const val SYNC_IDLE = "sync60"
 private const val RETIRED_SYNC = "sync"
@@ -101,7 +108,8 @@ fun createChannels(context: Context) {
         listOf(
             NotificationChannel(CH_MESSAGES, "Messages", NotificationManager.IMPORTANCE_HIGH).apply { lockscreenVisibility = Notification.VISIBILITY_PRIVATE },
             NotificationChannel(CH_FLASHES, "Flashes", NotificationManager.IMPORTANCE_DEFAULT),
-            NotificationChannel(CH_VISITS, "Visits", NotificationManager.IMPORTANCE_LOW),
+            // Silent and folded away among the minimized notifications.
+            NotificationChannel(CH_VISITS, "Visits", NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) },
             NotificationChannel(CH_COMMENTS, "Testimonials and comments", NotificationManager.IMPORTANCE_DEFAULT),
             NotificationChannel(CH_LIVE, "Live messages", NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) },
         )
@@ -199,10 +207,12 @@ suspend fun checkAndNotify(app: App, notify: Boolean, restore: Boolean = false) 
     val show = notify
     val unread = site.chat.unread(active = false)
     val first = !prefs.contains("init")
-    val shown = if (restore) app.getSystemService(NotificationManager::class.java).activeNotifications.mapNotNull { it.tag }.toSet() else emptySet()
+    val shown = if (restore) shownTags(app) else emptySet()
+    // Only what was on screen before the update comes back: not what had been dismissed.
+    val before = if (restore) app.getSharedPreferences(WORK_PREFS, Context.MODE_PRIVATE).getStringSet(SHOWN, emptySet()).orEmpty() else emptySet()
     val fresh = when {
         first -> emptyMap()
-        restore -> unread.byConversation.filter { (uid, n) -> n > 0 && uid !in shown }
+        restore -> unread.byConversation.filter { (uid, n) -> n > 0 && uid in before && uid !in shown }
         else -> unread.byConversation.filter { (uid, n) -> n > prefs.getInt(uid, 0) }
     }
     if (show && fresh.isNotEmpty()) {
@@ -216,11 +226,27 @@ suspend fun checkAndNotify(app: App, notify: Boolean, restore: Boolean = false) 
         Count(NotificationTag.COMMENTS, unread.comments, "testimonial", "testimonials"),
         Count(NotificationTag.VIDEO_COMMENTS, unread.videoComments, "video comment", "video comments"),
     )
-    if (show && !first) counts.filter { if (restore) it.n > 0 && it.tag !in shown else it.n > prefs.getInt(it.tag, 0) }.forEach { showCount(app, it.tag, it.n, it.title, restore) }
+    if (show && !first) counts.filter { if (restore) it.n > 0 && it.tag in before && it.tag !in shown else it.n > prefs.getInt(it.tag, 0) }.forEach { showCount(app, it.tag, it.n, it.title, restore) }
     prefs.edit().clear().putBoolean("init", true)
         .apply { counts.forEach { putInt(it.tag, it.n) } }
         .apply { unread.byConversation.forEach { (uid, n) -> putInt(uid, n) } }.apply()
     if (show && fresh.isNotEmpty() && !app.serviceRunning) scheduleBurst(app, restart = false)
+    rememberShown(app)
+}
+
+private fun shownTags(context: Context) =
+    context.getSystemService(NotificationManager::class.java).activeNotifications.mapNotNull { it.tag }.toSet()
+
+/** Which notifications are on screen: after an update, only these are put back. Kept at every check and every exit from the app. */
+fun rememberShown(context: Context) {
+    context.getSharedPreferences(WORK_PREFS, Context.MODE_PRIVATE).edit().putStringSet(SHOWN, shownTags(context)).apply()
+}
+
+/** The user opened what [tag] is about. Visits are then read on the site too, so new ones count from zero. */
+fun clearNotification(context: Context, tag: String) {
+    NotificationManagerCompat.from(context).cancel(tag, 0)
+    updateSummary(context)
+    if (tag == NotificationTag.VISITS) context.getSharedPreferences(SYNC_PREFS, Context.MODE_PRIVATE).edit().putInt(tag, 0).apply()
 }
 
 private class Count(val tag: String, val n: Int, one: String, many: String) {
@@ -270,8 +296,10 @@ private suspend fun showMessage(context: Context, c: ConversationEntity, count: 
             c.uid, 0,
             base(context, if (c.flash) CH_FLASHES else CH_MESSAGES, kind, c.lastDate, count, quiet)
                 .setContentTitle(if (count > 1) "$count new ${if (c.flash) "flashes" else "messages"}" else kind)
-                .setCategory(NotificationCompat.CATEGORY_MESSAGE).setContentIntent(open).build(),
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE).setContentIntent(open)
+                .setGroup(GROUP_CHATS).addExtras(bundleOf(COUNT to count)).build(),
         )
+        updateSummary(context)
         return
     }
     val icon = avatar(context, c.avatar)
@@ -304,6 +332,8 @@ private suspend fun showMessage(context: Context, c: ConversationEntity, count: 
         .setCategory(NotificationCompat.CATEGORY_MESSAGE)
         .setPriority(if (c.flash) NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_HIGH)
         .setContentIntent(open)
+        .setGroup(GROUP_CHATS)
+        .addExtras(bundleOf(COUNT to count))
         .addAction(
             NotificationCompat.Action.Builder(IconCompat.createWithResource(context, R.drawable.ic_reply), "Reply", broadcast(KEY_REPLY, true))
                 .addRemoteInput(RemoteInput.Builder(KEY_REPLY).setLabel("Reply").build())
@@ -317,6 +347,43 @@ private suspend fun showMessage(context: Context, c: ConversationEntity, count: 
         )
         .build()
     NotificationManagerCompat.from(context).notify(c.uid, 0, n)
+    updateSummary(context)
+}
+
+/**
+ * The summary over the chat notifications: the system folds them beneath it, so thirty chats take one place in the shade
+ * ("12 new messages in 5 chats", the latest lines listed), as WhatsApp and Telegram do. Silent: the chats alert, it never
+ * does. Gone with the last chat notification.
+ */
+fun updateSummary(context: Context) {
+    val manager = NotificationManagerCompat.from(context)
+    val chats = context.getSystemService(NotificationManager::class.java).activeNotifications
+        .filter { it.notification.group == GROUP_CHATS && it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 }
+    if (chats.isEmpty()) {
+        manager.cancel(SUMMARY, 0)
+        return
+    }
+    val messages = chats.sumOf { it.notification.extras.getInt(COUNT, 1) }
+    val title = "$messages new ${if (messages == 1) "message" else "messages"}" + if (chats.size > 1) " in ${chats.size} chats" else ""
+    val style = NotificationCompat.InboxStyle().setBigContentTitle(title)
+    // Discreet mode: the count alone, no names or text.
+    if (!(context.applicationContext as App).uiPrefs.discreet.on) chats.sortedByDescending { it.notification.`when` }.take(6).forEach { s ->
+        val e = s.notification.extras
+        val who = e.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE) ?: e.getCharSequence(Notification.EXTRA_TITLE)
+        style.addLine(listOfNotNull(who, e.getCharSequence(Notification.EXTRA_TEXT)).joinToString(": "))
+    }
+    val open = PendingIntent.getActivity(
+        context, SUMMARY.hashCode(),
+        Intent(context, MainActivity::class.java).putExtra(OPEN, NotificationTag.CHATS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+    manager.notify(
+        SUMMARY, 0,
+        base(context, CH_MESSAGES, "New messages", chats.maxOf { it.notification.`when` }, quiet = true)
+            .setContentTitle(title).setStyle(style).setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setGroup(GROUP_CHATS).setGroupSummary(true).setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setContentIntent(open).build(),
+    )
 }
 
 /** A cached message as one notification line: its text, or what kind of media it is. */
@@ -394,6 +461,7 @@ class ReplyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
             if (incoming.isNotEmpty()) site.chat.markRead(user, incoming.maxOf { it.id })
             if (text != null) site.chat.send(conversation, user, text, null)
             NotificationManagerCompat.from(app).cancel(conversation, 0)
+            updateSummary(app)
             checkAndNotify(app, notify = false)
             Result.success()
         } catch (e: IOException) {

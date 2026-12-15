@@ -29,6 +29,10 @@ fun <T> motion(ms: Int = MOTION_MS) = tween<T>(ms, easing = MotionEasing)
  * A screen over the current one. Follows predictive back; no animation with effects off.
  * It hides the nav bar and gets its own bottom inset, so the screen underneath keeps its layout and scroll.
  * Each value gets its own ViewModel store, cleared when it leaves.
+ *
+ * Motion is opaque slides only: a page never fades over another, so no frame shows two screens blended (that read as
+ * flicker, and blending a full screen costs a layer). Back follows the finger, and a released gesture carries on from
+ * where the page is: the leaving page keeps its offset while its exit slide adds to it.
  */
 @Composable
 fun <T : Any> Pushed(value: T?, onBack: () -> Unit, fullWidth: Boolean = false, depth: (T) -> Int = { 0 }, content: @Composable (T) -> Unit) {
@@ -36,58 +40,58 @@ fun <T : Any> Pushed(value: T?, onBack: () -> Unit, fullWidth: Boolean = false, 
     val last = remember { arrayOfNulls<Any>(1) }
     if (value != null) last[0] = value
     var progress by remember { mutableFloatStateOf(0f) }
+    // The page a released gesture let go of, and how far it had moved.
+    val leaving = remember { arrayOfNulls<Any>(1) }
+    var leftAt by remember { mutableFloatStateOf(0f) }
     // Registered anew with each page, so it comes before back handlers left enabled by the screens underneath.
-    key(value) { PredictiveBackHandler(enabled = value != null) { events ->
-        try {
-            events.collect { progress = it.progress }
-            // The gesture already moved the page; whatever shows next starts from rest, not from where the finger left off.
-            progress = 0f
-            onBack()
-        } catch (e: CancellationException) {
-            progress = 0f
-            throw e
+    key(value) {
+        PredictiveBackHandler(enabled = value != null) { events ->
+            try {
+                events.collect { progress = it.progress }
+                leaving[0] = value
+                leftAt = progress
+                progress = 0f
+                onBack()
+            } catch (e: CancellationException) {
+                progress = 0f
+                throw e
+            }
         }
-    } }
+    }
     AnimatedVisibility(
         value != null,
-        enter = if (effects) slideInHorizontally(motion()) { it / 4 } + fadeIn(motion()) else EnterTransition.None,
-        exit = if (effects) slideOutHorizontally(motion()) { it / 4 } + fadeOut(motion()) else ExitTransition.None,
+        enter = if (effects) slideInHorizontally(motion()) { it } else EnterTransition.None,
+        exit = if (effects) slideOutHorizontally(motion()) { it } else ExitTransition.None,
     ) {
-        Box(
-            Modifier.fillMaxSize().graphicsLayer {
-                translationX = progress * size.width * 0.15f
-                alpha = 1f - progress * 0.3f
-            }.background(LocalPalette.current.background).pointerInput(Unit) {}.semantics { traversalIndex = -1f },
-            contentAlignment = Alignment.TopCenter,
-        ) {
+        Box(Modifier.fillMaxSize().pointerInput(Unit) {}.semantics { traversalIndex = -1f }, contentAlignment = Alignment.TopCenter) {
             Box(if (fullWidth) Modifier.fillMaxSize() else Modifier.widthIn(max = ReadableWidth).fillMaxSize()) {
                 @Suppress("UNCHECKED_CAST")
                 val current = last[0] as T?
                 HideNav()
                 val inset = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
-                // One page over another (a profile opened from a profile): the new one slides in over a fade; each keeps its own store.
+                // One page over another (a profile opened from a profile): forward, the new one slides in over the old,
+                // which stays until covered; back ([depth] lower), the top one slides away over the one beneath.
                 if (current != null) AnimatedContent(
                     current, label = "page",
-                    // Forward: the new page slides in opaque over the old one, which stays until covered. Back ([depth] lower):
-                    // the top page slides away over the one beneath. Never a see-through moment.
                     transitionSpec = {
                         when {
                             !effects -> EnterTransition.None togetherWith ExitTransition.None
-                            depth(targetState) >= depth(initialState) ->
-                                (slideInHorizontally(motion()) { it / 4 } + fadeIn(motion(140))) togetherWith ExitTransition.KeepUntilTransitionsFinished
-                            else -> (EnterTransition.None togetherWith (slideOutHorizontally(motion()) { it / 4 } + fadeOut(motion(180)))).apply { targetContentZIndex = -1f }
+                            depth(targetState) >= depth(initialState) -> slideInHorizontally(motion()) { it } togetherWith ExitTransition.KeepUntilTransitionsFinished
+                            else -> (EnterTransition.None togetherWith slideOutHorizontally(motion()) { it }).apply { targetContentZIndex = -1f }
                         }
                     },
                 ) { page ->
                     // Focus goes to the page itself: a field left focused underneath gives up the keyboard, and none on the page takes it.
-                    Box(Modifier.fillMaxSize().background(LocalPalette.current.background).holdFocus()) { WithOwnStore { CompositionLocalProvider(LocalBottomInset provides inset) { content(page) } } }
+                    Box(
+                        Modifier.fillMaxSize()
+                            .graphicsLayer { translationX = size.width * 0.5f * if (page === leaving[0]) leftAt else if (page === value) progress else 0f }
+                            .background(LocalPalette.current.background).holdFocus(),
+                    ) { WithOwnStore { CompositionLocalProvider(LocalBottomInset provides inset) { content(page) } } }
                 }
             }
         }
     }
-    LaunchedEffect(value != null) { if (value != null) progress = 0f }
 }
-
 @Composable
 private fun WithOwnStore(content: @Composable () -> Unit) {
     val owner = remember {

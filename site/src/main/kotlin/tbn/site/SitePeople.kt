@@ -37,4 +37,8 @@ class SitePeople(private val s: Session) : People {
             ListKind.Blocked -> s.post("actions.php", "action" to "user_deblacklist", "uid" to item.uid)
         }.done()
     }
+
+    override suspend fun markSeen(kind: ListKind) {
+        if (kind == ListKind.Visits) s.post("actions.php", "action" to "notify_read_all", "type" to "visits")
+    }
 }

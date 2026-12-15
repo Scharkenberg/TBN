@@ -17,6 +17,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import tbn.core.ListKind
 import tbn.core.Listed
 import tbn.core.People
@@ -28,6 +30,11 @@ class PeopleViewModel(private val people: People, val kind: ListKind) : ViewMode
 
     init {
         pager.refresh()
+        // Seen once the first page is in, as the site's "read all": this visit still shows which were new.
+        viewModelScope.launch {
+            pager.items.first { it != null }
+            attempt({}) { people.markSeen(kind) }
+        }
     }
 
     fun remove(item: Listed) = guarded(error) {
