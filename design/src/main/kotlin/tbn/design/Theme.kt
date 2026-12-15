@@ -251,6 +251,10 @@ class UiPrefs(context: Context) {
     val memberFilter = Text("member_filter")
     val videoFilter = Text("video_filter")
     val unreadOnly = Flag("chats_unread_only", false)
+    /** Chats pinned on this phone only (conversation uids): they head the list, newest first among them. */
+    private val pinnedChats = Text("pinned_chats")
+    val pinned: Set<String> get() = pinnedChats.value.split(',').filterTo(HashSet()) { it.isNotEmpty() }
+    fun pin(uid: String, on: Boolean) = pinnedChats.set((if (on) pinned + uid else pinned - uid).joinToString(","))
     /** The notification permission was asked for once. */
     val askedNotifications = Flag("asked_notifications", false)
 }

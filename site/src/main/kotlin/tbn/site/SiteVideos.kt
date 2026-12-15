@@ -1,7 +1,10 @@
 package tbn.site
 
+import java.io.File
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import org.jsoup.Jsoup
 import tbn.core.Event
@@ -12,7 +15,10 @@ import tbn.core.Videos
 
 const val VIDEO_BATCH = 30
 
-class SiteVideos(private val s: Session, private val socket: Socket) : Videos {
+class SiteVideos(private val s: Session, private val socket: Socket, private val cache: File) : Videos {
+    /** The last search, so its first page of cards can be kept for the next start. */
+    @Volatile
+    private var last: Pair<VideoFilter, String>? = null
     @Serializable
     private class Card(val uid: String, val html: String)
 
@@ -21,12 +27,32 @@ class SiteVideos(private val s: Session, private val socket: Socket) : Videos {
             "api/videos/search",
             "action" to "user_videos_search", "keyword" to filter.keyword, "order" to filter.order, "visited" to filter.visited,
             "minAge" to filter.minAge, "maxAge" to filter.maxAge,
-        ).getValue("videos_list").decode()
+        ).getValue("videos_list").decode<List<String>>().also { last = filter to it.firstOrNull().orEmpty() }
+
+    /** The first page of the last search for [filter], as kept on disk; empty when another search was kept or none. */
+    override suspend fun cached(filter: VideoFilter): List<Video> = withContext(Dispatchers.IO) {
+        if (!cache.exists()) return@withContext emptyList()
+        val (key, body) = cache.readText().split('\n', limit = 2).takeIf { it.size == 2 } ?: return@withContext emptyList()
+        if (key != filter.toString()) return@withContext emptyList()
+        try {
+            json.decodeFromString<List<Card>>(body).toVideos()
+        } catch (e: kotlinx.serialization.SerializationException) {
+            emptyList()
+        }
+    }
 
     /** Cards with empty markup are dropped, so a batch can come back shorter. */
-    override suspend fun cards(uids: List<String>): List<Video> =
-        s.post("api/videos/get_cards", "action" to "user_videos_getCards", "uids" to uids, "week_uid" to "").getValue("cards").decode<List<Card>>()
-            .filter { it.html.isNotEmpty() }
+    override suspend fun cards(uids: List<String>): List<Video> {
+        val cards = s.post("api/videos/get_cards", "action" to "user_videos_getCards", "uids" to uids, "week_uid" to "").getValue("cards").decode<List<Card>>()
+        // The first page of a search is kept, so the grid shows at once on the next start and updates in place.
+        last?.let { (filter, first) ->
+            if (uids.firstOrNull() == first) withContext(Dispatchers.IO) { cache.writeText(filter.toString() + "\n" + json.encodeToString(cards)) }
+        }
+        return cards.toVideos()
+    }
+
+    private fun List<Card>.toVideos(): List<Video> =
+        filter { it.html.isNotEmpty() }
             .map { card ->
                 val e = Jsoup.parseBodyFragment(card.html).selectFirst(".uv_card").need("Video")
                 val thumb = backgroundUrl(e.select(".thumbsCtn").attr("style"))
@@ -43,6 +69,11 @@ class SiteVideos(private val s: Session, private val socket: Socket) : Videos {
                     stats = e.select(".uv_details").text(),
                 )
             }
+
+    fun reset() {
+        last = null
+        cache.delete()
+    }
 
     override suspend fun source(uuid: String): String = videoSource(s, uuid)
 

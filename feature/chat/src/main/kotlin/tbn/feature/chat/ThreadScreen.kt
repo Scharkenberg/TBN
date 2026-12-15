@@ -29,7 +29,9 @@ import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +44,7 @@ import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.DrawResult
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -190,6 +193,16 @@ private fun ThreadTopBar(vm: ThreadViewModel, onBack: () -> Unit, onOpenProfile:
         leading = { if (conversation != null) Avatar(conversation.avatar, presence, 34.dp) },
         onTitleClick = { if (conversation != null) onOpenProfile(conversation.userUid) },
     ) {
+        if (conversation != null) {
+            // Pinned on this phone: the chat heads the list. Filled pin when on.
+            val prefs = LocalUiPrefs.current
+            val p = LocalPalette.current
+            val pinned = conversation.uid in prefs.pinned
+            IconAction(
+                if (pinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin, if (pinned) "Unpin" else "Pin", { prefs.pin(conversation.uid, !pinned) },
+                Modifier.rotate(45f), tint = if (pinned) p.accent else p.text,
+            )
+        }
         if (conversation != null) Box {
             IconAction(Icons.Rounded.MoreVert, "More", { menu = true })
             CompactMenu(menu, { menu = false }) {

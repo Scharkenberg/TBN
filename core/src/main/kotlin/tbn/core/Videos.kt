@@ -28,6 +28,8 @@ class VideoDetails(val summary: String, val commentsTitle: String, val comments:
 
 interface Videos {
     suspend fun search(filter: VideoFilter): List<String>
+    /** The first page last seen for [filter], from disk; empty when none is kept. */
+    suspend fun cached(filter: VideoFilter): List<Video>
     suspend fun cards(uids: List<String>): List<Video>
     suspend fun source(uuid: String): String
     suspend fun details(uid: String): VideoDetails

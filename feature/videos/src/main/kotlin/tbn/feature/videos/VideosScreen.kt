@@ -13,12 +13,14 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -29,6 +31,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -41,6 +44,7 @@ import androidx.media3.exoplayer.source.MediaSource
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import tbn.core.Comment
 import tbn.core.stored
 import tbn.core.Video
@@ -68,6 +72,11 @@ class VideosViewModel(private val videos: Videos, private val stored: UiPrefs.Te
     private var play: Job? = null
 
     init {
+        // The last first page for this filter shows at once; the fresh one replaces it in place.
+        viewModelScope.launch {
+            val kept = videos.cached(filter.value)
+            if (kept.isNotEmpty()) pager.items.compareAndSet(null, kept)
+        }
         pager.refresh()
     }
 
@@ -77,7 +86,7 @@ class VideosViewModel(private val videos: Videos, private val stored: UiPrefs.Te
     fun search(f: VideoFilter) {
         filter.value = f
         stored.set(f.stored())
-        pager.items.value = null
+        // The shown grid stays while the new one loads (a bar says so); the tiles then move into their new places.
         pager.refresh()
     }
 
@@ -141,7 +150,9 @@ fun VideosScreen(videos: Videos, mediaSources: (Boolean) -> MediaSource.Factory,
         val l = items
         val e = error
         if (l != null && e != null) ErrorState(e, vm.pager::retry)
+        val loading by vm.pager.loading.collectAsStateWithLifecycle()
         Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (loading && l != null) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp).zIndex(1f), color = LocalPalette.current.accent, trackColor = Color.Transparent)
             when {
                 l == null && e != null -> ErrorState(e, vm.pager::retry, Modifier.align(Alignment.Center))
                 l == null -> LoadingState()

@@ -46,7 +46,7 @@ class Site(private val dir: File, cacheDir: File) : Account {
     val members = SiteMembers(session, File(cacheDir, "members.html"))
     val chat = SiteChat(session, socket)
     val map = SiteMap(session, cacheDir, members)
-    val videos = SiteVideos(session, socket)
+    val videos = SiteVideos(session, socket, File(cacheDir, "videos.json"))
     val profiles = SiteProfiles(session, socket)
     val people = SitePeople(session)
     val albums = SiteAlbums(session)
@@ -92,6 +92,7 @@ class Site(private val dir: File, cacheDir: File) : Account {
         socket.stop()
         session.reset()
         members.reset()
+        videos.reset()
         bodyClasses = null
         uidFile.delete()
         Unit

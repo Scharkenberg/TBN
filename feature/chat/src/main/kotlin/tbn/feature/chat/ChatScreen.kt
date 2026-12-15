@@ -8,17 +8,21 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -129,8 +133,11 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
     OnTabReselect { rows.animateScrollToItem(0) }
     // Avatars and previews come as censored or plain files: every card is fetched again.
     OnDiscreetChange { vm.refreshAll() }
-    val list = remember(items, query, unreadOnly) {
+    val pinned = prefs.pinned
+    // Pinned chats first; the sort is stable, so each group keeps the newest-first order.
+    val list = remember(items, query, unreadOnly, pinned) {
         items?.filter { (query.isBlank() || it.c.name.contains(query.trim(), ignoreCase = true)) && (!unreadOnly || it.c.unread > 0) }
+            ?.sortedByDescending { it.c.uid in pinned }
     }
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().bar().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = Space.lg, vertical = Space.md)) {
@@ -152,7 +159,7 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
                 }
                 else -> LazyColumn(Modifier.fillMaxSize(), rows, contentPadding = PaddingValues(bottom = Space.md + LocalBottomInset.current)) {
                     if (error != null) item(key = "error") { ErrorState(error!!, vm::refresh) }
-                    items(list.orEmpty(), key = { it.c.uid }, contentType = { 0 }) { row -> Box(Modifier.animateItem()) { ConversationRow(row.c, row.time, { vm.recent(row.c.uid) }, { onOpen(row.c.uid) }, { archiving = row.c }) } }
+                    items(list.orEmpty(), key = { it.c.uid }, contentType = { 0 }) { row -> Box(Modifier.animateItem()) { ConversationRow(row.c, row.time, row.c.uid in pinned, { vm.recent(row.c.uid) }, { onOpen(row.c.uid) }, { prefs.pin(row.c.uid, row.c.uid !in pinned) }) { archiving = row.c } } }
                 }
             }
         }
@@ -167,21 +174,29 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ConversationRow(c: ConversationEntity, time: String, recent: () -> Flow<List<MessageEntity>>, onOpen: () -> Unit, onArchive: () -> Unit) {
+private fun ConversationRow(
+    c: ConversationEntity, time: String, pinned: Boolean, recent: () -> Flow<List<MessageEntity>>, onOpen: () -> Unit, onPin: () -> Unit, onArchive: () -> Unit,
+) {
     val p = LocalPalette.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    // Swiped to the left: delete, after its confirmation. Press and hold: the latest messages, read from this phone only.
+    // Swiped to the right: pin or unpin. To the left: delete, after its confirmation. Press and hold: the latest messages,
+    // read from this phone only.
     val swipe = rememberSwipeToDismissBoxState()
     SwipeToDismissBox(
-        swipe, enableDismissFromStartToEnd = false,
-        onDismiss = {
-            onArchive()
+        swipe,
+        onDismiss = { value ->
+            if (value == SwipeToDismissBoxValue.StartToEnd) onPin() else onArchive()
             scope.launch { swipe.reset() }
         },
         backgroundContent = {
-            Box(Modifier.fillMaxSize().background(p.error).padding(horizontal = Space.xl), contentAlignment = Alignment.CenterEnd) {
-                Icon(Icons.Rounded.Delete, null, tint = Color.White)
+            val pin = swipe.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+            Box(
+                Modifier.fillMaxSize().background(if (pin) p.accent else p.error).padding(horizontal = Space.xl),
+                contentAlignment = if (pin) Alignment.CenterStart else Alignment.CenterEnd,
+            ) {
+                if (pin) Icon(if (pinned) Icons.Outlined.PushPin else Icons.Rounded.PushPin, if (pinned) "Unpin" else "Pin", Modifier.rotate(45f), tint = p.onAccent)
+                else Icon(Icons.Rounded.Delete, null, tint = Color.White)
             }
         },
     ) {
@@ -198,7 +213,10 @@ private fun ConversationRow(c: ConversationEntity, time: String, recent: () -> F
                         (if (c.flash) "flash, " else "") + if (c.lastFromMe) "you: " + c.preview + if (c.lastRead) ", read" else ", sent" else c.preview,
                     ).filter { it.isNotEmpty() }.joinToString(", ")
                     onClick("Open") { onOpen(); true }
-                    customActions = listOf(CustomAccessibilityAction("Delete discussion") { onArchive(); true })
+                    customActions = listOf(
+                        CustomAccessibilityAction(if (pinned) "Unpin" else "Pin") { onPin(); true },
+                        CustomAccessibilityAction("Delete discussion") { onArchive(); true },
+                    )
                 },
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -206,6 +224,7 @@ private fun ConversationRow(c: ConversationEntity, time: String, recent: () -> F
                 Column(Modifier.weight(1f).padding(start = 11.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         NameAge(c.name, c.age, Modifier.weight(1f), uid = c.userUid)
+                        if (pinned) Icon(Icons.Rounded.PushPin, "Pinned", Modifier.padding(start = Space.sm).size(14.dp).rotate(45f), tint = p.textSecondary)
                         Text(
                             time, Modifier.padding(start = Space.sm),
                             style = MaterialTheme.typography.labelSmall, color = if (c.unread > 0) p.accent else p.textSecondary,
