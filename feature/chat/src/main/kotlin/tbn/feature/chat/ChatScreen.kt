@@ -134,6 +134,9 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
     // Avatars and previews come as censored or plain files: every card is fetched again.
     OnDiscreetChange { vm.refreshAll() }
     val pinned = prefs.pinned
+    // A pin moves a row across the list: it keeps its place on screen by position, instead of following the moved row
+    // (which hid a newly pinned chat above the top, or dragged the list down after an unpin). Before the next measure.
+    remember(pinned) { rows.requestScrollToItem(rows.firstVisibleItemIndex, rows.firstVisibleItemScrollOffset) }
     // Pinned chats first; the sort is stable, so each group keeps the newest-first order.
     val list = remember(items, query, unreadOnly, pinned) {
         items?.filter { (query.isBlank() || it.c.name.contains(query.trim(), ignoreCase = true)) && (!unreadOnly || it.c.unread > 0) }
@@ -186,8 +189,14 @@ private fun ConversationRow(
     SwipeToDismissBox(
         swipe,
         onDismiss = { value ->
-            if (value == SwipeToDismissBoxValue.StartToEnd) onPin() else onArchive()
-            scope.launch { swipe.reset() }
+            if (value == SwipeToDismissBoxValue.StartToEnd) scope.launch {
+                // Back in place first, then the row moves to its new place in the list: one movement at a time.
+                swipe.reset()
+                onPin()
+            } else {
+                onArchive()
+                scope.launch { swipe.reset() }
+            }
         },
         backgroundContent = {
             val pin = swipe.dismissDirection == SwipeToDismissBoxValue.StartToEnd
