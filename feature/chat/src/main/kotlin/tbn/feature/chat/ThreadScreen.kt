@@ -1,69 +1,80 @@
 package tbn.feature.chat
 
-import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
 import android.location.Location
+import android.Manifest
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.spring
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.animation.*
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
-import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.material.icons.automirrored.rounded.*
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.CacheDrawScope
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.DrawResult
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.*
-import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.MediaItem
@@ -72,8 +83,8 @@ import androidx.media3.exoplayer.source.MediaSource
 import coil3.compose.AsyncImage
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import tbn.core.Albums
@@ -343,10 +354,52 @@ private fun Bubble(
     val joinBottom = if (r.lastOfGroup) Radius.bubble else Radius.xs
     val shape = if (r.self) RoundedCornerShape(Radius.bubble, joinTop, joinBottom, Radius.bubble)
     else RoundedCornerShape(joinTop, Radius.bubble, Radius.bubble, joinBottom)
-    Column(modifier.fillMaxWidth().padding(top = if (r.firstOfGroup) Space.md else 2.dp), horizontalAlignment = if (r.self) Alignment.End else Alignment.Start) {
+    // Swipe to reply: leftward on theirs, rightward on own, from anywhere in the 75 % of the row on the message's side.
+    // The bubble follows the finger up to a stop; past the mark a tick of haptics, and letting go replies.
+    val shift = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val mark = with(density) { 56.dp.toPx() }
+    val stop = with(density) { 76.dp.toPx() }
+    val dir = if (r.self) 1f else -1f
+    val reply by rememberUpdatedState(onReply)
+    Column(
+        modifier.fillMaxWidth().padding(top = if (r.firstOfGroup) Space.md else 2.dp)
+            .pointerInput(r.self, m.deleted) {
+                if (m.deleted) return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val zone = size.width * 0.75f
+                    if (if (r.self) down.position.x < size.width - zone else down.position.x > zone) return@awaitEachGesture
+                    val start = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over -> if (over * dir > 0) change.consume() }
+                        ?: return@awaitEachGesture
+                    var x = 0f
+                    var armed = false
+                    horizontalDrag(start.id) { change ->
+                        x = (x + change.positionChange().x * dir).coerceIn(0f, stop)
+                        scope.launch { shift.snapTo(x * dir) }
+                        if (!armed && x >= mark) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        armed = x >= mark
+                        change.consume()
+                    }
+                    if (armed) reply()
+                    scope.launch { shift.animateTo(0f, motion()) }
+                }
+            },
+        horizontalAlignment = if (r.self) Alignment.End else Alignment.Start,
+    ) {
         Box {
+            // The reply arrow in the space the bubble leaves, growing in as the swipe nears the mark.
+            Icon(
+                Icons.AutoMirrored.Rounded.Reply, null,
+                Modifier.align(if (r.self) Alignment.CenterStart else Alignment.CenterEnd)
+                    .offset(x = if (r.self) (-36).dp else 36.dp).size(IconSize.md)
+                    .graphicsLayer { val f = (shift.value * dir / mark).coerceIn(0f, 1f); alpha = f; scaleX = 0.6f + 0.4f * f; scaleY = scaleX },
+                tint = p.accent,
+            )
             Column(
                 Modifier
+                    .graphicsLayer { translationX = shift.value }
                     .widthIn(max = 290.dp)
                     .bubble(shape, if (flash) p.accentSoft else if (r.self) p.bubbleSelf else p.incoming(), if (flash) p.accent.copy(alpha = 0.5f) else null, clip = media)
                     .semantics(mergeDescendants = true) {
@@ -365,7 +418,7 @@ private fun Bubble(
                         },
                     )
                     .padding(horizontal = if (media) Space.xs else 10.dp, vertical = if (media) Space.xs else Space.sm),
-            ) { BubbleContent(r, media, flash, translation, audioSources) }
+            ) { BubbleContent(r, name, media, flash, translation, audioSources) }
             BubbleMenu(vm, r, menu, translation, save, { menu = false }, onReply, onDelete)
         }
         if (r.reacted.isNotEmpty() && !m.deleted) Text(
@@ -398,15 +451,12 @@ private fun BubbleMedia(r: ChatRow.Msg) {
 }
 
 @Composable
-private fun BubbleContent(r: ChatRow.Msg, media: Boolean, flash: Boolean, translation: String?, audioSources: MediaSource.Factory) {
+private fun BubbleContent(r: ChatRow.Msg, name: String, media: Boolean, flash: Boolean, translation: String?, audioSources: MediaSource.Factory) {
     val p = LocalPalette.current
     val m = r.m
     val context = LocalContext.current
     var noMaps by remember { mutableStateOf(false) }
-    if (m.quote.isNotEmpty() && !m.deleted) Row(Modifier.padding(bottom = 3.dp)) {
-        Box(Modifier.width(2.dp).height(30.dp).background(p.accent, RoundedCornerShape(1.dp)))
-        Text(m.quote, Modifier.padding(start = Space.sm), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
-    }
+    if (m.quote.isNotEmpty() && !m.deleted) QuoteBlock(r.quotesSelf?.let { if (it) "You" else name }, m.quote, Modifier.padding(bottom = Space.xs))
     if (m.mediaRef.isNotEmpty() && !m.deleted) BubbleMedia(r)
     if (m.audio.isNotEmpty() && !m.deleted) AudioClip(m.audio, audioSources)
     if (m.location.isNotEmpty() && !m.deleted) Row(
@@ -438,6 +488,21 @@ private fun BubbleContent(r: ChatRow.Msg, media: Boolean, flash: Boolean, transl
     if (translation != null) Text(translation, style = MaterialTheme.typography.bodyMedium, fontStyle = FontStyle.Italic, color = p.textSecondary)
 }
 
+/**
+ * A quoted message, as messengers show it: a tinted block with an accent bar, who wrote it in the accent, the text
+ * beneath. [author] null leaves the name out (the quoted message is not loaded).
+ */
+@Composable
+private fun QuoteBlock(author: String?, text: String, modifier: Modifier = Modifier, lines: Int = 2) {
+    val p = LocalPalette.current
+    Row(modifier.height(IntrinsicSize.Min).clip(RoundedCornerShape(Radius.sm)).background(p.text.copy(alpha = 0.07f))) {
+        Box(Modifier.width(3.dp).fillMaxHeight().background(p.accent))
+        Column(Modifier.padding(horizontal = Space.sm, vertical = Space.xs)) {
+            if (author != null) Text(author, style = MaterialTheme.typography.labelMedium, color = p.accent, maxLines = 1)
+            Text(text, maxLines = lines, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
+        }
+    }
+}
 @Composable
 private fun BubbleMenu(
     vm: ThreadViewModel, r: ChatRow.Msg, open: Boolean, translation: String?, save: (MediaKind, suspend () -> String) -> Unit, onDismiss: () -> Unit, onReply: () -> Unit, onDelete: () -> Unit) {
@@ -501,13 +566,10 @@ private fun Composer(vm: ThreadViewModel, initialText: String, replyTo: MessageE
         action()
     }
     Column(Modifier.fillMaxWidth().bar(hairlineTop = true, hairlineBottom = false).padding(horizontal = Space.sm, vertical = 5.dp)) {
+        val other = vm.conversation.collectAsStateWithLifecycle().value?.name.orEmpty()
         replyTo?.let { q ->
-            Row(Modifier.fillMaxWidth().padding(start = Space.md, bottom = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(2.dp).height(28.dp).background(p.accent, RoundedCornerShape(1.dp)))
-                Text(
-                    q.text.ifEmpty { q.kind() }, Modifier.weight(1f).padding(start = Space.md), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodySmall, color = p.textSecondary,
-                )
+            Row(Modifier.fillMaxWidth().padding(start = Space.xs, bottom = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+                QuoteBlock(if (q.senderUid == vm.myUid) "You" else other, q.text.ifEmpty { q.kind() }, Modifier.weight(1f), lines = 1)
                 IconAction(Icons.Rounded.Close, "Cancel reply", onReplyDone)
             }
         }

@@ -120,6 +120,11 @@ class MembersViewModel(private val members: Members, private val stored: UiPrefs
         pager.items.value = null
         pager.refresh()
     }
+    /** A favorite toggled from the card: the tile shows it at once. */
+    fun setFavorite(uid: String, on: Boolean) {
+        pager.items.value = pager.items.value?.map { if (it.uid == uid) it.copy(favorite = on) else it }
+    }
+
     fun loadPhotos(uid: String) {
         if (uid in photos.value) return
         photos.update { it + (uid to emptyList()) }
@@ -144,6 +149,7 @@ fun MembersScreen(
     videoUrl: suspend (Photo) -> String,
     mediaSources: (Boolean) -> MediaSource.Factory,
     onMessage: (String) -> Unit,
+    toggleFavorite: suspend (String) -> Boolean,
     showFavorites: Int,
     visits: Int,
     onVisits: () -> Unit,
@@ -240,6 +246,7 @@ fun MembersScreen(
                         m, far[m.uid]?.let(::distanceLabel), photos[m.uid].orEmpty(), thumb, videoUrl, mediaSources(true),
                         // Every action closes the card first: left open under a profile or another tab, it would take the next back.
                         { opened = null; open?.invoke(m.uid) }, { word -> opened = null; apply(filter.copy(keyword = word)) }, { opened = null; onMessage(m.uid) },
+                        { uid -> toggleFavorite(uid).also { on -> vm.setFavorite(uid, on) } },
                     )
                 }
             }

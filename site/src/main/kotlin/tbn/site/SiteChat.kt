@@ -25,6 +25,8 @@ private val mediaMarkup = Regex("\\[(photo|short|video|shortVideo):([\\w.\\-]+)\
 private val audioMarkup = Regex("\\[audio:[^|\\]]*\\|([\\w.\\-]+)\\s*]")
 private val lineBreak = Regex("<br\\s*/?>")
 
+private val quoteLabel = Regex("^(respond(ing)? to|repl(y|ying) to|answer(ing)? to|répon\\w* à|antwort auf)\\s*:\\s*", RegexOption.IGNORE_CASE)
+
 class SiteChat(private val s: Session, private val socket: Socket) : Chat {
     override val myUid get() = s.myUid
     override val events get() = socket.events
@@ -101,7 +103,8 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
         val location = locationMarkup.find(message)
         val stripped = message.replace(mediaMarkup, "").replace(locationMarkup, "").replace(audioMarkup, "").replace(lineBreak, "\n")
         val body = Jsoup.parseBodyFragment(stripped).body()
-        val quote = body.select("q").first()?.wholeText()?.trim().orEmpty()
+        // The site writes its own label into the quote ("Respond to :"); the app shows who is quoted instead.
+        val quote = body.select("q").first()?.wholeText()?.trim().orEmpty().replace(quoteLabel, "").trim()
         body.select("q").remove()
         val kind = media?.groupValues?.get(1).orEmpty()
         return Message(

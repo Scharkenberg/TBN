@@ -520,7 +520,7 @@ private fun MapContent(
             // Every action closes the card first: left open under a profile or another tab, it would take the next back.
             MemberDetails(
                 m, far, cardPhotos, thumb, card.videoUrl, card.mediaSources(true),
-                { vm.select(null); onOpen(m.uid) }, { vm.select(null); card.onHashtag(it) }, { vm.select(null); card.onMessage(m.uid) },
+                { vm.select(null); onOpen(m.uid) }, { vm.select(null); card.onHashtag(it) }, { vm.select(null); card.onMessage(m.uid) }, card.toggleFavorite,
             )
         }
         placing?.let { pos ->

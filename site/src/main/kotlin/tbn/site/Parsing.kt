@@ -52,6 +52,14 @@ private val minutesAgo = Regex(" minutes? ago")
 private val hoursAgo = Regex(" hours? ago")
 private val daysAgo = Regex(" days? ago")
 
+private val agoMinutes = Regex("(\\d+) (minute|second)s? ago")
+
+/** The moment [s] names, where it is in minutes or seconds ("online 23 minutes ago"); 0 for hours, days or nothing. */
+private fun seenAt(s: String): Long = agoMinutes.find(s)?.let { m ->
+    val n = m.groupValues[1].toLong()
+    System.currentTimeMillis() - if (m.groupValues[2] == "minute") n * 60_000 else n * 1000
+} ?: 0
+
 private fun shortSeen(s: String) = s.removePrefix("online ").replace(minutesAgo, " min").replace(hoursAgo, " h").replace(daysAgo, " d")
     .replace("currently online", "Online")
 
@@ -76,6 +84,7 @@ fun parseMember(e: Element): Member {
         availableNow = e.hasClass("dispo_now"),
         isNew = e.hasClass("is_new"),
         distance = e.select(".uc_loc .distance").text(),
+        seenAt = seenAt(seen),
     )
 }
 

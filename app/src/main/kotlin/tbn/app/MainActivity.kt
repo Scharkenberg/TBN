@@ -343,7 +343,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                         MapScreen(
                             site.map, !locationPrefs.system, tab == Tab.Map, openProfile, site::setFixedPosition, mapFocus, trimmed,
                             memberFilter, app.uiPrefs.mapFavoritesFirst.on, membersVm::apply,
-                            MemberCardSource(site.members::photos, site.profiles::videoUrl, app::mediaSources, openChat) { word ->
+                            MemberCardSource(site.members::photos, site.profiles::videoUrl, app::mediaSources, site.profiles::toggleFavorite, openChat) { word ->
                                 membersVm.apply(memberFilter.copy(keyword = word))
                                 select(Tab.Members)
                             },
@@ -355,7 +355,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                         tabState.SaveableStateProvider(t.name) {
                             CompositionLocalProvider(LocalTabReselect provides (reselects[t] ?: 0)) {
                                 when (t) {
-                                    Tab.Members -> MembersScreen(site.members, site.map::distances, site.profiles::videoUrl, app::mediaSources, openChat, showFavorites, visits) {
+                                    Tab.Members -> MembersScreen(site.members, site.map::distances, site.profiles::videoUrl, app::mediaSources, openChat, site.profiles::toggleFavorite, showFavorites, visits) {
                                         // The site counts the visits as seen once the list opens.
                                         visits = 0
                                         push { ListPage(it, ListKind.Visits) }

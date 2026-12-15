@@ -52,7 +52,11 @@ private const val STALE_MS = 15_000L
 data class Pending(val id: Long, val text: String, val replyTo: MessageEntity?, val audio: File? = null, val failed: Boolean = false)
 
 sealed interface ChatRow {
-    data class Msg(val m: MessageEntity, val self: Boolean, val firstOfGroup: Boolean, val lastOfGroup: Boolean, val time: String, val reacted: List<String>, val myReaction: Int) : ChatRow
+    /** [quotesSelf]: the quoted message is the user's own (true), the other's (false), or not among those loaded (null). */
+    data class Msg(
+        val m: MessageEntity, val self: Boolean, val firstOfGroup: Boolean, val lastOfGroup: Boolean, val time: String, val reacted: List<String>, val myReaction: Int,
+        val quotesSelf: Boolean? = null,
+    ) : ChatRow
     data class Day(val t: Long) : ChatRow
 }
 
@@ -63,6 +67,9 @@ private fun rows(messages: List<MessageEntity>, me: String): List<ChatRow> {
     val out = ArrayList<ChatRow>(messages.size + 8)
     val days = IntArray(messages.size) { dayOf(messages[it].date) }
     val c = Calendar.getInstance()
+    // Who wrote a quoted text: the quote is the message's text as the site keeps it.
+    val writers = HashMap<String, String>()
+    messages.forEach { if (it.text.isNotEmpty()) writers.putIfAbsent(it.text.trim(), it.senderUid) }
     messages.forEachIndexed { i, m ->
         fun joined(j: Int) = j in messages.indices && messages[j].senderUid == m.senderUid && days[j] == days[i] && abs(messages[j].date - m.date) < 5 * 60_000
         c.timeInMillis = m.date
@@ -71,7 +78,9 @@ private fun rows(messages: List<MessageEntity>, me: String): List<ChatRow> {
         val time = "${if (h < 10) "0" else ""}$h:${if (min < 10) "0" else ""}$min"
         val self = m.senderUid == me
         val reacted = m.reacts.split(',').mapNotNull { id -> reactions.firstOrNull { it.first.toString() == id }?.second }
-        out += ChatRow.Msg(m, self, firstOfGroup = !joined(i + 1), lastOfGroup = !joined(i - 1), time = time, reacted = reacted, myReaction = myReaction(m.reacts, self))
+        out += ChatRow.Msg(m, self, firstOfGroup = !joined(i + 1), lastOfGroup = !joined(i - 1), time = time, reacted = reacted, myReaction = myReaction(m.reacts, self),
+            quotesSelf = if (m.quote.isEmpty()) null else writers[m.quote]?.let { it == me },
+        )
         if (i == messages.lastIndex || days[i + 1] != days[i]) out += ChatRow.Day(m.date)
     }
     return out

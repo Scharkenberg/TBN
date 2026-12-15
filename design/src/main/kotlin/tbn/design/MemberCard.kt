@@ -1,5 +1,6 @@
 package tbn.design
 
+import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -21,11 +22,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
@@ -37,7 +40,10 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -60,6 +66,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.util.lerp
 import androidx.media3.exoplayer.source.MediaSource
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.launch
 import tbn.core.Member
 import tbn.core.Photo
 import tbn.core.Presence
@@ -69,6 +76,7 @@ class MemberCardSource(
     val photos: suspend (String) -> List<Photo>,
     val videoUrl: suspend (Photo) -> String,
     val mediaSources: (Boolean) -> MediaSource.Factory,
+    val toggleFavorite: suspend (String) -> Boolean,
     val onMessage: (String) -> Unit,
     val onHashtag: (String) -> Unit,
 )
@@ -79,6 +87,17 @@ fun gridTile(width: Dp): Dp {
     val cols = ((available + Space.xs) / (116.dp + Space.xs)).toInt().coerceAtLeast(1)
     return (available - Space.xs * (cols - 1)) / cols
 }
+/**
+ * When the member was last online, as precisely as the site says it: "Online"; the time to the minute where it counts
+ * in minutes ("Seen 13:27", with "yesterday" when it was); else its own words ("Seen 2 hours ago").
+ */
+fun seenLabel(m: Member): String = when {
+    m.presence == Presence.Online && (m.lastSeen.isEmpty() || "currently" in m.lastSeen) -> "Online"
+    m.seenAt > 0 -> "Seen " + (if (DateUtils.isToday(m.seenAt)) "" else "yesterday ") + hhmm(m.seenAt)
+    m.lastSeen.isNotEmpty() -> "Seen " + m.lastSeen.removePrefix("online ")
+    else -> ""
+}
+
 /** Verified, premium, favorite: the marks a member carries, in one order everywhere. */
 @Composable
 fun Marks(m: Member, modifier: Modifier = Modifier) {
@@ -181,6 +200,8 @@ fun MemberDetails(
     onProfile: () -> Unit,
     onTag: (String) -> Unit,
     onMessage: () -> Unit,
+    /** Toggles the favorite; answers whether it now is one. */
+    onFavorite: suspend (String) -> Boolean,
 ) {
     val p = LocalPalette.current
     val discreet = LocalUiPrefs.current.discreet.on
@@ -188,18 +209,24 @@ fun MemberDetails(
         Row(Modifier.padding(horizontal = Space.md), verticalAlignment = Alignment.CenterVertically) {
             PresenceBadge(m.presence, size = 8.dp, ring = Color.Transparent)
             if (m.presence != Presence.Offline) Spacer(Modifier.width(6.dp))
-            NameAge(m.name, m.age, Modifier.weight(1f, false), MaterialTheme.typography.titleMedium, uid = m.uid)
-            Marks(m, Modifier.padding(start = Space.sm))
+            NameAge(m.name, m.age, Modifier.weight(1f, false).alignByBaseline(), MaterialTheme.typography.titleMedium, uid = m.uid)
+            Marks(m.copy(favorite = false), Modifier.padding(start = Space.sm))
             Spacer(Modifier.weight(1f))
-            Text(m.lastSeenShort, style = MaterialTheme.typography.labelMedium, color = if (m.presence == Presence.Online) p.online else p.textSecondary)
+            Text(
+                seenLabel(m), Modifier.padding(start = Space.sm).alignByBaseline(), style = MaterialTheme.typography.labelMedium, maxLines = 1,
+                color = if (m.presence == Presence.Online) p.online else p.textSecondary,
+            )
         }
         LazyRow(contentPadding = PaddingValues(horizontal = Space.md), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             val list = photos.ifEmpty { listOf(Photo("avatar", m.avatar, false)) }
-            items(list, key = { it.uid }) { ph ->
+            // The first tile keeps its place when the photos arrive, with the avatar (in memory from the grid) beneath the
+            // first photo: no blank frame, no tile swapped out, which flickered once on every open.
+            itemsIndexed(list, key = { i, ph -> if (i == 0) "lead" else ph.uid }) { i, ph ->
                 Box(
                     Modifier.width(thumb).aspectRatio(0.8f).clip(CardShape).background(p.surface3)
                         .peek { PeekMedia(ph.url, ph.video, sources) { videoUrl(ph) } },
                 ) {
+                    if (i == 0 && ph.url != m.avatar) AsyncImage(m.avatar, null, Modifier.fillMaxSize().discreet(discreet, p.surface3), contentScale = ContentScale.Crop)
                     AsyncImage(ph.url, null, Modifier.fillMaxSize().discreet(discreet, p.surface3), contentScale = ContentScale.Crop)
                     if (ph.video) Icon(Icons.Rounded.PlayArrow, null, Modifier.align(Alignment.Center).size(28.dp).background(p.scrim, CircleShape), tint = p.onMedia)
                 }
@@ -218,13 +245,29 @@ fun MemberDetails(
         Row(Modifier.padding(horizontal = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
             ActionPill(Icons.AutoMirrored.Rounded.Chat, "Message", onMessage, filled = true, modifier = Modifier.weight(1f))
             ActionPill(Icons.Rounded.Person, "Profile", onProfile, filled = false, modifier = Modifier.weight(1f))
+            // A toggle, as on the profile page: filled heart in the accent when a favorite.
+            var fav by remember(m.uid, m.favorite) { mutableStateOf(m.favorite) }
+            var busy by remember { mutableStateOf(false) }
+            val scope = rememberCoroutineScope()
+            ActionPill(
+                if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, null, {
+                    if (!busy) scope.launch {
+                        busy = true
+                        attempt({}) { fav = onFavorite(m.uid) }
+                        busy = false
+                    }
+                }, filled = false, Modifier.width(56.dp), tint = if (fav) p.accent else null,
+                description = if (fav) "Remove from favorites" else "Add to favorites",
+            )
         }
     }
 }
 
 /** A compact action button: filled accent for the main one, outlined for the other. */
 @Composable
-private fun ActionPill(icon: ImageVector, label: String, onClick: () -> Unit, filled: Boolean, modifier: Modifier = Modifier) {
+private fun ActionPill(
+    icon: ImageVector, label: String?, onClick: () -> Unit, filled: Boolean, modifier: Modifier = Modifier, tint: Color? = null, description: String? = null,
+) {
     val p = LocalPalette.current
     val interaction = remember { MutableInteractionSource() }
     Row(
@@ -238,8 +281,10 @@ private fun ActionPill(icon: ImageVector, label: String, onClick: () -> Unit, fi
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, Modifier.size(IconSize.sm), tint = if (filled) p.onAccent else p.text)
-        Spacer(Modifier.width(Space.xs))
-        Text(label, style = MaterialTheme.typography.labelLarge, color = if (filled) p.onAccent else p.text)
+        Icon(icon, description, Modifier.size(IconSize.sm), tint = tint ?: if (filled) p.onAccent else p.text)
+        if (label != null) {
+            Spacer(Modifier.width(Space.xs))
+            Text(label, style = MaterialTheme.typography.labelLarge, color = if (filled) p.onAccent else p.text)
+        }
     }
 }
