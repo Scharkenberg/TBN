@@ -6,6 +6,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import org.jsoup.Jsoup
 import tbn.core.Member
 import tbn.core.MemberFilter
@@ -19,7 +20,7 @@ private const val COUNTRY = "FR"
 
 class SiteMembers(private val s: Session, private val cache: File) : Members {
     @Serializable
-    private class SearchResult(val uids: List<String>, val has_boosted: Int = 0, val lat: Double? = null, val lng: Double? = null)
+    private class SearchResult(val uids: List<String>, val has_boosted: Int = 0, val lat: Double? = null, val lng: Double? = null, @Transient val split: Int = -1)
 
     /** Assigned once per finished search and read once per cards() call, so the two never mix. */
     @Volatile
@@ -29,10 +30,10 @@ class SiteMembers(private val s: Session, private val cache: File) : Members {
         if (!cache.exists()) emptyList() else Jsoup.parseBodyFragment(cache.readText()).select(".u_card[data-user-uid]").map(::parseMember)
     }
 
-    override suspend fun search(filter: MemberFilter): List<String> {
+    override suspend fun search(filter: MemberFilter): List<List<String>> {
         val result = query(filter)
         last = filter to result
-        return result.uids
+        return if (result.split < 0) listOf(result.uids) else listOf(result.uids.take(result.split), result.uids.drop(result.split))
     }
 
     private suspend fun query(filter: MemberFilter): SearchResult = when (filter.mode) {
@@ -43,7 +44,7 @@ class SiteMembers(private val s: Session, private val cache: File) : Members {
             val suggested = siteSearch(filter.copy(mode = MemberMode.Suggested))
             val now = online.await()
             val seen = now.uids.toSet()
-            SearchResult(now.uids + suggested.uids.filter { it !in seen }, suggested.has_boosted, suggested.lat, suggested.lng)
+            SearchResult(now.uids + suggested.uids.filter { it !in seen }, suggested.has_boosted, suggested.lat, suggested.lng, split = now.uids.size)
         }
         else -> siteSearch(filter)
     }

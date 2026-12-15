@@ -12,7 +12,6 @@ import android.view.View
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -21,13 +20,18 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -102,6 +106,7 @@ import tbn.core.Member
 import tbn.core.MemberFilter
 import tbn.core.MemberMap
 import tbn.core.MemberMode
+import tbn.core.Photo
 import tbn.design.*
 
 /** A location to fly to; a new instance flies again even to the same place. */
@@ -232,6 +237,7 @@ fun MapScreen(
     filter: MemberFilter,
     favoritesFirst: Boolean,
     onFilter: (MemberFilter) -> Unit,
+    card: MemberCardSource,
     onFilters: () -> Unit,
 ) {
     // MapLibre needs OpenGL ES 3.0; without it the native renderer crashes the process.
@@ -243,7 +249,7 @@ fun MapScreen(
         }
         return
     }
-    MapContent(memberMap, canPlace, visible, onOpen, onPlace, focus, trimmed, filter, favoritesFirst, onFilter, onFilters)
+    MapContent(memberMap, canPlace, visible, onOpen, onPlace, focus, trimmed, filter, favoritesFirst, onFilter, card, onFilters)
 }
 
 @Composable
@@ -258,8 +264,12 @@ private fun MapContent(
     filter: MemberFilter,
     favoritesFirst: Boolean,
     onFilter: (MemberFilter) -> Unit,
+    card: MemberCardSource,
     onFilters: () -> Unit,
 ) {
+    // Where the tapped marker sat, in root coordinates: the member card grows out of it.
+    var anchor by remember { mutableStateOf(Rect.Zero) }
+    val origin = remember { floatArrayOf(0f, 0f) }
     val vm = viewModel { MapViewModel(memberMap) }
     val center by vm.center.collectAsStateWithLifecycle()
     val loaded by vm.centerLoaded.collectAsStateWithLifecycle()
@@ -359,6 +369,8 @@ private fun MapContent(
             map.uiSettings.isAttributionEnabled = false
             map.cameraPosition = CameraPosition.Builder().target(LatLng(c.first, c.second)).zoom(startZoom(center)).build()
             mapRef = map
+            // Moving the map closes the card: it belongs to a spot on screen.
+            map.addOnCameraMoveStartedListener { reason -> if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) vm.select(null) }
             map.addOnCameraIdleListener {
                 val bounds = map.projection.visibleRegion.latLngBounds
                 vm.load(bounds, map.cameraPosition.zoom)
@@ -369,7 +381,14 @@ private fun MapContent(
                 val box = RectF(at.x - slop, at.y - slop, at.x + slop, at.y + slop)
                 val cluster = map.queryRenderedFeatures(box, "clusters").firstOrNull()
                 if (cluster != null) map.animateCamera(CameraUpdateFactory.newLatLngZoom(p, source!!.getClusterExpansionZoom(cluster).toDouble()))
-                else vm.select(map.queryRenderedFeatures(box, "photos", "users").firstOrNull()?.getStringProperty("uid"))
+                else {
+                    val hit = map.queryRenderedFeatures(box, "photos", "users").firstOrNull()
+                    if (hit != null) {
+                        val point = (hit.geometry() as? Point)?.let { map.projection.toScreenLocation(LatLng(it.latitude(), it.longitude())) } ?: at
+                        anchor = Rect(Offset(origin[0] + point.x - photoPx / 2f, origin[1] + point.y - photoPx / 2f), Size(photoPx.toFloat(), photoPx.toFloat()))
+                    }
+                    vm.select(hit?.getStringProperty("uid"))
+                }
                 true
             }
             map.addOnMapLongClickListener { p ->
@@ -439,7 +458,11 @@ private fun MapContent(
 
     Box(Modifier.fillMaxSize()) {
         // Gone while another tab shows: the GL surface is released, camera, style and sources stay.
-        AndroidView({ mapView }, Modifier.fillMaxSize(), update = { it.visibility = if (visible) View.VISIBLE else View.GONE })
+        AndroidView(
+            { mapView },
+            Modifier.fillMaxSize().onPlaced { val o = it.positionInRoot(); origin[0] = o.x; origin[1] = o.y },
+            update = { it.visibility = if (visible) View.VISIBLE else View.GONE },
+        )
         // Keeps the clock readable over map labels.
         Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(palette.background.copy(alpha = 0.7f)))
         Column(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
@@ -457,7 +480,7 @@ private fun MapContent(
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-        val lift = Space.md + LocalBottomInset.current + if (selected != null) 96.dp else 0.dp
+        val lift = Space.md + LocalBottomInset.current
         ControlButton(
             Icons.Rounded.MyLocation, "My location", {
                 val me = users.firstOrNull { it.icon == "selfIcon" }?.let { LatLng(it.lat, it.lng) } ?: center?.let { LatLng(it.first, it.second) }
@@ -470,16 +493,18 @@ private fun MapContent(
             Icons.Rounded.Info, "Map credits", { mapRef?.let { AttributionDialogManager(context, it).onClick(mapView) } },
             Modifier.align(Alignment.BottomStart).padding(start = Space.md, bottom = lift), small = true,
         )
-        AnimatedVisibility(
-            selected != null, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalBottomInset.current),
-            enter = slideInVertically { it } + fadeIn(),
-            exit = slideOutVertically { it } + fadeOut(),
-        ) {
-            val m = selected ?: return@AnimatedVisibility
+        // The same card as on the members grid, growing out of the tapped marker; the map underneath stays put.
+        val cardPhotos by produceState(emptyList<Photo>(), selected?.uid) {
+            value = emptyList()
+            selected?.let { s -> attempt({}) { value = card.photos(s.uid) } }
+        }
+        val thumb = gridTile(LocalConfiguration.current.screenWidthDp.dp)
+        DetailsOverlay(selected?.let { it to anchor }, { vm.select(null) }) { m ->
             // The distance from the own position, as on the members' cards.
             val u = users.firstOrNull { it.uid == m.uid }
-            val far = if (u != null && center != null) distanceLabel(distanceKm(center!!.first, center!!.second, u.lat, u.lng)) else null
-            SelectedCard(m, far, { onOpen(m.uid) }) { vm.select(null) }
+            val c = center
+            val far = if (u != null && c != null) distanceLabel(distanceKm(c.first, c.second, u.lat, u.lng)) else null
+            MemberDetails(m, far, cardPhotos, thumb, card.videoUrl, card.mediaSources(true), { onOpen(m.uid) }, card.onHashtag, { card.onMessage(m.uid) })
         }
         placing?.let { pos ->
             TbnDialog("Set your location here?", { placing = null }, confirm = "Set", onConfirm = {
@@ -487,31 +512,6 @@ private fun MapContent(
                 scope.launch { attempt({ placed = it }) { placed = onPlace(pos.latitude, pos.longitude) } }
             })
         }
-    }
-}
-
-@Composable
-private fun SelectedCard(m: Member, distance: String?, onOpen: () -> Unit, onClose: () -> Unit) {
-    val p = LocalPalette.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(10.dp)
-            .layer(Level.Overlay, PanelShape)
-            .clickable(onClick = onOpen)
-            .padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Avatar(m.avatar, m.presence, 52.dp)
-        Column(Modifier.weight(1f).padding(start = 10.dp).clearAndSetSemantics { contentDescription = m.description() }) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                NameAge(m.name, m.age, Modifier.weight(1f, false), uid = m.uid)
-                if (distance != null) Chip(distance, Modifier.padding(start = Space.xs), compact = true)
-            }
-            Text(listOf(m.city, m.lastSeen).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 1)
-            Text(listOf(m.pumping, m.mobility).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.labelMedium, maxLines = 1)
-        }
-        IconAction(Icons.Rounded.Close, "Close", onClose, tint = p.textSecondary)
     }
 }
 

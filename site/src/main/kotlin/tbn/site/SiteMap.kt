@@ -11,7 +11,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import org.jsoup.Jsoup
 import tbn.core.distanceKm
-import tbn.core.distanceLabel
 import tbn.core.MapUser
 import tbn.core.Member
 import tbn.core.MemberFilter
@@ -61,7 +60,7 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
      * ones): each answer is capped at about 570 members and not nearest-first, so the near one keeps the close members.
      * Then plain arithmetic per member.
      */
-    override suspend fun distances(refresh: Boolean): Map<String, String> = positionsLock.withLock {
+    override suspend fun distances(refresh: Boolean): Map<String, Double> = positionsLock.withLock {
         val (lat, lng) = center() ?: return@withLock emptyMap()
         val known = positions.takeUnless { refresh } ?: coroutineScope {
             val all = MemberFilter(mode = MemberMode.All)
@@ -69,7 +68,7 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
             val near = users(lat - 0.5, lng - 0.8, lat + 0.5, lng + 0.8, all)
             (wide.await() + near).associate { it.uid to (it.lat to it.lng) }
         }.also { positions = it }
-        known.mapValues { (_, at) -> distanceLabel(distanceKm(lat, lng, at.first, at.second)) }
+        known.mapValues { (_, at) -> distanceKm(lat, lng, at.first, at.second) }
     }
 
     override suspend fun favorites(of: Boolean) = s.listIds("favoris", if (of) "from" else "to", "").toSet()

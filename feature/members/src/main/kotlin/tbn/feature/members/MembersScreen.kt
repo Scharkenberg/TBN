@@ -1,19 +1,13 @@
 package tbn.feature.members
 
 import android.content.res.Configuration
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.automirrored.rounded.*
@@ -35,18 +29,13 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -54,19 +43,19 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.exoplayer.source.MediaSource
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import tbn.core.distanceLabel
 import tbn.core.Member
 import tbn.core.MemberFilter
 import tbn.core.memberFilterOf
@@ -78,22 +67,36 @@ import tbn.core.stored
 import tbn.design.*
 
 /** [stored] keeps the filter (not the keyword) over restarts; the map follows the same filter. */
-class MembersViewModel(private val members: Members, private val stored: UiPrefs.Text, private val distanceSource: suspend (Boolean) -> Map<String, String>) : ViewModel() {
-    /** Distance labels by uid; empty until known. */
-    val distances = MutableStateFlow<Map<String, String>>(emptyMap())
-
-    /** [refresh] fetches the positions again (a pull to refresh); otherwise the session's are used. */
-    fun loadDistances(refresh: Boolean = false) {
-        viewModelScope.launch { attempt({}) { distances.value = distanceSource(refresh) } }
-    }
+class MembersViewModel(private val members: Members, private val stored: UiPrefs.Text, private val distanceSource: suspend (Boolean) -> Map<String, Double>) : ViewModel() {
+    /** Distances in km by uid; empty until known. */
+    val distances = MutableStateFlow<Map<String, Double>>(emptyMap())
+    /** Set by a pull to refresh: the positions are fetched again with the list. */
+    private var freshPositions = false
     val filter = MutableStateFlow(memberFilterOf(stored.value))
+
+    /**
+     * One rule for every mode: nearest first, then the members without a known position in the site's order. Active keeps
+     * its two groups (online now, then earlier today), each nearest first; New stays newest first. The positions load
+     * alongside the search, so ordering costs no extra wait.
+     */
+    private suspend fun ranked(f: MemberFilter): List<String> = coroutineScope {
+        val refresh = freshPositions.also { freshPositions = false }
+        val positions = async {
+            var d = distances.value
+            attempt({}) { d = distanceSource(refresh) }
+            d
+        }
+        val groups = members.search(f)
+        val far = positions.await().also { distances.value = it }
+        if (f.mode == MemberMode.New) groups.flatten() else groups.flatMap { g -> g.sortedBy { far[it] ?: Double.MAX_VALUE } }
+    }
+
     // Online means online now; Active adds members active earlier today. Cards decide, as the site's lists can lag.
-    val pager = Pager(viewModelScope, 40, Member::uid, { members.search(filter.value) }, { uids ->
+    val pager = Pager(viewModelScope, 40, Member::uid, { ranked(filter.value) }, { uids ->
         members.cards(uids).let { c ->
             when (filter.value.mode) {
                 MemberMode.Online -> c.filter { it.presence == Presence.Online }
-                // The site's Online list misses some online members under a keyword: online now goes first in each page.
-                MemberMode.Active -> c.filter { it.presence != Presence.Offline }.sortedBy { it.presence.ordinal }
+                MemberMode.Active -> c.filter { it.presence != Presence.Offline }
                 else -> c
             }
         }
@@ -106,19 +109,21 @@ class MembersViewModel(private val members: Members, private val stored: UiPrefs
             if (cached.isNotEmpty()) pager.items.compareAndSet(null, cached)
         }
         pager.refresh()
-        loadDistances()
+    }
+
+    /** A pull to refresh: the list and the positions both fetched again. */
+    fun pull() {
+        freshPositions = true
+        pager.refresh()
     }
 
     fun apply(f: MemberFilter) {
         if (f == filter.value) return
         filter.value = f
         stored.set(f.stored())
-        loadDistances()
         pager.items.value = null
         pager.refresh()
-        loadDistances()
     }
-
     fun loadPhotos(uid: String) {
         if (uid in photos.value) return
         photos.update { it + (uid to emptyList()) }
@@ -139,7 +144,7 @@ class MembersViewModel(private val members: Members, private val stored: UiPrefs
 @Composable
 fun MembersScreen(
     members: Members,
-    distances: suspend (Boolean) -> Map<String, String>,
+    distances: suspend (Boolean) -> Map<String, Double>,
     videoUrl: suspend (Photo) -> String,
     mediaSources: (Boolean) -> MediaSource.Factory,
     onMessage: (String) -> Unit,
@@ -207,8 +212,7 @@ fun MembersScreen(
         // One spinner: the pull indicator over a list, the page spinner when there is none.
         PullToRefreshBox(pulled && loading && !l.isNullOrEmpty(), {
             pulled = true
-            vm.pager.refresh()
-            vm.loadDistances(refresh = true)
+            vm.pull()
         }, Modifier.fillMaxSize()) {
             when {
                 l == null && e != null -> ErrorState(e, vm.pager::retry, Modifier.align(Alignment.Center))
@@ -227,19 +231,17 @@ fun MembersScreen(
                             opened = if (opened?.first?.uid == m.uid) null else (m to at).also { vm.loadPhotos(m.uid) }
                         }
                         val isOpen = opened?.first?.uid == m.uid
-                        Box(Modifier.animateItem()) { if (asList) MemberRow(m, far[m.uid], isOpen, toggle) else MemberTile(m, far[m.uid], isOpen, toggle) }
+                        Box(Modifier.animateItem()) { if (asList) MemberRow(m, far[m.uid]?.let(::distanceLabel), isOpen, toggle) else MemberTile(m, far[m.uid]?.let(::distanceLabel), isOpen, toggle) }
                     }
                 }
             }
             // Over the grid, which never moves: the card morphs out of the tapped tile and back into it.
             BoxWithConstraints(Modifier.matchParentSize()) {
                 // The card's photos are the size of a grid tile, worked out as the adaptive grid does, in either view.
-                val available = maxWidth - Space.xs * 2
-                val cols = ((available + Space.xs) / (116.dp + Space.xs)).toInt().coerceAtLeast(1)
-                val thumb = (available - Space.xs * (cols - 1)) / cols
+                val thumb = gridTile(maxWidth)
                 DetailsOverlay(opened, { opened = null }) { m ->
-                    Details(
-                        m, far[m.uid], photos[m.uid].orEmpty(), thumb, videoUrl, mediaSources(true),
+                    MemberDetails(
+                        m, far[m.uid]?.let(::distanceLabel), photos[m.uid].orEmpty(), thumb, videoUrl, mediaSources(true),
                         { open?.invoke(m.uid) }, { word -> apply(filter.copy(keyword = word)) }, { onMessage(m.uid) },
                     )
                 }
@@ -348,16 +350,6 @@ private fun MemberTile(m: Member, distance: String?, open: Boolean, onClick: (Re
     }
 }
 
-/** Verified, premium, favorite: the marks a member carries, in one order everywhere. */
-@Composable
-private fun Marks(m: Member, modifier: Modifier = Modifier) {
-    if (m.certified || m.premium || m.favorite) Row(modifier, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        if (m.certified) VerifiedBadge()
-        if (m.premium) PremiumBadge()
-        if (m.favorite) FavoriteBadge()
-    }
-}
-
 @Composable
 private fun MemberRow(m: Member, distance: String?, open: Boolean, onClick: (Rect) -> Unit) {
     val p = LocalPalette.current
@@ -403,158 +395,6 @@ private fun MemberRow(m: Member, distance: String?, open: Boolean, onClick: (Rec
     }
 }
 
-/**
- * The card over the grid, for [opened] (a member and the bounds its tile or row had): a scrim, and the card growing out
- * of those bounds to its place beside them (below if it fits, else above), its content fading in once it has room.
- * Closing runs the same morph back into the tile. The grid underneath never moves.
- */
-@Composable
-private fun DetailsOverlay(opened: Pair<Member, Rect>?, onDismiss: () -> Unit, content: @Composable (Member) -> Unit) {
-    val last = remember { arrayOfNulls<Pair<Member, Rect>>(1) }
-    if (opened != null) last[0] = opened
-    val progress = remember { Animatable(0f) }
-    val effects = LocalEffects.current
-    LaunchedEffect(opened) {
-        if (opened != null) {
-            progress.snapTo(0f)
-            // No overshoot: a spring past 1 made the card swell beyond its place and shimmer back.
-            if (effects) progress.animateTo(1f, tween(300, easing = MotionEasing)) else progress.snapTo(1f)
-        } else if (effects) progress.animateTo(0f, tween(220, easing = MotionEasing)) else progress.snapTo(0f)
-    }
-    val (member, anchor) = last[0] ?: return
-    if (opened == null && progress.value == 0f) return
-    BackHandler(opened != null, onDismiss)
-    // The card's place and the anchor, both in this overlay's coordinates; written at placement, read when drawing.
-    val frame = remember { floatArrayOf(0f, 0f, 1f, 1f) }
-    val from = remember { floatArrayOf(0f, 0f, 1f, 1f) }
-    val margin = with(LocalDensity.current) { Space.md.toPx() }
-    // The nav bar floats over the bottom of this area: the card stays above it.
-    val navBar = with(LocalDensity.current) { LocalBottomInset.current.toPx() }
-    Box(
-        Modifier
-            .fillMaxSize()
-            .graphicsLayer { alpha = progress.value.coerceIn(0f, 1f) }
-            .background(Color.Black.copy(alpha = 0.32f))
-            .pointerInput(Unit) { detectTapGestures { onDismiss() } },
-    )
-    Layout({
-        Box(
-            Modifier
-                .graphicsLayer {
-                    val t = progress.value
-                    transformOrigin = TransformOrigin(0f, 0f)
-                    scaleX = lerp(from[2] / frame[2], 1f, t)
-                    scaleY = lerp(from[3] / frame[3], 1f, t)
-                    translationX = lerp(from[0] - frame[0], 0f, t)
-                    translationY = lerp(from[1] - frame[1], 0f, t)
-                    shape = CardShape
-                    clip = true
-                }
-                .layer(Level.Overlay, CardShape)
-                .pointerInput(Unit) { detectTapGestures { } },
-        ) {
-            Box(Modifier.graphicsLayer { alpha = ((progress.value - 0.35f) / 0.65f).coerceIn(0f, 1f) }) { content(member) }
-        }
-    }) { measurables, constraints ->
-        val width = (constraints.maxWidth - 2 * margin).toInt().coerceAtMost(ReadableWidth.roundToPx())
-        val usable = constraints.maxHeight - navBar
-        val card = measurables.first().measure(Constraints(width, width, 0, (usable - 2 * margin).toInt().coerceAtLeast(0)))
-        layout(constraints.maxWidth, constraints.maxHeight) {
-            val o = coordinates?.positionInRoot() ?: Offset.Zero
-            val a = anchor.translate(-o.x, -o.y)
-            // Below the tile when it fits above the nav bar, else above the tile, else wherever there is most room.
-            val below = a.bottom + margin / 2
-            val above = a.top - margin / 2 - card.height
-            val top = when {
-                below + card.height <= usable - margin -> below
-                above >= margin -> above
-                else -> if (usable - a.bottom > a.top) usable - margin - card.height else margin
-            }.coerceIn(margin, (usable - margin - card.height).coerceAtLeast(margin))
-            val left = (constraints.maxWidth - width) / 2f
-            frame[0] = left; frame[1] = top; frame[2] = width.toFloat(); frame[3] = card.height.toFloat().coerceAtLeast(1f)
-            from[0] = a.left; from[1] = a.top; from[2] = a.width; from[3] = a.height
-            card.place(left.toInt(), top.toInt())
-        }
-    }
-}
-
-/**
- * The opened member, compact: marks and last seen, a strip of photos (press and hold one to see it large, videos muted),
- * the facts on one line, the bio, and two actions.
- */
-@Composable
-private fun Details(
-    m: Member,
-    distance: String?,
-    photos: List<Photo>,
-    thumb: Dp,
-    videoUrl: suspend (Photo) -> String,
-    sources: MediaSource.Factory,
-    onProfile: () -> Unit,
-    onTag: (String) -> Unit,
-    onMessage: () -> Unit,
-) {
-    val p = LocalPalette.current
-    val discreet = LocalUiPrefs.current.discreet.on
-    Column(Modifier.padding(vertical = Space.md), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-        Row(Modifier.padding(horizontal = Space.md), verticalAlignment = Alignment.CenterVertically) {
-            PresenceBadge(m.presence, size = 8.dp, ring = Color.Transparent)
-            if (m.presence != Presence.Offline) Spacer(Modifier.width(6.dp))
-            NameAge(m.name, m.age, Modifier.weight(1f, false), MaterialTheme.typography.titleMedium, uid = m.uid)
-            Marks(m, Modifier.padding(start = Space.sm))
-            Spacer(Modifier.weight(1f))
-            Text(m.lastSeenShort, style = MaterialTheme.typography.labelMedium, color = if (m.presence == Presence.Online) p.online else p.textSecondary)
-        }
-        LazyRow(contentPadding = PaddingValues(horizontal = Space.md), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            val list = photos.ifEmpty { listOf(Photo("avatar", m.avatar, false)) }
-            items(list, key = { it.uid }) { ph ->
-                Box(
-                    Modifier.width(thumb).aspectRatio(0.8f).clip(CardShape).background(p.surface3)
-                        .peek { PeekMedia(ph.url, ph.video, sources) { videoUrl(ph) } },
-                ) {
-                    AsyncImage(ph.url, null, Modifier.fillMaxSize().discreet(discreet, p.surface3), contentScale = ContentScale.Crop)
-                    if (ph.video) Icon(Icons.Rounded.PlayArrow, null, Modifier.align(Alignment.Center).size(28.dp).background(p.scrim, CircleShape), tint = p.onMedia)
-                }
-            }
-        }
-        Column(Modifier.padding(horizontal = Space.md), verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (distance != null) Chip(distance, Modifier.padding(end = Space.xs), compact = true)
-                Text(
-                    listOf(m.city, m.pumping, m.mobility).filter { it.isNotEmpty() }.joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (m.presentation.isNotEmpty()) HashtagText(m.presentation, onTag, Modifier.heightIn(max = 88.dp), MaterialTheme.typography.bodyMedium)
-        }
-        Row(Modifier.padding(horizontal = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-            ActionPill(Icons.AutoMirrored.Rounded.Chat, "Message", onMessage, filled = true, modifier = Modifier.weight(1f))
-            ActionPill(Icons.Rounded.Person, "Profile", onProfile, filled = false, modifier = Modifier.weight(1f))
-        }
-    }
-}
-
-/** A compact action button: filled accent for the main one, outlined for the other. */
-@Composable
-private fun ActionPill(icon: ImageVector, label: String, onClick: () -> Unit, filled: Boolean, modifier: Modifier = Modifier) {
-    val p = LocalPalette.current
-    val interaction = remember { MutableInteractionSource() }
-    Row(
-        modifier
-            .pressScale(interaction)
-            .height(38.dp)
-            .clip(CircleShape)
-            .background(if (filled) p.accent else Color.Transparent)
-            .border(Hairline, if (filled) p.accent else p.border, CircleShape)
-            .clickable(interaction, ripple(), role = Role.Button, onClick = onClick),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, null, Modifier.size(IconSize.sm), tint = if (filled) p.onAccent else p.text)
-        Spacer(Modifier.width(Space.xs))
-        Text(label, style = MaterialTheme.typography.labelLarge, color = if (filled) p.onAccent else p.text)
-    }
-}
 private val lookingFor = listOf("pump" to "Blower", "pumped" to "Blowee", "both" to "Blower / Blowee")
 private val mobilities = listOf("move" to "Visits", "recieve" to "Hosts")
 

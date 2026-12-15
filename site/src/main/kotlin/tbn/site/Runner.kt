@@ -55,10 +55,10 @@ private suspend fun run(site: Site, cmd: String, rest: List<String>, dir: File) 
             site.socket.stop()
         }
         "members" -> {
-            val uids = site.members.search(MemberFilter())
+            val uids = site.members.search(MemberFilter()).flatten()
             // Presence of 8 cards per hundred uids in each site list (0 online, 1 today, 2 offline): how each list is ordered.
             for (mode in listOf(MemberMode.Online, MemberMode.All, MemberMode.Suggested)) {
-                val list = site.members.search(MemberFilter(mode = mode))
+                val list = site.members.search(MemberFilter(mode = mode)).flatten()
                 println("$mode ${list.size}: " + list.chunked(100).map { c -> site.members.cards(c.take(8)).joinToString("") { it.presence.ordinal.toString() } }.joinToString(" "))
             }
             println("${uids.size} uids")
@@ -67,7 +67,7 @@ private suspend fun run(site: Site, cmd: String, rest: List<String>, dir: File) 
         "map" -> {
             val users = site.map.users(50.95, 13.6, 51.15, 13.9, MemberFilter())
             println("${users.size} users: " + users.groupingBy { it.icon }.eachCount() + " center: ${site.map.center()}")
-            site.map.distances().let { d -> println("distances: ${d.size}, e.g. " + d.entries.take(5).joinToString { "${it.key}=${it.value}" }) }
+            site.map.distances().let { d -> println("distances: ${d.size}, e.g. " + d.entries.take(5).joinToString { "${it.key}=${tbn.core.distanceLabel(it.value)}" }) }
             site.map.info(users.first().uid).let { println("${it.uid} ${it.name} ${it.age} ${it.city} ${it.presence}") }
         }
         "videos" -> {

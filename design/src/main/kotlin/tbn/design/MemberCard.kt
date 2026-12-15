@@ -1,0 +1,241 @@
+package tbn.design
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
+import androidx.media3.exoplayer.source.MediaSource
+import coil3.compose.AsyncImage
+import tbn.core.Member
+import tbn.core.Photo
+import tbn.core.Presence
+
+/** What the member card needs besides the member, where it is opened outside the members grid (the map). */
+class MemberCardSource(
+    val photos: suspend (String) -> List<Photo>,
+    val videoUrl: suspend (Photo) -> String,
+    val mediaSources: (Boolean) -> MediaSource.Factory,
+    val onMessage: (String) -> Unit,
+    val onHashtag: (String) -> Unit,
+)
+
+/** A grid tile's width for [width], as the members grid lays its tiles out (adaptive 116 dp cells, xs gaps and edges). */
+fun gridTile(width: Dp): Dp {
+    val available = width - Space.xs * 2
+    val cols = ((available + Space.xs) / (116.dp + Space.xs)).toInt().coerceAtLeast(1)
+    return (available - Space.xs * (cols - 1)) / cols
+}
+/** Verified, premium, favorite: the marks a member carries, in one order everywhere. */
+@Composable
+fun Marks(m: Member, modifier: Modifier = Modifier) {
+    if (m.certified || m.premium || m.favorite) Row(modifier, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        if (m.certified) VerifiedBadge()
+        if (m.premium) PremiumBadge()
+        if (m.favorite) FavoriteBadge()
+    }
+}
+
+/**
+ * The member card over a screen (the members grid, the map), for [opened] (a member and the bounds its tile or row had): a scrim, and the card growing out
+ * of those bounds to its place beside them (below if it fits, else above), its content fading in once it has room.
+ * Closing runs the same morph back into the tile. What is underneath never moves.
+ */
+@Composable
+fun DetailsOverlay(opened: Pair<Member, Rect>?, onDismiss: () -> Unit, content: @Composable (Member) -> Unit) {
+    val last = remember { arrayOfNulls<Pair<Member, Rect>>(1) }
+    if (opened != null) last[0] = opened
+    val progress = remember { Animatable(0f) }
+    val effects = LocalEffects.current
+    LaunchedEffect(opened) {
+        if (opened != null) {
+            progress.snapTo(0f)
+            // No overshoot: a spring past 1 made the card swell beyond its place and shimmer back.
+            if (effects) progress.animateTo(1f, tween(300, easing = MotionEasing)) else progress.snapTo(1f)
+        } else if (effects) progress.animateTo(0f, tween(220, easing = MotionEasing)) else progress.snapTo(0f)
+    }
+    val (member, anchor) = last[0] ?: return
+    if (opened == null && progress.value == 0f) return
+    BackHandler(opened != null, onDismiss)
+    // The card's place and the anchor, both in this overlay's coordinates; written at placement, read when drawing.
+    val frame = remember { floatArrayOf(0f, 0f, 1f, 1f) }
+    val from = remember { floatArrayOf(0f, 0f, 1f, 1f) }
+    val margin = with(LocalDensity.current) { Space.md.toPx() }
+    // The nav bar floats over the bottom of this area: the card stays above it.
+    val navBar = with(LocalDensity.current) { LocalBottomInset.current.toPx() }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = progress.value.coerceIn(0f, 1f) }
+            .background(Color.Black.copy(alpha = 0.32f))
+            .pointerInput(Unit) { detectTapGestures { onDismiss() } },
+    )
+    Layout({
+        Box(
+            Modifier
+                .graphicsLayer {
+                    val t = progress.value
+                    transformOrigin = TransformOrigin(0f, 0f)
+                    scaleX = lerp(from[2] / frame[2], 1f, t)
+                    scaleY = lerp(from[3] / frame[3], 1f, t)
+                    translationX = lerp(from[0] - frame[0], 0f, t)
+                    translationY = lerp(from[1] - frame[1], 0f, t)
+                    shape = CardShape
+                    clip = true
+                }
+                .layer(Level.Overlay, CardShape)
+                .pointerInput(Unit) { detectTapGestures { } },
+        ) {
+            Box(Modifier.graphicsLayer { alpha = ((progress.value - 0.35f) / 0.65f).coerceIn(0f, 1f) }) { content(member) }
+        }
+    }) { measurables, constraints ->
+        val width = (constraints.maxWidth - 2 * margin).toInt().coerceAtMost(ReadableWidth.roundToPx())
+        val usable = constraints.maxHeight - navBar
+        val card = measurables.first().measure(Constraints(width, width, 0, (usable - 2 * margin).toInt().coerceAtLeast(0)))
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            val o = coordinates?.positionInRoot() ?: Offset.Zero
+            val a = anchor.translate(-o.x, -o.y)
+            // Below the tile when it fits above the nav bar, else above the tile, else wherever there is most room.
+            val below = a.bottom + margin / 2
+            val above = a.top - margin / 2 - card.height
+            val top = when {
+                below + card.height <= usable - margin -> below
+                above >= margin -> above
+                else -> if (usable - a.bottom > a.top) usable - margin - card.height else margin
+            }.coerceIn(margin, (usable - margin - card.height).coerceAtLeast(margin))
+            val left = (constraints.maxWidth - width) / 2f
+            frame[0] = left; frame[1] = top; frame[2] = width.toFloat(); frame[3] = card.height.toFloat().coerceAtLeast(1f)
+            from[0] = a.left; from[1] = a.top; from[2] = a.width; from[3] = a.height
+            card.place(left.toInt(), top.toInt())
+        }
+    }
+}
+
+/**
+ * The opened member, compact: marks and last seen, a strip of photos (press and hold one to see it large, videos muted),
+ * the facts on one line, the bio, and two actions.
+ */
+@Composable
+fun MemberDetails(
+    m: Member,
+    distance: String?,
+    photos: List<Photo>,
+    thumb: Dp,
+    videoUrl: suspend (Photo) -> String,
+    sources: MediaSource.Factory,
+    onProfile: () -> Unit,
+    onTag: (String) -> Unit,
+    onMessage: () -> Unit,
+) {
+    val p = LocalPalette.current
+    val discreet = LocalUiPrefs.current.discreet.on
+    Column(Modifier.padding(vertical = Space.md), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+        Row(Modifier.padding(horizontal = Space.md), verticalAlignment = Alignment.CenterVertically) {
+            PresenceBadge(m.presence, size = 8.dp, ring = Color.Transparent)
+            if (m.presence != Presence.Offline) Spacer(Modifier.width(6.dp))
+            NameAge(m.name, m.age, Modifier.weight(1f, false), MaterialTheme.typography.titleMedium, uid = m.uid)
+            Marks(m, Modifier.padding(start = Space.sm))
+            Spacer(Modifier.weight(1f))
+            Text(m.lastSeenShort, style = MaterialTheme.typography.labelMedium, color = if (m.presence == Presence.Online) p.online else p.textSecondary)
+        }
+        LazyRow(contentPadding = PaddingValues(horizontal = Space.md), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            val list = photos.ifEmpty { listOf(Photo("avatar", m.avatar, false)) }
+            items(list, key = { it.uid }) { ph ->
+                Box(
+                    Modifier.width(thumb).aspectRatio(0.8f).clip(CardShape).background(p.surface3)
+                        .peek { PeekMedia(ph.url, ph.video, sources) { videoUrl(ph) } },
+                ) {
+                    AsyncImage(ph.url, null, Modifier.fillMaxSize().discreet(discreet, p.surface3), contentScale = ContentScale.Crop)
+                    if (ph.video) Icon(Icons.Rounded.PlayArrow, null, Modifier.align(Alignment.Center).size(28.dp).background(p.scrim, CircleShape), tint = p.onMedia)
+                }
+            }
+        }
+        Column(Modifier.padding(horizontal = Space.md), verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (distance != null) Chip(distance, Modifier.padding(end = Space.xs), compact = true)
+                Text(
+                    listOf(m.city, m.pumping, m.mobility).filter { it.isNotEmpty() }.joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (m.presentation.isNotEmpty()) HashtagText(m.presentation, onTag, Modifier.heightIn(max = 88.dp), MaterialTheme.typography.bodyMedium)
+        }
+        Row(Modifier.padding(horizontal = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+            ActionPill(Icons.AutoMirrored.Rounded.Chat, "Message", onMessage, filled = true, modifier = Modifier.weight(1f))
+            ActionPill(Icons.Rounded.Person, "Profile", onProfile, filled = false, modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+/** A compact action button: filled accent for the main one, outlined for the other. */
+@Composable
+private fun ActionPill(icon: ImageVector, label: String, onClick: () -> Unit, filled: Boolean, modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    val interaction = remember { MutableInteractionSource() }
+    Row(
+        modifier
+            .pressScale(interaction)
+            .height(38.dp)
+            .clip(CircleShape)
+            .background(if (filled) p.accent else Color.Transparent)
+            .border(Hairline, if (filled) p.accent else p.border, CircleShape)
+            .clickable(interaction, ripple(), role = Role.Button, onClick = onClick),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, Modifier.size(IconSize.sm), tint = if (filled) p.onAccent else p.text)
+        Spacer(Modifier.width(Space.xs))
+        Text(label, style = MaterialTheme.typography.labelLarge, color = if (filled) p.onAccent else p.text)
+    }
+}

@@ -53,6 +53,7 @@ import tbn.core.Event
 import tbn.core.friendly
 import tbn.core.ListKind
 import tbn.design.*
+import tbn.design.MemberCardSource
 import tbn.feature.account.LocationPrefs
 import tbn.feature.account.LoginScreen
 import tbn.feature.account.SettingsScreen
@@ -340,6 +341,10 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                         MapScreen(
                             site.map, !locationPrefs.system, tab == Tab.Map, openProfile, site::setFixedPosition, mapFocus, trimmed,
                             memberFilter, app.uiPrefs.mapFavoritesFirst.on, membersVm::apply,
+                            MemberCardSource(site.members::photos, site.profiles::videoUrl, app::mediaSources, openChat) { word ->
+                                membersVm.apply(memberFilter.copy(keyword = word))
+                                select(Tab.Members)
+                            },
                         ) { mapFilters = true }
                     }
                 }
@@ -389,7 +394,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                                 // From the profile's own position when it has one, so any member, however far, gets a distance.
                                 val me = site.map.center()
                                 val at = site.profiles.location(uid)
-                                if (me != null && at != null) distanceLabel(distanceKm(me.first, me.second, at.first, at.second)) else site.map.distances()[uid]
+                                if (me != null && at != null) distanceLabel(distanceKm(me.first, me.second, at.first, at.second)) else site.map.distances()[uid]?.let(::distanceLabel)
                             }, onBack = ::pop, onMessage = openChat, onShowOnMap = { lat, lng ->
                                 mapFocus = MapFocus(lat, lng)
                                 clearPages()
