@@ -57,7 +57,7 @@ fun PeopleScreen(people: People, kind: ListKind, onBack: () -> Unit, onOpen: (St
             l == null -> LoadingState()
             l.isEmpty() -> EmptyState(if (kind == ListKind.Blocked) "No blocked members" else "No visits", Modifier.fillMaxSize())
             else -> LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(top = Space.xs, bottom = Space.xs + LocalBottomInset.current)) {
-                items(l, key = { "${it.id}/${it.uid}" }) { m -> PersonRow(m, kind, { onOpen(m.uid) }) { confirm = m } }
+                items(l, key = { "${it.id}/${it.uid}" }) { m -> Box(Modifier.animateItem()) { PersonRow(m, kind, { onOpen(m.uid) }) { confirm = m } } }
                 if (e != null) item { ErrorState(e, vm.pager::retry) }
             }
         }

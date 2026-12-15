@@ -311,6 +311,8 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                     // SiteError or SessionExpired: the badge keeps its value.
                 }
             }
+            // Discreet mode is the site's setting, changed in Settings or in a browser: read it at every return to the app.
+            launch { attempt({}) { app.uiPrefs.discreet.set(site.discreet()) } }
             launch {
                 try {
                     syncDeviceLocation(context, site)

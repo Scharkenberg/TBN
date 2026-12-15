@@ -127,6 +127,8 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
     var archiving by remember { mutableStateOf<ConversationEntity?>(null) }
     val rows = rememberLazyListState()
     OnTabReselect { rows.animateScrollToItem(0) }
+    // Avatars and previews come as censored or plain files: every card is fetched again.
+    OnDiscreetChange { vm.refreshAll() }
     val list = remember(items, query, unreadOnly) {
         items?.filter { (query.isBlank() || it.c.name.contains(query.trim(), ignoreCase = true)) && (!unreadOnly || it.c.unread > 0) }
     }
@@ -150,7 +152,7 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
                 }
                 else -> LazyColumn(Modifier.fillMaxSize(), rows, contentPadding = PaddingValues(bottom = Space.md + LocalBottomInset.current)) {
                     if (error != null) item(key = "error") { ErrorState(error!!, vm::refresh) }
-                    items(list.orEmpty(), key = { it.c.uid }, contentType = { 0 }) { row -> ConversationRow(row.c, row.time, { vm.recent(row.c.uid) }, { onOpen(row.c.uid) }, { archiving = row.c }) }
+                    items(list.orEmpty(), key = { it.c.uid }, contentType = { 0 }) { row -> Box(Modifier.animateItem()) { ConversationRow(row.c, row.time, { vm.recent(row.c.uid) }, { onOpen(row.c.uid) }, { archiving = row.c }) } }
                 }
             }
         }

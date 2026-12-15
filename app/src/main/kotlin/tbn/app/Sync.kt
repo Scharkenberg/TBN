@@ -85,6 +85,8 @@ private val checking = Mutex()
 private const val WORK_PREFS = "work"
 private const val SCHEDULED = "scheduled"
 private const val LAST_OPEN = "last_open"
+/** The install time last seen, to notice an update. */
+private const val INSTALLED = "installed"
 private const val SYNC_FAST = "sync15"
 private const val SYNC_IDLE = "sync60"
 private const val RETIRED_SYNC = "sync"
@@ -103,6 +105,26 @@ fun createChannels(context: Context) {
             NotificationChannel(CH_LIVE, "Live messages", NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) },
         )
     )
+}
+
+/**
+ * After an app update: some systems clear the app's notifications when it is replaced, so what is still unread comes
+ * back, silently, unless it is still shown. Runs once per installed version.
+ */
+suspend fun restoreAfterUpdate(app: App) {
+    val prefs = app.getSharedPreferences(WORK_PREFS, Context.MODE_PRIVATE)
+    val installed = app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime
+    val known = prefs.getLong(INSTALLED, 0)
+    if (known == installed) return
+    prefs.edit().putLong(INSTALLED, installed).apply()
+    if (known == 0L || !NotificationManagerCompat.from(app).areNotificationsEnabled()) return
+    if (app.site.session.myUid.isEmpty() && !app.site.cachedUid()) return
+    try {
+        checkAndNotify(app, notify = true, restore = true)
+    } catch (e: IOException) {
+    } catch (e: IllegalStateException) {
+        // SiteError or SessionExpired: the next check shows what is new.
+    }
 }
 
 /** The app came to the foreground: the periodic check returns to every 15 min. */
@@ -166,18 +188,26 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     }
 }
 
-/** notify = false rewrites the unread baseline from the server without showing anything; callers pass true only with notifications on. */
-suspend fun checkAndNotify(app: App, notify: Boolean) = checking.withLock {
+/**
+ * notify = false rewrites the unread baseline from the server without showing anything; callers pass true only with
+ * notifications on. restore puts back, silently, what is still unread but no longer shown (after an app update).
+ */
+suspend fun checkAndNotify(app: App, notify: Boolean, restore: Boolean = false) = checking.withLock {
     val site = app.site
     val prefs = app.getSharedPreferences(SYNC_PREFS, Context.MODE_PRIVATE)
     val show = notify
     val unread = site.chat.unread(active = false)
     val first = !prefs.contains("init")
-    val fresh = if (first) emptyMap() else unread.byConversation.filter { (uid, n) -> n > prefs.getInt(uid, 0) }
+    val shown = if (restore) app.getSystemService(NotificationManager::class.java).activeNotifications.mapNotNull { it.tag }.toSet() else emptySet()
+    val fresh = when {
+        first -> emptyMap()
+        restore -> unread.byConversation.filter { (uid, n) -> n > 0 && uid !in shown }
+        else -> unread.byConversation.filter { (uid, n) -> n > prefs.getInt(uid, 0) }
+    }
     if (show && fresh.isNotEmpty()) {
         val cards = site.chat.cards(site.chat.heads().filter { it.uid in fresh })
         ChatDb.get(app).dao().upsertConversations(cards.map { it.toEntity() })
-        cards.forEach { showMessage(app, it.toEntity(), fresh.getValue(it.uid)) }
+        cards.forEach { showMessage(app, it.toEntity(), fresh.getValue(it.uid), restore) }
     }
     // The count notifications: the tag is also the prefs key of the last count seen.
     val counts = listOf(
@@ -185,7 +215,7 @@ suspend fun checkAndNotify(app: App, notify: Boolean) = checking.withLock {
         Count(NotificationTag.COMMENTS, unread.comments, "testimonial", "testimonials"),
         Count(NotificationTag.VIDEO_COMMENTS, unread.videoComments, "video comment", "video comments"),
     )
-    if (show && !first) counts.filter { it.n > prefs.getInt(it.tag, 0) }.forEach { showCount(app, it.tag, it.n, it.title) }
+    if (show && !first) counts.filter { if (restore) it.n > 0 && it.tag !in shown else it.n > prefs.getInt(it.tag, 0) }.forEach { showCount(app, it.tag, it.n, it.title, restore) }
     prefs.edit().clear().putBoolean("init", true)
         .apply { counts.forEach { putInt(it.tag, it.n) } }
         .apply { unread.byConversation.forEach { (uid, n) -> putInt(uid, n) } }.apply()
@@ -212,7 +242,7 @@ private fun openChat(context: Context, userUid: String) =
  * that only says what [kind] it is. [time] null leaves the time line out; a [count] above one joins it ("HH:mm · 6 new"),
  * the line Android 16 still shows on a conversation, whose title it replaces with the shortcut's name.
  */
-private fun base(context: Context, channel: String, kind: String, time: Long?, count: Int = 1): NotificationCompat.Builder {
+private fun base(context: Context, channel: String, kind: String, time: Long?, count: Int = 1, quiet: Boolean = false): NotificationCompat.Builder {
     val app = context.applicationContext as App
     val accent = launchAccent(app.uiPrefs, app)
     return NotificationCompat.Builder(context, channel)
@@ -222,13 +252,13 @@ private fun base(context: Context, channel: String, kind: String, time: Long?, c
         .setShowWhen(false)
         .apply { if (time != null) setSubText(if (count > 1) "${hhmm(time)} · $count new" else hhmm(time)) }
         .setAutoCancel(true)
-        // Discreet mode: no sound, no vibration.
-        .setSilent(app.uiPrefs.discreet.on)
+        // Discreet mode, or a notification put back after an update: no sound, no vibration.
+        .setSilent(quiet || app.uiPrefs.discreet.on)
         .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
         .setPublicVersion(NotificationCompat.Builder(context, channel).setSmallIcon(R.drawable.ic_notification).setColor(accent).setContentTitle(kind).build())
 }
 
-private suspend fun showMessage(context: Context, c: ConversationEntity, count: Int) {
+private suspend fun showMessage(context: Context, c: ConversationEntity, count: Int, quiet: Boolean) {
     val id = c.uid.hashCode()
     val kind = if (c.flash) "New flash" else "New message"
     val open = PendingIntent.getActivity(context, id, openChat(context, c.userUid), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -236,7 +266,7 @@ private suspend fun showMessage(context: Context, c: ConversationEntity, count: 
     if ((context.applicationContext as App).uiPrefs.discreet.on) {
         NotificationManagerCompat.from(context).notify(
             c.uid, 0,
-            base(context, if (c.flash) CH_FLASHES else CH_MESSAGES, kind, c.lastDate, count).setContentTitle(kind).setNumber(count)
+            base(context, if (c.flash) CH_FLASHES else CH_MESSAGES, kind, c.lastDate, count, quiet).setContentTitle(kind).setNumber(count)
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE).setContentIntent(open).build(),
         )
         return
@@ -259,7 +289,7 @@ private suspend fun showMessage(context: Context, c: ConversationEntity, count: 
     // The preview alone as the message; the count goes to the badge (setNumber) and the time line.
     val style = NotificationCompat.MessagingStyle(Person.Builder().setName("You").build())
         .addMessage(c.preview, c.lastDate, sender)
-    val n = base(context, if (c.flash) CH_FLASHES else CH_MESSAGES, kind, c.lastDate, count)
+    val n = base(context, if (c.flash) CH_FLASHES else CH_MESSAGES, kind, c.lastDate, count, quiet)
         .setStyle(style)
         .setNumber(count)
         .setShortcutId(c.uid)
@@ -283,7 +313,7 @@ private suspend fun showMessage(context: Context, c: ConversationEntity, count: 
 }
 
 /** One per kind, replaced on change; opens the place it is about. */
-private fun showCount(context: Context, tag: String, n: Int, title: String) {
+private fun showCount(context: Context, tag: String, n: Int, title: String, quiet: Boolean) {
     val (channel, kind) = when (tag) {
         NotificationTag.VISITS -> CH_VISITS to "New visit"
         NotificationTag.COMMENTS -> CH_COMMENTS to "New testimonial"
@@ -292,7 +322,7 @@ private fun showCount(context: Context, tag: String, n: Int, title: String) {
     val open = Intent(context, MainActivity::class.java).putExtra(OPEN, tag).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
     NotificationManagerCompat.from(context).notify(
         tag, 0,
-        base(context, channel, kind, System.currentTimeMillis())
+        base(context, channel, kind, System.currentTimeMillis(), quiet = quiet)
             .setContentTitle(title)
             .setNumber(n)
             .setCategory(NotificationCompat.CATEGORY_SOCIAL)

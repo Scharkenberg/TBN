@@ -32,6 +32,7 @@ import tbn.core.AlbumItem
 import tbn.core.Albums
 import tbn.core.Chat
 import tbn.core.ChatEvent
+import tbn.core.ConversationHead
 import tbn.core.Event
 import tbn.core.Presence
 import tbn.core.Profiles
@@ -124,6 +125,14 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, t
         if (refreshJob?.isActive != true && System.currentTimeMillis() - lastRefresh > STALE_MS) refresh()
     }
 
+    /** Every conversation's card fetched again, not only the changed ones. */
+    private var full = false
+
+    fun refreshAll() {
+        full = true
+        refresh()
+    }
+
     /** Single flight; a request during a run queues one more. */
     fun refresh() {
         if (refreshJob?.isActive == true) {
@@ -146,7 +155,8 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, t
             val heads = chat.heads()
             dao.keepOnly(heads.map { it.uid })
             val cached = dao.lastMessageUids()
-            val (same, changed) = heads.partition { cached[it.uid] == it.lastMessageUid }
+            val (same, changed) = if (full) emptyList<ConversationHead>() to heads else heads.partition { cached[it.uid] == it.lastMessageUid }
+            full = false
             dao.updateHeads(same)
             if (changed.isNotEmpty()) dao.upsertConversations(chat.cards(changed).map { it.toEntity() })
             error.value = null

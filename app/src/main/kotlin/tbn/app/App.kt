@@ -157,6 +157,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
         live.value = uiPrefs.live.on
         createChannels(this)
         scheduleSync(this)
+        scope.launch { restoreAfterUpdate(this@App) }
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 foreground.value = true
@@ -324,6 +325,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
         ShortcutManagerCompat.removeAllDynamicShortcuts(this)
         WorkManager.getInstance(this).cancelUniqueWork(BURST)
         scheduleSync(this)
+        scope.launch { restoreAfterUpdate(this@App) }
     }
 
     override fun newImageLoader(context: Context) = ImageLoader.Builder(context)

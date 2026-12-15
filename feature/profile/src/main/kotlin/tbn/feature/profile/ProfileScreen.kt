@@ -142,6 +142,7 @@ fun ProfileScreen(
     onHashtag: (String) -> Unit,
 ) {
     val vm = viewModel(key = "profile$uid") { ProfileViewModel(profiles, uid) }
+    OnDiscreetChange { vm.load() }
     val profile by vm.profile.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val notice by vm.notice.collectAsStateWithLifecycle()

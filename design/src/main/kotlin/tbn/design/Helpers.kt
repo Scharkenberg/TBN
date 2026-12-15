@@ -148,3 +148,19 @@ fun OnTabReselect(action: suspend () -> Unit) {
         }
     }
 }
+/**
+ * Runs [action] when discreet mode changes while this is shown (not on first show): the site serves censored or plain
+ * picture files depending on it, so what a screen holds must be fetched again.
+ */
+@Composable
+fun OnDiscreetChange(action: suspend () -> Unit) {
+    val on = LocalUiPrefs.current.discreet.on
+    val current by rememberUpdatedState(action)
+    var seen by remember { mutableStateOf(on) }
+    LaunchedEffect(on) {
+        if (on != seen) {
+            seen = on
+            current()
+        }
+    }
+}

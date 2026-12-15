@@ -128,6 +128,7 @@ fun VideosScreen(videos: Videos, mediaSources: (Boolean) -> MediaSource.Factory,
     val playing by vm.playing.collectAsStateWithLifecycle()
     val grid = rememberLazyGridState()
     OnTabReselect { grid.animateScrollToItem(0) }
+    OnDiscreetChange { vm.pager.refresh() }
     OnNearEnd(grid, 9, vm.pager::more)
     DisposableEffect(vm) { onDispose { vm.play(null) } }
     Column(Modifier.fillMaxSize()) {
@@ -147,7 +148,7 @@ fun VideosScreen(videos: Videos, mediaSources: (Boolean) -> MediaSource.Factory,
                     horizontalArrangement = Arrangement.spacedBy(Space.sm),
                     verticalArrangement = Arrangement.spacedBy(Space.md),
                 ) {
-                    items(l, key = { it.uid }) { v -> VideoTile(v) { vm.play(v) } }
+                    items(l, key = { it.uid }) { v -> Box(Modifier.animateItem()) { VideoTile(v) { vm.play(v) } } }
                 }
             }
         }

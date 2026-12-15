@@ -178,6 +178,10 @@ fun MembersScreen(
     // Scrolling closes the card: it belongs to a spot on screen.
     LaunchedEffect(grid.isScrollInProgress) { if (grid.isScrollInProgress) opened = null }
     OnNearEnd(grid, 12, vm.pager::more)
+    OnDiscreetChange {
+        opened = null
+        vm.pager.refresh()
+    }
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val open = LocalOpenProfile.current
     Column(Modifier.fillMaxSize()) {
@@ -207,7 +211,7 @@ fun MembersScreen(
                             opened = if (opened?.first?.uid == m.uid) null else (m to at).also { vm.loadPhotos(m.uid) }
                         }
                         val isOpen = opened?.first?.uid == m.uid
-                        if (asList) MemberRow(m, isOpen, toggle) else MemberTile(m, isOpen, toggle)
+                        Box(Modifier.animateItem()) { if (asList) MemberRow(m, isOpen, toggle) else MemberTile(m, isOpen, toggle) }
                     }
                 }
             }

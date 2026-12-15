@@ -379,6 +379,8 @@ private fun MapContent(
         }
     }
 
+    // The site's avatars come censored or plain by discreet mode: the members in view are fetched again.
+    OnDiscreetChange { mapRef?.let { vm.load(it.projection.visibleRegion.latLngBounds, it.cameraPosition.zoom, force = true) } }
     // Its tab button tapped again: back to the first view, filters untouched.
     OnTabReselect {
         val c = center ?: FRANCE
