@@ -23,7 +23,10 @@ suspend fun main(args: Array<String>) {
         println("logged in as ${s.myUid}")
         return
     }
-    check(site.resume()) { "not logged in" }
+    // presence and ping send no status of their own: they are how the own presence is measured.
+    if (cmd in setOf("presence", "ping", "live")) check(site.cachedUid()) { "no cached session" }
+    // The tool is not the user: it resumes as inactive, so it never shows them online.
+    else check(site.resume(active = false)) { "not logged in" }
     cmd.orEmpty().split(',').forEach { run(site, it, rest, dir) }
     s.client.dispatcher.executorService.shutdown()
     s.client.connectionPool.evictAll()
@@ -78,6 +81,16 @@ private suspend fun run(site: Site, cmd: String, rest: List<String>, dir: File) 
             println(site.videos.source(cards.first().uuid).substringAfterLast('_'))
             site.videos.details(cards.first().uid).let { d -> println("${d.summary} | ${d.commentsTitle} | " + d.comments.joinToString { "${it.rating}* ${it.ago}" }) }
         }
+        "presence" -> site.map.info(s.myUid).let { println("${java.time.LocalTime.now()} ${it.presence} | ${it.lastSeen} | ${it.lastSeenShort}") }
+        "live" -> {
+            // The socket alone, as Live mode holds it in the background: does it show the user online?
+            site.socket.start()
+            kotlinx.coroutines.delay(20_000)
+            println("socket connected=${site.socket.connected.value}")
+            site.map.info(s.myUid).let { println("${java.time.LocalTime.now()} ${it.presence}") }
+            site.socket.stop()
+        }
+        "ping" -> println("status inactif=1: " + s.status(first = false, active = false).keys)
         "rated" -> {
             // Own grades: what the video popin says for each seen video (read-only GETs).
             for (uid in site.videos.search(VideoFilter(visited = "visited")).take(30)) {
