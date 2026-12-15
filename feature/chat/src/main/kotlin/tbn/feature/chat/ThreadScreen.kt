@@ -190,7 +190,7 @@ private fun ThreadTopBar(vm: ThreadViewModel, onBack: () -> Unit, onOpenProfile:
             presence != Presence.Online && (conversation?.lastSeen ?: 0) > 0 -> "Seen " + seenTime(conversation!!.lastSeen)
             else -> presence.label()
         },
-        leading = { if (conversation != null) Avatar(conversation.avatar, presence, 34.dp) },
+        leading = { if (conversation != null) Avatar(conversation.avatar, presence, 34.dp, uid = conversation.userUid) },
         onTitleClick = { if (conversation != null) onOpenProfile(conversation.userUid) },
     ) {
         if (conversation != null) {

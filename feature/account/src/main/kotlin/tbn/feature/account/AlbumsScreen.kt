@@ -145,14 +145,12 @@ fun AlbumsScreen(albums: Albums, mediaSources: (Boolean) -> MediaSource.Factory,
         })
     }
     viewing?.let { item ->
-        // Full-size URLs of the own album (public and private) before the viewer opens; the thumbnail only if that fails.
-        var failed by remember { mutableStateOf(false) }
-        LaunchedEffect(item) { if (large == null) attempt({ failed = true }) { large = albums.largePhotos() } }
+        // Opens at once on the thumbnails; each page shows its full size once the album's full-size URLs are in.
+        LaunchedEffect(item) { if (large == null) attempt({}) { large = albums.largePhotos() } }
         val l = large
-        if (l == null && !failed) return@let LoadingDialog { viewing = null }
         val section = data?.items.orEmpty().filter { it.private == item.private }
         MediaViewer(
-            section.map { MediaPage(l?.get(it.uid) ?: thumb(it), it.video) }, section.indexOf(item).coerceAtLeast(0), mediaSources, { viewing = null },
+            section.map { MediaPage(l?.get(it.uid) ?: thumb(it), it.video, preview = thumb(it)) }, section.indexOf(item).coerceAtLeast(0), mediaSources, { viewing = null },
             resolveVideo = { albums.videoUrl(section[it]) },
             saveUrl = { i ->
                 val it = section[i]

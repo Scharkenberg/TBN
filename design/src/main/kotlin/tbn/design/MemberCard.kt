@@ -11,6 +11,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -37,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ripple
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -45,6 +47,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -81,6 +84,57 @@ class MemberCardSource(
     val onMessage: (String) -> Unit,
     val onHashtag: (String) -> Unit,
 )
+
+/** Opens the member card over the screen for a member's uid and the bounds of what was tapped (a profile picture). */
+val LocalOpenCard = staticCompositionLocalOf<((String, Rect) -> Unit)?> { null }
+
+/**
+ * Hosts the member card for profile pictures anywhere in [content]: a tap on one ([Avatar] with a uid) looks the
+ * member up with [info] and grows the card out of the picture, as on the members grid and the map.
+ */
+@Composable
+fun MemberCardHost(
+    source: MemberCardSource,
+    info: suspend (String) -> Member,
+    distance: suspend (String) -> String?,
+    onProfile: (String) -> Unit,
+    content: @Composable () -> Unit,
+) {
+    var opened by remember { mutableStateOf<Pair<Member, Rect>?>(null) }
+    var photos by remember { mutableStateOf(emptyList<Photo>()) }
+    var far by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val open = remember {
+        { uid: String, at: Rect ->
+            scope.launch {
+                attempt({}) {
+                    val m = info(uid)
+                    photos = emptyList()
+                    far = null
+                    opened = m to at
+                    launch { attempt({}) { photos = source.photos(uid) } }
+                    launch { attempt({}) { far = distance(uid) } }
+                }
+            }
+            Unit
+        }
+    }
+    CompositionLocalProvider(LocalOpenCard provides open) {
+        Box(Modifier.fillMaxSize()) {
+            content()
+            BoxWithConstraints(Modifier.matchParentSize()) {
+                val thumb = gridTile(maxWidth)
+                DetailsOverlay(opened, { opened = null }) { m ->
+                    MemberDetails(
+                        m, far, photos, thumb, source.videoUrl, source.mediaSources(true),
+                        { opened = null; onProfile(m.uid) }, { opened = null; source.onHashtag(it) }, { opened = null; source.onMessage(m.uid) },
+                        source.toggleFavorite,
+                    )
+                }
+            }
+        }
+    }
+}
 
 /** A grid tile's width for [width], as the members grid lays its tiles out (adaptive 116 dp cells, xs gaps and edges). */
 fun gridTile(width: Dp): Dp {

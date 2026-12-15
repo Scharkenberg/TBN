@@ -372,7 +372,7 @@ private fun RateForm(vm: VideosViewModel, mine: Int, myComment: String) {
 private fun VideoComment(c: Comment) {
     val p = LocalPalette.current
     Row(Modifier.fillMaxWidth().padding(vertical = Space.xxs)) {
-        Avatar(c.avatar, null, 34.dp)
+        Avatar(c.avatar, null, 34.dp, uid = c.userUid)
         Column(Modifier.padding(start = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 NameAge(c.name, c.age, Modifier.weight(1f), uid = c.userUid.ifEmpty { null })

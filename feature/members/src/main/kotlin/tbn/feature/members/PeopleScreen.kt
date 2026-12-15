@@ -90,7 +90,7 @@ private fun PersonRow(m: Listed, kind: ListKind, onOpen: () -> Unit, onRemove: (
         Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = Space.row, end = Space.xs, top = Space.sm, bottom = Space.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Avatar(m.avatar, m.presence, 44.dp)
+        Avatar(m.avatar, m.presence, 44.dp, uid = m.uid)
         Column(
             Modifier.weight(1f).padding(start = 11.dp).clearAndSetSemantics {
                 contentDescription = listOf(m.name, m.age, m.city, m.presence.label(), m.ago).filter { it.isNotEmpty() }.joinToString(", ")

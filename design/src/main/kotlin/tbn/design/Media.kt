@@ -205,7 +205,8 @@ fun VideoView(player: ExoPlayer, modifier: Modifier = Modifier, fullscreen: Bool
     }
 }
 
-class MediaPage(val url: String, val video: Boolean)
+/** [preview]: a smaller copy already at hand (the thumbnail), shown until [url] has loaded. */
+class MediaPage(val url: String, val video: Boolean, val preview: String = "")
 
 /**
  * [cache] false keeps view-once media out of every cache and off screenshots; [onShown] fires once a page is visible.
@@ -247,7 +248,7 @@ fun MediaViewer(
                 if (page.video) {
                     // Resolved only once settled: neighbours are not requested from the site.
                     if (pager.settledPage == i) VideoPage(i, resolveVideo, mediaSources(cache), onShown)
-                } else ZoomableImage(page.url, cache, label, onShown, onZoom = { zoomed = it })
+                } else ZoomableImage(page.url, page.preview, cache, label, onShown, onZoom = { zoomed = it })
             }
             if (pages.size > 1) Text(
                 "${pager.currentPage + 1} / ${pages.size}",
@@ -301,12 +302,12 @@ private fun VideoPage(i: Int, resolve: suspend (Int) -> String, sources: MediaSo
 }
 
 @Composable
-private fun ZoomableImage(url: String, cache: Boolean, label: String?, onShown: () -> Unit, onZoom: (Boolean) -> Unit) {
+private fun ZoomableImage(url: String, preview: String, cache: Boolean, label: String?, onShown: () -> Unit, onZoom: (Boolean) -> Unit) {
     val p = LocalPalette.current
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var box by remember { mutableStateOf(IntSize.Zero) }
-    var state by remember { mutableIntStateOf(0) } // 0 loading, 1 shown, 2 failed
+    var state by remember(url) { mutableIntStateOf(0) } // 0 loading, 1 shown, 2 failed
     fun clamp(o: Offset): Offset {
         val maxX = box.width * (scale - 1) / 2
         val maxY = box.height * (scale - 1) / 2
@@ -322,6 +323,8 @@ private fun ZoomableImage(url: String, cache: Boolean, label: String?, onShown: 
         onZoom(scale > 1f)
     }
     Box(Modifier.fillMaxSize().onSizeChanged { box = it }, contentAlignment = Alignment.Center) {
+        // The thumbnail (in memory already) holds the place until the full size is in: no spinner, no blank swap.
+        if (preview.isNotEmpty() && state != 1) AsyncImage(preview, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         // Twice the viewport covers the 2.5× double-tap zoom on screen; never the original size.
         if (box != IntSize.Zero) AsyncImage(
             ImageRequest.Builder(LocalContext.current).data(url).size(box.width * 2, box.height * 2).apply {
@@ -352,7 +355,7 @@ private fun ZoomableImage(url: String, cache: Boolean, label: String?, onShown: 
             onError = { state = 2 },
         )
         when (state) {
-            0 -> Progress(color = p.onMedia)
+            0 -> if (preview.isEmpty()) Progress(color = p.onMedia)
             2 -> Text("Failed", color = p.onMedia, style = MaterialTheme.typography.bodyMedium)
         }
     }

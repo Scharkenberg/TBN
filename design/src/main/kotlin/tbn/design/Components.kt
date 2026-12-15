@@ -87,7 +87,10 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -167,9 +170,14 @@ fun Presence.label() = when (this) {
 }
 
 @Composable
-fun Avatar(url: String, presence: Presence?, size: Dp, modifier: Modifier = Modifier) {
+fun Avatar(url: String, presence: Presence?, size: Dp, modifier: Modifier = Modifier, uid: String? = null) {
     val p = LocalPalette.current
-    Box(modifier.size(size)) {
+    // With a uid, a tap opens the member card, grown out of the picture.
+    val card = LocalOpenCard.current
+    val at = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val tap = if (uid == null || card == null) Modifier else Modifier.onPlaced { at[0] = it }.clip(CircleShape)
+        .clickable(onClickLabel = "Profile card", role = Role.Button) { at[0]?.let { card(uid, it.boundsInRoot()) } }
+    Box(modifier.size(size).then(tap)) {
         AsyncImage(url, null, Modifier.size(size).clip(CircleShape).background(p.surface3).discreet(LocalUiPrefs.current.discreet.on, p.surface3), contentScale = ContentScale.Crop)
         if (presence != null) PresenceBadge(presence, Modifier.align(Alignment.BottomEnd), if (size > 40.dp) 11.dp else 9.dp)
     }
@@ -742,10 +750,6 @@ private fun DialogFrame(onDismiss: () -> Unit, padding: PaddingValues, content: 
         content = content,
     )
 }
-
-/** A wait that must hold the screen (the viewer's full-size lookup): the dialog frame with one Progress. */
-@Composable
-fun LoadingDialog(onDismiss: () -> Unit) = DialogFrame(onDismiss, PaddingValues(Space.xxl)) { Progress(Modifier.align(Alignment.CenterHorizontally)) }
 
 @Composable
 fun TbnTextButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, color: Color = LocalPalette.current.text, content: @Composable RowScope.() -> Unit) {

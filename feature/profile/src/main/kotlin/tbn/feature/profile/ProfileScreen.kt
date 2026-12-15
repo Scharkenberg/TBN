@@ -311,19 +311,18 @@ private fun Details(pr: Profile, distance: String?, onHashtag: (String) -> Unit)
     }
 }
 
-/** Waits for the full-size URLs so the pages do not swap images while shown. */
+/**
+ * Opens at once on the thumbnails, each showing until its full size is in. One window throughout: a loading dialog
+ * first, then the viewer, flickered the bars and the screen.
+ */
 @Composable
 private fun Viewer(vm: ProfileViewModel, pr: Profile, start: Int, mediaSources: (Boolean) -> MediaSource.Factory, onDismiss: () -> Unit) {
     val large by vm.large.collectAsStateWithLifecycle()
-    val error by vm.error.collectAsStateWithLifecycle()
     val l = large
-    when {
-        l != null || error != null -> MediaViewer(
-            pr.photos.map { MediaPage(l?.get(it.uid) ?: it.url, it.video) }, start, mediaSources, onDismiss,
-            resolveVideo = { vm.videoUrl(pr.photos[it]) }, saveUrl = { vm.fullUrl(pr.photos[it]) },
-        )
-        else -> LoadingDialog(onDismiss)
-    }
+    MediaViewer(
+        pr.photos.map { MediaPage(l?.get(it.uid) ?: it.url, it.video, preview = it.url) }, start, mediaSources, onDismiss,
+        resolveVideo = { vm.videoUrl(pr.photos[it]) }, saveUrl = { vm.fullUrl(pr.photos[it]) },
+    )
 }
 
 @Composable
@@ -386,7 +385,7 @@ private fun WriteDialog(vm: ProfileViewModel, onDone: () -> Unit) {
 private fun CommentRow(c: Comment, onDelete: () -> Unit) {
     val p = LocalPalette.current
     Row(Modifier.fillMaxWidth().padding(start = Space.row, end = if (c.deletable) Space.xxs else Space.row, top = Space.sm, bottom = Space.sm)) {
-        Avatar(c.avatar, null, 36.dp)
+        Avatar(c.avatar, null, 36.dp, uid = c.userUid)
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 NameAge(c.name, c.age, Modifier.weight(1f), uid = c.userUid.ifEmpty { null })

@@ -51,6 +51,7 @@ import tbn.core.Event
 import tbn.core.friendly
 import tbn.core.ListKind
 import tbn.design.*
+import tbn.design.MemberCardHost
 import tbn.design.MemberCardSource
 import tbn.feature.account.LocationPrefs
 import tbn.feature.account.LoginScreen
@@ -334,8 +335,21 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     }
     val sysNav = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
     val showNav = navHidden.intValue == 0
+    // The member card, from the map's markers and from profile pictures anywhere: one source for both.
+    val cardSource = MemberCardSource(site.members::photos, site.profiles::videoUrl, app::mediaSources, site.profiles::toggleFavorite, openChat) { word ->
+        membersVm.apply(memberFilter.copy(keyword = word))
+        clearPages()
+        select(Tab.Members)
+    }
+    // From the member's own position when it has one, so any member, however far, gets a distance.
+    val distanceOf: suspend (String) -> String? = { uid ->
+        val me = site.map.center()
+        val at = site.profiles.location(uid)
+        if (me != null && at != null) distanceLabel(distanceKm(me.first, me.second, at.first, at.second)) else site.map.distances()[uid]?.let(::distanceLabel)
+    }
     CompositionLocalProvider(LocalNavHidden provides navHidden, LocalBottomInset provides NavHeight + sysNav, LocalOpenProfile provides openProfile) {
         PeekHost {
+          MemberCardHost(cardSource, site.map::info, distanceOf, openProfile) {
             Box(Modifier.fillMaxSize().background(LocalPalette.current.background).windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal))) {
                 // The map stays composed underneath so camera and style survive.
                 if (mapVisited) {
@@ -344,10 +358,8 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                         MapScreen(
                             site.map, !locationPrefs.system, tab == Tab.Map, openProfile, site::setFixedPosition, mapFocus, trimmed,
                             memberFilter, app.uiPrefs.mapFavoritesFirst.on, membersVm::apply,
-                            MemberCardSource(site.members::photos, site.profiles::videoUrl, app::mediaSources, site.profiles::toggleFavorite, openChat) { word ->
-                                membersVm.apply(memberFilter.copy(keyword = word))
-                                select(Tab.Members)
-                            },
+                            cardSource,
+
                         ) { mapFilters = true }
                     }
                 }
@@ -406,12 +418,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                     pageStates.SaveableStateProvider(page.id) {
                         when (page) {
                             is ListPage -> PeopleScreen(site.people, page.kind, onBack = ::pop, onOpen = openProfile)
-                            is ProfilePage -> ProfileScreen(site.profiles, page.uid, app::mediaSources, { uid ->
-                                // From the profile's own position when it has one, so any member, however far, gets a distance.
-                                val me = site.map.center()
-                                val at = site.profiles.location(uid)
-                                if (me != null && at != null) distanceLabel(distanceKm(me.first, me.second, at.first, at.second)) else site.map.distances()[uid]?.let(::distanceLabel)
-                            }, onBack = ::pop, onMessage = openChat, onShowOnMap = { lat, lng ->
+                            is ProfilePage -> ProfileScreen(site.profiles, page.uid, app::mediaSources, distanceOf, onBack = ::pop, onMessage = openChat, onShowOnMap = { lat, lng ->
                                 mapFocus = MapFocus(lat, lng)
                                 clearPages()
                                 select(Tab.Map)
@@ -428,6 +435,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                     NavBar(tab, unread, ::select)
                 }
             }
+          }
         }
     }
 }

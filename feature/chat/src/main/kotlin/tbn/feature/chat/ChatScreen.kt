@@ -229,7 +229,7 @@ private fun ConversationRow(
                 },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-                Avatar(c.avatar, if (c.online) Presence.Online else Presence.Offline, 46.dp)
+                Avatar(c.avatar, if (c.online) Presence.Online else Presence.Offline, 46.dp, uid = c.userUid)
                 Column(Modifier.weight(1f).padding(start = 11.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         NameAge(c.name, c.age, Modifier.weight(1f), uid = c.userUid)

@@ -2,6 +2,7 @@ package tbn.site
 
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -9,9 +10,9 @@ import kotlinx.coroutines.withContext
 import org.jsoup.Jsoup
 import tbn.core.Account
 import tbn.core.Field
+import tbn.core.locationModes
 import tbn.core.SessionExpired
 import tbn.core.SiteError
-import tbn.core.locationModes
 
 private const val SETTINGS_PAGE = "en/edit-profile/reglages"
 private const val EDIT_PAGE = "en/edit-profile"
@@ -142,7 +143,8 @@ class Site(private val dir: File, cacheDir: File) : Account {
 
     private suspend fun currentBodyClasses(): Set<String> = bodyLock.withLock {
         bodyClasses?.let { (at, v) -> if (System.currentTimeMillis() - at < 300_000) return@withLock v }
-        parseBodyClasses(session.get(SETTINGS_PAGE)).also { bodyClasses = System.currentTimeMillis() to it }
+        // From the network: a cached copy of the page carried an old discreet or invisible state, and set it back.
+        parseBodyClasses(session.get(SETTINGS_PAGE, network = true)).also { bodyClasses = System.currentTimeMillis() to it }
     }
 
     private suspend fun setBodyClass(name: String, on: Boolean) = bodyLock.withLock {
@@ -158,8 +160,17 @@ class Site(private val dir: File, cacheDir: File) : Account {
 
     override suspend fun discreet(): Boolean = "discretMode" in currentBodyClasses()
 
+    /**
+     * The site applies the change a moment later (its own page reloads after a second): this returns once the site
+     * reads back the new state, so the pictures fetched next are the right kind, plain or censored.
+     */
     override suspend fun setDiscreet(on: Boolean) {
         session.post("actions.php", "action" to "setDiscretMode", "dstatus" to if (on) 1 else 0).done()
+        repeat(4) {
+            delay(700)
+            bodyLock.withLock { bodyClasses = null }
+            if (("discretMode" in currentBodyClasses()) == on) return
+        }
         setBodyClass("discretMode", on)
     }
 
