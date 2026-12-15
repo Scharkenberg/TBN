@@ -128,10 +128,12 @@ interface ChatDao {
     @Query("DELETE FROM MessageEntity WHERE conversationUid NOT IN (SELECT uid FROM OpenedEntity WHERE at >= :before)")
     suspend fun pruneMessages(before: Long)
 
-    @Query("SELECT * FROM MessageEntity WHERE conversationUid = :uid ORDER BY id DESC LIMIT :limit")
+    // Shown by time: ids do not always grow with it (some threads run backwards by id), which put them upside down.
+    // newest/oldest stay by id: they are what the site pages from.
+    @Query("SELECT * FROM MessageEntity WHERE conversationUid = :uid ORDER BY date DESC, id DESC LIMIT :limit")
     fun messages(uid: String, limit: Int): Flow<List<MessageEntity>>
 
-    @Query("SELECT * FROM MessageEntity WHERE conversationUid = :uid AND mediaRef != '' AND deleted = 0 ORDER BY id DESC")
+    @Query("SELECT * FROM MessageEntity WHERE conversationUid = :uid AND mediaRef != '' AND deleted = 0 ORDER BY date DESC, id DESC")
     suspend fun media(uid: String): List<MessageEntity>
 
     @Query("SELECT COUNT(*) FROM MessageEntity WHERE conversationUid = :uid")
@@ -146,8 +148,8 @@ interface ChatDao {
     @Query("SELECT COUNT(*) FROM MessageEntity WHERE postId = :postId")
     suspend fun has(postId: String): Int
 
-    @Query("DELETE FROM MessageEntity WHERE conversationUid = :uid AND id < :id")
-    suspend fun deleteOlder(uid: String, id: Long)
+    @Query("DELETE FROM MessageEntity WHERE conversationUid = :uid AND date < :date")
+    suspend fun deleteOlder(uid: String, date: Long)
 
     @Query("SELECT postId FROM MessageEntity WHERE postId IN (:postIds) AND viewed = 1")
     suspend fun viewedAmong(postIds: List<String>): List<String>

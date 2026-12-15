@@ -240,9 +240,9 @@ class ThreadViewModel(
 
     private suspend fun reload() {
         val page = chat.base(uid)
-        val oldest = page.messages.minByOrNull { it.id }
+        val oldest = page.messages.minByOrNull { it.date }
         // A gap between the cache and the newest page: drop the older cache instead of showing a silent hole.
-        if (oldest != null && dao.has(oldest.postId) == 0) dao.deleteOlder(uid, oldest.id)
+        if (oldest != null && dao.has(oldest.postId) == 0) dao.deleteOlder(uid, oldest.date)
         dao.upsertMessages(page.messages.map { it.toEntity() })
         dao.clearUnread(uid)
         hasMore = page.hasMore

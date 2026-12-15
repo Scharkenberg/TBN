@@ -64,6 +64,7 @@ import tbn.feature.members.MemberFilterSheet
 import tbn.feature.members.MembersScreen
 import tbn.feature.members.MembersViewModel
 import tbn.feature.members.PeopleScreen
+import tbn.feature.profile.MemberMenu
 import tbn.feature.profile.ProfileScreen
 import tbn.feature.videos.VideosScreen
 
@@ -355,7 +356,18 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                         tabState.SaveableStateProvider(t.name) {
                             CompositionLocalProvider(LocalTabReselect provides (reselects[t] ?: 0)) {
                                 when (t) {
-                                    Tab.Members -> MembersScreen(site.members, site.map::distances, site.profiles::videoUrl, app::mediaSources, openChat, site.profiles::toggleFavorite, showFavorites, visits) {
+                                    Tab.Members -> MembersScreen(site.members, site.map::distances, site.profiles::videoUrl, app::mediaSources, openChat, site.profiles::toggleFavorite,
+                                        { m, open, dismiss, onFavorite, onBlocked ->
+                                            MemberMenu(
+                                                site.profiles, m, open, dismiss, { openProfile(m.uid) }, { openChat(m.uid) }, onFavorite,
+                                                { lat, lng ->
+                                                    mapFocus = MapFocus(lat, lng)
+                                                    select(Tab.Map)
+                                                }, onBlocked,
+                                            )
+                                        },
+                                        showFavorites, visits,
+                                    ) {
                                         // The site counts the visits as seen once the list opens.
                                         visits = 0
                                         push { ListPage(it, ListKind.Visits) }

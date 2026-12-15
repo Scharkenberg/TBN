@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -29,6 +30,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
@@ -37,6 +39,7 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
@@ -150,6 +153,8 @@ fun MembersScreen(
     mediaSources: (Boolean) -> MediaSource.Factory,
     onMessage: (String) -> Unit,
     toggleFavorite: suspend (String) -> Boolean,
+    /** A member's long-press menu: (member, open, dismiss, favorite changed, blocked). */
+    memberMenu: @Composable (Member, Boolean, () -> Unit, (Boolean) -> Unit, () -> Unit) -> Unit,
     showFavorites: Int,
     visits: Int,
     onVisits: () -> Unit,
@@ -166,6 +171,7 @@ fun MembersScreen(
     val asList = prefs.membersAsList.on
     // The opened member and where its tile or row sat when tapped; the details card grows out of that spot.
     var opened by remember { mutableStateOf<Pair<Member, Rect>?>(null) }
+    var menuFor by remember { mutableStateOf<String?>(null) }
     var sheet by rememberSaveable { mutableStateOf(false) }
     var pulled by remember { mutableStateOf(false) }
     val grid = rememberLazyGridState()
@@ -233,7 +239,12 @@ fun MembersScreen(
                             opened = if (opened?.first?.uid == m.uid) null else (m to at).also { vm.loadPhotos(m.uid) }
                         }
                         val isOpen = opened?.first?.uid == m.uid
-                        Box(Modifier.animateItem()) { if (asList) MemberRow(m, far[m.uid]?.let(::distanceLabel), isOpen, toggle) else MemberTile(m, far[m.uid]?.let(::distanceLabel), isOpen, toggle) }
+                        // Long press: the profile page's actions in a menu at the tile, without opening the profile.
+                val long = { menuFor = m.uid }
+                Box(Modifier.animateItem()) {
+                    if (asList) MemberRow(m, far[m.uid]?.let(::distanceLabel), isOpen, long, toggle) else MemberTile(m, far[m.uid]?.let(::distanceLabel), isOpen, long, toggle)
+                    memberMenu(m, menuFor == m.uid, { menuFor = null }, { on -> vm.setFavorite(m.uid, on) }) { vm.pager.remove(m) }
+                }
                     }
                 }
             }
@@ -302,7 +313,8 @@ private fun Badge(m: Member, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun MemberTile(m: Member, distance: String?, open: Boolean, onClick: (Rect) -> Unit) {
+private fun MemberTile(m: Member, distance: String?, open: Boolean, onLongPress: () -> Unit, onClick: (Rect) -> Unit) {
+    val haptic = LocalHapticFeedback.current
     val p = LocalPalette.current
     val interaction = remember { MutableInteractionSource() }
     val scrim = p.media
@@ -314,7 +326,10 @@ private fun MemberTile(m: Member, distance: String?, open: Boolean, onClick: (Re
             .pressScale(interaction)
             .clip(CardShape)
             .background(p.surface3)
-            .clickable(interaction, ripple()) { at[0]?.let { onClick(it.boundsInRoot()) } }
+            .combinedClickable(interaction, ripple(), onLongClickLabel = "More", onLongClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onLongPress()
+            }) { at[0]?.let { onClick(it.boundsInRoot()) } }
             .clearAndSetSemantics {
                 contentDescription = m.description()
                 stateDescription = if (open) "expanded" else "collapsed"
@@ -355,7 +370,8 @@ private fun MemberTile(m: Member, distance: String?, open: Boolean, onClick: (Re
 }
 
 @Composable
-private fun MemberRow(m: Member, distance: String?, open: Boolean, onClick: (Rect) -> Unit) {
+private fun MemberRow(m: Member, distance: String?, open: Boolean, onLongPress: () -> Unit, onClick: (Rect) -> Unit) {
+    val haptic = LocalHapticFeedback.current
     val p = LocalPalette.current
     val at = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val tint by animateColorAsState(if (open) p.accentSoft else p.accentSoft.copy(alpha = 0f), motion(), label = "row")
@@ -365,7 +381,10 @@ private fun MemberRow(m: Member, distance: String?, open: Boolean, onClick: (Rec
             .onPlaced { at[0] = it }
             .fillMaxWidth()
             .background(tint)
-            .clickable { at[0]?.let { onClick(it.boundsInRoot()) } }
+            .combinedClickable(onLongClickLabel = "More", onLongClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onLongPress()
+            }) { at[0]?.let { onClick(it.boundsInRoot()) } }
             .padding(start = Space.lg, top = 7.dp, bottom = 7.dp)
             .clearAndSetSemantics {
                 contentDescription = m.description()
