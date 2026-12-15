@@ -172,6 +172,9 @@ class MapViewModel(private val map: MemberMap) : ViewModel() {
 }
 
 private const val PHOTO_ZOOM = 11.0
+
+/** The first view: the own area close up, or the whole country without a known location. */
+private fun startZoom(center: Pair<Double, Double>?) = if (center == null) 5.5 else 12.5
 private const val MAX_IMAGES = 240
 private val FRANCE = 46.6 to 2.4
 
@@ -351,7 +354,7 @@ private fun MapContent(
             map.setMinZoomPreference(5.0)
             map.uiSettings.setLogoMargins(edge, 0, 0, bottom)
             map.uiSettings.setAttributionMargins(edge + attribution, 0, 0, bottom)
-            map.cameraPosition = CameraPosition.Builder().target(LatLng(c.first, c.second)).zoom(if (center == null) 5.5 else 12.5).build()
+            map.cameraPosition = CameraPosition.Builder().target(LatLng(c.first, c.second)).zoom(startZoom(center)).build()
             mapRef = map
             map.addOnCameraIdleListener {
                 val bounds = map.projection.visibleRegion.latLngBounds
@@ -373,6 +376,11 @@ private fun MapContent(
         }
     }
 
+    // Its tab button tapped again: back to the first view, filters untouched.
+    OnTabReselect {
+        val c = center ?: FRANCE
+        if (loaded) mapView.getMapAsync { it.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(c.first, c.second), startZoom(center))) }
+    }
     LaunchedEffect(focus, loaded) {
         val f = focus ?: return@LaunchedEffect
         if (loaded) mapView.getMapAsync { it.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(f.lat, f.lng), 15.0)) }

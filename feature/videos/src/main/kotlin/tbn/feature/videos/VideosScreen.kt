@@ -127,6 +127,7 @@ fun VideosScreen(videos: Videos, mediaSources: (Boolean) -> MediaSource.Factory,
     if (filter.visited == MY_VIDEOS) ClearNotification(NotificationTag.VIDEO_COMMENTS)
     val playing by vm.playing.collectAsStateWithLifecycle()
     val grid = rememberLazyGridState()
+    OnTabReselect { grid.animateScrollToItem(0) }
     OnNearEnd(grid, 9, vm.pager::more)
     DisposableEffect(vm) { onDispose { vm.play(null) } }
     Column(Modifier.fillMaxSize()) {
@@ -192,6 +193,7 @@ private fun FilterBar(filter: VideoFilter, onSearch: (VideoFilter) -> Unit) {
             keyword, { keyword = it }, "Search", Modifier.fillMaxWidth(), leading = Icons.Rounded.Search,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             onAction = { onSearch(filter.copy(keyword = keyword.trim())) },
+            onClear = { onSearch(filter.copy(keyword = "")) },
         )
         LazyRow(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
             items(orders) { (k, label) -> Pill(filter.order == k, label, { onSearch(filter.copy(order = k)) }) }

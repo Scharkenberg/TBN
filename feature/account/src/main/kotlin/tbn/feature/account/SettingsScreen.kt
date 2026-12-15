@@ -34,8 +34,8 @@ private fun Context.open(url: String) {
 
 /** A scrolling page body with one left edge for headers and groups. */
 @Composable
-private fun Body(content: @Composable ColumnScope.() -> Unit) = Column(
-    Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = ReadableWidth).verticalScroll(rememberScrollState())
+private fun Body(scroll: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) = Column(
+    Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = ReadableWidth).verticalScroll(scroll)
         .padding(start = Space.lg, end = Space.lg, bottom = Space.lg + LocalBottomInset.current),
     content = content,
 )
@@ -87,10 +87,15 @@ fun SettingsScreen(
         }
         run { ageShown = account.ageShown() }
     }
+    val scroll = rememberScrollState()
+    OnTabReselect {
+        page = null
+        scroll.animateScrollTo(0)
+    }
     Column(Modifier.fillMaxSize()) {
         TopBar("Settings")
         Notice(error, error = true)
-        Body {
+        Body(scroll) {
             SectionHeader("Status")
             Group {
                 ToggleRow("Available now", available, { v -> set(v, { available = it }, account::setAvailableNow) })

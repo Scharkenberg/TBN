@@ -1,8 +1,12 @@
 package tbn.feature.members
 
 import android.content.res.Configuration
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -118,6 +122,10 @@ fun MembersScreen(members: Members, onOpen: (String) -> Unit, onMessage: (String
     var sheet by rememberSaveable { mutableStateOf(false) }
     var pulled by remember { mutableStateOf(false) }
     val grid = rememberLazyGridState()
+    OnTabReselect {
+        expanded = null
+        grid.animateScrollToItem(0)
+    }
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     fun apply(f: MemberFilter) {
@@ -157,24 +165,42 @@ fun MembersScreen(members: Members, onOpen: (String) -> Unit, onMessage: (String
                 l == null && e != null -> ErrorState(e, vm.pager::retry, Modifier.align(Alignment.Center))
                 l == null -> LoadingState()
                 l.isEmpty() -> EmptyState(if (filter.mode == MemberMode.Favorites) "No favorites" else "No members", Modifier.align(Alignment.Center))
-                else -> LazyVerticalGrid(
-                    if (asList) GridCells.Adaptive(if (landscape) 300.dp else 340.dp) else GridCells.Adaptive(116.dp),
-                    state = grid,
-                    contentPadding = if (asList) PaddingValues(bottom = LocalBottomInset.current)
-                    else PaddingValues(start = Space.xs, end = Space.xs, top = Space.xs, bottom = Space.xs + LocalBottomInset.current),
-                    horizontalArrangement = Arrangement.spacedBy(if (asList) 0.dp else Space.xs),
-                    verticalArrangement = Arrangement.spacedBy(if (asList) 0.dp else Space.xs),
-                ) {
-                    items(l, key = { it.uid }, span = { if (it.uid == expanded) GridItemSpan(maxLineSpan) else GridItemSpan(1) }, contentType = { if (it.uid == expanded) 1 else 0 }) { m ->
-                        val open = m.uid == expanded
-                        val toggle = {
-                            expanded = if (open) null else m.uid
-                            if (!open) vm.loadPhotos(m.uid)
-                        }
-                        when {
-                            open -> Expanded(m, photos[m.uid].orEmpty(), toggle, { onOpen(m.uid) }, { word -> apply(filter.copy(keyword = word)) }) { onMessage(m.uid) }
-                            asList -> MemberRow(m, toggle)
-                            else -> MemberTile(m, toggle)
+                else -> BoxWithConstraints {
+                    // Columns counted as GridCells.Adaptive would, so the details can sit right after the opened member's line.
+                    val edge = if (asList) 0.dp else Space.xs
+                    val gap = if (asList) 0.dp else Space.xs
+                    val min = if (!asList) 116.dp else if (landscape) 300.dp else 340.dp
+                    val cols = ((maxWidth - edge * 2 + gap) / (min + gap)).toInt().coerceAtLeast(1)
+                    // The opened member keeps its tile or row exactly where it is; its details open as a full-width card after its line.
+                    val entries = remember(l, expanded, cols) {
+                        val at = l.indexOfFirst { it.uid == expanded }
+                        if (at < 0) l.map { Entry.Card(it) }
+                        else l.map<Member, Entry> { Entry.Card(it) }.toMutableList().apply { add(minOf((at / cols + 1) * cols, l.size), Entry.Details(l[at])) }
+                    }
+                    LazyVerticalGrid(
+                        GridCells.Fixed(cols),
+                        state = grid,
+                        contentPadding = PaddingValues(start = edge, end = edge, top = edge, bottom = edge + LocalBottomInset.current),
+                        horizontalArrangement = Arrangement.spacedBy(gap),
+                        verticalArrangement = Arrangement.spacedBy(gap),
+                    ) {
+                        items(
+                            entries, key = { if (it is Entry.Card) it.m.uid else DETAILS },
+                            span = { if (it is Entry.Details) GridItemSpan(maxLineSpan) else GridItemSpan(1) },
+                            contentType = { if (it is Entry.Details) 1 else 0 },
+                        ) { e ->
+                            val m = e.m
+                            val open = m.uid == expanded
+                            val toggle = {
+                                expanded = if (open) null else m.uid
+                                if (!open) vm.loadPhotos(m.uid)
+                            }
+                            val motion = Modifier.animateItem(fadeInSpec = tween(180), placementSpec = spring(stiffness = 500f), fadeOutSpec = tween(140))
+                            when {
+                                e is Entry.Details -> Details(m, photos[m.uid].orEmpty(), motion, toggle, { onOpen(m.uid) }, { word -> apply(filter.copy(keyword = word)) }) { onMessage(m.uid) }
+                                asList -> MemberRow(m, open, motion, toggle)
+                                else -> MemberTile(m, open, motion, toggle)
+                            }
                         }
                     }
                 }
@@ -201,6 +227,7 @@ private fun Header(filter: MemberFilter, onApply: (MemberFilter) -> Unit, asList
                 keyword, { keyword = it }, "Search", Modifier.weight(1f), leading = Icons.Rounded.Search,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 onAction = { onApply(filter.copy(keyword = keyword.trim())) },
+                onClear = { onApply(filter.copy(keyword = "")) },
             )
             Box {
                 IconAction(Icons.Rounded.Tune, "Filters", onFilters, tint = if (filter.narrowed) p.accent else p.text)
@@ -230,12 +257,12 @@ private fun Badge(m: Member, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun MemberTile(m: Member, onClick: () -> Unit) {
+private fun MemberTile(m: Member, open: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val p = LocalPalette.current
     val interaction = remember { MutableInteractionSource() }
     val scrim = p.media
     Box(
-        Modifier
+        modifier
             .aspectRatio(0.8f)
             .pressScale(interaction)
             .clip(CardShape)
@@ -243,7 +270,7 @@ private fun MemberTile(m: Member, onClick: () -> Unit) {
             .clickable(interaction, ripple(), onClick = onClick)
             .clearAndSetSemantics {
                 contentDescription = m.description()
-                stateDescription = "collapsed"
+                stateDescription = if (open) "expanded" else "collapsed"
             },
     ) {
         AsyncImage(
@@ -274,20 +301,24 @@ private fun MemberTile(m: Member, onClick: () -> Unit) {
             if (m.certified) VerifiedBadge()
             if (m.premium) PremiumBadge()
         }
+        // The opened tile stays put and takes an accent rim; its details are the card below its line.
+        if (open) Box(Modifier.matchParentSize().border(2.dp, p.accent, CardShape))
     }
 }
 
 @Composable
-private fun MemberRow(m: Member, onClick: () -> Unit) {
+private fun MemberRow(m: Member, open: Boolean, modifier: Modifier, onClick: () -> Unit) = Column(modifier) {
     val p = LocalPalette.current
     Row(
         Modifier
             .fillMaxWidth()
+            // The opened row stays put, tinted; its details are the card below it.
+            .background(if (open) p.accentSoft else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(start = Space.lg, top = 7.dp, bottom = 7.dp)
             .clearAndSetSemantics {
                 contentDescription = m.description()
-                stateDescription = "collapsed"
+                stateDescription = if (open) "expanded" else "collapsed"
             },
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -312,41 +343,48 @@ private fun MemberRow(m: Member, onClick: () -> Unit) {
     Divider(76.dp)
 }
 
+/** The opened member's details, under its line: photos, the full line of facts, the bio, actions. Unfolds when it appears. */
 @Composable
-private fun Expanded(m: Member, photos: List<Photo>, onCollapse: () -> Unit, onProfile: () -> Unit, onTag: (String) -> Unit, onMessage: () -> Unit) {
+private fun Details(m: Member, photos: List<Photo>, modifier: Modifier, onCollapse: () -> Unit, onProfile: () -> Unit, onTag: (String) -> Unit, onMessage: () -> Unit) {
     val p = LocalPalette.current
-    Column(Modifier.fillMaxWidth().padding(vertical = Space.xs).layer(Level.Card, CardShape).animateContentSize(spring(stiffness = 500f))) {
-        Column(
-            Modifier.clickable(onClick = onCollapse).clearAndSetSemantics {
-                contentDescription = m.description() + ". " + m.presentation
-                stateDescription = "expanded"
-            },
-        ) {
-            LazyRow(contentPadding = PaddingValues(2.dp), horizontalArrangement = Arrangement.spacedBy(Space.xxs)) {
-                val list = photos.ifEmpty { listOf(Photo("avatar", m.avatar, false)) }
-                items(list, key = { it.uid }) { ph ->
-                    AsyncImage(ph.url, null, Modifier.height(200.dp).aspectRatio(0.8f).background(p.surface3), contentScale = ContentScale.Crop)
+    val shown = remember { MutableTransitionState(false).apply { targetState = true } }
+    AnimatedVisibility(shown, modifier.fillMaxWidth(), enter = expandVertically(spring(stiffness = 500f), expandFrom = Alignment.Top) + fadeIn(tween(180))) {
+        Column(Modifier.padding(vertical = Space.xs).layer(Level.Card, CardShape)) {
+            Column(
+                Modifier.clickable(onClick = onCollapse).clearAndSetSemantics {
+                    contentDescription = m.description() + ". " + m.presentation
+                    stateDescription = "expanded"
+                },
+            ) {
+                LazyRow(contentPadding = PaddingValues(2.dp), horizontalArrangement = Arrangement.spacedBy(Space.xxs)) {
+                    val list = photos.ifEmpty { listOf(Photo("avatar", m.avatar, false)) }
+                    items(list, key = { it.uid }) { ph ->
+                        AsyncImage(ph.url, null, Modifier.height(200.dp).aspectRatio(0.8f).background(p.surface3), contentScale = ContentScale.Crop)
+                    }
+                }
+                Column(Modifier.padding(start = Space.lg, end = Space.lg, top = Space.md), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        listOf(m.city, m.lastSeen.ifEmpty { m.presence.label() }, m.pumping, m.mobility).filter { it.isNotEmpty() }.joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall, color = p.textSecondary,
+                    )
+                    if (m.presentation.isNotEmpty()) HashtagText(m.presentation, onTag, Modifier.padding(top = Space.xxs), MaterialTheme.typography.bodyMedium)
                 }
             }
-            Column(Modifier.padding(start = Space.lg, end = Space.lg, top = Space.md), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    PresenceBadge(m.presence, size = 8.dp, ring = Color.Transparent)
-                    if (m.presence != Presence.Offline) Spacer(Modifier.width(6.dp))
-                    NameAge(m.name, m.age, Modifier.weight(1f), MaterialTheme.typography.titleMedium)
-                }
-                Text(
-                    listOf(m.city, m.lastSeen.ifEmpty { m.presence.label() }, m.pumping, m.mobility).filter { it.isNotEmpty() }.joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall, color = p.textSecondary,
-                )
-                if (m.presentation.isNotEmpty()) HashtagText(m.presentation, onTag, Modifier.padding(top = Space.xxs), MaterialTheme.typography.bodyMedium)
+            Row(Modifier.fillMaxWidth().padding(horizontal = Space.sm, vertical = Space.xs), horizontalArrangement = Arrangement.End) {
+                IconAction(Icons.AutoMirrored.Rounded.Chat, "Message", onMessage, tint = p.accent)
+                IconAction(Icons.AutoMirrored.Rounded.OpenInNew, "Full profile", onProfile)
             }
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = Space.sm, vertical = Space.xs), horizontalArrangement = Arrangement.End) {
-            IconAction(Icons.AutoMirrored.Rounded.Chat, "Message", onMessage, tint = p.accent)
-            IconAction(Icons.AutoMirrored.Rounded.OpenInNew, "Full profile", onProfile)
         }
     }
 }
+
+/** A grid entry: a member's tile or row, or the opened member's details after its line. */
+private sealed class Entry(val m: Member) {
+    class Card(m: Member) : Entry(m)
+    class Details(m: Member) : Entry(m)
+}
+
+private const val DETAILS = "details"
 
 private val lookingFor = listOf("pump" to "Blower", "pumped" to "Blowee", "both" to "Blower / Blowee")
 private val mobilities = listOf("move" to "Visits", "recieve" to "Hosts")

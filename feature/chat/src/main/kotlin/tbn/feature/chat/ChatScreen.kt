@@ -65,6 +65,12 @@ fun ChatScreen(
             onOpenWithUsed()
         }
     }
+    OnTabReselect {
+        if (open != null) {
+            open = null
+            list.refresh()
+        }
+    }
     ConversationList(list, draft != null) {
         initialText = draft.orEmpty()
         if (draft != null) onDraftUsed()
@@ -112,6 +118,8 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
     val prefs = LocalUiPrefs.current
     val unreadOnly = prefs.unreadOnly.on
     var archiving by remember { mutableStateOf<ConversationEntity?>(null) }
+    val rows = rememberLazyListState()
+    OnTabReselect { rows.animateScrollToItem(0) }
     val list = remember(items, query, unreadOnly) {
         items?.filter { (query.isBlank() || it.c.name.contains(query.trim(), ignoreCase = true)) && (!unreadOnly || it.c.unread > 0) }
     }
@@ -119,10 +127,7 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
         Column(Modifier.fillMaxWidth().bar().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = Space.lg, vertical = Space.md)) {
             if (sharing) Text("Send to", Modifier.padding(bottom = Space.sm), style = MaterialTheme.typography.titleSmall, color = p.accent)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                CompactField(
-                    query, { query = it }, "Search", Modifier.weight(1f), leading = Icons.Rounded.Search,
-                    trailing = { if (query.isNotEmpty()) IconAction(Icons.Rounded.Close, "Clear", { query = "" }) },
-                )
+                CompactField(query, { query = it }, "Search", Modifier.weight(1f), leading = Icons.Rounded.Search, onClear = {})
                 IconAction(Icons.Rounded.MarkChatUnread, if (unreadOnly) "All" else "Unread", { prefs.unreadOnly.set(!unreadOnly) }, tint = if (unreadOnly) p.accent else p.textSecondary)
             }
         }
@@ -136,7 +141,7 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
                 list.isNullOrEmpty() -> Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
                     EmptyState(if (unreadOnly) "No unread chats" else "No chats")
                 }
-                else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Space.md + LocalBottomInset.current)) {
+                else -> LazyColumn(Modifier.fillMaxSize(), rows, contentPadding = PaddingValues(bottom = Space.md + LocalBottomInset.current)) {
                     if (error != null) item(key = "error") { ErrorState(error!!, vm::refresh) }
                     items(list.orEmpty(), key = { it.c.uid }, contentType = { 0 }) { row -> ConversationRow(row.c, row.time, { onOpen(row.c.uid) }, { archiving = row.c }) }
                 }

@@ -20,12 +20,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldDecorator
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Diamond
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.CircularProgressIndicator
@@ -226,6 +228,7 @@ fun TopBar(
  * The one text field. [value]/[onValueChange] as usual; the field keeps its own editing state and follows outside changes
  * (a reset, a restored draft). [secret] masks the text; [onAction] runs on the keyboard's action key.
  * [boxed] false draws it as a row of a card (forms): no box of its own, label in the accent while focused.
+ * [onClear] adds an × while there is text: it empties the field, then runs (a search field re-searches).
  */
 @Composable
 fun CompactField(
@@ -242,6 +245,7 @@ fun CompactField(
     secret: Boolean = false,
     onAction: (() -> Unit)? = null,
     boxed: Boolean = true,
+    onClear: (() -> Unit)? = null,
 ) {
     val p = LocalPalette.current
     var focused by remember { mutableStateOf(false) }
@@ -253,13 +257,21 @@ fun CompactField(
     val fieldModifier = modifier.onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label ?: placeholder }
     val style = MaterialTheme.typography.bodyLarge.copy(color = p.text)
     val action = onAction?.let { a -> KeyboardActionHandler { a() } }
+    val end = trailing ?: if (onClear != null && state.text.isNotEmpty()) {
+        {
+            IconAction(Icons.Rounded.Close, "Clear", {
+                state.clearText()
+                onClear()
+            }, tint = p.textSecondary)
+        }
+    } else null
     val decorator = TextFieldDecorator { inner ->
         Row(
             if (boxed) Modifier
                 .heightIn(min = RowHeight.compact)
                 .background(p.surface3, CardShape)
                 .border(Hairline, if (focused) p.accent else p.border, CardShape)
-                .padding(start = 10.dp, end = if (trailing != null) 0.dp else 10.dp)
+                .padding(start = 10.dp, end = if (end != null) 0.dp else 10.dp)
             else Modifier.heightIn(min = RowHeight.list).padding(horizontal = Space.row),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -275,7 +287,7 @@ fun CompactField(
                 }
             }
             // A fixed slot, so the field keeps its height whether or not the button shows.
-            if (trailing != null) Box(Modifier.size(RowHeight.compact), contentAlignment = Alignment.Center) { trailing() }
+            if (end != null) Box(Modifier.size(RowHeight.compact), contentAlignment = Alignment.Center) { end() }
         }
     }
     if (secret) BasicSecureTextField(
@@ -645,8 +657,12 @@ fun TbnSheet(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(topStart = Radius.lg, topEnd = Radius.lg)
     ModalBottomSheet(
         onDismissRequest, sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)), shape = shape, containerColor = p.background,
-        contentColor = p.text, tonalElevation = 0.dp, dragHandle = null, modifier = Modifier.border(Hairline, p.border, shape),
-    ) { Box(Modifier.holdFocus()) { content() } }
+        contentColor = p.text, tonalElevation = 0.dp, dragHandle = null, contentWindowInsets = { WindowInsets(0) },
+    ) {
+        // The rim goes on the content, which moves with the sheet: on the sheet's modifier it was drawn where the sheet
+        // started, a faint frame over the screen behind it. The content pads the navigation bar itself.
+        Box(Modifier.holdFocus().border(Hairline, p.border, shape)) { content() }
+    }
 }
 
 /**

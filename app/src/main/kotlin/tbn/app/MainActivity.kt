@@ -6,6 +6,7 @@ import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.*
@@ -209,10 +210,23 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
         tab = Tab.Chats
     }
     val focus = LocalFocusManager.current
+    // Back with nothing left to close would leave the app: ask first. Registered before every screen's own handler,
+    // so pages, sheets and threads still take back first.
+    var leaving by remember { mutableStateOf(false) }
+    BackHandler { leaving = true }
+    if (leaving) TbnDialog("Leave TB?", { leaving = false }, confirm = "Leave", onConfirm = {
+        leaving = false
+        (context as ComponentActivity).moveTaskToBack(true)
+    })
+    // Taps on the shown tab's button, per tab: that tab goes back to its first view.
+    val reselects = remember { mutableStateMapOf<Tab, Int>() }
     fun select(t: Tab) {
         // A focused field in the old tab would hand its focus, and the keyboard, to the new one.
         focus.clearFocus()
         if (t == Tab.Map) mapVisited = true
+        if (t == tab && profile == null && peopleList == null) reselects[t] = (reselects[t] ?: 0) + 1
+        profile = null
+        peopleList = null
         tab = t
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -283,33 +297,37 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
             // The map stays composed underneath so camera and style survive.
             if (mapVisited) {
                 remember { app.mapReady }
-                MapScreen(
-                    site.map, !locationPrefs.system, tab == Tab.Map, openProfile, site::setFixedPosition, mapFocus, trimmed,
-                    memberFilter, app.uiPrefs.mapFavoritesFirst.on, membersVm::apply,
-                ) { mapFilters = true }
+                CompositionLocalProvider(LocalTabReselect provides (reselects[Tab.Map] ?: 0)) {
+                    MapScreen(
+                        site.map, !locationPrefs.system, tab == Tab.Map, openProfile, site::setFixedPosition, mapFocus, trimmed,
+                        memberFilter, app.uiPrefs.mapFavoritesFirst.on, membersVm::apply,
+                    ) { mapFilters = true }
+                }
             }
             val content: @Composable (Tab) -> Unit = { t ->
                 if (t != Tab.Map) Box(Modifier.fillMaxSize().background(LocalPalette.current.background)) {
                     tabState.SaveableStateProvider(t.name) {
-                        when (t) {
-                            Tab.Members -> MembersScreen(site.members, openProfile, openChat, showFavorites)
-                            Tab.Chats -> ChatScreen(site.chat, site.albums, site.profiles, app::mediaSources, chatWith, { chatWith = null }, pendingShare.value, { pendingShare.value = null }, openProfile)
-                            Tab.Settings -> SettingsScreen(
-                                site, site.albums, app::mediaSources, app, BuildConfig.VERSION_NAME, live,
-                                onLive = {
-                                    if (it) askNotificationsOnce(force = true)
-                                    app.setLive(it)
-                                },
-                                onProfile = { profile = site.session.myUid },
-                                onSignOut = onSignOut,
-                                onList = { peopleList = it },
-                                onFavorites = {
-                                    showFavorites++
-                                    tab = Tab.Members
-                                },
-                            )
-                            Tab.Videos -> VideosScreen(site.videos, app::mediaSources, openProfile, showMine)
-                            Tab.Map -> {}
+                        CompositionLocalProvider(LocalTabReselect provides (reselects[t] ?: 0)) {
+                            when (t) {
+                                Tab.Members -> MembersScreen(site.members, openProfile, openChat, showFavorites)
+                                Tab.Chats -> ChatScreen(site.chat, site.albums, site.profiles, app::mediaSources, chatWith, { chatWith = null }, pendingShare.value, { pendingShare.value = null }, openProfile)
+                                Tab.Settings -> SettingsScreen(
+                                    site, site.albums, app::mediaSources, app, BuildConfig.VERSION_NAME, live,
+                                    onLive = {
+                                        if (it) askNotificationsOnce(force = true)
+                                        app.setLive(it)
+                                    },
+                                    onProfile = { profile = site.session.myUid },
+                                    onSignOut = onSignOut,
+                                    onList = { peopleList = it },
+                                    onFavorites = {
+                                        showFavorites++
+                                        tab = Tab.Members
+                                    },
+                                )
+                                Tab.Videos -> VideosScreen(site.videos, app::mediaSources, openProfile, showMine)
+                                Tab.Map -> {}
+                            }
                         }
                     }
                 }

@@ -131,3 +131,20 @@ fun rememberPermission(permission: String, onDenied: () -> Unit): (onGranted: ()
     }
 }
 fun Member.description() = listOf(name, age, city, presence.label().lowercase()).filter { it.isNotEmpty() }.joinToString(", ")
+
+/** Counts taps on the shown tab's own button; each tab gets its own count. */
+val LocalTabReselect = compositionLocalOf { 0 }
+
+/** Runs [action] when the user taps the button of the tab already shown: the tab returns to its first view. */
+@Composable
+fun OnTabReselect(action: suspend () -> Unit) {
+    val count = LocalTabReselect.current
+    val current by rememberUpdatedState(action)
+    var seen by remember { mutableIntStateOf(count) }
+    LaunchedEffect(count) {
+        if (count != seen) {
+            seen = count
+            current()
+        }
+    }
+}
