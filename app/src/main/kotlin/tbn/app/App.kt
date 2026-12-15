@@ -63,6 +63,8 @@ import tbn.feature.chat.ChatDb
 import tbn.site.Site
 
 private const val LOG_TAG = "TBN"
+/** View-once media's private copies, emptied on every app start. */
+private const val ONCE_DIR = "once"
 private const val MAP_TILES = "maptiles.theblowers.com"
 
 private object StableImageKey : Interceptor {
@@ -150,6 +152,8 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
         if (BuildConfig.DEBUG) site.session.log = { Log.d(LOG_TAG, it) }
         // TLS setup for the client happens here, not on the first frame.
         scope.launch(Dispatchers.Default) { site.session.client }
+        // View-once copies never outlive the session that opened them, even when the process died with the viewer open.
+        scope.launch(Dispatchers.IO) { File(cacheDir, ONCE_DIR).deleteRecursively() }
         live.value = uiPrefs.live.on
         createChannels(this)
         scheduleSync(this)
@@ -242,7 +246,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
             if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
             val body = r.body!!
             val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(body.contentType()?.let { "${it.type}/${it.subtype}" }) ?: "bin"
-            val file = File(File(cacheDir, "once").apply { mkdirs() }, "${System.currentTimeMillis()}.$ext")
+            val file = File(File(cacheDir, ONCE_DIR).apply { mkdirs() }, "${System.currentTimeMillis()}.$ext")
             file.outputStream().use { body.byteStream().copyTo(it) }
             Uri.fromFile(file).toString()
         }

@@ -63,11 +63,11 @@ import tbn.feature.chat.ChatDb
 import tbn.feature.chat.ConversationEntity
 import tbn.feature.chat.toEntity
 
-private const val MESSAGES = "messages_private"
-private const val FLASHES = "flashes"
+private const val CH_MESSAGES = "messages_private"
+private const val CH_FLASHES = "flashes"
 private const val CH_VISITS = "visits"
 private const val CH_COMMENTS = "comments"
-private const val SERVICE = "live"
+private const val CH_LIVE = "live"
 /** Channels of earlier versions, deleted where the current ones are created. */
 private val RETIRED_CHANNELS = listOf("messages", "activity")
 private const val KEY_REPLY = "reply"
@@ -96,11 +96,11 @@ fun createChannels(context: Context) {
     RETIRED_CHANNELS.forEach(manager::deleteNotificationChannel)
     manager.createNotificationChannels(
         listOf(
-            NotificationChannel(MESSAGES, "Messages", NotificationManager.IMPORTANCE_HIGH).apply { lockscreenVisibility = Notification.VISIBILITY_PRIVATE },
-            NotificationChannel(FLASHES, "Flashes", NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel(CH_MESSAGES, "Messages", NotificationManager.IMPORTANCE_HIGH).apply { lockscreenVisibility = Notification.VISIBILITY_PRIVATE },
+            NotificationChannel(CH_FLASHES, "Flashes", NotificationManager.IMPORTANCE_DEFAULT),
             NotificationChannel(CH_VISITS, "Visits", NotificationManager.IMPORTANCE_LOW),
             NotificationChannel(CH_COMMENTS, "Testimonials and comments", NotificationManager.IMPORTANCE_DEFAULT),
-            NotificationChannel(SERVICE, "Live messages", NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) },
+            NotificationChannel(CH_LIVE, "Live messages", NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) },
         )
     )
 }
@@ -139,9 +139,8 @@ fun scheduleSync(app: App) {
     prefs.edit().putString(SCHEDULED, wanted).apply()
 }
 
-/** Three checks after leaving the app: +2, +6, +14 min; restart = false keeps a running chain. */
+/** Three checks after leaving the app: +2, +6, +14 min; restart = false keeps a running chain. Callers have checked notifications are on. */
 fun scheduleBurst(context: Context, restart: Boolean = true) {
-    if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
     val step = { minutes: Long -> OneTimeWorkRequestBuilder<SyncWorker>().setInitialDelay(minutes, TimeUnit.MINUTES).setConstraints(network).build() }
     WorkManager.getInstance(context).beginUniqueWork(BURST, if (restart) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP, step(2)).then(step(4)).then(step(8)).enqueue()
 }
@@ -167,11 +166,11 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     }
 }
 
-/** notify = false rewrites the unread baseline from the server without showing anything. */
+/** notify = false rewrites the unread baseline from the server without showing anything; callers pass true only with notifications on. */
 suspend fun checkAndNotify(app: App, notify: Boolean) = checking.withLock {
     val site = app.site
     val prefs = app.getSharedPreferences(SYNC_PREFS, Context.MODE_PRIVATE)
-    val show = notify && NotificationManagerCompat.from(app).areNotificationsEnabled()
+    val show = notify
     val unread = site.chat.unread(active = false)
     val first = !prefs.contains("init")
     val fresh = if (first) emptyMap() else unread.byConversation.filter { (uid, n) -> n > prefs.getInt(uid, 0) }
@@ -180,18 +179,22 @@ suspend fun checkAndNotify(app: App, notify: Boolean) = checking.withLock {
         ChatDb.get(app).dao().upsertConversations(cards.map { it.toEntity() })
         cards.forEach { showMessage(app, it.toEntity(), fresh.getValue(it.uid)) }
     }
-    if (show && !first) {
-        if (unread.visits > prefs.getInt("visits", 0)) showCount(app, NotificationTag.VISITS, unread.visits, count(unread.visits, "visit", "visits"))
-        if (unread.comments > prefs.getInt("comments", 0)) showCount(app, NotificationTag.COMMENTS, unread.comments, count(unread.comments, "testimonial", "testimonials"))
-        if (unread.videoComments > prefs.getInt("vcomments", 0)) {
-            showCount(app, NotificationTag.VIDEO_COMMENTS, unread.videoComments, count(unread.videoComments, "video comment", "video comments"))
-        }
-    }
-    prefs.edit().clear().putBoolean("init", true).putInt("visits", unread.visits).putInt("comments", unread.comments).putInt("vcomments", unread.videoComments)
+    // The count notifications: the tag is also the prefs key of the last count seen.
+    val counts = listOf(
+        Count(NotificationTag.VISITS, unread.visits, "visit", "visits"),
+        Count(NotificationTag.COMMENTS, unread.comments, "testimonial", "testimonials"),
+        Count(NotificationTag.VIDEO_COMMENTS, unread.videoComments, "video comment", "video comments"),
+    )
+    if (show && !first) counts.filter { it.n > prefs.getInt(it.tag, 0) }.forEach { showCount(app, it.tag, it.n, it.title) }
+    prefs.edit().clear().putBoolean("init", true)
+        .apply { counts.forEach { putInt(it.tag, it.n) } }
         .apply { unread.byConversation.forEach { (uid, n) -> putInt(uid, n) } }.apply()
     if (show && fresh.isNotEmpty() && !app.serviceRunning) scheduleBurst(app, restart = false)
 }
-private fun count(n: Int, one: String, many: String) = if (n == 1) "1 new $one" else "$n new $many"
+
+private class Count(val tag: String, val n: Int, one: String, many: String) {
+    val title = if (n == 1) "1 new $one" else "$n new $many"
+}
 
 private suspend fun avatar(context: Context, url: String): IconCompat? {
     val r = SingletonImageLoader.get(context).execute(
@@ -206,9 +209,10 @@ private fun openChat(context: Context, userUid: String) =
 
 /**
  * What every notification shares: icon, the app's accent, the time as a 24-hour line, auto-cancel, and a lock-screen version
- * that only says what [kind] it is. [time] null leaves the time line out.
+ * that only says what [kind] it is. [time] null leaves the time line out; a [count] above one joins it ("HH:mm · 6 new"),
+ * the line Android 16 still shows on a conversation, whose title it replaces with the shortcut's name.
  */
-private fun base(context: Context, channel: String, kind: String, time: Long?): NotificationCompat.Builder {
+private fun base(context: Context, channel: String, kind: String, time: Long?, count: Int = 1): NotificationCompat.Builder {
     val app = context.applicationContext as App
     val accent = launchAccent(app.uiPrefs, app)
     return NotificationCompat.Builder(context, channel)
@@ -216,7 +220,7 @@ private fun base(context: Context, channel: String, kind: String, time: Long?): 
         .setColor(accent)
         // System time would follow the 12/24 h setting.
         .setShowWhen(false)
-        .apply { if (time != null) setSubText(hhmm(time)) }
+        .apply { if (time != null) setSubText(if (count > 1) "${hhmm(time)} · $count new" else hhmm(time)) }
         .setAutoCancel(true)
         .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
         .setPublicVersion(NotificationCompat.Builder(context, channel).setSmallIcon(R.drawable.ic_notification).setColor(accent).setContentTitle(kind).build())
@@ -239,14 +243,11 @@ private suspend fun showMessage(context: Context, c: ConversationEntity, count: 
         Intent(context, ChatActionReceiver::class.java).setAction(action).putExtra("conversation", c.uid).putExtra("user", c.userUid),
         PendingIntent.FLAG_UPDATE_CURRENT or if (mutable) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE,
     )
-    // The preview alone as the message. The count goes to setNumber and the conversation title; Android 11+ shows the
-    // conversation shortcut's name as the title instead, so there it reaches the badge only.
+    // The preview alone as the message; the count goes to the badge (setNumber) and the time line.
     val style = NotificationCompat.MessagingStyle(Person.Builder().setName("You").build())
-        .setConversationTitle(if (count > 1) "${c.name} ($count new)" else null)
-        .setGroupConversation(false)
         .addMessage(c.preview, c.lastDate, sender)
     val open = PendingIntent.getActivity(context, id, openChat(context, c.userUid), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-    val n = base(context, if (c.flash) FLASHES else MESSAGES, if (c.flash) "New flash" else "New message", c.lastDate)
+    val n = base(context, if (c.flash) CH_FLASHES else CH_MESSAGES, if (c.flash) "New flash" else "New message", c.lastDate, count)
         .setStyle(style)
         .setNumber(count)
         .setShortcutId(c.uid)
@@ -346,7 +347,7 @@ class ReplyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
         }
     }
 
-    override suspend fun getForegroundInfo() = ForegroundInfo(LIVE_ID + 1, base(applicationContext, SERVICE, "Sending", null).setContentTitle("Sending").build())
+    override suspend fun getForegroundInfo() = ForegroundInfo(LIVE_ID + 1, base(applicationContext, CH_LIVE, "Sending", null).setContentTitle("Sending").build())
 }
 
 class LiveService : Service() {
@@ -357,7 +358,7 @@ class LiveService : Service() {
     /** The ongoing notification: its state from the socket and one action that turns Live off. */
     private fun status(connected: Boolean): Notification {
         val off = PendingIntent.getBroadcast(this, LIVE_ID, Intent(this, ChatActionReceiver::class.java).setAction(LIVE_OFF), PendingIntent.FLAG_IMMUTABLE)
-        return base(this, SERVICE, "Live messages", null)
+        return base(this, CH_LIVE, "Live messages", null)
             .setAutoCancel(false)
             .setOngoing(true)
             .setContentTitle("Live messages")
