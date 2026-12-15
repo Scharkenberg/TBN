@@ -47,7 +47,9 @@ android {
     }
 
     packaging {
-        jniLibs { useLegacyPackaging = true }
+        // Native libraries stay uncompressed in the APK and load from it: no extracted copy on the phone (about 7 MB less in
+        // total, map engine included) and no unpacking at install. The APK file itself is larger.
+        jniLibs { useLegacyPackaging = false }
         resources {
             excludes += listOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/**/LICENSE.txt", "/kotlin/**.kotlin_builtins", "DebugProbesKt.bin", "/META-INF/*.version")
         }

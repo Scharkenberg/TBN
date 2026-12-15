@@ -4,13 +4,34 @@ import android.content.Context
 import android.text.format.DateUtils
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+import java.util.TimeZone
 
 /** Always 24-hour, ASCII digits. */
 fun hhmm(t: Long): String {
     val c = Calendar.getInstance().apply { timeInMillis = t }
     return "%02d:%02d".format(Locale.ROOT, c[Calendar.HOUR_OF_DAY], c[Calendar.MINUTE])
+}
+
+/**
+ * A moment as precisely as it is known, day and time: "today 13:27", "yesterday 23:10", "Mon 09:12" within the week,
+ * "14 Dec 09:12" this year, "14 Dec 2025 09:12" before.
+ */
+fun seenTime(t: Long): String {
+    fun day(ms: Long) = (ms + TimeZone.getDefault().getOffset(ms)) / 86_400_000L
+    val now = System.currentTimeMillis()
+    val back = day(now) - day(t)
+    val sameYear = Calendar.getInstance().apply { timeInMillis = now }[Calendar.YEAR] == Calendar.getInstance().apply { timeInMillis = t }[Calendar.YEAR]
+    val d = when {
+        back == 0L -> "today"
+        back == 1L -> "yesterday"
+        back in 2..6 -> SimpleDateFormat("EEE", Locale.getDefault()).format(t)
+        sameYear -> SimpleDateFormat("d MMM", Locale.getDefault()).format(t)
+        else -> SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(t)
+    }
+    return "$d ${hhmm(t)}"
 }
 
 fun dateTime(context: Context, t: Long): String =

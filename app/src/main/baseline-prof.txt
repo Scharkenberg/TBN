@@ -1,0 +1,4 @@
+# The app's own code, compiled ahead of time at install (profileinstaller), so the first frames and first scrolls
+# do not wait for the JIT. The libraries bring their own profiles.
+HSPLtbn/**->**(**)**
+Ltbn/**;

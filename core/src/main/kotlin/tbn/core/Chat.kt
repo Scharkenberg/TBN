@@ -11,6 +11,8 @@ data class ConversationHead(
     val lastDate: Long,
     val unread: Int,
     val online: Boolean,
+    /** When the other member was last online, exact; 0 when unknown. */
+    val lastSeen: Long = 0,
 )
 
 data class Conversation(
@@ -27,6 +29,7 @@ data class Conversation(
     val lastFromMe: Boolean,
     val lastRead: Boolean,
     val flash: Boolean,
+    val lastSeen: Long = 0,
 )
 
 data class Message(

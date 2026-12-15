@@ -296,7 +296,7 @@ private fun Details(pr: Profile, distance: String?, onHashtag: (String) -> Unit)
             StatusDot(m.presence)
             Spacer(Modifier.width(6.dp))
             Text(
-                listOf(if (invisible) "Invisible" else m.lastSeen.ifEmpty { m.presence.label() }, m.city).filter { it.isNotEmpty() }.joinToString(" · "),
+                listOf(if (invisible) "Invisible" else seenLabel(m).ifEmpty { m.presence.label() }, m.city).filter { it.isNotEmpty() }.joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = p.textSecondary,
             )
         }

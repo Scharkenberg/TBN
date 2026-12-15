@@ -1,6 +1,5 @@
 package tbn.design
 
-import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -24,7 +23,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
@@ -89,11 +90,11 @@ fun gridTile(width: Dp): Dp {
 }
 /**
  * When the member was last online, as precisely as the site says it: "Online"; the time to the minute where it counts
- * in minutes ("Seen 13:27", with "yesterday" when it was); else its own words ("Seen 2 hours ago").
+ * in minutes ("Seen today 13:27"); else its own words ("Seen 2 hours ago").
  */
 fun seenLabel(m: Member): String = when {
     m.presence == Presence.Online && (m.lastSeen.isEmpty() || "currently" in m.lastSeen) -> "Online"
-    m.seenAt > 0 -> "Seen " + (if (DateUtils.isToday(m.seenAt)) "" else "yesterday ") + hhmm(m.seenAt)
+    m.seenAt > 0 -> "Seen " + seenTime(m.seenAt)
     m.lastSeen.isNotEmpty() -> "Seen " + m.lastSeen.removePrefix("online ")
     else -> ""
 }
@@ -232,7 +233,8 @@ fun MemberDetails(
                 }
             }
         }
-        Column(Modifier.padding(horizontal = Space.md), verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
+        // The facts and bio give way first when the card has little height: the bio then scrolls within its space.
+        Column(Modifier.weight(1f, fill = false).padding(horizontal = Space.md), verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (distance != null) Chip(distance, Modifier.padding(end = Space.xs), compact = true)
                 Text(
@@ -240,7 +242,10 @@ fun MemberDetails(
                     style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (m.presentation.isNotEmpty()) HashtagText(m.presentation, onTag, Modifier.heightIn(max = 88.dp), MaterialTheme.typography.bodyMedium)
+            if (m.presentation.isNotEmpty()) HashtagText(
+                m.presentation, onTag, Modifier.weight(1f, fill = false).heightIn(max = 132.dp).verticalScroll(rememberScrollState()),
+                MaterialTheme.typography.bodyMedium,
+            )
         }
         Row(Modifier.padding(horizontal = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
             ActionPill(Icons.AutoMirrored.Rounded.Chat, "Message", onMessage, filled = true, modifier = Modifier.weight(1f))

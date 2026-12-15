@@ -35,7 +35,7 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
     @Serializable
     private class Head(
         val uid: String, val other_user_uid: String, val lastMessageUid: String = "", val lastMessageSenderUid: String = "",
-        val lastMessageDate: String = "", val notifications: Int = 0, val is_online: Int = 0,
+        val lastMessageDate: String = "", val notifications: Int = 0, val is_online: Int = 0, val last_connection: String = "",
     )
 
     @Serializable
@@ -61,7 +61,8 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
 
     override suspend fun heads(): List<ConversationHead> =
         s.post("api/chat/get_conversations", "action" to "get_conversations", "order" to "date", "keyword" to "").getValue("conversations").decode<List<Head>>()
-            .map { ConversationHead(it.uid, it.other_user_uid, it.lastMessageUid, it.lastMessageSenderUid, serverTime(it.lastMessageDate), it.notifications, it.is_online == 1) }
+            .map { ConversationHead(it.uid, it.other_user_uid, it.lastMessageUid, it.lastMessageSenderUid, serverTime(it.lastMessageDate), it.notifications, it.is_online == 1,
+                if (it.last_connection.isEmpty()) 0 else serverTime(it.last_connection)) }
 
     override suspend fun cards(heads: List<ConversationHead>): List<Conversation> = heads.chunked(CARD_BATCH).flatMap { batch ->
         val byUid = batch.associateBy { it.uid }
@@ -93,6 +94,7 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
                     lastFromMe = h.lastSenderUid == s.myUid,
                     lastRead = receipt.isNotEmpty() && !receipt.hasClass("not_read"),
                     flash = e.select(".dic_message .m_type_flash").isNotEmpty(),
+                    lastSeen = h.lastSeen,
                 )
             }
         }

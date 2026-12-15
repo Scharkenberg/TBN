@@ -32,6 +32,7 @@ data class ConversationEntity(
     val lastFromMe: Boolean,
     val lastRead: Boolean,
     val flash: Boolean,
+    val lastSeen: Long = 0,
 )
 
 /** Kept apart so server upserts of the conversation row do not reset it. */
@@ -60,7 +61,7 @@ data class MessageEntity(
     val location: String,
 )
 
-fun Conversation.toEntity() = ConversationEntity(uid, userUid, name, age, avatar, preview, lastMessageUid, lastDate, unread, online, lastFromMe, lastRead, flash)
+fun Conversation.toEntity() = ConversationEntity(uid, userUid, name, age, avatar, preview, lastMessageUid, lastDate, unread, online, lastFromMe, lastRead, flash, lastSeen)
 fun Message.toEntity() = MessageEntity(postId, id, conversationUid, senderUid, date, text, type, read, photoUrl, quote, deleted, mediaRef, video, expiring, viewed, audio, reacts, location)
 fun MessageEntity.toMessage() = Message(id, conversationUid, senderUid, date, text, type, read, postId, photoUrl, quote, deleted, mediaRef, video, expiring, viewed, audio, reacts, location)
 
@@ -177,7 +178,7 @@ interface ChatDao {
     suspend fun setReacts(postId: String, reacts: String)
 }
 
-@Database(entities = [ConversationEntity::class, MessageEntity::class, OpenedEntity::class], version = 7, exportSchema = false)
+@Database(entities = [ConversationEntity::class, MessageEntity::class, OpenedEntity::class], version = 8, exportSchema = false)
 abstract class ChatDb : RoomDatabase() {
     abstract fun dao(): ChatDao
 

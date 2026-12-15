@@ -89,6 +89,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import tbn.core.Albums
 import tbn.core.Chat
+import tbn.core.Presence
 import tbn.core.Profiles
 import tbn.core.reactions
 import tbn.design.*
@@ -180,7 +181,12 @@ private fun ThreadTopBar(vm: ThreadViewModel, onBack: () -> Unit, onOpenProfile:
     TopBar(
         title = conversation?.name.orEmpty(),
         onBack = onBack,
-        subtitle = if (typing) null else presence.label(),
+        // Exact where the chat list told it: "Seen yesterday 23:10" rather than "Active today".
+        subtitle = when {
+            typing -> null
+            presence != Presence.Online && (conversation?.lastSeen ?: 0) > 0 -> "Seen " + seenTime(conversation!!.lastSeen)
+            else -> presence.label()
+        },
         leading = { if (conversation != null) Avatar(conversation.avatar, presence, 34.dp) },
         onTitleClick = { if (conversation != null) onOpenProfile(conversation.userUid) },
     ) {

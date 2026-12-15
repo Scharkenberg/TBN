@@ -353,6 +353,14 @@ private fun MapContent(
 
     // The map stays composed under other tabs: a card left open there would take their back gestures.
     LaunchedEffect(visible) { if (!visible) vm.select(null) }
+    /** The avatars of the members on screen, at photo zoom. */
+    fun loadVisible() {
+        val map = mapRef ?: return
+        if (map.cameraPosition.zoom < PHOTO_ZOOM) return
+        val bounds = map.projection.visibleRegion.latLngBounds
+        byUid.values.forEach { if (bounds.contains(LatLng(it.lat, it.lng))) loadAvatar(it) }
+    }
+
     LaunchedEffect(vm) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.loadCenter() } }
 
     // The map stays composed while its tab is hidden (camera, style and sources survive); it renders only while shown and started.
@@ -387,7 +395,7 @@ private fun MapContent(
             map.addOnCameraIdleListener {
                 val bounds = map.projection.visibleRegion.latLngBounds
                 vm.load(bounds, map.cameraPosition.zoom)
-                if (map.cameraPosition.zoom >= PHOTO_ZOOM) byUid.values.forEach { if (bounds.contains(LatLng(it.lat, it.lng))) loadAvatar(it) }
+                loadVisible()
             }
             map.addOnMapClickListener { p ->
                 val at = map.projection.toScreenLocation(p)
@@ -442,10 +450,7 @@ private fun MapContent(
         val fc = withContext(Dispatchers.Default) { features(users, held, first) }
         src.setGeoJson(fc)
         // A new list arrives after the camera went idle; load its visible avatars now.
-        val map = mapRef ?: return@LaunchedEffect
-        if (map.cameraPosition.zoom < PHOTO_ZOOM) return@LaunchedEffect
-        val bounds = map.projection.visibleRegion.latLngBounds
-        users.forEach { if (bounds.contains(LatLng(it.lat, it.lng))) loadAvatar(it) }
+        loadVisible()
     }
     // MapLibre does not redraw a symbol whose image arrives later, so a feature names its image only once the style has it;
     // a batch of loaded avatars costs one refresh.
@@ -467,6 +472,8 @@ private fun MapContent(
         images.clear()
         imagesVersion++
         if (!discreet) mapView.onLowMemory()
+        // The faces on screen come back at once, not at the next pan or zoom.
+        loadVisible()
     }
 
     Box(Modifier.fillMaxSize()) {
