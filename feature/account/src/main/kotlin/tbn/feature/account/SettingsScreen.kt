@@ -5,17 +5,23 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.text.format.Formatter
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
-import kotlinx.coroutines.launch
 import androidx.media3.exoplayer.source.MediaSource
+import kotlinx.coroutines.launch
 import tbn.core.Account
 import tbn.core.Albums
 import tbn.core.ListKind
@@ -82,7 +88,8 @@ fun SettingsScreen(
         run {
             available = account.availableNow()
             invisible = account.invisible()
-            discreet = account.discreet()
+            // Mirrored locally: the app blurs pictures and quiets notifications with it.
+            discreet = account.discreet().also(prefs.discreet::set)
             premium = account.premium()
         }
         run { ageShown = account.ageShown() }
@@ -102,7 +109,12 @@ fun SettingsScreen(
                 Divider()
                 ToggleRow("Invisible", invisible, { v -> set(v, { invisible = it }, account::setInvisible) })
                 Divider()
-                ToggleRow("Discreet mode", discreet, { v -> set(v, { discreet = it }, account::setDiscreet) })
+                ToggleRow("Discreet mode", discreet, { v ->
+                    set(v, {
+                        discreet = it
+                        if (it != null) prefs.discreet.set(it)
+                    }, account::setDiscreet)
+                })
             }
             SectionHeader("Profile")
             Group {
@@ -147,10 +159,18 @@ fun SettingsScreen(
             }
             Spacer(Modifier.height(Space.xl))
             Group { ListRow("Delete account", { page = Page.Delete }, color = p.error, end = RowEnd.Push) }
-            Text("TB $version", Modifier.fillMaxWidth().padding(top = Space.lg), style = MaterialTheme.typography.labelSmall, color = p.textSecondary, textAlign = TextAlign.Center)
-            // LGPL notice for the bundled encoder; its licence ships in the APK (assets/licenses/LAME-COPYING.txt).
-            TbnTextButton({ context.open("https://lame.sourceforge.io") }, Modifier.fillMaxWidth(), color = p.textSecondary) {
-                Text("Voice messages: LAME 3.100, LGPL 2", style = MaterialTheme.typography.labelSmall)
+            // The version opens the credits beneath it.
+            var credits by rememberSaveable { mutableStateOf(false) }
+            Text(
+                "TB $version", Modifier.fillMaxWidth().padding(top = Space.lg).clip(CardShape).clickable(onClickLabel = if (credits) "Hide credits" else "Credits") { credits = !credits }
+                    .padding(vertical = Space.xs),
+                style = MaterialTheme.typography.labelSmall, color = p.textSecondary, textAlign = TextAlign.Center,
+            )
+            AnimatedVisibility(credits, enter = expandVertically(motion()) + fadeIn(motion()), exit = shrinkVertically(motion()) + fadeOut(motion())) {
+                // LGPL notice for the bundled encoder; its licence ships in the APK (assets/licenses/LAME-COPYING.txt).
+                TbnTextButton({ context.open("https://lame.sourceforge.io") }, Modifier.fillMaxWidth(), color = p.textSecondary) {
+                    Text("Voice messages: LAME 3.100, LGPL 2", style = MaterialTheme.typography.labelSmall)
+                }
             }
         }
     }

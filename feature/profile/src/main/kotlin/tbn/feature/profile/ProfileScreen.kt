@@ -261,7 +261,7 @@ private fun Photos(pr: Profile, onView: (Int) -> Unit) {
         HorizontalPager(pager, Modifier.fillMaxSize()) { i ->
             val photo = pr.photos.getOrNull(i)
             Box(Modifier.clickable(enabled = photo != null) { onView(i) }) {
-                AsyncImage(photo?.url ?: pr.member.avatar, "Photo ${i + 1} of ${pr.photos.size}", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                AsyncImage(photo?.url ?: pr.member.avatar, "Photo ${i + 1} of ${pr.photos.size}", Modifier.fillMaxSize().discreet(LocalUiPrefs.current.discreet.on, p.media), contentScale = ContentScale.Crop)
                 if (photo?.video == true) Icon(
                     Icons.Rounded.PlayArrow, "Video", Modifier.align(Alignment.Center).size(44.dp).background(p.scrim, CircleShape).padding(Space.sm), tint = p.onMedia,
                 )
@@ -383,7 +383,7 @@ private fun CommentRow(c: Comment, onDelete: () -> Unit) {
         Avatar(c.avatar, null, 36.dp)
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                NameAge(c.name, c.age, Modifier.weight(1f))
+                NameAge(c.name, c.age, Modifier.weight(1f), uid = c.userUid.ifEmpty { null })
                 Text(c.ago, style = MaterialTheme.typography.labelSmall, color = p.textSecondary)
             }
             Text(c.text, style = MaterialTheme.typography.bodyMedium)

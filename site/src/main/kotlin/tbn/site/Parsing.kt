@@ -81,6 +81,7 @@ fun parseMember(e: Element): Member {
 fun parseComments(root: Element) = root.select(".comment_card").map {
     Comment(
         id = it.attr("data-id"),
+        userUid = it.attr("data-user-uid"),
         name = it.select(".pseudo").label(),
         age = it.select(".age").text(),
         avatar = backgroundUrl(it.select(".cc_avatar").attr("style")),

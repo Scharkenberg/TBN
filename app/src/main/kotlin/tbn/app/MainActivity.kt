@@ -23,6 +23,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
@@ -75,6 +77,26 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     Videos("Videos", Icons.Rounded.PlayCircle),
     Settings("Settings", Icons.Rounded.Settings),
 }
+
+/** A page over the tabs; [id] keeps two pages of the same member apart. */
+private sealed interface Page {
+    val id: Int
+}
+
+private data class ProfilePage(override val id: Int, val uid: String) : Page
+
+private data class ListPage(override val id: Int, val kind: ListKind) : Page
+
+/** The stack survives recreation as one short string per page. */
+private val pagesSaver = listSaver<SnapshotStateList<Page>, String>(
+    save = { s -> s.map { if (it is ProfilePage) "${it.id}|p|${it.uid}" else "${it.id}|l|${(it as ListPage).kind.name}" } },
+    restore = { l ->
+        l.map { e ->
+            val (id, type, arg) = e.split('|', limit = 3)
+            if (type == "p") ProfilePage(id.toInt(), arg) else ListPage(id.toInt(), ListKind.valueOf(arg))
+        }.toMutableStateList()
+    },
+)
 
 private sealed interface Start {
     data object Loading : Start
@@ -187,9 +209,21 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     val context = LocalContext.current
     var tab by rememberSaveable { mutableStateOf(Tab.Members) }
     var unread by remember { mutableIntStateOf(0) }
-    var profile by rememberSaveable { mutableStateOf<String?>(null) }
+    var visits by remember { mutableIntStateOf(0) }
     var chatWith by remember { mutableStateOf<OpenChat?>(null) }
-    var peopleList by rememberSaveable { mutableStateOf<ListKind?>(null) }
+    // Pages over the tabs, any depth: small records, of which only the top one is composed; scroll and fields kept per page.
+    val pages = rememberSaveable(saver = pagesSaver) { mutableStateListOf() }
+    val pageStates = rememberSaveableStateHolder()
+    fun push(page: (Int) -> Page) {
+        pages.add(page((pages.maxOfOrNull { it.id } ?: 0) + 1))
+    }
+    fun pop() {
+        pages.removeLastOrNull()?.let { pageStates.removeState(it.id) }
+    }
+    fun clearPages() {
+        pages.forEach { pageStates.removeState(it.id) }
+        pages.clear()
+    }
     var showFavorites by remember { mutableIntStateOf(0) }
     var showMine by remember { mutableIntStateOf(0) }
     val tabState = rememberSaveableStateHolder()
@@ -203,9 +237,9 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     val membersVm = viewModel { MembersViewModel(site.members, app.uiPrefs.memberFilter) }
     val memberFilter by membersVm.filter.collectAsState()
     var mapFilters by remember { mutableStateOf(false) }
-    val openProfile = { uid: String -> profile = uid }
+    val openProfile = { uid: String -> if ((pages.lastOrNull() as? ProfilePage)?.uid != uid) push { ProfilePage(it, uid) } }
     val openChat = { user: String ->
-        profile = null
+        clearPages()
         chatWith = OpenChat(user)
         tab = Tab.Chats
     }
@@ -224,9 +258,8 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
         // A focused field in the old tab would hand its focus, and the keyboard, to the new one.
         focus.clearFocus()
         if (t == Tab.Map) mapVisited = true
-        if (t == tab && profile == null && peopleList == null) reselects[t] = (reselects[t] ?: 0) + 1
-        profile = null
-        peopleList = null
+        if (t == tab && pages.isEmpty()) reselects[t] = (reselects[t] ?: 0) + 1
+        clearPages()
         tab = t
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -245,16 +278,15 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     LaunchedEffect(pendingOpen.value) {
         when (pendingOpen.value ?: return@LaunchedEffect) {
             NotificationTag.VISITS -> {
-                profile = null
-                peopleList = ListKind.Visits
+                clearPages()
+                push { ListPage(it, ListKind.Visits) }
             }
             NotificationTag.COMMENTS -> {
-                peopleList = null
-                profile = site.session.myUid
+                clearPages()
+                openProfile(site.session.myUid)
             }
             NotificationTag.VIDEO_COMMENTS -> {
-                profile = null
-                peopleList = null
+                clearPages()
                 showMine++
                 select(Tab.Videos)
             }
@@ -271,7 +303,9 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             suspend fun refreshUnread() {
                 try {
-                    unread = site.chat.unread(active = true).chat
+                    val u = site.chat.unread(active = true)
+                    unread = u.chat
+                    visits = u.visits
                 } catch (e: IOException) {
                 } catch (e: IllegalStateException) {
                     // SiteError or SessionExpired: the badge keeps its value.
@@ -285,76 +319,84 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                 }
             }
             launch { snapshotFlow { tab }.collect { if (it == Tab.Chats) app.chatsSeen = true } }
-            launch { site.chat.events.filter { it.type == Event.MESSAGE || it.type == Event.FLASH }.debounce(1_000).collect { refreshUnread() } }
+            launch { site.chat.events.filter { it.type == Event.MESSAGE || it.type == Event.FLASH || it.type == Event.VISIT }.debounce(1_000).collect { refreshUnread() } }
             // Every connection change refreshes; the keeper reconnects the socket when the network returns, so no poll is needed.
             site.socket.connected.collect { refreshUnread() }
         }
     }
     val sysNav = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
     val showNav = navHidden.intValue == 0
-    CompositionLocalProvider(LocalNavHidden provides navHidden, LocalBottomInset provides NavHeight + sysNav) {
-        Box(Modifier.fillMaxSize().background(LocalPalette.current.background).windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal))) {
-            // The map stays composed underneath so camera and style survive.
-            if (mapVisited) {
-                remember { app.mapReady }
-                CompositionLocalProvider(LocalTabReselect provides (reselects[Tab.Map] ?: 0)) {
-                    MapScreen(
-                        site.map, !locationPrefs.system, tab == Tab.Map, openProfile, site::setFixedPosition, mapFocus, trimmed,
-                        memberFilter, app.uiPrefs.mapFavoritesFirst.on, membersVm::apply,
-                    ) { mapFilters = true }
+    CompositionLocalProvider(LocalNavHidden provides navHidden, LocalBottomInset provides NavHeight + sysNav, LocalOpenProfile provides openProfile) {
+        PeekHost {
+            Box(Modifier.fillMaxSize().background(LocalPalette.current.background).windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal))) {
+                // The map stays composed underneath so camera and style survive.
+                if (mapVisited) {
+                    remember { app.mapReady }
+                    CompositionLocalProvider(LocalTabReselect provides (reselects[Tab.Map] ?: 0)) {
+                        MapScreen(
+                            site.map, !locationPrefs.system, tab == Tab.Map, openProfile, site::setFixedPosition, mapFocus, trimmed,
+                            memberFilter, app.uiPrefs.mapFavoritesFirst.on, membersVm::apply,
+                        ) { mapFilters = true }
+                    }
                 }
-            }
-            val content: @Composable (Tab) -> Unit = { t ->
-                if (t != Tab.Map) Box(Modifier.fillMaxSize().background(LocalPalette.current.background)) {
-                    tabState.SaveableStateProvider(t.name) {
-                        CompositionLocalProvider(LocalTabReselect provides (reselects[t] ?: 0)) {
-                            when (t) {
-                                Tab.Members -> MembersScreen(site.members, openProfile, openChat, showFavorites)
-                                Tab.Chats -> ChatScreen(site.chat, site.albums, site.profiles, app::mediaSources, chatWith, { chatWith = null }, pendingShare.value, { pendingShare.value = null }, openProfile)
-                                Tab.Settings -> SettingsScreen(
-                                    site, site.albums, app::mediaSources, app, BuildConfig.VERSION_NAME, live,
-                                    onLive = {
-                                        if (it) askNotificationsOnce(force = true)
-                                        app.setLive(it)
-                                    },
-                                    onProfile = { profile = site.session.myUid },
-                                    onSignOut = onSignOut,
-                                    onList = { peopleList = it },
-                                    onFavorites = {
-                                        showFavorites++
-                                        tab = Tab.Members
-                                    },
-                                )
-                                Tab.Videos -> VideosScreen(site.videos, app::mediaSources, openProfile, showMine)
-                                Tab.Map -> {}
+                val content: @Composable (Tab) -> Unit = { t ->
+                    if (t != Tab.Map) Box(Modifier.fillMaxSize().background(LocalPalette.current.background)) {
+                        tabState.SaveableStateProvider(t.name) {
+                            CompositionLocalProvider(LocalTabReselect provides (reselects[t] ?: 0)) {
+                                when (t) {
+                                    Tab.Members -> MembersScreen(site.members, site.profiles::videoUrl, app::mediaSources, openChat, showFavorites, visits) {
+                                        // The site counts the visits as seen once the list opens.
+                                        visits = 0
+                                        push { ListPage(it, ListKind.Visits) }
+                                    }
+                                    Tab.Chats -> ChatScreen(site.chat, site.albums, site.profiles, app::mediaSources, chatWith, { chatWith = null }, pendingShare.value, { pendingShare.value = null }, openProfile)
+                                    Tab.Settings -> SettingsScreen(
+                                        site, site.albums, app::mediaSources, app, BuildConfig.VERSION_NAME, live,
+                                        onLive = {
+                                            if (it) askNotificationsOnce(force = true)
+                                            app.setLive(it)
+                                        },
+                                        onProfile = { openProfile(site.session.myUid) },
+                                        onSignOut = onSignOut,
+                                        onList = { kind -> push { ListPage(it, kind) } },
+                                        onFavorites = {
+                                            showFavorites++
+                                            tab = Tab.Members
+                                        },
+                                    )
+                                    Tab.Videos -> VideosScreen(site.videos, app::mediaSources, openProfile, showMine)
+                                    Tab.Map -> {}
+                                }
                             }
                         }
                     }
                 }
-            }
-            // One structure either way: switching Effects must not drop the tabs' state (scroll, open pages).
-            Crossfade(tab, animationSpec = if (LocalEffects.current) motion(160) else snap(), label = "tab") { content(it) }
-            if (mapFilters) MemberFilterSheet(memberFilter, {
-                membersVm.apply(it)
-                mapFilters = false
-            }) { mapFilters = false }
-            Pushed(peopleList, { peopleList = null }) { k -> PeopleScreen(site.people, k, onBack = { peopleList = null }, onOpen = openProfile) }
-            Pushed(profile, { profile = null }) { uid ->
-                ProfileScreen(site.profiles, uid, app::mediaSources, onBack = { profile = null }, onMessage = openChat, onShowOnMap = { lat, lng ->
-                    mapFocus = MapFocus(lat, lng)
-                    profile = null
-                    peopleList = null
-                    select(Tab.Map)
-                }, onHashtag = { word ->
-                    // A keyword search for the tag in Members; every other filter stays as set.
-                    membersVm.apply(memberFilter.copy(keyword = word))
-                    profile = null
-                    peopleList = null
-                    select(Tab.Members)
-                })
-            }
-            AnimatedVisibility(showNav, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it }, exit = slideOutVertically { it }) {
-                NavBar(tab, unread, ::select)
+                // One structure either way: switching Effects must not drop the tabs' state (scroll, open pages).
+                Crossfade(tab, animationSpec = if (LocalEffects.current) motion(160) else snap(), label = "tab") { content(it) }
+                if (mapFilters) MemberFilterSheet(memberFilter, {
+                    membersVm.apply(it)
+                    mapFilters = false
+                }) { mapFilters = false }
+                Pushed(pages.lastOrNull(), ::pop) { page ->
+                    pageStates.SaveableStateProvider(page.id) {
+                        when (page) {
+                            is ListPage -> PeopleScreen(site.people, page.kind, onBack = ::pop, onOpen = openProfile)
+                            is ProfilePage -> ProfileScreen(site.profiles, page.uid, app::mediaSources, onBack = ::pop, onMessage = openChat, onShowOnMap = { lat, lng ->
+                                mapFocus = MapFocus(lat, lng)
+                                clearPages()
+                                select(Tab.Map)
+                            }, onHashtag = { word ->
+                                // A keyword search for the tag in Members; every other filter stays as set.
+                                membersVm.apply(memberFilter.copy(keyword = word))
+                                clearPages()
+                                select(Tab.Members)
+                            })
+                        }
+                    }
+                }
+                AnimatedVisibility(showNav, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it }, exit = slideOutVertically { it }) {
+                    NavBar(tab, unread, ::select)
+                }
             }
         }
     }
@@ -379,14 +421,7 @@ private fun NavBar(selected: Tab, unread: Int, onSelect: (Tab) -> Unit) {
             ) {
                 Box {
                     Box(Modifier.background(pill, CircleShape).padding(horizontal = Space.row, vertical = 3.dp)) { Icon(t.icon, null, Modifier.size(IconSize.lg), tint = tint) }
-                    if (t == Tab.Chats) androidx.compose.animation.AnimatedVisibility(unread > 0, Modifier.align(Alignment.TopEnd), enter = scaleIn(motion()) + fadeIn(motion()), exit = scaleOut(motion()) + fadeOut(motion())) {
-                        AnimatedContent(
-                            countLabel(unread.toLong()), label = "badge",
-                            transitionSpec = { (slideInVertically(motion()) { it / 2 } + fadeIn(motion())) togetherWith fadeOut(motion(120)) },
-                        ) { n ->
-                            Text(n, Modifier.background(p.accent, CircleShape).padding(horizontal = Space.xs), color = p.onAccent, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
-                        }
-                    }
+                    if (t == Tab.Chats) CountBadge(unread, Modifier.align(Alignment.TopEnd))
                 }
                 // Cap at 1.3× so five tabs fit at 200 %.
                 val scale = LocalDensity.current.fontScale

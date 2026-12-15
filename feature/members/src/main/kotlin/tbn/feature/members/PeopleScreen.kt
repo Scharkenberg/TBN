@@ -85,7 +85,7 @@ private fun PersonRow(m: Listed, kind: ListKind, onOpen: () -> Unit, onRemove: (
             },
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                NameAge(m.name, m.age, Modifier.weight(1f, false))
+                NameAge(m.name, m.age, Modifier.weight(1f, false), uid = m.uid)
                 if (kind == ListKind.Visits && m.unread) Box(Modifier.padding(start = Space.sm).size(7.dp).background(p.accent, CircleShape))
             }
             Text(listOf(m.city, m.ago).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = p.textSecondary)

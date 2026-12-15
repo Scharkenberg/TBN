@@ -6,30 +6,37 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.exoplayer.source.MediaSource
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import tbn.core.Albums
 import tbn.core.Chat
 import tbn.core.Presence
@@ -143,7 +150,7 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
                 }
                 else -> LazyColumn(Modifier.fillMaxSize(), rows, contentPadding = PaddingValues(bottom = Space.md + LocalBottomInset.current)) {
                     if (error != null) item(key = "error") { ErrorState(error!!, vm::refresh) }
-                    items(list.orEmpty(), key = { it.c.uid }, contentType = { 0 }) { row -> ConversationRow(row.c, row.time, { onOpen(row.c.uid) }, { archiving = row.c }) }
+                    items(list.orEmpty(), key = { it.c.uid }, contentType = { 0 }) { row -> ConversationRow(row.c, row.time, { vm.recent(row.c.uid) }, { onOpen(row.c.uid) }, { archiving = row.c }) }
                 }
             }
         }
@@ -156,21 +163,31 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ConversationRow(c: ConversationEntity, time: String, onOpen: () -> Unit, onArchive: () -> Unit) {
+private fun ConversationRow(c: ConversationEntity, time: String, recent: () -> Flow<List<MessageEntity>>, onOpen: () -> Unit, onArchive: () -> Unit) {
     val p = LocalPalette.current
     val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
-    var menu by remember { mutableStateOf(false) }
-    Box {
+    val scope = rememberCoroutineScope()
+    // Swiped to the left: delete, after its confirmation. Press and hold: the latest messages, read from this phone only.
+    val swipe = rememberSwipeToDismissBoxState()
+    SwipeToDismissBox(
+        swipe, enableDismissFromStartToEnd = false,
+        onDismiss = {
+            onArchive()
+            scope.launch { swipe.reset() }
+        },
+        backgroundContent = {
+            Box(Modifier.fillMaxSize().background(p.error).padding(horizontal = Space.xl), contentAlignment = Alignment.CenterEnd) {
+                Icon(Icons.Rounded.Delete, null, tint = Color.White)
+            }
+        },
+    ) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .combinedClickable(onClick = onOpen, onLongClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    menu = true
-                })
+                .background(p.background)
+                .peek(onOpen) { ConversationPeek(c, recent) }
                 .padding(horizontal = Space.row, vertical = 7.dp)
                 .clearAndSetSemantics {
                     contentDescription = listOf(
@@ -178,41 +195,68 @@ private fun ConversationRow(c: ConversationEntity, time: String, onOpen: () -> U
                         if (c.unread > 0) "${c.unread} unread" else "",
                         (if (c.flash) "flash, " else "") + if (c.lastFromMe) "you: " + c.preview + if (c.lastRead) ", read" else ", sent" else c.preview,
                     ).filter { it.isNotEmpty() }.joinToString(", ")
+                    onClick("Open") { onOpen(); true }
+                    customActions = listOf(CustomAccessibilityAction("Delete discussion") { onArchive(); true })
                 },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Avatar(c.avatar, if (c.online) Presence.Online else Presence.Offline, 46.dp)
-            Column(Modifier.weight(1f).padding(start = 11.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    NameAge(c.name, c.age, Modifier.weight(1f))
-                    Text(
-                        time, Modifier.padding(start = Space.sm),
-                        style = MaterialTheme.typography.labelSmall, color = if (c.unread > 0) p.accent else p.textSecondary,
-                    )
+                Avatar(c.avatar, if (c.online) Presence.Online else Presence.Offline, 46.dp)
+                Column(Modifier.weight(1f).padding(start = 11.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        NameAge(c.name, c.age, Modifier.weight(1f), uid = c.userUid)
+                        Text(
+                            time, Modifier.padding(start = Space.sm),
+                            style = MaterialTheme.typography.labelSmall, color = if (c.unread > 0) p.accent else p.textSecondary,
+                        )
+                    }
+                    Spacer(Modifier.height(Space.xxs))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (c.lastFromMe) Ticks(c.lastRead, Modifier.padding(end = Space.xs).size(14.dp, 9.dp))
+                        if (c.flash) Icon(Icons.Rounded.Bolt, null, Modifier.padding(end = Space.xxs).size(15.dp), tint = p.accent)
+                        Text(
+                            c.preview, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                            color = if (c.unread > 0) p.text else p.textSecondary,
+                            fontWeight = if (c.unread > 0) FontWeight.Medium else FontWeight.Normal,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        if (c.unread > 0) Text(
+                            "${c.unread}",
+                            Modifier.padding(start = Space.sm).background(p.accent, CircleShape).padding(horizontal = Space.sm, vertical = 1.dp),
+                            color = p.onAccent, style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
                 }
-                Spacer(Modifier.height(Space.xxs))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (c.lastFromMe) Ticks(c.lastRead, Modifier.padding(end = Space.xs).size(14.dp, 9.dp))
-                    if (c.flash) Icon(Icons.Rounded.Bolt, null, Modifier.padding(end = Space.xxs).size(15.dp), tint = p.accent)
-                    Text(
-                        c.preview, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
-                        color = if (c.unread > 0) p.text else p.textSecondary,
-                        fontWeight = if (c.unread > 0) FontWeight.Medium else FontWeight.Normal,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    if (c.unread > 0) Text(
-                        "${c.unread}",
-                        Modifier.padding(start = Space.sm).background(p.accent, CircleShape).padding(horizontal = Space.sm, vertical = 1.dp),
-                        color = p.onAccent, style = MaterialTheme.typography.labelSmall,
-                    )
-                }
-            }
+
         }
-        CompactMenu(menu, { menu = false }) {
-            MenuItem("Delete discussion", null, {
-                menu = false
-                onArchive()
-            }, destructive = true)
+    }
+}
+
+/** The latest cached messages of a conversation, newest at the bottom: what press and hold shows. Nothing is fetched or marked read. */
+@Composable
+private fun ConversationPeek(c: ConversationEntity, recent: () -> Flow<List<MessageEntity>>) {
+    val p = LocalPalette.current
+    val messages by remember(c.uid) { recent() }.collectAsState(emptyList())
+    Column(Modifier.fillMaxWidth().layer(Level.Overlay, CardShape).padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Avatar(c.avatar, if (c.online) Presence.Online else Presence.Offline, 32.dp)
+            NameAge(c.name, c.age, Modifier.padding(start = Space.sm))
+        }
+        if (messages.isEmpty()) Text(c.preview, style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
+        messages.asReversed().forEach { m ->
+            val self = m.senderUid != c.userUid
+            val text = when {
+                m.deleted -> "Message deleted"
+                m.audio.isNotEmpty() -> "Voice message"
+                m.location.isNotEmpty() -> "Location"
+                m.mediaRef.isNotEmpty() -> if (m.video) "Video" else "Photo"
+                else -> m.text
+            }
+            Text(
+                text,
+                Modifier.align(if (self) Alignment.End else Alignment.Start).widthIn(max = 260.dp)
+                    .background(if (self) p.bubbleSelf else p.incoming(), RoundedCornerShape(Radius.md)).padding(horizontal = 10.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

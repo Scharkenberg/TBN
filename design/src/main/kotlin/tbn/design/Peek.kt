@@ -1,0 +1,102 @@
+package tbn.design
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.ui.compose.PlayerSurface
+import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
+import coil3.compose.AsyncImage
+
+/** The one press-and-hold preview: what a [peek] modifier hands over shows while the finger stays down. */
+private val LocalPeek = staticCompositionLocalOf<MutableState<(@Composable () -> Unit)?>> { error("no peek host") }
+
+/** Hosts the preview over [content]: a scrim and the preview, scaling in on press and out on release. */
+@Composable
+fun PeekHost(content: @Composable () -> Unit) {
+    val peek = remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
+    val last = remember { arrayOfNulls<@Composable () -> Unit>(1) }
+    peek.value?.let { last[0] = it }
+    CompositionLocalProvider(LocalPeek provides peek) {
+        Box(Modifier.fillMaxSize()) {
+            content()
+            AnimatedVisibility(peek.value != null, enter = fadeIn(motion(160)), exit = fadeOut(motion(140))) {
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
+                    AnimatedVisibility(peek.value != null, enter = scaleIn(motion(), 0.88f), exit = scaleOut(motion(140), 0.94f)) {
+                        Box(Modifier.padding(Space.xl).widthIn(max = ReadableWidth)) { last[0]?.invoke() }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A tap runs [onClick]; pressing and holding shows [preview] until release. Nothing is sent anywhere by a preview. */
+@Composable
+fun Modifier.peek(onClick: () -> Unit = {}, preview: @Composable () -> Unit): Modifier {
+    val host = LocalPeek.current
+    val haptic = LocalHapticFeedback.current
+    val click by rememberUpdatedState(onClick)
+    val shown by rememberUpdatedState(preview)
+    return pointerInput(Unit) {
+        detectTapGestures(
+            onTap = { click() },
+            onLongPress = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                host.value = { shown() }
+            },
+            onPress = {
+                tryAwaitRelease()
+                host.value = null
+            },
+        )
+    }
+}
+
+/** A photo, or a video playing muted, as large as the screen allows. */
+@Composable
+fun PeekMedia(url: String, video: Boolean, sources: MediaSource.Factory, resolveVideo: suspend () -> String) {
+    BoxWithConstraints(Modifier.clip(CardShape).background(LocalPalette.current.media), contentAlignment = Alignment.Center) {
+        val side = minOf(maxWidth, maxHeight * 0.8f)
+        if (!video) AsyncImage(url, null, Modifier.size(side, side * 1.25f), contentScale = ContentScale.Fit)
+        else {
+            var source by remember { mutableStateOf<String?>(null) }
+            androidx.compose.runtime.LaunchedEffect(url) { attempt({}) { source = resolveVideo() } }
+            val s = source
+            val player = if (s == null) null else rememberPlayer(s, sources, muted = true) { MediaItem.fromUri(s) }
+            Box(Modifier.size(side, side * 1.25f), contentAlignment = Alignment.Center) {
+                AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                if (player != null) PlayerSurface(player, Modifier.fillMaxSize(), SURFACE_TYPE_TEXTURE_VIEW)
+                else Progress(color = LocalPalette.current.onMedia)
+            }
+        }
+    }
+}

@@ -104,6 +104,9 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, t
         viewModelScope.launch { chat.connected.drop(1).filter { it }.collect { refresh() } }
     }
 
+    /** The latest cached messages of one conversation, for its press-and-hold preview. */
+    fun recent(uid: String) = dao.messages(uid, 12)
+
     fun archive(uid: String) = guarded(error) {
         chat.archive(uid)
         dao.deleteConversation(uid)

@@ -284,6 +284,7 @@ private fun MapContent(
     val loading = remember { HashSet<String>() }
     var imagesVersion by remember { mutableIntStateOf(0) }
     val gate = remember { Semaphore(8) }
+    val discreet = LocalUiPrefs.current.discreet.on
     // Looked up per image request; a map, not a scan per id.
     val byUid by rememberUpdatedState(remember(users) { users.associateBy { it.uid } })
     var mapRef by remember { mutableStateOf<MapLibreMap?>(null) }
@@ -296,6 +297,8 @@ private fun MapContent(
 
     /** One avatar into the style: 8 at a time, kept in the LRU, skipped when present or already loading. */
     fun loadAvatar(u: MapUser) {
+        // Discreet mode: plain dots, no faces.
+        if (discreet) return
         val st = mapStyle ?: return
         if (u.avatar.isEmpty() || u.uid in images || !loading.add(u.uid)) return
         val p = currentPalette
@@ -424,11 +427,12 @@ private fun MapContent(
             src.setGeoJson(withContext(Dispatchers.Default) { features(list, held, ranked) })
         }
     }
-    LaunchedEffect(trimmed) {
+    // Low memory drops the avatars and the renderer's caches; discreet mode drops the avatars, so only dots remain.
+    LaunchedEffect(trimmed, discreet) {
         mapStyle?.let { st -> images.keys.forEach(st::removeImage) }
         images.clear()
         imagesVersion++
-        mapView.onLowMemory()
+        if (!discreet) mapView.onLowMemory()
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -490,7 +494,7 @@ private fun SelectedCard(m: Member, onOpen: () -> Unit, onClose: () -> Unit) {
     ) {
         Avatar(m.avatar, m.presence, 52.dp)
         Column(Modifier.weight(1f).padding(start = 10.dp).clearAndSetSemantics { contentDescription = m.description() }) {
-            NameAge(m.name, m.age)
+            NameAge(m.name, m.age, uid = m.uid)
             Text(listOf(m.city, m.lastSeen).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 1)
             Text(listOf(m.pumping, m.mobility).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.labelMedium, maxLines = 1)
         }

@@ -61,7 +61,11 @@ fun <T : Any> Pushed(value: T?, onBack: () -> Unit, fullWidth: Boolean = false, 
                 val current = last[0] as T?
                 HideNav()
                 val inset = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
-                if (current != null) key(current) { WithOwnStore { CompositionLocalProvider(LocalBottomInset provides inset) { content(current) } } }
+                // One page over another (a profile opened from a profile): the new one slides in over a fade; each keeps its own store.
+                if (current != null) AnimatedContent(
+                    current, label = "page",
+                    transitionSpec = { if (effects) (slideInHorizontally(motion()) { it / 5 } + fadeIn(motion())) togetherWith fadeOut(motion(120)) else EnterTransition.None togetherWith ExitTransition.None },
+                ) { page -> WithOwnStore { CompositionLocalProvider(LocalBottomInset provides inset) { content(page) } } }
             }
         }
     }

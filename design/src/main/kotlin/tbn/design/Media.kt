@@ -60,17 +60,19 @@ import tbn.core.friendly
  * Built after the first frame (not inside a push transition) and null until then; buffers 15 s ahead at most.
  */
 @Composable
-fun rememberPlayer(key: Any, factory: MediaSource.Factory, video: Boolean = true, item: () -> MediaItem): ExoPlayer? {
+fun rememberPlayer(key: Any, factory: MediaSource.Factory, video: Boolean = true, muted: Boolean = false, item: () -> MediaItem): ExoPlayer? {
     val context = LocalContext.current
     var built by remember(key) { mutableStateOf<ExoPlayer?>(null) }
     LaunchedEffect(key) {
         withFrameNanos {}
         built = ExoPlayer.Builder(context).setMediaSourceFactory(factory)
             .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(5_000, 15_000, 1_000, 2_000).build())
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+            // A muted preview neither plays sound nor takes the audio focus from what else is playing.
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), !muted)
             .setHandleAudioBecomingNoisy(true)
             .build().apply {
                 setMediaItem(item())
+                if (muted) volume = 0f
                 playWhenReady = true
                 prepare()
             }

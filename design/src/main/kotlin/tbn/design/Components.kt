@@ -1,5 +1,16 @@
 package tbn.design
 
+import android.os.Build
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -29,6 +40,7 @@ import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Diamond
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -49,6 +61,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
@@ -117,6 +131,12 @@ fun PremiumBadge(size: Dp = IconSize.xs, modifier: Modifier = Modifier) = BadgeD
     Icon(Icons.Rounded.Diamond, "Premium", Modifier.offset(y = size * 0.05f).size(size * 0.74f), tint = Color.White)
 }
 
+/** A favourite: a white heart on the accent disc, beside the verified and premium marks. */
+@Composable
+fun FavoriteBadge(size: Dp = IconSize.xs, modifier: Modifier = Modifier) = BadgeDisc(size, LocalPalette.current.accent, modifier) {
+    Icon(Icons.Rounded.Favorite, "Favorite", Modifier.size(size * 0.62f), tint = Color.White)
+}
+
 /** The verified seal on a photo: white on a dark disc, so it reads on light and dark images alike. */
 @Composable
 fun VerifiedBadge(size: Dp = IconSize.xs, modifier: Modifier = Modifier) = BadgeDisc(size, Color.Black.copy(alpha = 0.35f), modifier) {
@@ -147,7 +167,7 @@ fun Presence.label() = when (this) {
 fun Avatar(url: String, presence: Presence?, size: Dp, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
     Box(modifier.size(size)) {
-        AsyncImage(url, null, Modifier.size(size).clip(CircleShape).background(p.surface3), contentScale = ContentScale.Crop)
+        AsyncImage(url, null, Modifier.size(size).clip(CircleShape).background(p.surface3).discreet(LocalUiPrefs.current.discreet.on, p.surface3), contentScale = ContentScale.Crop)
         if (presence != null) PresenceBadge(presence, Modifier.align(Alignment.BottomEnd), if (size > 40.dp) 11.dp else 9.dp)
     }
 }
@@ -166,11 +186,38 @@ fun AgeBadge(age: String) {
 }
 
 @Composable
-fun NameAge(name: String, age: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.titleSmall) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+fun NameAge(name: String, age: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.titleSmall, uid: String? = null) {
+    // With a uid the name is a link to that profile, everywhere names show.
+    val open = LocalOpenProfile.current
+    val link = if (uid != null && open != null) Modifier.clip(RoundedCornerShape(Radius.xs)).clickable(role = Role.Button, onClickLabel = "Profile") { open(uid) } else Modifier
+    Row(modifier.then(link), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(name, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
         AgeBadge(age)
     }
+}
+
+/** Opens a member's profile on the app's page stack; the app provides it. */
+val LocalOpenProfile = staticCompositionLocalOf<((String) -> Unit)?> { null }
+
+/** An unread count on an icon: [countLabel] digits, accent pill, popping in and out. */
+@Composable
+fun CountBadge(n: Int, modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    androidx.compose.animation.AnimatedVisibility(n > 0, modifier, enter = scaleIn(motion()) + fadeIn(motion()), exit = scaleOut(motion()) + fadeOut(motion())) {
+        AnimatedContent(countLabel(n.toLong()), label = "badge", transitionSpec = { (slideInVertically(motion()) { it / 2 } + fadeIn(motion())) togetherWith fadeOut(motion(120)) }) { label ->
+            Text(
+                label, Modifier.background(p.accent, CircleShape).padding(horizontal = Space.xs), color = p.onAccent,
+                style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false,
+            )
+        }
+    }
+}
+
+/** Discreet mode: people's pictures are blurred (a veil below Android 12, which cannot blur). */
+fun Modifier.discreet(on: Boolean, veil: Color): Modifier = when {
+    !on -> this
+    Build.VERSION.SDK_INT >= 31 -> blur(18.dp)
+    else -> drawWithContent { drawRect(veil) }
 }
 
 @Composable
@@ -309,8 +356,8 @@ fun Pill(selected: Boolean, label: String, onClick: () -> Unit, modifier: Modifi
             .pressScale(interaction)
             .heightIn(min = 30.dp)
             .clip(CircleShape)
-            .background(if (selected) p.accentSoft else p.surface3)
-            .border(Hairline, if (selected) p.accent.copy(alpha = 0.5f) else p.border, CircleShape)
+            .background(animateColorAsState(if (selected) p.accentSoft else p.surface3, motion(), label = "pill").value)
+            .border(Hairline, animateColorAsState(if (selected) p.accent.copy(alpha = 0.5f) else p.border, motion(), label = "pillRim").value, CircleShape)
             .toggleable(selected, interaction, ripple(), role = Role.Checkbox) { onClick() }
             .padding(horizontal = 11.dp, vertical = Space.xs),
         verticalAlignment = Alignment.CenterVertically,
@@ -472,7 +519,9 @@ private fun <T> Choices(options: List<Pair<T, String>>, isSelected: (T) -> Boole
         options.forEachIndexed { i, (v, label) ->
             if (i > 0) Divider()
             ListRow(label, { onClick(v) }, lines = lines, trailing = {
-                if (isSelected(v)) Icon(Icons.Rounded.Check, "Selected", Modifier.padding(start = Space.sm).size(IconSize.md), tint = p.accent)
+                androidx.compose.animation.AnimatedVisibility(isSelected(v), enter = scaleIn(motion()) + fadeIn(motion()), exit = scaleOut(motion()) + fadeOut(motion())) {
+                    Icon(Icons.Rounded.Check, "Selected", Modifier.padding(start = Space.sm).size(IconSize.md), tint = p.accent)
+                }
             })
         }
     }
@@ -572,18 +621,22 @@ fun EmptyState(text: String, modifier: Modifier = Modifier) {
 /** Status line pinned under a top bar; a non-error notice clears itself after 3 s. */
 @Composable
 fun Notice(text: String?, error: Boolean = false, onTimeout: (() -> Unit)? = null) {
-    if (text == null) return
-    if (!error && onTimeout != null) LaunchedEffect(text) {
+    if (text != null && !error && onTimeout != null) LaunchedEffect(text) {
         delay(3_000)
         onTimeout()
     }
     val p = LocalPalette.current
-    Text(
-        text,
-        Modifier.fillMaxWidth().padding(horizontal = Space.xl, vertical = Space.xs).semantics { liveRegion = LiveRegionMode.Polite },
-        color = if (error) p.error else p.text,
-        style = MaterialTheme.typography.bodySmall,
-    )
+    // Unfolds in and folds away, keeping its last text while it leaves.
+    val last = remember { arrayOf(text) }
+    if (text != null) last[0] = text
+    androidx.compose.animation.AnimatedVisibility(text != null, enter = expandVertically(motion()) + fadeIn(motion()), exit = shrinkVertically(motion()) + fadeOut(motion())) {
+        Text(
+            last[0].orEmpty(),
+            Modifier.fillMaxWidth().padding(horizontal = Space.xl, vertical = Space.xs).semantics { liveRegion = LiveRegionMode.Polite },
+            color = if (error) p.error else p.text,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
 }
 
 @Composable

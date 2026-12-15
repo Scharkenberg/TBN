@@ -164,7 +164,7 @@ private fun VideoTile(v: Video, onClick: () -> Unit) {
             .clearAndSetSemantics { contentDescription = listOf(v.title, v.duration, v.userName, v.userAge).filter { it.isNotEmpty() }.joinToString(", ") },
     ) {
         Box(Modifier.clip(CardShape)) {
-            AsyncImage(v.thumb, null, Modifier.fillMaxWidth().aspectRatio(0.72f).background(p.media), contentScale = ContentScale.Crop)
+            AsyncImage(v.thumb, null, Modifier.fillMaxWidth().aspectRatio(0.72f).background(p.media).discreet(LocalUiPrefs.current.discreet.on, p.media), contentScale = ContentScale.Crop)
             Text(
                 v.duration,
                 Modifier.align(Alignment.BottomEnd).padding(Space.xs).background(p.scrim, RoundedCornerShape(Radius.xs)).padding(horizontal = Space.xs),
@@ -336,7 +336,7 @@ private fun VideoComment(c: Comment) {
         Avatar(c.avatar, null, 34.dp)
         Column(Modifier.padding(start = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                NameAge(c.name, c.age, Modifier.weight(1f))
+                NameAge(c.name, c.age, Modifier.weight(1f), uid = c.userUid.ifEmpty { null })
                 Row(Modifier.clearAndSetSemantics { contentDescription = "${c.rating} of 5" }) {
                     repeat(c.rating) { Icon(Icons.Rounded.Star, null, Modifier.size(IconSize.xs), tint = p.recent) }
                 }

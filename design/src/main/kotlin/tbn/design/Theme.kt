@@ -243,6 +243,8 @@ class UiPrefs(context: Context) {
     val mapFavoritesFirst = Flag("map_favorites_first", false)
     /** The site's "daltonien" setting: presence colours become blue/orange. */
     val colorblind = Flag("colorblind", false)
+    /** The site's discreet mode, mirrored here: pictures blurred, map avatars off, notifications silent and anonymous. */
+    val discreet = Flag("discreet", false)
     /** Live messages kept running in the background. */
     val live = Flag("live", false)
     /** Members (and so map) filter, videos filter and the chats' unread-only switch, kept over restarts. */

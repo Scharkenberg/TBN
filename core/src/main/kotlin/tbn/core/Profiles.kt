@@ -4,6 +4,8 @@ data class Photo(val uid: String, val url: String, val video: Boolean)
 
 data class Comment(
     val id: String,
+    /** The writer's uid; their name links to their profile. */
+    val userUid: String,
     val name: String,
     val age: String,
     val avatar: String,

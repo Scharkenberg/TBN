@@ -222,12 +222,25 @@ private fun base(context: Context, channel: String, kind: String, time: Long?, c
         .setShowWhen(false)
         .apply { if (time != null) setSubText(if (count > 1) "${hhmm(time)} · $count new" else hhmm(time)) }
         .setAutoCancel(true)
+        // Discreet mode: no sound, no vibration.
+        .setSilent(app.uiPrefs.discreet.on)
         .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
         .setPublicVersion(NotificationCompat.Builder(context, channel).setSmallIcon(R.drawable.ic_notification).setColor(accent).setContentTitle(kind).build())
 }
 
 private suspend fun showMessage(context: Context, c: ConversationEntity, count: Int) {
     val id = c.uid.hashCode()
+    val kind = if (c.flash) "New flash" else "New message"
+    val open = PendingIntent.getActivity(context, id, openChat(context, c.userUid), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    // Discreet mode: no name, picture, preview or shortcut; only what kind it is, and silent.
+    if ((context.applicationContext as App).uiPrefs.discreet.on) {
+        NotificationManagerCompat.from(context).notify(
+            c.uid, 0,
+            base(context, if (c.flash) CH_FLASHES else CH_MESSAGES, kind, c.lastDate, count).setContentTitle(kind).setNumber(count)
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE).setContentIntent(open).build(),
+        )
+        return
+    }
     val icon = avatar(context, c.avatar)
     val sender = Person.Builder().setName(c.name).setKey(c.userUid).setIcon(icon).build()
     ShortcutManagerCompat.pushDynamicShortcut(
@@ -246,8 +259,7 @@ private suspend fun showMessage(context: Context, c: ConversationEntity, count: 
     // The preview alone as the message; the count goes to the badge (setNumber) and the time line.
     val style = NotificationCompat.MessagingStyle(Person.Builder().setName("You").build())
         .addMessage(c.preview, c.lastDate, sender)
-    val open = PendingIntent.getActivity(context, id, openChat(context, c.userUid), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-    val n = base(context, if (c.flash) CH_FLASHES else CH_MESSAGES, if (c.flash) "New flash" else "New message", c.lastDate, count)
+    val n = base(context, if (c.flash) CH_FLASHES else CH_MESSAGES, kind, c.lastDate, count)
         .setStyle(style)
         .setNumber(count)
         .setShortcutId(c.uid)
