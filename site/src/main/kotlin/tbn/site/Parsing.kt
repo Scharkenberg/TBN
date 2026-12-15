@@ -78,6 +78,9 @@ fun parseMember(e: Element): Member {
     )
 }
 
+/** A star bar's width as 0 to 5 stars. */
+fun stars(e: Element) = cssWidth.find(e.select(".stars .bar").attr("style"))?.groupValues?.get(1)?.toInt()?.div(20) ?: 0
+
 fun parseComments(root: Element) = root.select(".comment_card").map {
     Comment(
         id = it.attr("data-id"),
@@ -87,7 +90,7 @@ fun parseComments(root: Element) = root.select(".comment_card").map {
         avatar = backgroundUrl(it.select(".cc_avatar").attr("style")),
         text = it.select(".cc_message2, .cc_message").text(),
         ago = it.select(".cc_date").text(),
-        rating = cssWidth.find(it.select(".stars .bar").attr("style"))?.groupValues?.get(1)?.toInt()?.div(20) ?: 0,
+        rating = stars(it),
         deletable = it.select(".delete_comment_card").isNotEmpty(),
     )
 }

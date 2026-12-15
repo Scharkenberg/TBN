@@ -178,6 +178,7 @@ fun MembersScreen(
     // Scrolling closes the card: it belongs to a spot on screen.
     LaunchedEffect(grid.isScrollInProgress) { if (grid.isScrollInProgress) opened = null }
     OnNearEnd(grid, 12, vm.pager::more)
+    ScrollTopOnReset(vm.pager) { grid.scrollToItem(0) }
     OnDiscreetChange {
         opened = null
         vm.pager.refresh()

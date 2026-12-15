@@ -9,8 +9,8 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -18,35 +18,36 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.source.MediaSource
 import coil3.compose.AsyncImage
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.Job
 import tbn.core.Comment
+import tbn.core.stored
 import tbn.core.Video
 import tbn.core.VideoDetails
 import tbn.core.VideoFilter
-import tbn.core.Videos
-import tbn.core.stored
 import tbn.core.videoFilterOf
+import tbn.core.Videos
 import tbn.design.*
 
 /** The Videos filter's own-videos choice; notifications open it. */
@@ -69,6 +70,9 @@ class VideosViewModel(private val videos: Videos, private val stored: UiPrefs.Te
     init {
         pager.refresh()
     }
+
+    /** A video's MP4, for a preview; it does not count as playing. */
+    suspend fun sourceOf(v: Video) = videos.source(v.uuid)
 
     fun search(f: VideoFilter) {
         filter.value = f
@@ -129,6 +133,7 @@ fun VideosScreen(videos: Videos, mediaSources: (Boolean) -> MediaSource.Factory,
     val grid = rememberLazyGridState()
     OnTabReselect { grid.animateScrollToItem(0) }
     OnDiscreetChange { vm.pager.refresh() }
+    ScrollTopOnReset(vm.pager) { grid.scrollToItem(0) }
     OnNearEnd(grid, 9, vm.pager::more)
     DisposableEffect(vm) { onDispose { vm.play(null) } }
     Column(Modifier.fillMaxSize()) {
@@ -148,7 +153,7 @@ fun VideosScreen(videos: Videos, mediaSources: (Boolean) -> MediaSource.Factory,
                     horizontalArrangement = Arrangement.spacedBy(Space.sm),
                     verticalArrangement = Arrangement.spacedBy(Space.md),
                 ) {
-                    items(l, key = { it.uid }) { v -> Box(Modifier.animateItem()) { VideoTile(v) { vm.play(v) } } }
+                    items(l, key = { it.uid }) { v -> Box(Modifier.animateItem()) { VideoTile(v, mediaSources(true), { vm.sourceOf(v) }) { vm.play(v) } } }
                 }
             }
         }
@@ -156,13 +161,37 @@ fun VideosScreen(videos: Videos, mediaSources: (Boolean) -> MediaSource.Factory,
     Pushed(playing, { vm.play(null) }, fullWidth = true) { v -> key(v.uid) { PlayerScreen(vm, v, mediaSources(true), onOpenProfile) } }
 }
 
+/** The press-and-hold preview of a video: it plays muted, with its title, uploader, stars and the site's stats beneath. */
 @Composable
-private fun VideoTile(v: Video, onClick: () -> Unit) {
+private fun VideoPeek(v: Video, sources: MediaSource.Factory, source: suspend () -> String) {
+    val p = LocalPalette.current
+    Column(Modifier.layer(Level.Overlay, CardShape)) {
+        PeekMedia(v.thumb, true, sources, source)
+        Column(Modifier.padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
+            if (v.title.isNotEmpty()) Text(v.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                NameAge(v.userName, v.userAge, Modifier.weight(1f, false))
+                Spacer(Modifier.weight(1f))
+                Text(v.duration, style = MaterialTheme.typography.labelMedium, color = p.textSecondary)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                repeat(5) { i -> Icon(Icons.Rounded.Star, null, Modifier.size(IconSize.xs), tint = if (i < v.rating) p.recent else p.border) }
+                Text(v.stats, Modifier.padding(start = Space.sm), style = MaterialTheme.typography.labelSmall, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+@Composable
+private fun VideoTile(v: Video, sources: MediaSource.Factory, source: suspend () -> String, onOpen: () -> Unit) {
     val p = LocalPalette.current
     Column(
         Modifier
-            .clickable(onClick = onClick)
-            .clearAndSetSemantics { contentDescription = listOf(v.title, v.duration, v.userName, v.userAge).filter { it.isNotEmpty() }.joinToString(", ") },
+            // A tap opens the video, paused; press and hold plays it muted with its details, until release.
+            .peek(onOpen) { VideoPeek(v, sources, source) }
+            .clearAndSetSemantics {
+                contentDescription = listOf(v.title, v.duration, v.userName, v.userAge, if (v.rating > 0) "${v.rating} of 5" else "", v.stats).filter { it.isNotEmpty() }.joinToString(", ")
+                onClick("Open") { onOpen(); true }
+            },
     ) {
         Box(Modifier.clip(CardShape)) {
             AsyncImage(v.thumb, null, Modifier.fillMaxWidth().aspectRatio(0.72f).background(p.media).discreet(LocalUiPrefs.current.discreet.on, p.media), contentScale = ContentScale.Crop)
@@ -216,7 +245,7 @@ private fun PlayerScreen(vm: VideosViewModel, v: Video, sources: MediaSource.Fac
     var full by rememberSaveable { mutableStateOf(false) }
     val save = rememberSaveMedia { vm.notice.value = it }
     val p = LocalPalette.current
-    val player = source?.let { url -> rememberPlayer(url, sources) { MediaItem.Builder().setUri(url).setCustomCacheKey(v.uuid).build() } }
+    val player = source?.let { url -> rememberPlayer(url, sources, autoplay = false) { MediaItem.Builder().setUri(url).setCustomCacheKey(v.uuid).build() } }
     FullScreen(full)
     fun openProfile() {
         player?.pause()
@@ -254,7 +283,7 @@ private fun PlayerScreen(vm: VideosViewModel, v: Video, sources: MediaSource.Fac
                 }
             }
             item { RateForm(vm) }
-            item { FromUploader(vm, v) }
+            item { FromUploader(vm, v, sources) }
             details?.let { d ->
                 item { Text(d.commentsTitle, Modifier.padding(top = Space.xs), style = MaterialTheme.typography.titleSmall) }
                 items(d.comments, key = { it.id }) { VideoComment(it) }
@@ -289,7 +318,7 @@ private fun FullScreen(on: Boolean) {
 }
 
 @Composable
-private fun FromUploader(vm: VideosViewModel, v: Video) {
+private fun FromUploader(vm: VideosViewModel, v: Video, sources: MediaSource.Factory) {
     val p = LocalPalette.current
     val list by vm.fromUploader.collectAsStateWithLifecycle()
     val l = list
@@ -302,7 +331,7 @@ private fun FromUploader(vm: VideosViewModel, v: Video) {
         else -> Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
             Text("More from ${v.userName}", style = MaterialTheme.typography.titleSmall)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                items(l, key = { it.uid }) { o -> Box(Modifier.width(110.dp)) { VideoTile(o) { vm.play(o) } } }
+                items(l, key = { it.uid }) { o -> Box(Modifier.width(110.dp)) { VideoTile(o, sources, { vm.sourceOf(o) }) { vm.play(o) } } }
             }
         }
     }

@@ -9,6 +9,10 @@ data class Video(
     val thumb: String,
     val userName: String,
     val userAge: String,
+    /** 0 to 5 stars. */
+    val rating: Int,
+    /** The site's line under the title: grades, views, when. */
+    val stats: String,
 )
 
 data class VideoFilter(

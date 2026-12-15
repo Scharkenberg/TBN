@@ -38,6 +38,8 @@ fun <T : Any> Pushed(value: T?, onBack: () -> Unit, fullWidth: Boolean = false, 
     PredictiveBackHandler(enabled = value != null) { events ->
         try {
             events.collect { progress = it.progress }
+            // The gesture already moved the page; whatever shows next starts from rest, not from where the finger left off.
+            progress = 0f
             onBack()
         } catch (e: CancellationException) {
             progress = 0f
@@ -65,7 +67,10 @@ fun <T : Any> Pushed(value: T?, onBack: () -> Unit, fullWidth: Boolean = false, 
                 if (current != null) AnimatedContent(
                     current, label = "page",
                     transitionSpec = { if (effects) (slideInHorizontally(motion()) { it / 5 } + fadeIn(motion())) togetherWith fadeOut(motion(120)) else EnterTransition.None togetherWith ExitTransition.None },
-                ) { page -> WithOwnStore { CompositionLocalProvider(LocalBottomInset provides inset) { content(page) } } }
+                ) { page ->
+                    // Focus goes to the page itself: a field left focused underneath gives up the keyboard, and none on the page takes it.
+                    Box(Modifier.fillMaxSize().holdFocus()) { WithOwnStore { CompositionLocalProvider(LocalBottomInset provides inset) { content(page) } } }
+                }
             }
         }
     }

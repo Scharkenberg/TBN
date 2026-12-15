@@ -178,11 +178,24 @@ fun Avatar(url: String, presence: Presence?, size: Dp, modifier: Modifier = Modi
 @Composable
 fun AgeBadge(age: String) {
     if (age.isEmpty()) return
+    Chip(age, emphasis = true, compact = true)
+}
+
+/**
+ * A fact as a chip (role, mobility, HIV status, age). A hairline rim keeps it visible in every theme, also where the
+ * fill matches the page; [emphasis] (the age) takes the accent's tint and rim. Text is the theme's text colour.
+ */
+@Composable
+fun Chip(text: String, modifier: Modifier = Modifier, emphasis: Boolean = false, compact: Boolean = false) {
     val p = LocalPalette.current
+    val shape = RoundedCornerShape(if (compact) Radius.xs else Radius.sm)
     Text(
-        age,
-        Modifier.background(p.accentSoft, RoundedCornerShape(Radius.xs)).padding(horizontal = 5.dp, vertical = 1.dp),
-        style = MaterialTheme.typography.labelSmall,
+        text,
+        modifier
+            .background(if (emphasis) p.accentSoft else p.surface3, shape)
+            .border(Hairline, if (emphasis) p.accent.copy(alpha = 0.45f) else p.border, shape)
+            .padding(horizontal = if (compact) 5.dp else 7.dp, vertical = if (compact) 1.dp else 3.dp),
+        style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
         color = p.text,
         maxLines = 1,
     )

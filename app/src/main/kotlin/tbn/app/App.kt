@@ -65,6 +65,7 @@ import tbn.site.Site
 private const val LOG_TAG = "TBN"
 /** View-once media's private copies, emptied on every app start. */
 private const val ONCE_DIR = "once"
+private const val IMAGE_CACHE = "image_cache"
 private const val MAP_TILES = "maptiles.theblowers.com"
 
 private object StableImageKey : Interceptor {
@@ -127,10 +128,14 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
 
     private fun File.size(): Long = walkTopDown().filter { it.isFile }.sumOf { it.length() }
 
+    /** Cache files no owner manages: everything beside the picture, video and page caches. */
+    private fun otherCache() = cacheDir.listFiles()?.filter { it.name !in setOf("video", "http", IMAGE_CACHE) }.orEmpty()
+
     override suspend fun usage() = withContext(Dispatchers.IO) {
         val images = SingletonImageLoader.get(this@App)
         listOf(
-            StorageItem("Images", File(cacheDir, "image_cache").size()) {
+            // Pictures, avatars, thumbnails and previews: one disk cache of compressed WebP, capped and oldest-first.
+            StorageItem("Pictures and thumbnails", File(cacheDir, IMAGE_CACHE).size()) {
                 images.diskCache?.clear()
                 images.memoryCache?.clear()
             },
@@ -142,6 +147,8 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
                 }
             },
             StorageItem("Pages", File(cacheDir, "http").size()) { withContext(Dispatchers.IO) { site.session.client.cache?.evictAll() } },
+            // The rest of the cache folder: the members page kept for a quick start, the map style, view-once copies.
+            StorageItem("Other", otherCache().sumOf { it.size() }) { withContext(Dispatchers.IO) { otherCache().forEach { it.deleteRecursively() } } },
             StorageItem("Chats", getDatabasePath(ChatDb.NAME).parentFile!!.listFiles { f -> f.name.startsWith(ChatDb.NAME) }!!.sumOf { it.length() }, null),
         )
     }
@@ -314,7 +321,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
             getSharedPreferences(SYNC_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
             getSharedPreferences(LOCATION_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
             // Caches with an open owner are cleared through it; everything else in the cache folder goes.
-            cacheDir.listFiles()?.filter { it.name !in setOf("video", "http", "image_cache") }?.forEach { it.deleteRecursively() }
+            otherCache().forEach { it.deleteRecursively() }
             videoCache.keys.toList().forEach(videoCache::removeResource)
         }
         SingletonImageLoader.get(this).let {
@@ -331,7 +338,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
     override fun newImageLoader(context: Context) = ImageLoader.Builder(context)
         .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.15).build() }
         .crossfade(120)
-        .diskCache { DiskCache.Builder().directory(cacheDir.resolve("image_cache").toOkioPath()).maxSizeBytes(96L shl 20).build() }
+        .diskCache { DiskCache.Builder().directory(cacheDir.resolve(IMAGE_CACHE).toOkioPath()).maxSizeBytes(96L shl 20).build() }
         .components {
             add(StableImageKey)
             add(OkHttpNetworkFetcherFactory(callFactory = { mediaClient }))

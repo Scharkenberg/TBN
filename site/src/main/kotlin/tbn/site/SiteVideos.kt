@@ -37,6 +37,8 @@ class SiteVideos(private val s: Session, private val socket: Socket) : Videos {
                     thumb = thumb,
                     userName = e.select(".uc_user .pseudo").label(),
                     userAge = e.select(".uc_user .age").text(),
+                    rating = stars(e),
+                    stats = e.select(".uv_details").text(),
                 )
             }
 

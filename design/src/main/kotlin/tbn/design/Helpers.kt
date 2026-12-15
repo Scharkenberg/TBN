@@ -50,6 +50,8 @@ class Pager<T>(
     val items = MutableStateFlow<List<T>?>(null)
     val loading = MutableStateFlow(false)
     val error = MutableStateFlow<String?>(null)
+    /** Counts finished fresh loads: a list that replaces the shown one starts at its top. */
+    val resets = MutableStateFlow(0)
     private var uids = emptyList<String>()
     private var next = 0
     private var job: Job? = null
@@ -89,6 +91,7 @@ class Pager<T>(
                 // A page the caller's filter empties ends the list: the rest of the uids would be filtered away too.
                 next = if (slice.isNotEmpty() && page.isEmpty()) uids.size else next + slice.size
                 items.update { old -> ((if (reset) emptyList() else old.orEmpty()) + page).distinctBy(key) }
+                if (reset) resets.value++
             }
         } finally {
             loading.value = false
@@ -160,6 +163,22 @@ fun OnDiscreetChange(action: suspend () -> Unit) {
     LaunchedEffect(on) {
         if (on != seen) {
             seen = on
+            current()
+        }
+    }
+}
+/**
+ * A fresh list replacing the shown one (the cached members at start, a pull to refresh) starts at its top; a keyed list
+ * would otherwise stay on the item it showed, a few rows down the new list. Coming back to the screen does not scroll.
+ */
+@Composable
+fun ScrollTopOnReset(pager: Pager<*>, scroll: suspend () -> Unit) {
+    val resets by pager.resets.collectAsState()
+    val current by rememberUpdatedState(scroll)
+    var seen by remember { mutableIntStateOf(resets) }
+    LaunchedEffect(resets) {
+        if (resets != seen) {
+            seen = resets
             current()
         }
     }

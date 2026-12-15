@@ -131,8 +131,6 @@ fun SettingsScreen(
             }
             SectionHeader("People")
             Group {
-                ListRow("Visits", { onList(ListKind.Visits) }, end = RowEnd.Push)
-                Divider()
                 ListRow("Favorites", onFavorites, end = RowEnd.Push)
                 Divider()
                 ListRow("Blocklist", { onList(ListKind.Blocked) }, end = RowEnd.Push)

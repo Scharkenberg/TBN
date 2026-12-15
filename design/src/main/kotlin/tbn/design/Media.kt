@@ -60,7 +60,7 @@ import tbn.core.friendly
  * Built after the first frame (not inside a push transition) and null until then; buffers 15 s ahead at most.
  */
 @Composable
-fun rememberPlayer(key: Any, factory: MediaSource.Factory, video: Boolean = true, muted: Boolean = false, item: () -> MediaItem): ExoPlayer? {
+fun rememberPlayer(key: Any, factory: MediaSource.Factory, video: Boolean = true, muted: Boolean = false, autoplay: Boolean = true, item: () -> MediaItem): ExoPlayer? {
     val context = LocalContext.current
     var built by remember(key) { mutableStateOf<ExoPlayer?>(null) }
     LaunchedEffect(key) {
@@ -73,7 +73,7 @@ fun rememberPlayer(key: Any, factory: MediaSource.Factory, video: Boolean = true
             .build().apply {
                 setMediaItem(item())
                 if (muted) volume = 0f
-                playWhenReady = true
+                playWhenReady = autoplay
                 prepare()
             }
     }
