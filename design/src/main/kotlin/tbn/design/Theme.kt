@@ -149,6 +149,9 @@ fun launchTheme(prefs: UiPrefs, context: Context): ThemeChoice {
 
 fun windowBackground(prefs: UiPrefs, context: Context): Int = palette(launchTheme(prefs, context)).background.toArgb()
 
+/** The launch theme's accent, for views outside Compose (notifications). */
+fun launchAccent(prefs: UiPrefs, context: Context): Int = palette(launchTheme(prefs, context)).accent.toArgb()
+
 private fun ColorScheme.mapped(p: Palette) = copy(
     primary = p.accent, onPrimary = p.onAccent, secondary = p.accent, onSecondary = p.onAccent,
     primaryContainer = p.accentSoft, onPrimaryContainer = p.text,

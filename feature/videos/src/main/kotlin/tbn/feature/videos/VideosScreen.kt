@@ -49,6 +49,9 @@ import tbn.core.stored
 import tbn.core.videoFilterOf
 import tbn.design.*
 
+/** The Videos filter's own-videos choice; notifications open it. */
+const val MY_VIDEOS = "my_videos"
+
 /** [stored] keeps the order, visited and age choices (not the keyword) over restarts. */
 class VideosViewModel(private val videos: Videos, private val stored: UiPrefs.Text) : ViewModel() {
     val filter = MutableStateFlow(videoFilterOf(stored.value))
@@ -106,12 +109,22 @@ class VideosViewModel(private val videos: Videos, private val stored: UiPrefs.Te
 }
 
 @Composable
-fun VideosScreen(videos: Videos, mediaSources: (Boolean) -> MediaSource.Factory, onOpenProfile: (String) -> Unit) {
+/** [showMine] changes when a notification asks for the own videos. */
+fun VideosScreen(videos: Videos, mediaSources: (Boolean) -> MediaSource.Factory, onOpenProfile: (String) -> Unit, showMine: Int) {
     val stored = LocalUiPrefs.current.videoFilter
     val vm = viewModel { VideosViewModel(videos, stored) }
     val items by vm.pager.items.collectAsStateWithLifecycle()
     val error by vm.pager.error.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
+    var seenMine by rememberSaveable { mutableIntStateOf(showMine) }
+    LaunchedEffect(showMine) {
+        if (showMine != seenMine) {
+            seenMine = showMine
+            vm.search(filter.copy(visited = MY_VIDEOS))
+        }
+    }
+    // Comments on the own videos: the Mine list or a video's comments shows them.
+    if (filter.visited == MY_VIDEOS) ClearNotification(NotificationTag.VIDEO_COMMENTS)
     val playing by vm.playing.collectAsStateWithLifecycle()
     val grid = rememberLazyGridState()
     OnNearEnd(grid, 9, vm.pager::more)
@@ -169,7 +182,7 @@ private fun VideoTile(v: Video, onClick: () -> Unit) {
 }
 
 private val orders = listOf("dates" to "Newest", "notes" to "Top rated", "distance" to "Nearby")
-private val visits = listOf("all" to "All", "not_visited" to "Unseen", "visited" to "Seen", "my_videos" to "Mine")
+private val visits = listOf("all" to "All", "not_visited" to "Unseen", "visited" to "Seen", MY_VIDEOS to "Mine")
 
 @Composable
 private fun FilterBar(filter: VideoFilter, onSearch: (VideoFilter) -> Unit) {
@@ -193,6 +206,7 @@ private fun PlayerScreen(vm: VideosViewModel, v: Video, sources: MediaSource.Fac
     val source by vm.source.collectAsStateWithLifecycle()
     val playerError by vm.playerError.collectAsStateWithLifecycle()
     val details by vm.details.collectAsStateWithLifecycle()
+    if (details != null) ClearNotification(NotificationTag.VIDEO_COMMENTS)
     val notice by vm.notice.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     var reporting by remember { mutableStateOf(false) }

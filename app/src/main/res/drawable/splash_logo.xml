@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The system splash icon (Android 12+), drawn whole here: the red disc is part of the drawable, not an icon background the
+     system clips, because some vendors (HyperOS among them) draw that background unclipped, as a square. As in Purple Disc,
+     the disc (108 of 180 units) stays inside the safe circle of a splash icon without background; the launcher icon's balloons
+     are scaled 1.5x so its 72-unit visible circle fills the disc. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="288dp" android:height="288dp" android:viewportWidth="180" android:viewportHeight="180">
+    <path android:fillColor="#B70300" android:pathData="M36,90a54,54 0,1 0,108 0a54,54 0,1 0,-108 0" />
+    <group android:translateX="9" android:translateY="9" android:scaleX="1.5" android:scaleY="1.5">
+        <path android:fillColor="#FFFFFF" android:pathData="M45,31 C52.18,31 58,38.16 58,47 C58,55.8 49.55,61.72 46.2,63 L47.5,66 L42.5,66 L43.8,63 C40.45,61.72 32,55.8 32,47 C32,38.16 37.82,31 45,31 Z" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:pathData="M45,66 q-3,7 1,14" />
+        <path android:strokeColor="#B70300" android:strokeWidth="4.5" android:strokeLineJoin="round" android:pathData="M64,37 C70.63,37 76,43.72 76,52 C76,60.25 68.2,65.8 65.2,67 L66.5,70 L61.5,70 L62.8,67 C59.8,65.8 52,60.25 52,52 C52,43.72 57.37,37 64,37 Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M64,37 C70.63,37 76,43.72 76,52 C76,60.25 68.2,65.8 65.2,67 L66.5,70 L61.5,70 L62.8,67 C59.8,65.8 52,60.25 52,52 C52,43.72 57.37,37 64,37 Z" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:pathData="M64,70 q3,6 -1,12" />
+    </group>
+</vector>

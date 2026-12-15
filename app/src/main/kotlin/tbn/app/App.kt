@@ -1,21 +1,18 @@
 package tbn.app
 
 import android.app.Application
-import android.content.Context
 import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
 import android.media.MediaScannerConnection
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
-import android.webkit.MimeTypeMap
-import okhttp3.Request
-import tbn.design.MediaKind
-import tbn.design.UiPrefs
-import tbn.feature.account.LOCATION_PREFS
-import android.net.ConnectivityManager
-import android.net.Network
 import android.util.Log
+import android.webkit.MimeTypeMap
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.pm.ShortcutManagerCompat
@@ -26,36 +23,42 @@ import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.work.WorkManager
-import coil3.ImageLoader
-import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
+import coil3.ImageLoader
 import coil3.intercept.Interceptor
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
-import coil3.request.ImageResult
 import coil3.request.crossfade
+import coil3.request.ImageResult
+import coil3.SingletonImageLoader
 import java.io.File
+import java.io.InputStream
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.withContext
+import okhttp3.Request
 import okio.Path.Companion.toOkioPath
 import org.maplibre.android.MapLibre
 import org.maplibre.android.module.http.HttpRequestUtil
 import org.maplibre.android.offline.OfflineManager
 import tbn.core.Storage
 import tbn.core.StorageItem
+import tbn.design.MediaKind
+import tbn.design.UiPrefs
+import tbn.feature.account.LOCATION_PREFS
 import tbn.feature.chat.ChatDb
 import tbn.site.Site
 
@@ -104,10 +107,11 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
     private val videoCache by lazy { SimpleCache(File(cacheDir, "video"), LeastRecentlyUsedCacheEvictor(128L shl 20), StandaloneDatabaseProvider(this)) }
 
     private val mediaSourceFactory by lazy {
-        DefaultMediaSourceFactory(CacheDataSource.Factory().setCache(videoCache).setUpstreamDataSourceFactory(OkHttpDataSource.Factory(mediaClient)))
+        DefaultMediaSourceFactory(CacheDataSource.Factory().setCache(videoCache).setUpstreamDataSourceFactory(DefaultDataSource.Factory(this, OkHttpDataSource.Factory(mediaClient))))
     }
 
-    private val uncached by lazy { DefaultMediaSourceFactory(OkHttpDataSource.Factory(mediaClient)) }
+    // Default data sources: http through the media client, file:// (view-once media fetched once) from disk.
+    private val uncached by lazy { DefaultMediaSourceFactory(DefaultDataSource.Factory(this, OkHttpDataSource.Factory(mediaClient))) }
 
     /** cached = false keeps view-once media off disk. */
     fun mediaSources(cached: Boolean) = if (cached) mediaSourceFactory else uncached
@@ -153,12 +157,13 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
             override fun onStart(owner: LifecycleOwner) {
                 foreground.value = true
                 WorkManager.getInstance(this@App).cancelUniqueWork(BURST)
+                markOpened(this@App)
             }
 
             override fun onStop(owner: LifecycleOwner) {
                 foreground.value = false
                 // Only a visit that touched the chats changes what counts as new; other visits leave it to the periodic check.
-                if (!chatsSeen) return
+                if (!chatsSeen || !NotificationManagerCompat.from(this@App).areNotificationsEnabled()) return
                 chatsSeen = false
                 // Rewrite the unread baseline, so what was read here is not counted as new later.
                 scope.launch {
@@ -228,52 +233,73 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
         if (on) ContextCompat.startForegroundService(this, intent) else stopService(intent)
     }
 
-    /** Into Pictures, Movies or Music, folder TB, through the media client (site cookies and user agent). */
-    suspend fun saveMedia(url: String, kind: MediaKind): Unit = withContext(Dispatchers.IO) {
+    /**
+     * View-once media into a private file, fetched once: the viewer shows it from there and Save copies it, so the site is
+     * not asked again. The thread deletes it when the viewer closes; sign-out clears the folder.
+     */
+    suspend fun fetchOnce(url: String): String = withContext(Dispatchers.IO) {
         mediaClient.newCall(Request.Builder().url(url).build()).execute().use { r ->
             if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
             val body = r.body!!
-            val fallback = when (kind) {
-                MediaKind.Image -> "image/jpeg"
-                MediaKind.Video -> "video/mp4"
-                MediaKind.Audio -> "audio/mpeg"
-            }
-            val mime = body.contentType()?.let { "${it.type}/${it.subtype}" }?.takeIf { it.startsWith(fallback.substringBefore('/')) } ?: fallback
-            val name = "TB_${System.currentTimeMillis()}.${MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: fallback.substringAfter('/')}"
-            val dir = when (kind) {
-                MediaKind.Image -> Environment.DIRECTORY_PICTURES
-                MediaKind.Video -> Environment.DIRECTORY_MOVIES
-                MediaKind.Audio -> Environment.DIRECTORY_MUSIC
-            }
-            if (Build.VERSION.SDK_INT >= 29) {
-                val collection = when (kind) {
-                    MediaKind.Image -> MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-                    MediaKind.Video -> MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-                    MediaKind.Audio -> MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-                }
-                val values = ContentValues().apply {
-                    put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-                    put(MediaStore.MediaColumns.MIME_TYPE, mime)
-                    put(MediaStore.MediaColumns.RELATIVE_PATH, "$dir/TB")
-                    put(MediaStore.MediaColumns.IS_PENDING, 1)
-                }
-                val uri = contentResolver.insert(collection, values)!!
-                try {
-                    contentResolver.openOutputStream(uri)!!.use { body.byteStream().copyTo(it) }
-                } catch (e: IOException) {
-                    contentResolver.delete(uri, null, null)
-                    throw e
-                }
-                contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
-            } else {
-                @Suppress("DEPRECATION")
-                val file = File(File(Environment.getExternalStoragePublicDirectory(dir), "TB").apply { mkdirs() }, name)
-                file.outputStream().use { body.byteStream().copyTo(it) }
-                MediaScannerConnection.scanFile(this@App, arrayOf(file.path), arrayOf(mime), null)
-            }
+            val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(body.contentType()?.let { "${it.type}/${it.subtype}" }) ?: "bin"
+            val file = File(File(cacheDir, "once").apply { mkdirs() }, "${System.currentTimeMillis()}.$ext")
+            file.outputStream().use { body.byteStream().copyTo(it) }
+            Uri.fromFile(file).toString()
         }
     }
 
+    /** Into Pictures, Movies or Music, folder TB: an http URL through the media client (site cookies and user agent), or a file. */
+    suspend fun saveMedia(url: String, kind: MediaKind): Unit = withContext(Dispatchers.IO) {
+        if (url.startsWith("file:")) {
+            val file = File(Uri.parse(url).path!!)
+            file.inputStream().use { write(it, MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension), kind) }
+        } else mediaClient.newCall(Request.Builder().url(url).build()).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+            val body = r.body!!
+            write(body.byteStream(), body.contentType()?.let { "${it.type}/${it.subtype}" }, kind)
+        }
+    }
+
+    private fun write(input: InputStream, type: String?, kind: MediaKind) {
+        val fallback = when (kind) {
+            MediaKind.Image -> "image/jpeg"
+            MediaKind.Video -> "video/mp4"
+            MediaKind.Audio -> "audio/mpeg"
+        }
+        val mime = type?.takeIf { it.startsWith(fallback.substringBefore('/')) } ?: fallback
+        val name = "TB_${System.currentTimeMillis()}.${MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: fallback.substringAfter('/')}"
+        val dir = when (kind) {
+            MediaKind.Image -> Environment.DIRECTORY_PICTURES
+            MediaKind.Video -> Environment.DIRECTORY_MOVIES
+            MediaKind.Audio -> Environment.DIRECTORY_MUSIC
+        }
+        if (Build.VERSION.SDK_INT >= 29) {
+            val collection = when (kind) {
+                MediaKind.Image -> MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                MediaKind.Video -> MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                MediaKind.Audio -> MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            }
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "$dir/TB")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = contentResolver.insert(collection, values)!!
+            try {
+                contentResolver.openOutputStream(uri)!!.use { input.copyTo(it) }
+            } catch (e: IOException) {
+                contentResolver.delete(uri, null, null)
+                throw e
+            }
+            contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+        } else {
+            @Suppress("DEPRECATION")
+            val file = File(File(Environment.getExternalStoragePublicDirectory(dir), "TB").apply { mkdirs() }, name)
+            file.outputStream().use { input.copyTo(it) }
+            MediaScannerConnection.scanFile(this, arrayOf(file.path), arrayOf(mime), null)
+        }
+    }
     /** Signed out or expired: nothing of the previous account stays. */
     suspend fun wipe() {
         setLive(false)
@@ -293,6 +319,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
         NotificationManagerCompat.from(this).cancelAll()
         ShortcutManagerCompat.removeAllDynamicShortcuts(this)
         WorkManager.getInstance(this).cancelUniqueWork(BURST)
+        scheduleSync(this)
     }
 
     override fun newImageLoader(context: Context) = ImageLoader.Builder(context)

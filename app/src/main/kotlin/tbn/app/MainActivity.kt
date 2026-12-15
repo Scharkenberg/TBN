@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.io.IOException
 import kotlinx.coroutines.FlowPreview
@@ -63,6 +64,8 @@ import tbn.feature.profile.ProfileScreen
 import tbn.feature.videos.VideosScreen
 
 const val CHAT_WITH = "chat_with"
+/** A count notification's place: a [NotificationTag] value. */
+const val OPEN = "open"
 
 private enum class Tab(val label: String, val icon: ImageVector) {
     Members("Members", Icons.Rounded.People),
@@ -82,9 +85,11 @@ private sealed interface Start {
 class MainActivity : ComponentActivity() {
     private val pendingChat = mutableStateOf<String?>(null)
     private val pendingShare = mutableStateOf<String?>(null)
+    private val pendingOpen = mutableStateOf<String?>(null)
 
     private fun consume(intent: Intent) {
         intent.getStringExtra(CHAT_WITH)?.let { pendingChat.value = it }
+        intent.getStringExtra(OPEN)?.let { pendingOpen.value = it }
         if (intent.action == Intent.ACTION_SEND) pendingShare.value = intent.getStringExtra(Intent.EXTRA_TEXT)
     }
 
@@ -112,7 +117,12 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // A restored or recents-launched activity must not replay its launch intent.
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) consume(intent)
-        setContent { TbnTheme(app.uiPrefs) { CompositionLocalProvider(LocalSaveMedia provides app::saveMedia) { Root(app, pendingChat, pendingShare) } } }
+        val clear: (String) -> Unit = { tag -> NotificationManagerCompat.from(this).cancel(tag, 0) }
+        setContent {
+            TbnTheme(app.uiPrefs) {
+                CompositionLocalProvider(LocalSaveMedia provides app::saveMedia, LocalFetchOnce provides app::fetchOnce, LocalClearNotification provides clear) { Root(app, pendingChat, pendingShare, pendingOpen) }
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -122,7 +132,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Root(app: App, pendingChat: MutableState<String?>, pendingShare: MutableState<String?>) {
+private fun Root(app: App, pendingChat: MutableState<String?>, pendingShare: MutableState<String?>, pendingOpen: MutableState<String?>) {
     var start by remember { mutableStateOf<Start>(Start.Loading) }
     var attempt by remember { mutableIntStateOf(0) }
     val expired by app.site.session.expired.collectAsState()
@@ -159,16 +169,19 @@ private fun Root(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     CompositionLocalProvider(LocalOnline provides online) {
         when (val s = start) {
             Start.Loading -> Box(Modifier.fillMaxSize().background(p.background), contentAlignment = Alignment.Center) { Progress() }
-            Start.Login -> LoginScreen(app.site) { start = Start.Ready }
+            Start.Login -> LoginScreen(app.site) {
+                start = Start.Ready
+                scheduleSync(app)
+            }
             is Start.Failed -> Box(Modifier.fillMaxSize().background(p.background), contentAlignment = Alignment.Center) { ErrorState(s.message, { attempt++ }) }
-            Start.Ready -> Main(app, pendingChat, pendingShare, ::signedOut)
+            Start.Ready -> Main(app, pendingChat, pendingShare, pendingOpen, ::signedOut)
         }
     }
 }
 
 @OptIn(FlowPreview::class)
 @Composable
-private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: MutableState<String?>, onSignOut: () -> Unit) {
+private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: MutableState<String?>, pendingOpen: MutableState<String?>, onSignOut: () -> Unit) {
     val site = app.site
     val context = LocalContext.current
     var tab by rememberSaveable { mutableStateOf(Tab.Members) }
@@ -177,6 +190,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     var chatWith by remember { mutableStateOf<OpenChat?>(null) }
     var peopleList by rememberSaveable { mutableStateOf<ListKind?>(null) }
     var showFavorites by remember { mutableIntStateOf(0) }
+    var showMine by remember { mutableIntStateOf(0) }
     val tabState = rememberSaveableStateHolder()
     var mapVisited by rememberSaveable { mutableStateOf(false) }
     var mapFocus by remember { mutableStateOf<MapFocus?>(null) }
@@ -206,13 +220,33 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     fun askNotificationsOnce(force: Boolean = false) {
         if (Build.VERSION.SDK_INT < 33 || (!force && app.uiPrefs.askedNotifications.on)) return
         app.uiPrefs.askedNotifications.set(true)
-        notifications {}
+        notifications { scheduleSync(app) }
     }
     LaunchedEffect(Unit) {
         askNotificationsOnce()
         if (app.live.value) app.setLive(true)
     }
     LaunchedEffect(pendingShare.value) { if (pendingShare.value != null) tab = Tab.Chats }
+    // A count notification opens the place it is about.
+    LaunchedEffect(pendingOpen.value) {
+        when (pendingOpen.value ?: return@LaunchedEffect) {
+            NotificationTag.VISITS -> {
+                profile = null
+                peopleList = ListKind.Visits
+            }
+            NotificationTag.COMMENTS -> {
+                peopleList = null
+                profile = site.session.myUid
+            }
+            NotificationTag.VIDEO_COMMENTS -> {
+                profile = null
+                peopleList = null
+                showMine++
+                select(Tab.Videos)
+            }
+        }
+        pendingOpen.value = null
+    }
     LaunchedEffect(pendingChat.value) {
         pendingChat.value?.let {
             openChat(it)
@@ -274,7 +308,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                                     tab = Tab.Members
                                 },
                             )
-                            Tab.Videos -> VideosScreen(site.videos, app::mediaSources, openProfile)
+                            Tab.Videos -> VideosScreen(site.videos, app::mediaSources, openProfile, showMine)
                             Tab.Map -> {}
                         }
                     }
@@ -329,10 +363,10 @@ private fun NavBar(selected: Tab, unread: Int, onSelect: (Tab) -> Unit) {
                     Box(Modifier.background(pill, CircleShape).padding(horizontal = Space.row, vertical = 3.dp)) { Icon(t.icon, null, Modifier.size(IconSize.lg), tint = tint) }
                     if (t == Tab.Chats) androidx.compose.animation.AnimatedVisibility(unread > 0, Modifier.align(Alignment.TopEnd), enter = scaleIn(motion()) + fadeIn(motion()), exit = scaleOut(motion()) + fadeOut(motion())) {
                         AnimatedContent(
-                            if (unread > 99) "99+" else "$unread", label = "badge",
+                            countLabel(unread.toLong()), label = "badge",
                             transitionSpec = { (slideInVertically(motion()) { it / 2 } + fadeIn(motion())) togetherWith fadeOut(motion(120)) },
                         ) { n ->
-                            Text(n, Modifier.background(p.accent, CircleShape).padding(horizontal = Space.xs), color = p.onAccent, style = MaterialTheme.typography.labelSmall)
+                            Text(n, Modifier.background(p.accent, CircleShape).padding(horizontal = Space.xs), color = p.onAccent, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
                         }
                     }
                 }

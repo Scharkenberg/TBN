@@ -2,6 +2,8 @@ package tbn.site
 
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import org.jsoup.Jsoup
@@ -36,9 +38,10 @@ class SiteMembers(private val s: Session, private val cache: File) : Members {
     private suspend fun query(filter: MemberFilter): SearchResult = when (filter.mode) {
         MemberMode.Favorites -> SearchResult(s.listIds("favoris", if (filter.favoritesOf) "from" else "to", filter.keyword))
         // The site has no such list: its Online list (all online now), then Suggested's members active earlier today.
-        MemberMode.Active -> {
-            val now = siteSearch(filter.copy(mode = MemberMode.Online))
+        MemberMode.Active -> coroutineScope {
+            val online = async { siteSearch(filter.copy(mode = MemberMode.Online)) }
             val suggested = siteSearch(filter.copy(mode = MemberMode.Suggested))
+            val now = online.await()
             val seen = now.uids.toSet()
             SearchResult(now.uids + suggested.uids.filter { it !in seen }, suggested.has_boosted, suggested.lat, suggested.lng)
         }

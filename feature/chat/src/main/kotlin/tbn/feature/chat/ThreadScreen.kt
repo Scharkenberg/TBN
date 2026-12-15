@@ -107,6 +107,7 @@ fun ThreadScreen(
     onBack: () -> Unit,
 ) {
     val vm = viewModel { ThreadViewModel(chat, albums, profiles, dao, uid) }
+    ClearNotification(uid)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(vm) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.live() } }
     val error by vm.error.collectAsStateWithLifecycle()
@@ -117,12 +118,17 @@ fun ThreadScreen(
     var showMedia by remember { mutableStateOf(false) }
     var opening by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val fetchOnce = LocalFetchOnce.current
     fun open(m: MessageEntity) {
         if (opening || m.deleted || m.mediaRef.isEmpty() || (m.expiring && m.viewed && m.senderUid != vm.myUid)) return
         opening = true
         scope.launch {
             try {
-                attempt({ vm.error.value = it }) { viewing = Viewing(MediaPage(vm.mediaUrl(m), m.video), m.expiring, m) }
+                attempt({ vm.error.value = it }) {
+                    // View-once media is fetched once into a private file: shown and saved from there, deleted on close.
+                    val url = vm.mediaUrl(m)
+                    viewing = Viewing(MediaPage(if (m.expiring) fetchOnce(url) else url, m.video), m.expiring, m)
+                }
             } finally {
                 opening = false
             }
@@ -140,7 +146,12 @@ fun ThreadScreen(
         showMedia = false
         open(it)
     }
-    viewing?.let { v -> MediaViewer(listOf(v.page), 0, mediaSources, { viewing = null }, cache = !v.once, onShown = { vm.shown(v.m) }) }
+    viewing?.let { v ->
+        MediaViewer(listOf(v.page), 0, mediaSources, {
+            if (v.once) File(Uri.parse(v.page.url).path!!).delete()
+            viewing = null
+        }, cache = !v.once, onShown = { vm.shown(v.m) })
+    }
 }
 
 @Composable

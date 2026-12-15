@@ -56,18 +56,23 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import tbn.core.Event
-import tbn.core.SessionExpired
-import tbn.core.SiteError
+import tbn.design.NotificationTag
 import tbn.design.hhmm
+import tbn.design.launchAccent
 import tbn.feature.chat.ChatDb
 import tbn.feature.chat.ConversationEntity
 import tbn.feature.chat.toEntity
 
 private const val MESSAGES = "messages_private"
-private const val OLD_MESSAGES = "messages"
-private const val ACTIVITY = "activity"
+private const val FLASHES = "flashes"
+private const val CH_VISITS = "visits"
+private const val CH_COMMENTS = "comments"
 private const val SERVICE = "live"
+/** Channels of earlier versions, deleted where the current ones are created. */
+private val RETIRED_CHANNELS = listOf("messages", "activity")
 private const val KEY_REPLY = "reply"
+private const val READ = "read"
+private const val LIVE_OFF = "live_off"
 const val BURST = "burst"
 const val SYNC_PREFS = "sync"
 private const val PERIODIC = "periodic"
@@ -76,28 +81,67 @@ private const val PRUNE_AFTER_MS = 30L * 86_400_000
 private val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).setRequiresBatteryNotLow(true).build()
 private val checking = Mutex()
 
+/** Which periodic check is scheduled, and when the app was last in the foreground. */
+private const val WORK_PREFS = "work"
+private const val SCHEDULED = "scheduled"
+private const val LAST_OPEN = "last_open"
+private const val SYNC_FAST = "sync15"
+private const val SYNC_IDLE = "sync60"
+private const val RETIRED_SYNC = "sync"
+private const val IDLE_AFTER_MS = 86_400_000L
+
 fun createChannels(context: Context) {
     if (Build.VERSION.SDK_INT < 26) return
     val manager = context.getSystemService(NotificationManager::class.java)
-    manager.deleteNotificationChannel(OLD_MESSAGES)
+    RETIRED_CHANNELS.forEach(manager::deleteNotificationChannel)
     manager.createNotificationChannels(
         listOf(
             NotificationChannel(MESSAGES, "Messages", NotificationManager.IMPORTANCE_HIGH).apply { lockscreenVisibility = Notification.VISIBILITY_PRIVATE },
-            NotificationChannel(ACTIVITY, "Visits and comments", NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel(FLASHES, "Flashes", NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel(CH_VISITS, "Visits", NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(CH_COMMENTS, "Testimonials and comments", NotificationManager.IMPORTANCE_DEFAULT),
             NotificationChannel(SERVICE, "Live messages", NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) },
         )
     )
 }
 
-fun scheduleSync(context: Context) {
-    WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-        "sync", ExistingPeriodicWorkPolicy.UPDATE,
-        PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES).setConstraints(network).setInputData(workDataOf(PERIODIC to true)).build(),
+/** The app came to the foreground: the periodic check returns to every 15 min. */
+fun markOpened(app: App) {
+    app.getSharedPreferences(WORK_PREFS, Context.MODE_PRIVATE).edit().putLong(LAST_OPEN, System.currentTimeMillis()).apply()
+    scheduleSync(app)
+}
+
+/**
+ * The periodic check: every 15 min (5 min flex, so the system can batch it), hourly once the app has not been opened for a day,
+ * none while signed out or with notifications off. WorkManager is touched only when that choice changes.
+ */
+fun scheduleSync(app: App) {
+    val prefs = app.getSharedPreferences(WORK_PREFS, Context.MODE_PRIVATE)
+    val now = System.currentTimeMillis()
+    val wanted = when {
+        app.site.session.myUid.isEmpty() && !app.site.cachedUid() -> ""
+        !NotificationManagerCompat.from(app).areNotificationsEnabled() -> ""
+        now - prefs.getLong(LAST_OPEN, now) > IDLE_AFTER_MS -> SYNC_IDLE
+        else -> SYNC_FAST
+    }
+    val current = prefs.getString(SCHEDULED, null)
+    if (wanted == current) return
+    val work = WorkManager.getInstance(app)
+    if (current == null) work.cancelUniqueWork(RETIRED_SYNC)
+    listOf(SYNC_FAST, SYNC_IDLE).filter { it != wanted }.forEach(work::cancelUniqueWork)
+    // Off: when notifications come back, the first check sets a fresh baseline instead of announcing old unread.
+    if (wanted.isEmpty()) app.getSharedPreferences(SYNC_PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+    else work.enqueueUniquePeriodicWork(
+        wanted, ExistingPeriodicWorkPolicy.KEEP,
+        PeriodicWorkRequestBuilder<SyncWorker>(if (wanted == SYNC_FAST) 15L else 60L, TimeUnit.MINUTES, 5, TimeUnit.MINUTES)
+            .setConstraints(network).setInputData(workDataOf(PERIODIC to true)).build(),
     )
+    prefs.edit().putString(SCHEDULED, wanted).apply()
 }
 
 /** Three checks after leaving the app: +2, +6, +14 min; restart = false keeps a running chain. */
 fun scheduleBurst(context: Context, restart: Boolean = true) {
+    if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
     val step = { minutes: Long -> OneTimeWorkRequestBuilder<SyncWorker>().setInitialDelay(minutes, TimeUnit.MINUTES).setConstraints(network).build() }
     WorkManager.getInstance(context).beginUniqueWork(BURST, if (restart) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP, step(2)).then(step(4)).then(step(8)).enqueue()
 }
@@ -105,16 +149,20 @@ fun scheduleBurst(context: Context, restart: Boolean = true) {
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val app = applicationContext as App
-        if (inputData.getBoolean(PERIODIC, false)) ChatDb.get(app).dao().pruneMessages(System.currentTimeMillis() - PRUNE_AFTER_MS)
-        if (app.foreground.value || (app.serviceRunning && app.site.socket.connected.value)) return Result.success()
-        if (app.site.session.myUid.isEmpty() && !app.site.cachedUid()) return Result.success()
-        try {
-            checkAndNotify(app, notify = true)
-        } catch (e: SessionExpired) {
-            return Result.success()
-        } catch (e: IOException) {
-            return Result.success()
+        val periodic = inputData.getBoolean(PERIODIC, false)
+        if (periodic) ChatDb.get(app).dao().pruneMessages(System.currentTimeMillis() - PRUNE_AFTER_MS)
+        val runs = NotificationManagerCompat.from(app).areNotificationsEnabled() && !app.foreground.value &&
+            !(app.serviceRunning && app.site.socket.connected.value) && (app.site.session.myUid.isNotEmpty() || app.site.cachedUid())
+        if (runs) {
+            try {
+                checkAndNotify(app, notify = true)
+            } catch (e: IOException) {
+            } catch (e: IllegalStateException) {
+                // SiteError or SessionExpired: the next run tries again.
+            }
         }
+        // Last, as it may replace this very work: hourly after a day away, none with notifications off.
+        if (periodic) scheduleSync(app)
         return Result.success()
     }
 }
@@ -133,15 +181,16 @@ suspend fun checkAndNotify(app: App, notify: Boolean) = checking.withLock {
         cards.forEach { showMessage(app, it.toEntity(), fresh.getValue(it.uid)) }
     }
     if (show && !first) {
-        if (unread.visits > prefs.getInt("visits", 0)) showCount(app, "visits", count(unread.visits, "visit", "visits"))
-        if (unread.comments > prefs.getInt("comments", 0)) showCount(app, "comments", count(unread.comments, "testimonial", "testimonials"))
-        if (unread.videoComments > prefs.getInt("vcomments", 0)) showCount(app, "vcomments", count(unread.videoComments, "video comment", "video comments"))
+        if (unread.visits > prefs.getInt("visits", 0)) showCount(app, NotificationTag.VISITS, unread.visits, count(unread.visits, "visit", "visits"))
+        if (unread.comments > prefs.getInt("comments", 0)) showCount(app, NotificationTag.COMMENTS, unread.comments, count(unread.comments, "testimonial", "testimonials"))
+        if (unread.videoComments > prefs.getInt("vcomments", 0)) {
+            showCount(app, NotificationTag.VIDEO_COMMENTS, unread.videoComments, count(unread.videoComments, "video comment", "video comments"))
+        }
     }
     prefs.edit().clear().putBoolean("init", true).putInt("visits", unread.visits).putInt("comments", unread.comments).putInt("vcomments", unread.videoComments)
         .apply { unread.byConversation.forEach { (uid, n) -> putInt(uid, n) } }.apply()
     if (show && fresh.isNotEmpty() && !app.serviceRunning) scheduleBurst(app, restart = false)
 }
-
 private fun count(n: Int, one: String, many: String) = if (n == 1) "1 new $one" else "$n new $many"
 
 private suspend fun avatar(context: Context, url: String): IconCompat? {
@@ -154,6 +203,24 @@ private suspend fun avatar(context: Context, url: String): IconCompat? {
 
 private fun openChat(context: Context, userUid: String) =
     Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW).putExtra(CHAT_WITH, userUid).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+
+/**
+ * What every notification shares: icon, the app's accent, the time as a 24-hour line, auto-cancel, and a lock-screen version
+ * that only says what [kind] it is. [time] null leaves the time line out.
+ */
+private fun base(context: Context, channel: String, kind: String, time: Long?): NotificationCompat.Builder {
+    val app = context.applicationContext as App
+    val accent = launchAccent(app.uiPrefs, app)
+    return NotificationCompat.Builder(context, channel)
+        .setSmallIcon(R.drawable.ic_notification)
+        .setColor(accent)
+        // System time would follow the 12/24 h setting.
+        .setShowWhen(false)
+        .apply { if (time != null) setSubText(hhmm(time)) }
+        .setAutoCancel(true)
+        .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+        .setPublicVersion(NotificationCompat.Builder(context, channel).setSmallIcon(R.drawable.ic_notification).setColor(accent).setContentTitle(kind).build())
+}
 
 private suspend fun showMessage(context: Context, c: ConversationEntity, count: Int) {
     val id = c.uid.hashCode()
@@ -172,32 +239,29 @@ private suspend fun showMessage(context: Context, c: ConversationEntity, count: 
         Intent(context, ChatActionReceiver::class.java).setAction(action).putExtra("conversation", c.uid).putExtra("user", c.userUid),
         PendingIntent.FLAG_UPDATE_CURRENT or if (mutable) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE,
     )
-    val text = (if (c.flash) "Flash: " else "") + c.preview
+    // The preview alone as the message. The count goes to setNumber and the conversation title; Android 11+ shows the
+    // conversation shortcut's name as the title instead, so there it reaches the badge only.
     val style = NotificationCompat.MessagingStyle(Person.Builder().setName("You").build())
-        .addMessage(if (count > 1) "$text (+${count - 1})" else text, c.lastDate, sender)
+        .setConversationTitle(if (count > 1) "${c.name} ($count new)" else null)
+        .setGroupConversation(false)
+        .addMessage(c.preview, c.lastDate, sender)
     val open = PendingIntent.getActivity(context, id, openChat(context, c.userUid), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-    val n = NotificationCompat.Builder(context, MESSAGES)
-        .setSmallIcon(R.drawable.ic_notification)
+    val n = base(context, if (c.flash) FLASHES else MESSAGES, if (c.flash) "New flash" else "New message", c.lastDate)
         .setStyle(style)
-        // System time would follow the 12/24 h setting.
-        .setShowWhen(false)
-        .setSubText(hhmm(c.lastDate))
+        .setNumber(count)
         .setShortcutId(c.uid)
         .setLocusId(LocusIdCompat(c.uid))
         .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-        .setPriority(NotificationCompat.PRIORITY_HIGH)
-        .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-        .setPublicVersion(NotificationCompat.Builder(context, MESSAGES).setSmallIcon(R.drawable.ic_notification).setContentTitle("New message").build())
-        .setAutoCancel(true)
+        .setPriority(if (c.flash) NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_HIGH)
         .setContentIntent(open)
         .addAction(
-            NotificationCompat.Action.Builder(IconCompat.createWithResource(context, android.R.drawable.ic_menu_send), "Reply", broadcast(KEY_REPLY, true))
+            NotificationCompat.Action.Builder(IconCompat.createWithResource(context, R.drawable.ic_reply), "Reply", broadcast(KEY_REPLY, true))
                 .addRemoteInput(RemoteInput.Builder(KEY_REPLY).setLabel("Reply").build())
                 .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY).setShowsUserInterface(false).setAllowGeneratedReplies(true)
                 .build()
         )
         .addAction(
-            NotificationCompat.Action.Builder(IconCompat.createWithResource(context, android.R.drawable.ic_menu_view), "Mark read", broadcast("read", false))
+            NotificationCompat.Action.Builder(IconCompat.createWithResource(context, R.drawable.ic_mark_read), "Mark read", broadcast(READ, false))
                 .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ).setShowsUserInterface(false)
                 .build()
         )
@@ -205,30 +269,44 @@ private suspend fun showMessage(context: Context, c: ConversationEntity, count: 
     NotificationManagerCompat.from(context).notify(c.uid, 0, n)
 }
 
-/** One per kind, replaced on change. */
-private fun showCount(context: Context, kind: String, title: String) {
+/** One per kind, replaced on change; opens the place it is about. */
+private fun showCount(context: Context, tag: String, n: Int, title: String) {
+    val (channel, kind) = when (tag) {
+        NotificationTag.VISITS -> CH_VISITS to "New visit"
+        NotificationTag.COMMENTS -> CH_COMMENTS to "New testimonial"
+        else -> CH_COMMENTS to "New video comment"
+    }
+    val open = Intent(context, MainActivity::class.java).putExtra(OPEN, tag).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
     NotificationManagerCompat.from(context).notify(
-        kind, 0,
-        NotificationCompat.Builder(context, ACTIVITY)
-            .setSmallIcon(R.drawable.ic_notification)
+        tag, 0,
+        base(context, channel, kind, System.currentTimeMillis())
             .setContentTitle(title)
-            .setShowWhen(false)
-            .setSubText(hhmm(System.currentTimeMillis()))
+            .setNumber(n)
             .setCategory(NotificationCompat.CATEGORY_SOCIAL)
-            .setAutoCancel(true)
-            .setContentIntent(PendingIntent.getActivity(context, kind.hashCode(), Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+            .setContentIntent(PendingIntent.getActivity(context, tag.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             .build(),
     )
+}
+
+/** The shown notification of a conversation, rebuilt with [change] and posted silently; nothing when it is gone. */
+private fun repost(context: Context, conversation: String, change: Notification.Builder.() -> Unit) {
+    val manager = context.getSystemService(NotificationManager::class.java)
+    val shown = manager.activeNotifications.firstOrNull { it.tag == conversation && it.id == 0 } ?: return
+    manager.notify(conversation, 0, Notification.Builder.recoverBuilder(context, shown.notification).setOnlyAlertOnce(true).apply(change).build())
 }
 
 /** Hands the action to a worker: a broadcast has seconds, a send may need longer and must survive failures. */
 class ChatActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val data = workDataOf(
-            "conversation" to intent.getStringExtra("conversation"),
-            "user" to intent.getStringExtra("user"),
-            "text" to RemoteInput.getResultsFromIntent(intent)?.getCharSequence(KEY_REPLY)?.toString(),
-        )
+        if (intent.action == LIVE_OFF) {
+            (context.applicationContext as App).setLive(false)
+            return
+        }
+        val conversation = intent.getStringExtra("conversation")!!
+        val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(KEY_REPLY)?.toString()
+        // The shade shows the reply at once instead of a spinner until the send finishes.
+        if (text != null) repost(context, conversation) { setRemoteInputHistory(arrayOf(text)) }
+        val data = workDataOf("conversation" to conversation, "user" to intent.getStringExtra("user"), "text" to text)
         WorkManager.getInstance(context).enqueue(
             OneTimeWorkRequestBuilder<ReplyWorker>().setInputData(data)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
@@ -244,8 +322,16 @@ class ReplyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
         val user = inputData.getString("user")!!
         val text = inputData.getString("text")
         val site = app.site
+        // A reply that will not be sent: the message stays unread in the shade, with a line saying so.
+        fun notSent(): Result {
+            if (text != null) repost(app, conversation) {
+                setRemoteInputHistory(null)
+                setSubText("Not sent")
+            }
+            return Result.failure()
+        }
         return try {
-            if (site.session.myUid.isEmpty() && !(site.cachedUid() && site.resume(active = false))) return Result.success()
+            if (site.session.myUid.isEmpty() && !(site.cachedUid() && site.resume(active = false))) return notSent()
             val incoming = site.chat.base(conversation).messages.filter { it.senderUid != site.session.myUid }
             if (incoming.isNotEmpty()) site.chat.markRead(user, incoming.maxOf { it.id })
             if (text != null) site.chat.send(conversation, user, text, null)
@@ -253,23 +339,34 @@ class ReplyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
             checkAndNotify(app, notify = false)
             Result.success()
         } catch (e: IOException) {
-            Result.retry()
-        } catch (e: SiteError) {
-            Result.failure()
-        } catch (e: SessionExpired) {
-            Result.failure()
+            if (runAttemptCount < 2) Result.retry() else notSent()
+        } catch (e: IllegalStateException) {
+            // SiteError or SessionExpired.
+            notSent()
         }
     }
 
-    override suspend fun getForegroundInfo() = ForegroundInfo(
-        LIVE_ID + 1, NotificationCompat.Builder(applicationContext, SERVICE).setSmallIcon(R.drawable.ic_notification).setContentTitle("Sending").build(),
-    )
+    override suspend fun getForegroundInfo() = ForegroundInfo(LIVE_ID + 1, base(applicationContext, SERVICE, "Sending", null).setContentTitle("Sending").build())
 }
 
 class LiveService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    /** The ongoing notification: its state from the socket and one action that turns Live off. */
+    private fun status(connected: Boolean): Notification {
+        val off = PendingIntent.getBroadcast(this, LIVE_ID, Intent(this, ChatActionReceiver::class.java).setAction(LIVE_OFF), PendingIntent.FLAG_IMMUTABLE)
+        return base(this, SERVICE, "Live messages", null)
+            .setAutoCancel(false)
+            .setOngoing(true)
+            .setContentTitle("Live messages")
+            .setContentText(if (connected) "Connected" else "Reconnecting")
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setContentIntent(PendingIntent.getActivity(this, LIVE_ID, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+            .addAction(NotificationCompat.Action.Builder(IconCompat.createWithResource(this, R.drawable.ic_close), "Turn off", off).build())
+            .build()
+    }
 
     @OptIn(FlowPreview::class)
     override fun onCreate() {
@@ -279,26 +376,21 @@ class LiveService : Service() {
             stopSelf()
             return
         }
-        val n = NotificationCompat.Builder(this, SERVICE)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Live messages")
-            .setShowWhen(false)
-            .setPriority(NotificationCompat.PRIORITY_MIN)
-            .setOngoing(true)
-            .setContentIntent(PendingIntent.getActivity(this, LIVE_ID, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
-            .build()
+        val connected = app.site.socket.connected
         try {
-            ServiceCompat.startForeground(this, LIVE_ID, n, if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING else 0)
+            ServiceCompat.startForeground(this, LIVE_ID, status(connected.value), if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING else 0)
         } catch (e: IllegalStateException) {
             // A background restart may not start a foreground service (API 31+).
             stopSelf()
             return
         }
         app.serviceRunning = true
+        // Re-posted only when the connection state changes.
+        scope.launch { connected.drop(1).collect { NotificationManagerCompat.from(this@LiveService).notify(LIVE_ID, status(it)) } }
         val events = setOf(Event.MESSAGE, Event.FLASH, Event.VISIT, Event.COMMENT, Event.VIDEO_COMMENT)
         scope.launch {
             // Socket events, and every reconnect so nothing sent during a gap is missed.
-            merge(app.site.chat.events.filter { it.type in events }.map { }, app.site.socket.connected.drop(1).filter { it }.map { })
+            merge(app.site.chat.events.filter { it.type in events }.map { }, connected.drop(1).filter { it }.map { })
                 .debounce(1500)
                 .collect {
                     try {

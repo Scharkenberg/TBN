@@ -39,6 +39,7 @@ class PeopleViewModel(private val people: People, val kind: ListKind) : ViewMode
 @Composable
 fun PeopleScreen(people: People, kind: ListKind, onBack: () -> Unit, onOpen: (String) -> Unit) {
     val vm = viewModel(key = "people${kind.name}") { PeopleViewModel(people, kind) }
+    if (kind == ListKind.Visits) ClearNotification(NotificationTag.VISITS)
     val items by vm.pager.items.collectAsStateWithLifecycle()
     val loadError by vm.pager.error.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()

@@ -134,11 +134,10 @@ fun MembersScreen(members: Members, onOpen: (String) -> Unit, onMessage: (String
     }
     LaunchedEffect(loading) { if (!loading) pulled = false }
     // A new search starts at the top, also when it comes from elsewhere (a hashtag on a profile); coming back to the tab does not.
-    var searched by rememberSaveable { mutableStateOf(filter.stored() + "\n" + filter.keyword) }
+    var searched by rememberSaveable { mutableIntStateOf(filter.hashCode()) }
     LaunchedEffect(filter) {
-        val now = filter.stored() + "\n" + filter.keyword
-        if (now != searched) {
-            searched = now
+        if (filter.hashCode() != searched) {
+            searched = filter.hashCode()
             grid.scrollToItem(0)
         }
     }

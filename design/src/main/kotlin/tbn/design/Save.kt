@@ -10,6 +10,9 @@ import kotlinx.coroutines.launch
 enum class MediaKind { Image, Video, Audio }
 
 /** Downloads a media URL into the phone's gallery (Pictures, Movies or Music, folder TB); provided by the app. */
+/** View-once media into a private file, once; returns its file:// URL. The app provides it. */
+val LocalFetchOnce = staticCompositionLocalOf<suspend (url: String) -> String> { error("no fetcher") }
+
 val LocalSaveMedia = staticCompositionLocalOf<suspend (url: String, kind: MediaKind) -> Unit> { error("no media saver") }
 
 /**

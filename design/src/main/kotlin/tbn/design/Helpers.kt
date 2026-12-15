@@ -86,7 +86,8 @@ class Pager<T>(
                 }
                 val slice = uids.subList(next, minOf(next + batch, uids.size))
                 val page = if (slice.isEmpty()) emptyList() else cards(slice)
-                next += slice.size
+                // A page the caller's filter empties ends the list: the rest of the uids would be filtered away too.
+                next = if (slice.isNotEmpty() && page.isEmpty()) uids.size else next + slice.size
                 items.update { old -> ((if (reset) emptyList() else old.orEmpty()) + page).distinctBy(key) }
             }
         } finally {

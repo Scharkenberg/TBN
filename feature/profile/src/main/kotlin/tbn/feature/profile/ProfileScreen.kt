@@ -225,6 +225,8 @@ private fun ProfileTopBar(vm: ProfileViewModel, pr: Profile?, onBack: () -> Unit
 
 @Composable
 private fun ProfileBody(vm: ProfileViewModel, pr: Profile, onHashtag: (String) -> Unit, onView: (Int) -> Unit, onPrompt: (Prompt) -> Unit) {
+    // The own profile shows the testimonials a notification announced.
+    if (pr.self) ClearNotification(NotificationTag.COMMENTS)
     val p = LocalPalette.current
     val busy by vm.busy.collectAsStateWithLifecycle()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Space.lg + LocalBottomInset.current)) {
