@@ -10,32 +10,34 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.ui.compose.PlayerSurface
-import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
-import androidx.media3.ui.compose.modifiers.resizeWithContentScale
 import androidx.media3.ui.compose.state.rememberPresentationState
+import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import coil3.compose.AsyncImage
 
 /** The one press-and-hold preview: what a [peek] modifier hands over shows while the finger stays down. */
@@ -83,26 +85,28 @@ fun Modifier.peek(onClick: () -> Unit = {}, preview: @Composable () -> Unit): Mo
     }
 }
 
-/** A photo, or a video playing muted, as large as the screen allows. */
+/**
+ * A photo, or a video playing muted, in its own proportions (the thumbnail's until the video reports its size), as large
+ * as [maxHeightFraction] of the space allows.
+ */
 @Composable
-fun PeekMedia(url: String, video: Boolean, sources: MediaSource.Factory, resolveVideo: suspend () -> String) {
-    BoxWithConstraints(Modifier.clip(CardShape).background(LocalPalette.current.media), contentAlignment = Alignment.Center) {
-        val side = minOf(maxWidth, maxHeight * 0.8f)
-        if (!video) AsyncImage(url, null, Modifier.size(side, side * 1.25f), contentScale = ContentScale.Fit)
-        else {
-            var source by remember { mutableStateOf<String?>(null) }
-            androidx.compose.runtime.LaunchedEffect(url) { attempt({}) { source = resolveVideo() } }
-            val s = source
-            val player = if (s == null) null else rememberPlayer(s, sources, muted = true) { MediaItem.fromUri(s) }
-            Box(Modifier.size(side, side * 1.25f), contentAlignment = Alignment.Center) {
-                AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                // The video keeps its own aspect ratio inside the frame, as the full player does.
-                if (player != null) {
-                    val presentation = rememberPresentationState(player)
-                    PlayerSurface(player, Modifier.resizeWithContentScale(ContentScale.Fit, presentation.videoSizeDp), SURFACE_TYPE_TEXTURE_VIEW)
-                }
-                else Progress(color = LocalPalette.current.onMedia)
-            }
+fun PeekMedia(url: String, video: Boolean, sources: MediaSource.Factory, maxHeightFraction: Float = 0.85f, resolveVideo: suspend () -> String) {
+    var ratio by remember { mutableFloatStateOf(0.8f) }
+    var source by remember { mutableStateOf<String?>(null) }
+    if (video) LaunchedEffect(url) { attempt({}) { source = resolveVideo() } }
+    val s = source
+    val player = if (s == null) null else rememberPlayer(s, sources, muted = true) { MediaItem.fromUri(s) }
+    val presentation = player?.let { rememberPresentationState(it) }
+    presentation?.videoSizeDp?.let { if (it.width > 0f && it.height > 0f) ratio = it.width / it.height }
+    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        val height = minOf(maxWidth / ratio, maxHeight * maxHeightFraction)
+        Box(Modifier.size(height * ratio, height).clip(CardShape).background(LocalPalette.current.media), contentAlignment = Alignment.Center) {
+            AsyncImage(
+                url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
+                onSuccess = { r -> r.painter.intrinsicSize.let { if (it.width > 0f && it.height > 0f && player == null) ratio = it.width / it.height } },
+            )
+            if (player != null) PlayerSurface(player, Modifier.fillMaxSize(), SURFACE_TYPE_TEXTURE_VIEW)
+            else if (video) Progress(color = LocalPalette.current.onMedia)
         }
     }
 }

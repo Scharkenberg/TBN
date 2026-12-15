@@ -206,9 +206,12 @@ fun NameAge(name: String, age: String, modifier: Modifier = Modifier, style: Tex
     // With a uid the name is a link to that profile, everywhere names show.
     val open = LocalOpenProfile.current
     val link = if (uid != null && open != null) Modifier.clip(RoundedCornerShape(Radius.xs)).clickable(role = Role.Button, onClickLabel = "Profile") { open(uid) } else Modifier
-    Row(modifier.then(link), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        Text(name, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
-        AgeBadge(age)
+    // The link covers the name and the age chip only, not the space the row is given around them.
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f, false).then(link), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(name, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
+            AgeBadge(age)
+        }
     }
 }
 

@@ -381,7 +381,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                     membersVm.apply(it)
                     mapFilters = false
                 }) { mapFilters = false }
-                Pushed(pages.lastOrNull(), ::pop) { page ->
+                Pushed(pages.lastOrNull(), ::pop, depth = { it.id }) { page ->
                     pageStates.SaveableStateProvider(page.id) {
                         when (page) {
                             is ListPage -> PeopleScreen(site.people, page.kind, onBack = ::pop, onOpen = openProfile)

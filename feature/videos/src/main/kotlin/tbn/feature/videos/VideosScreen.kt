@@ -166,7 +166,7 @@ fun VideosScreen(videos: Videos, mediaSources: (Boolean) -> MediaSource.Factory,
 private fun VideoPeek(v: Video, sources: MediaSource.Factory, source: suspend () -> String) {
     val p = LocalPalette.current
     Column(Modifier.layer(Level.Overlay, CardShape)) {
-        PeekMedia(v.thumb, true, sources, source)
+        PeekMedia(v.thumb, true, sources, maxHeightFraction = 0.65f, resolveVideo = source)
         Column(Modifier.padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
             if (v.title.isNotEmpty()) Text(v.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {

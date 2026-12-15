@@ -30,7 +30,7 @@ fun <T> motion(ms: Int = MOTION_MS) = tween<T>(ms, easing = MotionEasing)
  * Each value gets its own ViewModel store, cleared when it leaves.
  */
 @Composable
-fun <T : Any> Pushed(value: T?, onBack: () -> Unit, fullWidth: Boolean = false, content: @Composable (T) -> Unit) {
+fun <T : Any> Pushed(value: T?, onBack: () -> Unit, fullWidth: Boolean = false, depth: (T) -> Int = { 0 }, content: @Composable (T) -> Unit) {
     val effects = LocalEffects.current
     val last = remember { arrayOfNulls<Any>(1) }
     if (value != null) last[0] = value
@@ -66,10 +66,19 @@ fun <T : Any> Pushed(value: T?, onBack: () -> Unit, fullWidth: Boolean = false, 
                 // One page over another (a profile opened from a profile): the new one slides in over a fade; each keeps its own store.
                 if (current != null) AnimatedContent(
                     current, label = "page",
-                    transitionSpec = { if (effects) (slideInHorizontally(motion()) { it / 5 } + fadeIn(motion())) togetherWith fadeOut(motion(120)) else EnterTransition.None togetherWith ExitTransition.None },
+                    // Forward: the new page slides in opaque over the old one, which stays until covered. Back ([depth] lower):
+                    // the top page slides away over the one beneath. Never a see-through moment.
+                    transitionSpec = {
+                        when {
+                            !effects -> EnterTransition.None togetherWith ExitTransition.None
+                            depth(targetState) >= depth(initialState) ->
+                                (slideInHorizontally(motion()) { it / 4 } + fadeIn(motion(140))) togetherWith ExitTransition.KeepUntilTransitionsFinished
+                            else -> (EnterTransition.None togetherWith (slideOutHorizontally(motion()) { it / 4 } + fadeOut(motion(180)))).apply { targetContentZIndex = -1f }
+                        }
+                    },
                 ) { page ->
                     // Focus goes to the page itself: a field left focused underneath gives up the keyboard, and none on the page takes it.
-                    Box(Modifier.fillMaxSize().holdFocus()) { WithOwnStore { CompositionLocalProvider(LocalBottomInset provides inset) { content(page) } } }
+                    Box(Modifier.fillMaxSize().background(LocalPalette.current.background).holdFocus()) { WithOwnStore { CompositionLocalProvider(LocalBottomInset provides inset) { content(page) } } }
                 }
             }
         }

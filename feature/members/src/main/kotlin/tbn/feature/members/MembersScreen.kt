@@ -6,6 +6,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -416,8 +417,9 @@ private fun DetailsOverlay(opened: Pair<Member, Rect>?, onDismiss: () -> Unit, c
     LaunchedEffect(opened) {
         if (opened != null) {
             progress.snapTo(0f)
-            if (effects) progress.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 380f)) else progress.snapTo(1f)
-        } else if (effects) progress.animateTo(0f, motion(200)) else progress.snapTo(0f)
+            // No overshoot: a spring past 1 made the card swell beyond its place and shimmer back.
+            if (effects) progress.animateTo(1f, tween(300, easing = MotionEasing)) else progress.snapTo(1f)
+        } else if (effects) progress.animateTo(0f, tween(220, easing = MotionEasing)) else progress.snapTo(0f)
     }
     val (member, anchor) = last[0] ?: return
     if (opened == null && progress.value == 0f) return
@@ -447,7 +449,6 @@ private fun DetailsOverlay(opened: Pair<Member, Rect>?, onDismiss: () -> Unit, c
                     translationY = lerp(from[1] - frame[1], 0f, t)
                     shape = CardShape
                     clip = true
-                    shadowElevation = 12f * t
                 }
                 .layer(Level.Overlay, CardShape)
                 .pointerInput(Unit) { detectTapGestures { } },
