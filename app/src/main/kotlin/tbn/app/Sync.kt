@@ -29,38 +29,40 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
-import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import coil3.SingletonImageLoader
+import androidx.work.WorkerParameters
+import androidx.work.WorkManager
+import coil3.request.allowHardware
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
-import coil3.request.allowHardware
 import coil3.request.transformations
+import coil3.SingletonImageLoader
 import coil3.toBitmap
 import coil3.transform.CircleCropTransformation
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import tbn.core.Event
-import tbn.design.NotificationTag
 import tbn.design.hhmm
 import tbn.design.launchAccent
+import tbn.design.NotificationTag
 import tbn.feature.chat.ChatDb
 import tbn.feature.chat.ConversationEntity
+import tbn.feature.chat.MessageEntity
 import tbn.feature.chat.toEntity
 
 private const val CH_MESSAGES = "messages_private"
@@ -266,7 +268,8 @@ private suspend fun showMessage(context: Context, c: ConversationEntity, count: 
     if ((context.applicationContext as App).uiPrefs.discreet.on) {
         NotificationManagerCompat.from(context).notify(
             c.uid, 0,
-            base(context, if (c.flash) CH_FLASHES else CH_MESSAGES, kind, c.lastDate, count, quiet).setContentTitle(kind).setNumber(count)
+            base(context, if (c.flash) CH_FLASHES else CH_MESSAGES, kind, c.lastDate, count, quiet)
+                .setContentTitle(if (count > 1) "$count new ${if (c.flash) "flashes" else "messages"}" else kind)
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE).setContentIntent(open).build(),
         )
         return
@@ -286,12 +289,17 @@ private suspend fun showMessage(context: Context, c: ConversationEntity, count: 
         Intent(context, ChatActionReceiver::class.java).setAction(action).putExtra("conversation", c.uid).putExtra("user", c.userUid),
         PendingIntent.FLAG_UPDATE_CURRENT or if (mutable) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE,
     )
-    // The preview alone as the message; the count goes to the badge (setNumber) and the time line.
-    val style = NotificationCompat.MessagingStyle(Person.Builder().setName("You").build())
-        .addMessage(c.preview, c.lastDate, sender)
+    // Every unread message when this phone has them all (a thread opened before); else the newest alone. The count goes
+    // on the notification only when it shows that many messages, so the system's count never promises more than it holds.
+    val cached = ChatDb.get(context).dao().messages(c.uid, count).first().takeWhile { it.senderUid == c.userUid }
+    val shown = if (count > 1 && cached.size == count && cached.first().date >= c.lastDate - 60_000) cached.asReversed() else emptyList()
+    val style = NotificationCompat.MessagingStyle(Person.Builder().setName("You").build()).apply {
+        if (shown.isEmpty()) addMessage(c.preview, c.lastDate, sender)
+        else shown.forEach { m -> addMessage(m.notificationText(), m.date, sender) }
+    }
     val n = base(context, if (c.flash) CH_FLASHES else CH_MESSAGES, kind, c.lastDate, count, quiet)
         .setStyle(style)
-        .setNumber(count)
+        .apply { if (shown.isNotEmpty()) setNumber(count) }
         .setShortcutId(c.uid)
         .setLocusId(LocusIdCompat(c.uid))
         .setCategory(NotificationCompat.CATEGORY_MESSAGE)
@@ -312,6 +320,14 @@ private suspend fun showMessage(context: Context, c: ConversationEntity, count: 
     NotificationManagerCompat.from(context).notify(c.uid, 0, n)
 }
 
+/** A cached message as one notification line: its text, or what kind of media it is. */
+private fun MessageEntity.notificationText() = when {
+    deleted -> "Message deleted"
+    audio.isNotEmpty() -> "Voice message"
+    location.isNotEmpty() -> "Location"
+    mediaRef.isNotEmpty() -> if (video) "Video" else "Photo"
+    else -> text
+}
 /** One per kind, replaced on change; opens the place it is about. */
 private fun showCount(context: Context, tag: String, n: Int, title: String, quiet: Boolean) {
     val (channel, kind) = when (tag) {
