@@ -17,6 +17,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ripple
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -133,8 +135,11 @@ fun Avatar(url: String, presence: Presence?, size: Dp, modifier: Modifier = Modi
     // With a uid, a tap opens the member card, grown out of the picture.
     val card = LocalOpenCard.current
     val at = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    val tap = if (uid == null || card == null) Modifier else Modifier.onPlaced { at[0] = it }.clip(CircleShape)
-        .clickable(onClickLabel = "Profile card", role = Role.Button) { at[0]?.let { card(uid, it.boundsInRoot()) } }
+    // No clip on the frame: the presence dot sits on its edge. The ripple is drawn round, unbounded, at the picture's size.
+    val tap = if (uid == null || card == null) Modifier else Modifier.onPlaced { at[0] = it }
+        .clickable(remember { MutableInteractionSource() }, ripple(bounded = false, radius = size / 2), onClickLabel = "Profile card", role = Role.Button) {
+            at[0]?.let { card(uid, it.boundsInRoot()) }
+        }
     Box(modifier.size(size).then(tap)) {
         AsyncImage(url, null, Modifier.size(size).clip(CircleShape).background(p.surface3).discreet(LocalUiPrefs.current.discreet.on, p.surface3), contentScale = ContentScale.Crop)
         if (presence != null) PresenceBadge(presence, Modifier.align(Alignment.BottomEnd), if (size > 40.dp) DotSize.md else DotSize.sm)

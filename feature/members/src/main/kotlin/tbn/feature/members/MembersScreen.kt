@@ -131,6 +131,11 @@ class MembersViewModel(private val members: Members, private val stored: UiPrefs
         pager.refresh()
     }
 
+    /** The own position changed: the list searched again from there (the distances follow the new centre). */
+    fun relocate() {
+        pager.refresh()
+    }
+
     /** A pull to refresh: the list and the positions both fetched again. */
     fun pull() {
         freshPositions = true

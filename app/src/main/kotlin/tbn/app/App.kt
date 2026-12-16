@@ -10,6 +10,7 @@ import android.media.MediaScannerConnection
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Environment
 import android.os.PowerManager
@@ -46,6 +47,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -95,8 +97,22 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
     /** The app lock; locked from the process start when on. */
     val lock by lazy { AppLock(this) }
 
-    /** Battery saver or deep idle: live messages pause, the periodic check takes over. */
-    val thrifty = MutableStateFlow(false)
+    /**
+     * Why live messages pause, or null when they run: battery saver, or the phone in deep sleep. Never while charging.
+     * The periodic check covers a pause. Read again at every moment it may have changed (see [readThrift]).
+     */
+    val thrifty = MutableStateFlow<String?>(null)
+
+    /** The power state as it is now: Android's change broadcasts can come late or not at all to a frozen app. */
+    fun readThrift() {
+        val power = getSystemService(PowerManager::class.java)
+        thrifty.value = when {
+            getSystemService(BatteryManager::class.java).isCharging -> null
+            power.isPowerSaveMode -> "battery saver"
+            power.isDeviceIdleMode -> "phone asleep"
+            else -> null
+        }
+    }
     /** Bumped when the system trims memory; the map drops its avatars. */
     val trimmed = MutableStateFlow(0)
     /** Set while the Chats tab showed in this foreground session; gates the baseline rewrite and the burst. */
@@ -179,6 +195,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 foreground.value = true
+                readThrift()
                 WorkManager.getInstance(this@App).cancelUniqueWork(BURST)
                 markOpened(this@App)
             }
@@ -214,10 +231,6 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
             }
         })
         val session = site.session
-        val power = getSystemService(PowerManager::class.java)
-        fun readThrift() {
-            thrifty.value = power.isPowerSaveMode || (Build.VERSION.SDK_INT >= 23 && power.isDeviceIdleMode)
-        }
         readThrift()
         ContextCompat.registerReceiver(
             this,
@@ -227,14 +240,17 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
             IntentFilter().apply {
                 addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
                 addAction(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED)
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_POWER_CONNECTED)
+                addAction(Intent.ACTION_POWER_DISCONNECTED)
             },
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         scope.launch {
-            combine<Any, Triple<Boolean, Boolean, Boolean>>(foreground, live, site.socket.connected, network, session.uid, session.expired, thrifty) { values ->
+            combine<Any, Triple<Boolean, Boolean, Boolean>>(foreground, live, site.socket.connected, network, session.uid, session.expired, thrifty.map { it ?: "" }) { values ->
                 // Live in the background only while the phone is not saving power: under battery saver or in deep
                 // idle the socket closes (no keep-alive, no futile reconnects) and the periodic check covers it.
-                val wanted = values[0] as Boolean || (values[1] as Boolean && !(values[6] as Boolean))
+                val wanted = values[0] as Boolean || (values[1] as Boolean && values[6] == "")
                 val connected = values[2] as Boolean
                 val canConnect = values[3] as Boolean && (values[4] as String).isNotEmpty() && !(values[5] as Boolean)
                 Triple(wanted, connected, canConnect)

@@ -4,6 +4,7 @@ import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -196,16 +197,19 @@ class Site(private val dir: File, cacheDir: File) : Account {
         session.post("api/map/update_self_display_mode", "mode" to mode).done()
     }
 
+    /** Counts changes of the own position (device or fixed): lists and the map search again from the new place. */
+    val moves = MutableStateFlow(0)
+
     override suspend fun updateGeoloc(lat: Double, lng: Double, accuracy: Float): String =
         session.post("api/users/update_geoloc", "action" to "updateGeoloc", "lat" to lat, "lng" to lng, "accuracy" to accuracy, "set_use_geoloc" to 1)
-            .done().str("displayCity")
+            .done().str("displayCity").also { moves.value++ }
 
     override suspend fun disableGeoloc() {
         session.post("actions.php", "action" to "disableGeoloc").done()
     }
 
     override suspend fun setFixedPosition(lat: Double, lng: Double): String =
-        session.post("actions.php", "action" to "map_record_position", "latitude" to lat, "longitude" to lng).done().str("city")
+        session.post("actions.php", "action" to "map_record_position", "latitude" to lat, "longitude" to lng).done().str("city").also { moves.value++ }
 
     override suspend fun setAvailableNow(on: Boolean) {
         session.post("actions.php", "action" to "setDispoNow", "status" to if (on) 1 else 0).done()

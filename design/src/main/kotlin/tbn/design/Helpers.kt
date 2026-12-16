@@ -43,7 +43,7 @@ fun ViewModel.guarded(error: MutableStateFlow<String?>, block: suspend Coroutine
 }
 
 /**
- * A uid list fetched once, cards in batches. The cursor is the number of uids requested, so short pages cannot repeat a uid;
+ * A uid list fetched once, cards in batches (a batch the filter empties is skipped). The cursor is the number of uids requested, so short pages cannot repeat a uid;
  * one job at a time, a refresh cancels a running page, and no page is loaded while an error shows.
  */
 class Pager<T>(
@@ -100,10 +100,15 @@ class Pager<T>(
                     uids = ids()
                     next = 0
                 } else beforeMore()
-                val slice = uids.subList(next, minOf(next + batch, uids.size))
-                val page = if (slice.isEmpty()) emptyList() else cards(slice)
-                // A page the caller's filter empties ends the list: the rest of the uids would be filtered away too.
-                next = if (slice.isNotEmpty() && page.isEmpty()) uids.size else next + slice.size
+                // A batch the caller's filter empties (Active, Online: all offline) is skipped, not taken as the end: the
+                // ranking mixes them, so members to show can follow. It goes on until it has some or the list ends: an
+                // empty load would leave nothing to scroll that asks for more.
+                var page = emptyList<T>()
+                while (next < uids.size && page.isEmpty()) {
+                    val slice = uids.subList(next, minOf(next + batch, uids.size))
+                    page = cards(slice)
+                    next += slice.size
+                }
                 items.update { old -> ((if (reset) emptyList() else old.orEmpty()) + page).distinctBy(key) }
                 if (reset) resets.value++
             }

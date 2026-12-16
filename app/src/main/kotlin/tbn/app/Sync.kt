@@ -483,13 +483,13 @@ class LiveService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     /** The ongoing notification: its state from the socket and one action that turns Live off. */
-    private fun status(connected: Boolean, paused: Boolean): Notification {
+    private fun status(connected: Boolean, paused: String?): Notification {
         val off = PendingIntent.getBroadcast(this, LIVE_ID, Intent(this, ChatActionReceiver::class.java).setAction(LIVE_OFF), PendingIntent.FLAG_IMMUTABLE)
         return base(this, CH_LIVE, "Live messages", null)
             .setAutoCancel(false)
             .setOngoing(true)
             .setContentTitle("Live messages")
-            .setContentText(if (paused) "Paused: battery saver" else if (connected) "Connected" else "Reconnecting")
+            .setContentText(if (paused != null) "Paused: $paused" else if (connected) "Connected" else "Reconnecting")
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setContentIntent(PendingIntent.getActivity(this, LIVE_ID, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
             .addAction(NotificationCompat.Action.Builder(IconCompat.createWithResource(this, R.drawable.ic_close), "Turn off", off).build())

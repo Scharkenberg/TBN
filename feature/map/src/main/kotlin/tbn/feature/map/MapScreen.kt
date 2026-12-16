@@ -143,6 +143,13 @@ class MapViewModel(private val map: MemberMap) : ViewModel() {
         bounds?.let { load(it, regionZoom.toDouble(), force = true) }
     }
 
+    /** The own position changed: the centre read again and the shown area asked again. */
+    suspend fun recenter() {
+        centerLoaded.value = false
+        loadCenter()
+        reloadArea()
+    }
+
     suspend fun loadCenter() {
         if (centerLoaded.value) return
         attempt({ error.value = it }) {
@@ -289,6 +296,7 @@ fun MapScreen(
     favoritesFirst: Boolean,
     onFilter: (MemberFilter) -> Unit,
     card: MemberCardSource,
+    moved: Int,
     onFilters: () -> Unit,
 ) {
     // MapLibre needs OpenGL ES 3.0; without it the native renderer crashes the process.
@@ -300,7 +308,7 @@ fun MapScreen(
         }
         return
     }
-    MapContent(memberMap, canPlace, visible, onOpen, onPlace, focus, trimmed, filter, favoritesFirst, onFilter, card, onFilters)
+    MapContent(memberMap, canPlace, visible, onOpen, onPlace, focus, trimmed, filter, favoritesFirst, onFilter, card, moved, onFilters)
 }
 
 @Composable
@@ -316,6 +324,7 @@ private fun MapContent(
     favoritesFirst: Boolean,
     onFilter: (MemberFilter) -> Unit,
     card: MemberCardSource,
+    moved: Int,
     onFilters: () -> Unit,
 ) {
     // Where the tapped marker sat, in root coordinates: the member card grows out of it.
@@ -403,6 +412,13 @@ private fun MapContent(
         cells.within(map.projection.visibleRegion.latLngBounds).forEach(::loadAvatar)
     }
 
+    var seenMoves by remember { mutableIntStateOf(moved) }
+    LaunchedEffect(moved) {
+        if (moved != seenMoves) {
+            seenMoves = moved
+            vm.recenter()
+        }
+    }
     LaunchedEffect(vm) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.loadCenter() } }
 
     // The map stays composed while its tab is hidden (camera, style and sources survive); it renders only while shown and started.

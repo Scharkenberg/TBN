@@ -53,7 +53,8 @@ suspend fun syncDeviceLocation(context: Context, account: Account, force: Boolea
         prefs.displayRead = System.currentTimeMillis()
     }
     if (prefs.display == "ghost") return false
-    val l = deviceLocation(context, FIX_MAX_AGE_MS) ?: return false
+    // On demand (Update now, location switched on) a fix at most 30 s old: an older one is what the user wants replaced.
+    val l = deviceLocation(context, if (force) 30_000 else FIX_MAX_AGE_MS) ?: return false
     for (wait in longArrayOf(2_000, 6_000, 0)) {
         try {
             prefs.city = account.updateGeoloc(l.latitude, l.longitude, l.accuracy)

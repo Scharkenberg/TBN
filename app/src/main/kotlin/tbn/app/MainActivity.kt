@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Icon
+import android.location.LocationManager
 import android.Manifest
 import android.os.Build
 import android.os.Bundle
@@ -54,6 +55,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.io.IOException
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.FlowPreview
@@ -66,6 +69,7 @@ import tbn.core.ListKind
 import tbn.design.*
 import tbn.design.AppLock
 import tbn.design.LocalPip
+import tbn.design.locationOn
 import tbn.design.LockGate
 import tbn.design.MemberCardHost
 import tbn.design.MemberCardSource
@@ -329,6 +333,15 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     // The map follows the Members filter: one filter, one sheet.
     val membersVm = viewModel { MembersViewModel(site.members, app.uiPrefs.memberFilter, site.map::distances) }
     val memberFilter by membersVm.filter.collectAsState()
+    // The own position changed (sent from the device, or set on the map): Members searches again from there.
+    val moves by site.moves.collectAsState()
+    var seenMoves by remember { mutableIntStateOf(moves) }
+    LaunchedEffect(moves) {
+        if (moves != seenMoves) {
+            seenMoves = moves
+            membersVm.relocate()
+        }
+    }
     var mapFilters by remember { mutableStateOf(false) }
     val openProfile = { uid: String -> if ((pages.lastOrNull() as? ProfilePage)?.uid != uid) push { ProfilePage(it, uid) } }
     // Back follows what the user saw. A chat opened from anywhere but the chat list is a page over that place; a jump
@@ -443,6 +456,20 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                 } catch (e: IllegalStateException) {
                 }
             }
+            // The phone's location switched on while the app is open: the position is sent at once, freshly.
+            launch {
+                callbackFlow {
+                    val r = object : BroadcastReceiver() {
+                        override fun onReceive(c: Context, i: Intent) {
+                            trySend(Unit)
+                        }
+                    }
+                    ContextCompat.registerReceiver(context, r, IntentFilter(LocationManager.PROVIDERS_CHANGED_ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)
+                    awaitClose { context.unregisterReceiver(r) }
+                }.debounce(1_000).collect {
+                    if (context.locationOn()) attempt({}) { syncDeviceLocation(context, site, force = true) }
+                }
+            }
             launch { snapshotFlow { tab }.collect { if (it == Tab.Chats) app.chatsSeen = true } }
             launch { site.chat.events.filter { it.type == Event.MESSAGE || it.type == Event.FLASH || it.type == Event.VISIT }.debounce(1_000).collect { refreshUnread() } }
             // Every connection change refreshes; the keeper reconnects the socket when the network returns, so no poll is needed.
@@ -480,6 +507,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                             site.map, !locationPrefs.system, tab == Tab.Map, openProfile, site::setFixedPosition, mapFocus, trimmed,
                             memberFilter, app.uiPrefs.mapFavoritesFirst.on, membersVm::apply,
                             cardSource,
+                            moves,
 
                         ) { mapFilters = true }
                     }
