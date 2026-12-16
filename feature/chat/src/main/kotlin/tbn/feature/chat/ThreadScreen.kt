@@ -99,7 +99,7 @@ import tbn.core.Profiles
 import tbn.core.reactions
 import tbn.design.*
 
-private val Tile = 88.dp
+private val Tile = Grid.media
 private const val FIX_MAX_AGE_MS = 120_000L
 
 private sealed interface Prompt {

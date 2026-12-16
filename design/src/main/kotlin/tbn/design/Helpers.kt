@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,15 +37,13 @@ suspend fun attempt(onError: (String) -> Unit, block: suspend () -> Unit) {
     }
 }
 
-/** Runs [block] on the main thread; a failure (not a cancellation) lands in [error], which is cleared first. */
-fun ViewModel.guarded(error: MutableStateFlow<String?>, block: suspend CoroutineScope.() -> Unit): Job = viewModelScope.launch {
-    error.value = null
-    attempt({ error.value = it }) { block() }
-}
+/** A [Task] without a busy flag: the error cleared first, a failure set in [error]. */
+fun ViewModel.guarded(error: MutableStateFlow<String?>, block: suspend CoroutineScope.() -> Unit): Job =
+    Task(viewModelScope, false, {}, { error.value = it }).run { coroutineScope(block) }!!
 
 /**
- * A uid list fetched once, cards in batches (a batch the filter empties is skipped). The cursor is the number of uids requested, so short pages cannot repeat a uid;
- * one job at a time, a refresh cancels a running page, and no page is loaded while an error shows.
+ * A uid list fetched once, cards in batches; the cursor counts uids requested, so a short page cannot repeat one.
+ * One job at a time; a refresh cancels a running page.
  */
 class Pager<T>(
     private val scope: CoroutineScope,
@@ -100,14 +99,14 @@ class Pager<T>(
                     uids = ids()
                     next = 0
                 } else beforeMore()
-                // A batch the caller's filter empties (Active, Online: all offline) is skipped, not taken as the end: the
-                // ranking mixes them, so members to show can follow. It goes on until it has some or the list ends: an
-                // empty load would leave nothing to scroll that asks for more.
+                // Batches the filter empties are skipped; three in a row end the list.
                 var page = emptyList<T>()
+                var empty = 0
                 while (next < uids.size && page.isEmpty()) {
                     val slice = uids.subList(next, minOf(next + batch, uids.size))
                     page = cards(slice)
                     next += slice.size
+                    if (page.isEmpty() && ++empty == 3) next = uids.size
                 }
                 items.update { old -> ((if (reset) emptyList() else old.orEmpty()) + page).distinctBy(key) }
                 if (reset) resets.value++
@@ -156,62 +155,38 @@ fun rememberPermission(permission: String, onDenied: () -> Unit): (onGranted: ()
         }
     }
 }
+
 fun Member.description() = listOf(name, age, city, presence.label().lowercase()).filter { it.isNotEmpty() }.joinToString(", ")
 
 /** Counts taps on the shown tab's own button; each tab gets its own count. */
 val LocalTabReselect = compositionLocalOf { 0 }
 
-/** Runs [action] when the user taps the button of the tab already shown: the tab returns to its first view. */
+/** Runs [action] when [value] changes while this is shown, not on first show. */
 @Composable
-fun OnTabReselect(action: suspend () -> Unit) {
-    val count = LocalTabReselect.current
+fun <T> OnChange(value: T, action: suspend () -> Unit) {
     val current by rememberUpdatedState(action)
-    var seen by remember { mutableIntStateOf(count) }
-    LaunchedEffect(count) {
-        if (count != seen) {
-            seen = count
-            current()
-        }
-    }
-}
-/**
- * Runs [action] when discreet mode changes while this is shown (not on first show): the site serves censored or plain
- * picture files depending on it, so what a screen holds must be fetched again.
- */
-@Composable
-fun OnDiscreetChange(action: suspend () -> Unit) {
-    val on = LocalUiPrefs.current.discreet.on
-    val current by rememberUpdatedState(action)
-    var seen by remember { mutableStateOf(on) }
-    LaunchedEffect(on) {
-        if (on != seen) {
-            seen = on
-            current()
-        }
-    }
-}
-/**
- * A fresh list replacing the shown one (the cached members at start, a pull to refresh) starts at its top; a keyed list
- * would otherwise stay on the item it showed, a few rows down the new list. Coming back to the screen does not scroll.
- */
-@Composable
-fun ScrollTopOnReset(pager: Pager<*>, scroll: suspend () -> Unit) {
-    val resets by pager.resets.collectAsState()
-    val current by rememberUpdatedState(scroll)
-    var seen by remember { mutableIntStateOf(resets) }
-    LaunchedEffect(resets) {
-        if (resets != seen) {
-            seen = resets
+    var seen by remember { mutableStateOf(value) }
+    LaunchedEffect(value) {
+        if (value != seen) {
+            seen = value
             current()
         }
     }
 }
 
-/**
- * The one way to run a user's action: [busy] while it runs, the error cleared first and set on failure, [rollback] on
- * failure (a change shown before it was saved goes back), and with [single] a second start while busy is dropped.
- * Screens keep the state themselves ([rememberTask]); view models hand in their flows ([ViewModel.task]).
- */
+/** The tab's own button tapped again: the tab returns to its first view. */
+@Composable
+fun OnTabReselect(action: suspend () -> Unit) = OnChange(LocalTabReselect.current, action)
+
+/** Discreet mode switched: the site serves other picture files, so the screen fetches again. */
+@Composable
+fun OnDiscreetChange(action: suspend () -> Unit) = OnChange(LocalUiPrefs.current.discreet.on, action)
+
+/** A fresh list replacing the shown one starts at its top; returning to the screen does not scroll. */
+@Composable
+fun ScrollTopOnReset(pager: Pager<*>, scroll: suspend () -> Unit) = OnChange(pager.resets.collectAsState().value, scroll)
+
+/** Runs a user's action: busy while running, error cleared then set on failure, [rollback] on failure; [single] drops a second start. */
 class Task(
     private val scope: CoroutineScope,
     private val single: Boolean,

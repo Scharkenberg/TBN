@@ -5,10 +5,10 @@ import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.text.InputType
-import android.view.View
-import android.view.ViewStructure
 import android.view.autofill.AutofillManager
 import android.view.inputmethod.EditorInfo
+import android.view.View
+import android.view.ViewStructure
 import android.widget.EditText
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -16,8 +16,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -25,6 +25,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.widget.doAfterTextChanged
 import kotlinx.coroutines.launch
 import tbn.core.Account
+import tbn.core.SITE_HOST
 import tbn.design.*
 
 @Composable
@@ -65,14 +66,12 @@ fun LoginScreen(account: Account, onDone: () -> Unit) {
     }
 }
 
-/** The website the account lives on; www.lespompeurs.com redirects here and shares the accounts. */
-private const val SITE_DOMAIN = "www.theblowers.com"
 
 /** A plain EditText so the field can tell autofill services it belongs to the website's sign-in form. */
 private class SiteField(context: Context) : EditText(context) {
     override fun onProvideAutofillStructure(structure: ViewStructure, flags: Int) {
         super.onProvideAutofillStructure(structure, flags)
-        if (Build.VERSION.SDK_INT >= 26) structure.setWebDomain(SITE_DOMAIN)
+        if (Build.VERSION.SDK_INT >= 26) structure.setWebDomain(SITE_HOST)
     }
 }
 

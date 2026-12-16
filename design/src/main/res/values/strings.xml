@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The one visible name: launcher, dialogs, lock screen, gallery folder, file names. -->
+    <string name="app_name" translatable="false">TwoBalloons</string>
+    <string name="unlock_app" translatable="false">Unlock %1$s</string>
+</resources>

@@ -15,15 +15,14 @@ data class Member(
     val pumping: String,
     val mobility: String,
     val presentation: String,
-    val lastSeen: String,
-    /** lastSeen for one-line rows: "12 min", "3 h", "Online". */
-    val lastSeenShort: String,
     val availableNow: Boolean,
     val isNew: Boolean,
     /** The site's distance from the own location ("3 km"), empty when it has none. */
     val distance: String,
-    /** When last online, to the minute, where the site says it in minutes; 0 otherwise (hours, days: only its words). */
+    /** Last online, exact (the site counts seconds or minutes), else 0. */
     val seenAt: Long = 0,
+    /** Last online, whole hours ago (the site counts hours or days), else -1. */
+    val seenHours: Int = -1,
 )
 
 /** value: the search's `online` parameter; Favorites uses the favorites list instead. */

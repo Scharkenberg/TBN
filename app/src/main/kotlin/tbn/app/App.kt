@@ -61,14 +61,12 @@ import org.maplibre.android.offline.OfflineManager
 import tbn.core.Storage
 import tbn.core.StorageItem
 import tbn.design.AppLock
+import tbn.design.attempt
 import tbn.design.MediaKind
 import tbn.design.UiPrefs
 import tbn.feature.account.LOCATION_PREFS
 import tbn.feature.chat.ChatDb
 import tbn.site.Site
-
-/** The app's name wherever it shows (launcher, dialogs, gallery folder); never sent to the site, which sees Edge. */
-const val APP_NAME = "TwoBalloons"
 
 private const val LOG_TAG = "TBN"
 /** View-once media's private copies, emptied on every app start. */
@@ -208,11 +206,8 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
                 chatsSeen = false
                 // Rewrite the unread baseline, so what was read here is not counted as new later.
                 scope.launch {
-                    try {
+                    attempt({}) {
                         if (site.session.myUid.isNotEmpty()) checkAndNotify(this@App, notify = false)
-                    } catch (e: IOException) {
-                    } catch (e: IllegalStateException) {
-                        // SiteError or SessionExpired: the baseline stays until the next check.
                     }
                 }
                 if (!serviceRunning) scheduleBurst(this@App)
@@ -325,7 +320,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
             MediaKind.Audio -> "audio/mpeg"
         }
         val mime = type?.takeIf { it.startsWith(fallback.substringBefore('/')) } ?: fallback
-        val name = "TB_${System.currentTimeMillis()}.${MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: fallback.substringAfter('/')}"
+        val name = "${getString(tbn.design.R.string.app_name)}_${System.currentTimeMillis()}.${MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: fallback.substringAfter('/')}"
         val dir = when (kind) {
             MediaKind.Image -> Environment.DIRECTORY_PICTURES
             MediaKind.Video -> Environment.DIRECTORY_MOVIES
@@ -340,7 +335,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, name)
                 put(MediaStore.MediaColumns.MIME_TYPE, mime)
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "$dir/$APP_NAME")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "$dir/${getString(tbn.design.R.string.app_name)}")
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
             val uri = contentResolver.insert(collection, values)!!
@@ -353,7 +348,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
             contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
         } else {
             @Suppress("DEPRECATION")
-            val file = File(File(Environment.getExternalStoragePublicDirectory(dir), APP_NAME).apply { mkdirs() }, name)
+            val file = File(File(Environment.getExternalStoragePublicDirectory(dir), getString(tbn.design.R.string.app_name)).apply { mkdirs() }, name)
             file.outputStream().use { input.copyTo(it) }
             MediaScannerConnection.scanFile(this, arrayOf(file.path), arrayOf(mime), null)
         }

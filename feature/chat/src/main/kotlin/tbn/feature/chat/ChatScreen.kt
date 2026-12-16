@@ -46,6 +46,7 @@ import tbn.core.Chat
 import tbn.core.Presence
 import tbn.core.Profiles
 import tbn.design.*
+import tbn.design.dayOf
 
 /** A request to open the chat with [userUid]; a new instance each time. */
 class OpenChat(val userUid: String)

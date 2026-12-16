@@ -158,7 +158,7 @@ fun VideosScreen(videos: Videos, mediaSources: (Boolean) -> MediaSource.Factory,
                 l == null -> LoadingState()
                 l.isEmpty() -> EmptyState("No videos", Modifier.align(Alignment.Center))
                 else -> LazyVerticalGrid(
-                    GridCells.Adaptive(110.dp),
+                    GridCells.Adaptive(Grid.video),
                     state = grid,
                     contentPadding = PaddingValues(start = Space.sm, end = Space.sm, top = Space.sm, bottom = Space.sm + LocalBottomInset.current),
                     horizontalArrangement = Arrangement.spacedBy(Space.sm),
@@ -343,7 +343,7 @@ private fun FromUploader(vm: VideosViewModel, v: Video, sources: MediaSource.Fac
         else -> Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
             Text("More from ${v.userName}", style = MaterialTheme.typography.titleSmall)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                items(l, key = { it.uid }) { o -> Box(Modifier.width(110.dp)) { VideoTile(o, sources, { vm.sourceOf(o) }) { vm.play(o) } } }
+                items(l, key = { it.uid }) { o -> Box(Modifier.width(Grid.video)) { VideoTile(o, sources, { vm.sourceOf(o) }) { vm.play(o) } } }
             }
         }
     }

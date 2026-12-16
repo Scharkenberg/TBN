@@ -85,7 +85,7 @@ fun AlbumsScreen(albums: Albums, mediaSources: (Boolean) -> MediaSource.Factory,
             else -> {
                 Notice(e, error = true)
                 LazyVerticalGrid(
-                    GridCells.Adaptive(104.dp),
+                    GridCells.Adaptive(Grid.album),
                     contentPadding = PaddingValues(start = Space.sm, end = Space.sm, top = Space.sm, bottom = Space.sm + LocalBottomInset.current),
                     horizontalArrangement = Arrangement.spacedBy(Space.sm),
                     verticalArrangement = Arrangement.spacedBy(Space.sm),

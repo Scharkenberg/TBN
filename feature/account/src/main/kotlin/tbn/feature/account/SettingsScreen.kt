@@ -20,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.media3.exoplayer.source.MediaSource
@@ -27,9 +28,11 @@ import kotlinx.coroutines.launch
 import tbn.core.Account
 import tbn.core.Albums
 import tbn.core.ListKind
+import tbn.core.SITE
 import tbn.core.Storage
 import tbn.core.StorageItem
 import tbn.design.*
+import tbn.design.R
 
 private enum class Page { Edit, Albums, SiteSettings, Location, Theme, Delete, Storage, Lock }
 
@@ -157,13 +160,13 @@ fun SettingsScreen(
             }
             SectionHeader("About")
             Group {
-                ListRow("Help and contact", { context.open("https://www.theblowers.com/en/help-contact") }, end = RowEnd.External)
+                ListRow("Help and contact", { context.open("$SITE/en/help-contact") }, end = RowEnd.External)
                 Divider()
-                ListRow("Terms of use", { context.open("https://www.theblowers.com/en/infos-cgu") }, end = RowEnd.External)
+                ListRow("Terms of use", { context.open("$SITE/en/infos-cgu") }, end = RowEnd.External)
             }
             SectionHeader("Account")
             Group {
-                ListRow("Export data", { context.open("https://www.theblowers.com/en/export-datas") }, end = RowEnd.External)
+                ListRow("Export data", { context.open("$SITE/en/export-datas") }, end = RowEnd.External)
                 Divider()
                 ListRow("Sign out", { signOut = true })
             }
@@ -172,7 +175,7 @@ fun SettingsScreen(
             // The version opens the credits beneath it.
             var credits by rememberSaveable { mutableStateOf(false) }
             Text(
-                "TwoBalloons $version", Modifier.fillMaxWidth().padding(top = Space.lg).clip(CardShape).clickable(onClickLabel = if (credits) "Hide credits" else "Credits") { credits = !credits }
+                stringResource(R.string.app_name) + " $version", Modifier.fillMaxWidth().padding(top = Space.lg).clip(CardShape).clickable(onClickLabel = if (credits) "Hide credits" else "Credits") { credits = !credits }
                     .padding(vertical = Space.xs),
                 style = MaterialTheme.typography.labelSmall, color = p.textSecondary, textAlign = TextAlign.Center,
             )

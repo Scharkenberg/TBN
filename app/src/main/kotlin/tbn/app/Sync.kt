@@ -135,11 +135,8 @@ suspend fun restoreAfterUpdate(app: App) {
     prefs.edit().putLong(INSTALLED, installed).apply()
     if (known == 0L || !NotificationManagerCompat.from(app).areNotificationsEnabled()) return
     if (app.site.session.myUid.isEmpty() && !app.site.cachedUid()) return
-    try {
+    attempt({}) {
         checkAndNotify(app, notify = true, restore = true)
-    } catch (e: IOException) {
-    } catch (e: IllegalStateException) {
-        // SiteError or SessionExpired: the next check shows what is new.
     }
 }
 
@@ -191,11 +188,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val runs = NotificationManagerCompat.from(app).areNotificationsEnabled() && !app.foreground.value &&
             !(app.serviceRunning && app.site.socket.connected.value) && (app.site.session.myUid.isNotEmpty() || app.site.cachedUid())
         if (runs) {
-            try {
+            attempt({}) {
                 checkAndNotify(app, notify = true)
-            } catch (e: IOException) {
-            } catch (e: IllegalStateException) {
-                // SiteError or SessionExpired: the next run tries again.
             }
         }
         // Last, as it may replace this very work: hourly after a day away, none with notifications off.
@@ -565,12 +559,9 @@ class LiveService : Service() {
             merge(app.site.chat.events.filter { it.type in events }.map { }, connected.drop(1).filter { it }.map { })
                 .debounce(1500)
                 .collect {
-                    try {
+                    attempt({}) {
                         // In front, the app shows it itself; leaving it rewrites the baseline.
                         if (!app.foreground.value) checkAndNotify(app, notify = true)
-                    } catch (e: IOException) {
-                    } catch (e: IllegalStateException) {
-                        // SiteError or SessionExpired: the next event tries again.
                     }
                 }
         }

@@ -163,7 +163,7 @@ class MembersViewModel(private val members: Members, private val stored: UiPrefs
         attempt({}) { shown.map { it.uid }.chunked(40).forEach { c -> members.cards(c, keep = false).forEach { fresh[it.uid] = it } } }
         if (fresh.isEmpty()) return
         pager.items.value = pager.items.value?.map { m ->
-            fresh[m.uid]?.let { f -> m.copy(presence = f.presence, lastSeen = f.lastSeen, lastSeenShort = f.lastSeenShort, seenAt = f.seenAt, availableNow = f.availableNow) } ?: m
+            fresh[m.uid]?.let { f -> m.copy(presence = f.presence, seenAt = f.seenAt, seenHours = f.seenHours, availableNow = f.availableNow) } ?: m
         }
     }
 
@@ -283,7 +283,7 @@ fun MembersScreen(
                 l == null -> LoadingState()
                 l.isEmpty() -> EmptyState(if (filter.mode == MemberMode.Favorites) "No favorites" else "No members", Modifier.align(Alignment.Center))
                 else -> LazyVerticalGrid(
-                    if (asList) GridCells.Adaptive(if (landscape) 300.dp else 340.dp) else GridCells.Adaptive(116.dp),
+                    if (asList) GridCells.Adaptive(if (landscape) 300.dp else 340.dp) else GridCells.Adaptive(Grid.member),
                     state = grid,
                     contentPadding = if (asList) PaddingValues(bottom = LocalBottomInset.current)
                     else PaddingValues(start = Space.xs, end = Space.xs, top = Space.xs, bottom = Space.xs + LocalBottomInset.current),

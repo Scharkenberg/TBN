@@ -295,14 +295,15 @@ private fun Details(pr: Profile, distance: String?, onHashtag: (String) -> Unit)
             NameAge(m.name, m.age, Modifier.weight(1f, false), MaterialTheme.typography.titleLarge)
             if (m.certified) Icon(Icons.Rounded.Verified, "Certified", Modifier.padding(start = Space.sm).size(IconSize.sm), tint = p.online)
         }
+        val status = listOf(if (invisible) "Invisible" else seenLabel(m).ifEmpty { m.presence.label() }, m.city).filter { it.isNotEmpty() }
         Row(
-            Modifier.clearAndSetSemantics { contentDescription = listOf(if (invisible) "Invisible" else m.presence.label(), m.lastSeen, m.city).filter { it.isNotEmpty() }.joinToString(", ") },
+            Modifier.clearAndSetSemantics { contentDescription = status.joinToString(", ") },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             StatusDot(m.presence)
             Spacer(Modifier.width(6.dp))
             Text(
-                listOf(if (invisible) "Invisible" else seenLabel(m).ifEmpty { m.presence.label() }, m.city).filter { it.isNotEmpty() }.joinToString(" · "),
+                status.joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = p.textSecondary,
             )
         }

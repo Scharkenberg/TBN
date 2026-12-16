@@ -51,24 +51,22 @@ fun Element.presence() = when {
     else -> Presence.Offline
 }
 
-private val minutesAgo = Regex(" minutes? ago")
-private val hoursAgo = Regex(" hours? ago")
-private val daysAgo = Regex(" days? ago")
+private val ago = Regex("(\\d+) (second|minute|hour|day)s? ago")
 
-private val agoMinutes = Regex("(\\d+) (minute|second)s? ago")
-
-/** The moment [s] names, where it is in minutes or seconds ("online 23 minutes ago"); 0 for hours, days or nothing. */
-private fun seenAt(s: String): Long = agoMinutes.find(s)?.let { m ->
-    val n = m.groupValues[1].toLong()
-    System.currentTimeMillis() - if (m.groupValues[2] == "minute") n * 60_000 else n * 1000
-} ?: 0
-
-private fun shortSeen(s: String) = s.removePrefix("online ").replace(minutesAgo, " min").replace(hoursAgo, " h").replace(daysAgo, " d")
-    .replace("currently online", "Online")
-
+/** "online n units ago": the instant for seconds or minutes, else whole hours (days × 24); 0 and -1 when absent. */
+private fun seen(s: String): Pair<Long, Int> {
+    val m = ago.find(s) ?: return 0L to -1
+    val n = m.groupValues[1].toInt()
+    return when (m.groupValues[2]) {
+        "second" -> System.currentTimeMillis() - n * 1_000L to -1
+        "minute" -> System.currentTimeMillis() - n * 60_000L to -1
+        "hour" -> 0L to n
+        else -> 0L to n * 24
+    }
+}
 fun parseMember(e: Element): Member {
     val name = e.selectFirst(".uc_name").need("Member")
-    val seen = e.select(".last_connection_date").text()
+    val seen = seen(e.select(".last_connection_date").text())
     return Member(
         uid = e.attr("data-user-uid"),
         name = name.select(".pseudo").label(),
@@ -82,12 +80,11 @@ fun parseMember(e: Element): Member {
         pumping = e.select(".uc_pref.pumping").text(),
         mobility = e.select(".uc_pref.mobility").text(),
         presentation = e.select(".uc_presentation .pTxt").text(),
-        lastSeen = seen,
-        lastSeenShort = shortSeen(seen),
         availableNow = e.hasClass("dispo_now"),
         isNew = e.hasClass("is_new"),
         distance = e.select(".uc_loc .distance").text(),
-        seenAt = seenAt(seen),
+        seenAt = seen.first,
+        seenHours = seen.second,
     )
 }
 

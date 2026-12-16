@@ -65,7 +65,7 @@ private suspend fun run(site: Site, cmd: String, rest: List<String>, dir: File) 
                 println("$mode ${list.size}: " + list.chunked(100).map { c -> site.members.cards(c.take(8)).joinToString("") { it.presence.ordinal.toString() } }.joinToString(" "))
             }
             println("${uids.size} uids")
-            site.members.cards(uids.take(40)).forEach { println("${it.uid} ${it.name} ${it.age} ${it.city} [${it.distance}] ${it.presence} ${it.pumping} | ${it.lastSeen}") }
+            site.members.cards(uids.take(40)).forEach { println("${it.uid} ${it.name} ${it.age} ${it.city} [${it.distance}] ${it.presence} ${it.pumping} | ${it.seenAt} ${it.seenHours}") }
         }
         "map" -> {
             val users = site.map.users(50.95, 13.6, 51.15, 13.9, MemberFilter())
@@ -74,7 +74,7 @@ private suspend fun run(site: Site, cmd: String, rest: List<String>, dir: File) 
             val t0 = System.currentTimeMillis()
             site.map.distances(false, list, true).let { d -> println("quick: ${d.size} known, ${list.count { it in d }} placed in ${System.currentTimeMillis() - t0} ms") }
             site.map.distances(false, list).let { d -> println("distances: ${d.size} known, ${list.count { it in d }}/${list.size} of the list placed in ${System.currentTimeMillis() - t0} ms; farthest placed ${list.mapNotNull { d[it] }.maxOrNull()?.let { tbn.core.distanceLabel(it) }}") }
-            users.filter { it.icon == "offline24Icon" || it.icon == "offlineIcon" }.take(3).forEach { u -> site.map.info(u.uid).let { println("info ${it.name} ${it.presence} seen=[${it.lastSeen}] premium=${it.premium} bio=${it.presentation.isNotEmpty()}") } }
+            users.filter { it.icon == "offline24Icon" || it.icon == "offlineIcon" }.take(3).forEach { u -> site.map.info(u.uid).let { println("info ${it.name} ${it.presence} seen=${it.seenAt}/${it.seenHours}h premium=${it.premium} bio=${it.presentation.isNotEmpty()}") } }
         }
         "videos" -> {
             val uids = site.videos.search(VideoFilter())
@@ -84,7 +84,7 @@ private suspend fun run(site: Site, cmd: String, rest: List<String>, dir: File) 
             println(site.videos.source(cards.first().uuid).substringAfterLast('_'))
             site.videos.details(cards.first().uid).let { d -> println("${d.summary} | ${d.commentsTitle} | " + d.comments.joinToString { "${it.rating}* ${it.ago}" }) }
         }
-        "presence" -> site.map.info(s.myUid).let { println("${java.time.LocalTime.now()} ${it.presence} | ${it.lastSeen} | ${it.lastSeenShort}") }
+        "presence" -> site.map.info(s.myUid).let { println("${java.time.LocalTime.now()} ${it.presence} | ${it.seenAt} ${it.seenHours}") }
         "live" -> {
             // The socket alone, as Live mode holds it in the background: does it show the user online?
             site.socket.start()

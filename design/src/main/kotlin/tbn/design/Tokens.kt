@@ -44,6 +44,14 @@ object DotSize {
     val md = 11.dp
 }
 
+/** Adaptive grid cells by list: members, videos, albums, a thread's media picker. */
+object Grid {
+    val member = 116.dp
+    val video = 110.dp
+    val album = 104.dp
+    val media = 88.dp
+}
+
 object RowHeight {
     val compact = 40.dp // menu items, fields
     val list = 48.dp // settings rows, list rows with a control

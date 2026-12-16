@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -151,8 +152,6 @@ private sealed interface Start {
     class Failed(val message: String) : Start
 }
 
-private const val PIP_TOGGLE = "dev.Scharkenberg.TB.PIP_TOGGLE"
-
 class MainActivity : ComponentActivity() {
     private val pendingChat = mutableStateOf<String?>(null)
     private val pendingShare = mutableStateOf<String?>(null)
@@ -165,6 +164,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private val app get() = application as App
+
+    private val pipAction get() = "$packageName.PIP_TOGGLE"
 
     /** The video that may go picture-in-picture, and whether it is in PiP now. */
     private val pip = PipState()
@@ -179,7 +180,7 @@ class MainActivity : ComponentActivity() {
     @RequiresApi(26)
     private fun pipParams() = PictureInPictureParams.Builder().setAspectRatio(pip.aspect).apply {
         val label = if (pip.playing) "Pause" else "Play"
-        val toggle = PendingIntent.getBroadcast(this@MainActivity, 0, Intent(PIP_TOGGLE).setPackage(packageName), PendingIntent.FLAG_IMMUTABLE)
+        val toggle = PendingIntent.getBroadcast(this@MainActivity, 0, Intent(pipAction).setPackage(packageName), PendingIntent.FLAG_IMMUTABLE)
         setActions(listOf(RemoteAction(Icon.createWithResource(this@MainActivity, if (pip.playing) R.drawable.ic_pause else R.drawable.ic_play), label, label, toggle)))
         // From Android 12 the system shrinks a playing video by itself when the user leaves, with a smooth resize.
         if (Build.VERSION.SDK_INT >= 31) setAutoEnterEnabled(pip.playing).setSeamlessResizeEnabled(true)
@@ -229,7 +230,7 @@ class MainActivity : ComponentActivity() {
         // A restored or recents-launched activity must not replay its launch intent.
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) consume(intent)
         val clear: (String) -> Unit = { tag -> clearNotification(this, tag) }
-        ContextCompat.registerReceiver(this, pipToggle, IntentFilter(PIP_TOGGLE), ContextCompat.RECEIVER_NOT_EXPORTED)
+        ContextCompat.registerReceiver(this, pipToggle, IntentFilter(pipAction), ContextCompat.RECEIVER_NOT_EXPORTED)
         // The window's play/pause and aspect follow the video (and from 12, whether it may enter by itself).
         if (canPip) lifecycleScope.launch {
             snapshotFlow { pip.playing to pip.aspect }.collect { setPictureInPictureParams(pipParams()) }
@@ -272,10 +273,8 @@ private fun Root(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
         // Stored session: show cached screens, verify behind them.
         if (attempt == 0 && app.site.cachedUid()) {
             start = Start.Ready
-            try {
+            attempt({}) {
                 if (!app.site.resume()) signedOut()
-            } catch (e: IOException) {
-            } catch (e: IllegalStateException) {
             }
             return@LaunchedEffect
         }
@@ -368,7 +367,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     // so pages, sheets and threads still take back first.
     var leaving by remember { mutableStateOf(false) }
     BackHandler { leaving = true }
-    if (leaving) TbnDialog("Leave $APP_NAME?", { leaving = false }, confirm = "Leave", onConfirm = {
+    if (leaving) TbnDialog("Leave ${stringResource(tbn.design.R.string.app_name)}?", { leaving = false }, confirm = "Leave", onConfirm = {
         leaving = false
         (context as ComponentActivity).moveTaskToBack(true)
     })
@@ -443,22 +442,17 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             suspend fun refreshUnread() {
-                try {
+                attempt({}) {
                     val u = site.chat.unread(active = true)
                     unread.intValue = u.chat
                     visits.intValue = u.visits
-                } catch (e: IOException) {
-                } catch (e: IllegalStateException) {
-                    // SiteError or SessionExpired: the badge keeps its value.
                 }
             }
             // Discreet mode is the site's setting, changed in Settings or in a browser: read it at every return to the app.
             launch { attempt({}) { app.uiPrefs.discreet.set(site.discreet()) } }
             launch {
-                try {
+                attempt({}) {
                     syncDeviceLocation(context, site)
-                } catch (e: IOException) {
-                } catch (e: IllegalStateException) {
                 }
             }
             // The phone's location switched on while the app is open: the position is sent at once, freshly.

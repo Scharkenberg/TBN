@@ -3,11 +3,12 @@ package tbn.app
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import java.io.IOException
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.SupervisorJob
+import tbn.design.attempt
 
 class AvailableTile : TileService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -23,12 +24,8 @@ class AvailableTile : TileService() {
 
     override fun onStartListening() {
         scope.launch {
-            try {
+            attempt({ show(Tile.STATE_UNAVAILABLE) }) {
                 show(if (!ready()) Tile.STATE_UNAVAILABLE else if (site.availableNow()) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE)
-            } catch (e: IOException) {
-                show(Tile.STATE_UNAVAILABLE)
-            } catch (e: IllegalStateException) {
-                show(Tile.STATE_UNAVAILABLE)
             }
         }
     }
@@ -43,13 +40,8 @@ class AvailableTile : TileService() {
         val on = qsTile.state != Tile.STATE_ACTIVE
         show(if (on) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE)
         scope.launch {
-            try {
-                if (!ready()) return@launch show(Tile.STATE_UNAVAILABLE)
-                site.setAvailableNow(on)
-            } catch (e: IOException) {
-                show(if (on) Tile.STATE_INACTIVE else Tile.STATE_ACTIVE)
-            } catch (e: IllegalStateException) {
-                show(if (on) Tile.STATE_INACTIVE else Tile.STATE_ACTIVE)
+            attempt({ show(if (on) Tile.STATE_INACTIVE else Tile.STATE_ACTIVE) }) {
+                if (!ready()) show(Tile.STATE_UNAVAILABLE) else site.setAvailableNow(on)
             }
         }
     }

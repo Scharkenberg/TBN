@@ -1,49 +1,51 @@
 package tbn.feature.chat
 
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import java.io.File
 import java.util.Calendar
 import java.util.TimeZone
 import kotlin.math.abs
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import tbn.core.AlbumItem
 import tbn.core.Albums
 import tbn.core.Chat
 import tbn.core.ChatEvent
 import tbn.core.ConversationHead
 import tbn.core.Event
+import tbn.core.friendly
+import tbn.core.myReaction
 import tbn.core.Presence
 import tbn.core.Profiles
+import tbn.core.reactions
 import tbn.core.Rejected
 import tbn.core.SiteError
 import tbn.core.Upload
-import tbn.core.friendly
-import tbn.core.myReaction
-import tbn.core.reactions
 import tbn.design.attempt
+import tbn.design.dayOf
 import tbn.design.guarded
+import tbn.design.hhmm
 import tbn.design.task
 
 private const val PAGE = 60
@@ -61,22 +63,17 @@ sealed interface ChatRow {
     data class Day(val t: Long) : ChatRow
 }
 
-fun dayOf(t: Long) = ((t + TimeZone.getDefault().getOffset(t)) / 86_400_000L).toInt()
 
 /** Newest first, with day separators; one Calendar for the whole list. */
 private fun rows(messages: List<MessageEntity>, me: String): List<ChatRow> {
     val out = ArrayList<ChatRow>(messages.size + 8)
     val days = IntArray(messages.size) { dayOf(messages[it].date) }
-    val c = Calendar.getInstance()
     // Who wrote a quoted text: the quote is the message's text as the site keeps it.
     val writers = HashMap<String, String>()
     messages.forEach { if (it.text.isNotEmpty()) writers.putIfAbsent(it.text.trim(), it.senderUid) }
     messages.forEachIndexed { i, m ->
         fun joined(j: Int) = j in messages.indices && messages[j].senderUid == m.senderUid && days[j] == days[i] && abs(messages[j].date - m.date) < 5 * 60_000
-        c.timeInMillis = m.date
-        val h = c[Calendar.HOUR_OF_DAY]
-        val min = c[Calendar.MINUTE]
-        val time = "${if (h < 10) "0" else ""}$h:${if (min < 10) "0" else ""}$min"
+        val time = hhmm(m.date)
         val self = m.senderUid == me
         val reacted = m.reacts.split(',').mapNotNull { id -> reactions.firstOrNull { it.first.toString() == id }?.second }
         out += ChatRow.Msg(m, self, firstOfGroup = !joined(i + 1), lastOfGroup = !joined(i - 1), time = time, reacted = reacted, myReaction = myReaction(m.reacts, self),

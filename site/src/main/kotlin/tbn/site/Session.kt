@@ -3,8 +3,8 @@ package tbn.site
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
-import java.util.TimeZone
 import java.util.concurrent.TimeUnit
+import java.util.TimeZone
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
@@ -13,13 +13,14 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import okhttp3.brotli.BrotliInterceptor
 import okhttp3.Cache
 import okhttp3.CacheControl
 import okhttp3.Call
@@ -35,16 +36,16 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.Response
-import okhttp3.brotli.BrotliInterceptor
 import org.jsoup.nodes.Element
 import tbn.core.Rejected
 import tbn.core.SessionExpired
+import tbn.core.SITE
 import tbn.core.SiteError
 
 const val USER_AGENT =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0"
 
-const val ORIGIN = "https://www.theblowers.com"
+const val ORIGIN = SITE
 
 val BASE = "$ORIGIN/".toHttpUrl()
 
