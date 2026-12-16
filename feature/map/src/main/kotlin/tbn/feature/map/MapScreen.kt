@@ -196,7 +196,7 @@ class MapViewModel(private val map: MemberMap) : ViewModel() {
         loadJob = guarded(error) {
             val all = map.users(next[0], next[1], next[2], next[3], f)
             capped = all.size >= CAP_NEAR
-            val fresh = if (f.mode != MemberMode.Favorites) all else favoritesOf(f.favoritesOf).let { keep -> all.filter { it.uid in keep } }
+            val fresh = if (f.mode != MemberMode.Favorites) all else favoritesOf(f.favoritesOf).let { keep -> all.filter { it.uid in keep || it.status == MapStatus.Self } }
             users.value = if (!keepOld) fresh else withContext(Dispatchers.Default) { merged(users.value, fresh, next) }
         }
     }
@@ -453,7 +453,7 @@ fun MapScreen(
                 val cluster = map.queryRenderedFeatures(box, "clusters").firstOrNull()
                 if (cluster != null) map.animateCamera(CameraUpdateFactory.newLatLngZoom(p, source!!.getClusterExpansionZoom(cluster).toDouble()))
                 else {
-                    val hit = map.queryRenderedFeatures(box, "photos", "users").firstOrNull()
+                    val hit = map.queryRenderedFeatures(box, "self-photo", "self-dot", "photos", "users").firstOrNull()
                     if (hit != null) {
                         val point = (hit.geometry() as? Point)?.let { map.projection.toScreenLocation(LatLng(it.latitude(), it.longitude())) } ?: at
                         anchor = Rect(Offset(origin[0] + point.x - photoPx / 2f, origin[1] + point.y - photoPx / 2f), Size(photoPx.toFloat(), photoPx.toFloat()))
@@ -498,7 +498,9 @@ fun MapScreen(
     suspend fun publish(src: GeoJsonSource, list: List<MapUser>) {
         val held = images.keys.toSet()
         val ranked = currentFirst
-        src.setGeoJson(withContext(Dispatchers.Default) { features(list, held, ranked).toJson() })
+        val (own, others) = list.partition { it.status == MapStatus.Self }
+        src.setGeoJson(withContext(Dispatchers.Default) { features(others, held, ranked).toJson() })
+        mapStyle?.getSourceAs<GeoJsonSource>(SELF)?.setGeoJson(features(own, held, emptySet()))
     }
     LaunchedEffect(source, users, first) {
         val src = source ?: return@LaunchedEffect
@@ -618,6 +620,9 @@ private fun merged(old: List<MapUser>, fresh: List<MapUser>, area: DoubleArray):
     return fresh + outside.sortedBy { (it.lat - cLat) * (it.lat - cLat) + (it.lng - cLng) * (it.lng - cLng) }.take(HELD_MAX - fresh.size)
 }
 
+/** The own marker's source: never clustered, drawn above everyone, never hidden by another avatar. */
+private const val SELF = "self"
+
 private fun addLayers(style: Style, palette: Palette, onReady: (GeoJsonSource) -> Unit) {
     val src = GeoJsonSource("users", GeoJsonOptions().withCluster(true).withClusterRadius(44).withClusterMaxZoom(10))
     style.addSource(src)
@@ -665,6 +670,23 @@ private fun addLayers(style: Style, palette: Palette, onReady: (GeoJsonSource) -
             iconPadding(1f),
             iconSize(interpolate(linear(), zoom(), stop(11, 0.8f), stop(15, 1f), stop(18, 1.25f))),
             symbolSortKey(get("rank")),
+        ).apply { minZoom = PHOTO_ZOOM.toFloat() }
+    )
+    style.addSource(GeoJsonSource(SELF))
+    style.addLayer(
+        CircleLayer("self-dot", SELF).withProperties(
+            circleRadius(interpolate(linear(), zoom(), stop(8, 4f), stop(12, 5f), stop(16, 6f))),
+            circleColor(color(palette.accent.toArgb())),
+            circleStrokeWidth(3f),
+            circleStrokeColor(color(palette.onAccent.toArgb())),
+        )
+    )
+    style.addLayer(
+        SymbolLayer("self-photo", SELF).withFilter(has("img")).withProperties(
+            iconImage(get("img")),
+            iconAllowOverlap(true),
+            iconIgnorePlacement(true),
+            iconSize(interpolate(linear(), zoom(), stop(11, 0.8f), stop(15, 1f), stop(18, 1.25f))),
         ).apply { minZoom = PHOTO_ZOOM.toFloat() }
     )
     onReady(src)

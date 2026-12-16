@@ -68,6 +68,36 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
         ).getValue("users_list").decode<List<User>>().map { MapUser(it.uid, statusOf(it.icon), it.lat, it.lng, it.avatar) }
             // Active: everyone but the plainly offline (online now, boosted, active in the last 24 h, self).
             .let { all -> if (filter.mode == MemberMode.Active) all.filter { it.status != MapStatus.Offline } else all }
+            .let { all -> all.filter { it.uid != s.uid.value && it.status != MapStatus.Self } + listOfNotNull(own(all)) }
+    }
+
+    /** The own marker as last learned; forgotten when the own position changes. */
+    @Volatile private var self: MapUser? = null
+
+    fun forgetSelf() {
+        self = null
+    }
+
+    /**
+     * The own marker in every answer: the site leaves it out under some filters (Online, New, age, mobility) and may send
+     * it without a picture. Its place is the site's own (an approximate position set off on purpose), else the popin's,
+     * else the search centre; its picture the own member card's, asked once.
+     */
+    private suspend fun own(answer: List<MapUser>): MapUser? {
+        val uid = s.uid.value.ifEmpty { return null }
+        val known = self
+        val seen = answer.firstOrNull { it.status == MapStatus.Self || it.uid == uid }
+        val base = seen ?: known ?: (locationOf(uid) ?: center())?.let { (lat, lng) -> MapUser(uid, MapStatus.Self, lat, lng, "") } ?: return null
+        val avatar = base.avatar.ifEmpty { known?.avatar ?: ownAvatar(uid) }
+        return base.copy(uid = uid, status = MapStatus.Self, avatar = avatar).also { self = it }
+    }
+
+    private suspend fun ownAvatar(uid: String) = try {
+        members.cards(listOf(uid), keep = false).firstOrNull()?.avatar.orEmpty()
+    } catch (e: IOException) {
+        ""
+    } catch (e: IllegalStateException) {
+        ""
     }
 
     /** Positions found so far; [covered]: half-size in degrees of the square around the own location known completely. */
@@ -138,6 +168,7 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
         unplaced.clear()
         covered = 0.0
         coveredAround = null
+        self = null
         saved.delete()
     }
 
