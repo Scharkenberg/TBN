@@ -1,5 +1,7 @@
 package tbn.feature.chat
 
+import tbn.design.smileysAsText
+
 import android.content.Context
 import androidx.room.Dao
 import androidx.room.Database
@@ -75,7 +77,8 @@ fun MessageEntity.kind() = when {
 const val VOICE_MESSAGE = "Voice message"
 
 /** The message in one line: its kind, or its text. */
-fun MessageEntity.summary() = kind().ifEmpty { text }
+/** One line for notifications and descriptions: what the message is, or its text with smileys as emoji. */
+fun MessageEntity.summary() = kind().ifEmpty { text.smileysAsText() }
 
 fun Conversation.toEntity() = ConversationEntity(uid, userUid, name, age, avatar, preview, lastMessageUid, lastDate, unread, online, lastFromMe, lastRead, flash, lastSeen)
 fun Message.toEntity() = MessageEntity(postId, id, conversationUid, senderUid, date, text, type, read, photoUrl, quote, deleted, mediaRef, video, expiring, viewed, audio, reacts, location)

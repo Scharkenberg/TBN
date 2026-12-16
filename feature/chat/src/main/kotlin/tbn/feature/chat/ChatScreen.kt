@@ -248,7 +248,7 @@ private fun ConversationRow(
                     contentDescription = listOf(
                         c.name, c.age, if (c.online) "online" else "",
                         if (c.unread > 0) "${c.unread} unread" else "",
-                        (if (c.flash) "flash, " else "") + if (c.lastFromMe) "you: " + c.preview + if (c.lastRead) ", read" else ", sent" else c.preview,
+                        (if (c.flash) "flash, " else "") + if (c.lastFromMe) "you: " + c.preview.smileysAsText() + if (c.lastRead) ", read" else ", sent" else c.preview.smileysAsText(),
                     ).filter { it.isNotEmpty() }.joinToString(", ")
                     onClick("Open") { onOpen(); true }
                     customActions = listOf(
@@ -272,11 +272,10 @@ private fun ConversationRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (c.lastFromMe) Ticks(c.lastRead, Modifier.padding(end = Space.xs).size(14.dp, 9.dp))
                     if (c.flash) Icon(Icons.Rounded.Bolt, null, Modifier.padding(end = Space.xxs).size(15.dp), tint = p.accent)
-                    Text(
-                        c.preview, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
-                        color = if (c.unread > 0) p.text else p.textSecondary,
-                        fontWeight = if (c.unread > 0) FontWeight.Medium else FontWeight.Normal,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    TextWithSmileys(
+                        c.preview, Modifier.weight(1f),
+                        MaterialTheme.typography.bodyMedium.copy(fontWeight = if (c.unread > 0) FontWeight.Medium else FontWeight.Normal),
+                        if (c.unread > 0) p.text else p.textSecondary, maxLines = 1,
                     )
                     if (c.unread > 0) Text(
                         "${c.unread}",
@@ -299,7 +298,7 @@ private fun ConversationPeek(c: ConversationEntity, recent: () -> Flow<List<Mess
             Avatar(c.avatar, if (c.online) Presence.Online else Presence.Offline, AvatarSize.xs)
             NameAge(c.name, c.age, Modifier.padding(start = Space.sm))
         }
-        if (messages.isEmpty()) Text(c.preview, style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
+        if (messages.isEmpty()) TextWithSmileys(c.preview, Modifier, MaterialTheme.typography.bodyMedium, p.textSecondary)
         messages.asReversed().forEach { m ->
             val self = m.senderUid != c.userUid
             Text(

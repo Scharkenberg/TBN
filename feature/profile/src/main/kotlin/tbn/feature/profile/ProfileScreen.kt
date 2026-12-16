@@ -22,6 +22,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -95,7 +96,7 @@ class ProfileViewModel(private val profiles: Profiles, private val uid: String) 
 
     fun deleteComment(c: Comment) = action {
         profiles.deleteComment(c.id, uid)
-        profile.update { it!!.copy(comments = it.comments - c) }
+        profile.update { it!!.copy(comments = it.comments - c, commentCount = (it.commentCount - 1).coerceAtLeast(0)) }
     }
 
     suspend fun shareLink() = profiles.shareLink()
@@ -209,21 +210,24 @@ private fun ProfileBody(vm: ProfileViewModel, pr: Profile, distance: String?, on
         item { Photos(pr, onView) }
         item { Details(pr, distance, onHashtag) }
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionHeader("Testimonials", Modifier.weight(1f))
-                if (!pr.self) IconAction(Icons.Rounded.EditNote, "Write a testimonial", {
-                    vm.openComment()
-                    onPrompt(Prompt.Write)
-                }, tint = p.textSecondary)
-            }
+            TestimonialsHeader(pr.commentCount, if (pr.self) null else fun() {
+                vm.openComment()
+                onPrompt(Prompt.Write)
+            })
         }
-        items(pr.comments, key = { it.id }) { c -> CommentRow(c) { onPrompt(Prompt.DeleteComment(c)) } }
+        if (pr.comments.isEmpty()) item {
+            Text(
+                if (pr.self) "No testimonials yet" else "No testimonials yet: be the first to write one",
+                Modifier.padding(horizontal = Space.md).fillMaxWidth().layer(Level.Card).padding(Space.lg),
+                style = MaterialTheme.typography.bodyMedium, color = p.textSecondary, textAlign = TextAlign.Center,
+            )
+        }
+        items(pr.comments, key = { it.id }) { c ->
+            TestimonialCard(c, Modifier.padding(horizontal = Space.md, vertical = Space.xs)) { onPrompt(Prompt.DeleteComment(c)) }
+        }
         if (pr.moreComments) item {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text(
-                    "More testimonials", Modifier.clickable(enabled = !busy, onClick = vm::more).padding(Space.md),
-                    color = p.accent, style = MaterialTheme.typography.labelLarge,
-                )
+            Box(Modifier.fillMaxWidth().padding(top = Space.sm), contentAlignment = Alignment.Center) {
+                PillButton(Icons.Rounded.ExpandMore, "More testimonials", vm::more, filled = false, enabled = !busy)
             }
         }
     }
@@ -335,13 +339,40 @@ private fun WriteDialog(vm: ProfileViewModel, onDone: () -> Unit) {
     }
 }
 
+/** The section's heading: a quote mark in the accent, the title, how many there are, and Write on someone else's profile. */
 @Composable
-private fun CommentRow(c: Comment, onDelete: () -> Unit) {
+private fun TestimonialsHeader(count: Int, onWrite: (() -> Unit)?) {
     val p = LocalPalette.current
-    PersonRow(
-        c.avatar, null, c.name, c.age, c.userUid, avatarSize = AvatarSize.sm,
-        marks = { Text(c.ago, Modifier.padding(start = Space.sm), style = MaterialTheme.typography.labelSmall, color = p.textSecondary) },
-        body = { Text(c.text, style = MaterialTheme.typography.bodyMedium) },
-        trailing = { if (c.deletable) IconAction(Icons.Rounded.Delete, "Delete testimonial", onDelete, tint = p.textSecondary) },
-    )
+    Row(Modifier.fillMaxWidth().padding(start = Space.md, end = Space.md, top = Space.xl, bottom = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(32.dp).background(p.accentSoft, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.FormatQuote, null, Modifier.size(IconSize.sm), tint = p.accent)
+        }
+        Text("Testimonials", Modifier.padding(start = Space.sm), style = MaterialTheme.typography.titleMedium)
+        if (count > 0) Chip("$count", Modifier.padding(start = Space.sm), compact = true)
+        Spacer(Modifier.weight(1f))
+        if (onWrite != null) PillButton(Icons.Rounded.EditNote, "Write", onWrite, filled = false, description = "Write a testimonial", height = 34.dp)
+    }
+}
+
+/** One testimonial as a card: who wrote it and when, then the words behind an accent bar, as a quote. */
+@Composable
+private fun TestimonialCard(c: Comment, modifier: Modifier, onDelete: () -> Unit) {
+    val p = LocalPalette.current
+    Column(modifier.fillMaxWidth().layer(Level.Card).padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Avatar(c.avatar, null, AvatarSize.sm, uid = c.userUid)
+            Column(Modifier.weight(1f).padding(start = Space.sm)) {
+                NameAge(c.name, c.age, uid = c.userUid)
+                Text(c.ago, style = MaterialTheme.typography.labelSmall, color = p.textSecondary)
+            }
+            if (c.rating > 0) Row(Modifier.padding(start = Space.sm).clearAndSetSemantics { contentDescription = "${c.rating} of 5" }) {
+                repeat(5) { i -> Icon(Icons.Rounded.Star, null, Modifier.size(14.dp), tint = if (i < c.rating) p.accent else p.border) }
+            }
+            if (c.deletable) IconAction(Icons.Rounded.Delete, "Delete testimonial", onDelete, tint = p.textSecondary)
+        }
+        Row(Modifier.height(IntrinsicSize.Min)) {
+            Box(Modifier.width(3.dp).fillMaxHeight().background(p.accent.copy(alpha = 0.5f), CircleShape))
+            Text(c.text, Modifier.padding(start = Space.sm), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
 }

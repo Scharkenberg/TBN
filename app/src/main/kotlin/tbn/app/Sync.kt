@@ -64,6 +64,7 @@ import tbn.core.ChatEvent
 import tbn.core.Event
 import tbn.core.reactions
 import tbn.design.attempt
+import tbn.design.smileysAsText
 import tbn.design.dayOf
 import tbn.design.launchAccent
 import tbn.design.NotificationTag
@@ -371,7 +372,7 @@ private suspend fun showMessage(context: Context, c: ConversationEntity, count: 
         val cached = ChatDb.get(context).dao().messages(c.uid, count).first().takeWhile { it.senderUid == c.userUid }
         val shown = if (count > 1 && cached.size == count && cached.first().date >= c.lastDate - 60_000) cached.asReversed() else emptyList()
         val style = NotificationCompat.MessagingStyle(Person.Builder().setName("You").build())
-        if (shown.isEmpty()) style.addMessage(c.preview, c.lastDate, sender)
+        if (shown.isEmpty()) style.addMessage(c.preview.smileysAsText(), c.lastDate, sender)
         else shown.forEach { m -> style.addMessage(m.summary(), m.date, sender) }
         n.setStyle(style)
             .apply { if (shown.isNotEmpty()) setNumber(count) }

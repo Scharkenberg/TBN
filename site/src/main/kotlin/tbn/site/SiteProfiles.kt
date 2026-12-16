@@ -35,6 +35,7 @@ class SiteProfiles(private val s: Session, private val socket: Socket) : Profile
             comments = comments,
             moreComments = total > comments.size,
             self = card.hasClass("self"),
+            commentCount = maxOf(total, comments.size),
         )
     }
 

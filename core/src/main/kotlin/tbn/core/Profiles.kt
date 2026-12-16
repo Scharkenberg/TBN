@@ -23,6 +23,8 @@ data class Profile(
     val comments: List<Comment>,
     val moreComments: Boolean,
     val self: Boolean,
+    /** All testimonials, as the site's heading counts them; at least those loaded. */
+    val commentCount: Int = 0,
 )
 
 interface Profiles {

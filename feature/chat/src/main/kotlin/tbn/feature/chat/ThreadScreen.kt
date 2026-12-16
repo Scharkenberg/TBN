@@ -410,7 +410,7 @@ private fun Bubble(
                     .bubble(shape, if (flash) p.accentSoft else if (r.self) p.bubbleSelf else p.bubbleOther, if (flash) p.accent.copy(alpha = 0.5f) else null, clip = media)
                     .semantics(mergeDescendants = true) {
                         contentDescription = listOf(
-                            if (r.self) "You" else name, if (flash) "flash" else "", m.kind(), if (m.deleted) "" else m.text,
+                            if (r.self) "You" else name, if (flash) "flash" else "", m.kind(), if (m.deleted) "" else m.text.smileysAsText(),
                             if (r.reacted.isEmpty()) "" else "reactions " + r.reacted.joinToString(" "), r.time,
                             if (r.self) if (m.read) "read" else "sent" else "",
                         ).filter { it.isNotEmpty() }.joinToString(", ")
@@ -485,12 +485,16 @@ private fun BubbleContent(r: ChatRow.Msg, name: String, media: Boolean, flash: B
     val small = MaterialTheme.typography.labelSmall.fontSize
     val body = remember(m.deleted, m.text, r.time, m.read, p) {
         buildAnnotatedString {
-            if (m.deleted) withStyle(SpanStyle(fontStyle = FontStyle.Italic, color = p.textSecondary)) { append(m.kind()) } else append(m.text)
+            if (m.deleted) withStyle(SpanStyle(fontStyle = FontStyle.Italic, color = p.textSecondary)) { append(m.kind()) } else appendWithSmileys(m.text)
             withStyle(SpanStyle(color = p.textSecondary, fontSize = small)) { append("  " + r.time) }
             if (r.self) appendInlineContent(if (m.read) "read" else "sent", if (m.read) "read" else "sent")
         }
     }
-    Text(body, Modifier.padding(horizontal = if (media) Space.sm else 0.dp), style = MaterialTheme.typography.bodyLarge, color = p.text, inlineContent = ticksContent)
+    // Smileys: large when the message is nothing else, as on the site; in line with the words otherwise.
+    val inline = remember(m.text, p) {
+        if ("[e:" !in m.text || m.deleted) ticksContent else ticksContent + smileyContent(if (onlySmileys(m.text)) 2.8.em else SmileyInline, p.text)
+    }
+    Text(body, Modifier.padding(horizontal = if (media) Space.sm else 0.dp), style = MaterialTheme.typography.bodyLarge, color = p.text, inlineContent = inline)
     if (translation != null) Text(translation, style = MaterialTheme.typography.bodyMedium, fontStyle = FontStyle.Italic, color = p.textSecondary)
 }
 
@@ -505,7 +509,7 @@ private fun QuoteBlock(author: String?, text: String, modifier: Modifier = Modif
         Box(Modifier.width(3.dp).fillMaxHeight().background(p.accent))
         Column(Modifier.padding(horizontal = Space.sm, vertical = Space.xs)) {
             if (author != null) Text(author, style = MaterialTheme.typography.labelMedium, color = p.accent, maxLines = 1)
-            Text(text, maxLines = lines, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
+            TextWithSmileys(text, Modifier, MaterialTheme.typography.bodySmall, p.textSecondary, lines)
         }
     }
 }
@@ -557,6 +561,7 @@ private fun Composer(vm: ThreadViewModel, initialText: String, replyTo: MessageE
     var expiring by rememberSaveable { mutableStateOf(false) }
     var showAlbum by remember { mutableStateOf(false) }
     var showPredefined by remember { mutableStateOf(false) }
+    var smileys by rememberSaveable { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
     var location by remember { mutableStateOf<Location?>(null) }
     fun locate() = scope.launch {
@@ -575,6 +580,23 @@ private fun Composer(vm: ThreadViewModel, initialText: String, replyTo: MessageE
             Row(Modifier.fillMaxWidth().padding(start = Space.xs, bottom = Space.xs), verticalAlignment = Alignment.CenterVertically) {
                 QuoteBlock(if (q.senderUid == vm.myUid) "You" else other, q.text.ifEmpty { q.kind() }, Modifier.weight(1f), lines = 1)
                 IconAction(Icons.Rounded.Close, "Cancel reply", onReplyDone)
+            }
+        }
+        // The site's smileys, two rows of five over the field; one tap sends one, the panel stays for more.
+        if (smileys) Column(Modifier.fillMaxWidth().padding(bottom = Space.xs)) {
+            SMILEY_IDS.chunked(5).forEach { row ->
+                Row {
+                    row.forEach { id ->
+                        Box(
+                            Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(Radius.sm)).clickable(onClickLabel = "Send smiley $id") {
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                vm.send(smileyCode(id), replyTo)
+                                onReplyDone()
+                            }.padding(Space.xs),
+                            contentAlignment = Alignment.Center,
+                        ) { SmileyImage(id, p.text, Modifier.fillMaxHeight().aspectRatio(1f)) }
+                    }
+                }
             }
         }
         Row(verticalAlignment = Alignment.Bottom) {
@@ -602,6 +624,7 @@ private fun Composer(vm: ThreadViewModel, initialText: String, replyTo: MessageE
                     MenuItem("View once", null, { expiring = !expiring }, selected = expiring)
                 }
             }
+            IconAction(Icons.Rounded.SentimentSatisfied, if (smileys) "Close smileys" else "Smileys", { smileys = !smileys }, tint = if (smileys) p.accent else p.textSecondary)
             CompactField(text, {
                 text = it
                 vm.onInput()

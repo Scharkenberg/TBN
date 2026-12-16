@@ -12,6 +12,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.Serializable
 import org.jsoup.Jsoup
+import org.jsoup.select.Elements
+import org.jsoup.nodes.TextNode
 import tbn.core.Chat
 import tbn.core.Conversation
 import tbn.core.ConversationHead
@@ -100,7 +102,7 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
                     name = e.select(".pseudo").label(),
                     age = e.select(".age").text(),
                     avatar = backgroundUrl(e.select(".dic_avatar").attr("style")),
-                    preview = e.select(".dic_message").apply { select(".dic_read_infos").remove() }.label(),
+                    preview = e.select(".dic_message").apply { select(".dic_read_infos").remove(); smileyCodes() }.label(),
                     lastMessageUid = h.lastMessageUid,
                     lastDate = h.lastDate,
                     unread = h.unread,
@@ -245,4 +247,9 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
 
     override suspend fun markRead(userUid: String, lastMessageId: Long) =
         socket.notify(userUid, Event.READ, buildJsonObject { put("last_message_id", lastMessageId) })
+}
+
+/** The site draws smileys as <span class="smiley smileyN">; back to the [e:N] the message holds. */
+private fun Elements.smileyCodes() = select("span.smiley").forEach { el ->
+    el.classNames().firstOrNull { it.length > 6 && it.startsWith("smiley") }?.let { el.replaceWith(TextNode("[e:" + it.removePrefix("smiley") + "]")) }
 }
