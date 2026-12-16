@@ -336,7 +336,8 @@ private suspend fun showMessage(context: Context, c: ConversationEntity, count: 
         .addExtras(bundleOf(COUNT to count))
         .addAction(
             NotificationCompat.Action.Builder(IconCompat.createWithResource(context, R.drawable.ic_reply), "Reply", broadcast(KEY_REPLY, true))
-                .addRemoteInput(RemoteInput.Builder(KEY_REPLY).setLabel("Reply").build())
+                // Reply chips: the system adds its own suggestions where it can; these come everywhere, fitting a question or not.
+                .addRemoteInput(RemoteInput.Builder(KEY_REPLY).setLabel("Reply").setChoices(quickReplies(shown.lastOrNull()?.text ?: c.preview)).build())
                 .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY).setShowsUserInterface(false).setAllowGeneratedReplies(true)
                 .build()
         )
@@ -385,6 +386,10 @@ fun updateSummary(context: Context) {
             .setContentIntent(open).build(),
     )
 }
+
+/** Three short answers for the reply chips: to a question yes, no, later; else a thumbs-up, OK, later. */
+private fun quickReplies(last: String): Array<CharSequence> =
+    if (last.trimEnd().endsWith('?')) arrayOf("Yes", "No", "Later") else arrayOf("\uD83D\uDC4D", "OK", "Talk later")
 
 /** A cached message as one notification line: its text, or what kind of media it is. */
 private fun MessageEntity.notificationText() = when {

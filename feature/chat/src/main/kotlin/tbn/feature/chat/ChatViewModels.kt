@@ -92,6 +92,14 @@ class ChatItem(val c: ConversationEntity, val time: String)
 
 private val listEvents = setOf(Event.MESSAGE, Event.FLASH, Event.DELETED)
 
+/** The conversation uid with [userUid]: from the cache, else opened on the site and cached. */
+suspend fun resolveConversation(chat: Chat, dao: ChatDao, userUid: String): String {
+    dao.conversationWith(userUid)?.let { return it.uid }
+    val uid = chat.openWith(userUid)
+    if (!cacheCard(chat, dao, uid)) dao.upsertConversations(listOf(ConversationEntity(uid, userUid, "", "", "", "", "", System.currentTimeMillis(), 0, false, false, false, false)))
+    return uid
+}
+
 /** One conversation's card into the cache; false when the site lists no such conversation. */
 private suspend fun cacheCard(chat: Chat, dao: ChatDao, uid: String): Boolean {
     val head = chat.heads().firstOrNull { it.uid == uid } ?: return false
@@ -122,12 +130,7 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, t
         dao.deleteConversation(uid)
     }
 
-    suspend fun resolve(userUid: String): String {
-        dao.conversationWith(userUid)?.let { return it.uid }
-        val uid = chat.openWith(userUid)
-        if (!cacheCard(chat, dao, uid)) dao.upsertConversations(listOf(ConversationEntity(uid, userUid, "", "", "", "", "", System.currentTimeMillis(), 0, false, false, false, false)))
-        return uid
-    }
+    suspend fun resolve(userUid: String): String = resolveConversation(chat, dao, userUid)
 
     /** Skips when a refresh runs or just finished. */
     fun refreshIfStale() {

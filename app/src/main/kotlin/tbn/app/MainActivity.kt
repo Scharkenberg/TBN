@@ -1,6 +1,9 @@
 package tbn.app
 
+import android.app.PictureInPictureParams
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.drawable.ColorDrawable
 import android.Manifest
 import android.os.Build
@@ -9,6 +12,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.annotation.RequiresApi
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -25,6 +29,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -38,6 +43,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.io.IOException
@@ -51,13 +57,18 @@ import tbn.core.Event
 import tbn.core.friendly
 import tbn.core.ListKind
 import tbn.design.*
+import tbn.design.AppLock
+import tbn.design.LocalPip
+import tbn.design.LockGate
 import tbn.design.MemberCardHost
 import tbn.design.MemberCardSource
+import tbn.design.PipState
 import tbn.feature.account.LocationPrefs
 import tbn.feature.account.LoginScreen
 import tbn.feature.account.SettingsScreen
 import tbn.feature.account.syncDeviceLocation
 import tbn.feature.chat.ChatScreen
+import tbn.feature.chat.ChatWith
 import tbn.feature.chat.OpenChat
 import tbn.feature.map.MapFocus
 import tbn.feature.map.MapScreen
@@ -90,13 +101,28 @@ private data class ProfilePage(override val id: Int, val uid: String) : Page
 
 private data class ListPage(override val id: Int, val kind: ListKind) : Page
 
+/** A chat opened from a profile or a card: a page over that place, so back returns there. */
+private data class ChatPage(override val id: Int, val user: String) : Page
+
 /** The stack survives recreation as one short string per page. */
 private val pagesSaver = listSaver<SnapshotStateList<Page>, String>(
-    save = { s -> s.map { if (it is ProfilePage) "${it.id}|p|${it.uid}" else "${it.id}|l|${(it as ListPage).kind.name}" } },
+    save = { s ->
+        s.map {
+            when (it) {
+                is ProfilePage -> "${it.id}|p|${it.uid}"
+                is ChatPage -> "${it.id}|c|${it.user}"
+                is ListPage -> "${it.id}|l|${it.kind.name}"
+            }
+        }
+    },
     restore = { l ->
         l.map { e ->
             val (id, type, arg) = e.split('|', limit = 3)
-            if (type == "p") ProfilePage(id.toInt(), arg) else ListPage(id.toInt(), ListKind.valueOf(arg))
+            when (type) {
+                "p" -> ProfilePage(id.toInt(), arg)
+                "c" -> ChatPage(id.toInt(), arg)
+                else -> ListPage(id.toInt(), ListKind.valueOf(arg))
+            }
         }.toMutableStateList()
     },
 )
@@ -121,6 +147,28 @@ class MainActivity : ComponentActivity() {
 
     private val app get() = application as App
 
+    /** The video that may go picture-in-picture, and whether it is in PiP now. */
+    private val pip = PipState()
+
+    @RequiresApi(26)
+    private fun pipParams() = PictureInPictureParams.Builder().setAspectRatio(pip.aspect).apply {
+        // From Android 12 the system shrinks a playing video by itself when the user leaves, with a smooth resize.
+        if (Build.VERSION.SDK_INT >= 31) setAutoEnterEnabled(pip.playing).setSeamlessResizeEnabled(true)
+    }.build()
+
+    private val canPip get() = Build.VERSION.SDK_INT >= 26 && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        // Android 8 to 11: the app enters PiP itself when a video plays as the user leaves.
+        if (Build.VERSION.SDK_INT in 26..30 && canPip && pip.playing) enterPictureInPictureMode(pipParams())
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        pip.inPip = isInPictureInPictureMode
+    }
+
     private fun launchStyle() = when (launchTheme(app.uiPrefs, this)) {
         ThemeChoice.System, ThemeChoice.LightColorful -> R.style.Theme_TBN_LightColorful
         ThemeChoice.LightPlain -> R.style.Theme_TBN_LightPlain
@@ -130,8 +178,16 @@ class MainActivity : ComponentActivity() {
         ThemeChoice.DarkAmoled -> R.style.Theme_TBN_DarkAmoled
     }
 
+    override fun onPause() {
+        super.onPause()
+        // With the app lock on, the recents screen shows no picture of the app.
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(app.lock.method == AppLock.Method.Off)
+    }
+
     override fun onStop() {
         super.onStop()
+        // Left (not turned or put in picture-in-picture): the lock closes, when set to every time.
+        if (!isChangingConfigurations) app.lock.onLeave()
         // Android 13+ reuses this theme for the next splash.
         if (Build.VERSION.SDK_INT >= 33) splashScreen.setSplashScreenTheme(launchStyle())
     }
@@ -144,9 +200,14 @@ class MainActivity : ComponentActivity() {
         // A restored or recents-launched activity must not replay its launch intent.
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) consume(intent)
         val clear: (String) -> Unit = { tag -> clearNotification(this, tag) }
+        if (Build.VERSION.SDK_INT >= 31 && canPip) lifecycleScope.launch {
+            snapshotFlow { pip.playing to pip.aspect }.collect { setPictureInPictureParams(pipParams()) }
+        }
         setContent {
             TbnTheme(app.uiPrefs) {
-                CompositionLocalProvider(LocalSaveMedia provides app::saveMedia, LocalFetchOnce provides app::fetchOnce, LocalClearNotification provides clear) { Root(app, pendingChat, pendingShare, pendingOpen) }
+                CompositionLocalProvider(LocalSaveMedia provides app::saveMedia, LocalFetchOnce provides app::fetchOnce, LocalClearNotification provides clear, LocalPip provides pip) {
+                    LockGate(app.lock) { Root(app, pendingChat, pendingShare, pendingOpen) }
+                }
             }
         }
     }
@@ -241,8 +302,17 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     val memberFilter by membersVm.filter.collectAsState()
     var mapFilters by remember { mutableStateOf(false) }
     val openProfile = { uid: String -> if ((pages.lastOrNull() as? ProfilePage)?.uid != uid) push { ProfilePage(it, uid) } }
+    // Back follows what the user saw. A chat opened from anywhere but the chat list is a page over that place; a jump
+    // to another tab from a page (map, hashtag search, favorites) keeps where it came from, and back returns there.
+    // Only the nav bar starts a tab afresh.
+    val history = remember { mutableStateListOf<Pair<Tab, List<Page>>>() }
     val openChat = { user: String ->
+        if (tab == Tab.Chats && pages.isEmpty()) chatWith = OpenChat(user) else push { ChatPage(it, user) }
+    }
+    /** A notification's chat: the Chats tab with the thread, as from the list. */
+    fun openChatTab(user: String) {
         clearPages()
+        history.clear()
         chatWith = OpenChat(user)
         tab = Tab.Chats
     }
@@ -251,7 +321,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     // so pages, sheets and threads still take back first.
     var leaving by remember { mutableStateOf(false) }
     BackHandler { leaving = true }
-    if (leaving) TbnDialog("Leave TB?", { leaving = false }, confirm = "Leave", onConfirm = {
+    if (leaving) TbnDialog("Leave $APP_NAME?", { leaving = false }, confirm = "Leave", onConfirm = {
         leaving = false
         (context as ComponentActivity).moveTaskToBack(true)
     })
@@ -263,7 +333,24 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
         if (t == Tab.Map) mapVisited = true
         if (t == tab && pages.isEmpty()) reselects[t] = (reselects[t] ?: 0) + 1
         clearPages()
+        history.forEach { (_, ps) -> ps.forEach { pageStates.removeState(it.id) } }
+        history.clear()
         tab = t
+    }
+    /** To [t] from where the user is, kept for back: the pages stay saved, only hidden. */
+    fun jump(t: Tab) {
+        focus.clearFocus()
+        if (t == Tab.Map) mapVisited = true
+        history += tab to pages.toList()
+        pages.clear()
+        tab = t
+    }
+    // Back with no page left: where the last jump came from.
+    BackHandler(history.isNotEmpty() && pages.isEmpty()) {
+        val (t, ps) = history.removeAt(history.lastIndex)
+        if (t == Tab.Map) mapVisited = true
+        tab = t
+        pages.addAll(ps)
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val notifications = rememberPermission(Manifest.permission.POST_NOTIFICATIONS) {}
@@ -302,7 +389,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     }
     LaunchedEffect(pendingChat.value) {
         pendingChat.value?.let {
-            openChat(it)
+            openChatTab(it)
             pendingChat.value = null
         }
     }
@@ -338,8 +425,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     // The member card, from the map's markers and from profile pictures anywhere: one source for both.
     val cardSource = MemberCardSource(site.members::photos, site.profiles::videoUrl, app::mediaSources, site.profiles::toggleFavorite, openChat) { word ->
         membersVm.apply(memberFilter.copy(keyword = word))
-        clearPages()
-        select(Tab.Members)
+        jump(Tab.Members)
     }
     // From the member's own position when it has one, so any member, however far, gets a distance.
     val distanceOf: suspend (String) -> String? = { uid ->
@@ -374,7 +460,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                                                 site.profiles, m, open, dismiss, { openProfile(m.uid) }, { openChat(m.uid) }, onFavorite,
                                                 { lat, lng ->
                                                     mapFocus = MapFocus(lat, lng)
-                                                    select(Tab.Map)
+                                                    jump(Tab.Map)
                                                 }, onBlocked,
                                             )
                                         },
@@ -394,9 +480,10 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                                         onProfile = { openProfile(site.session.myUid) },
                                         onSignOut = onSignOut,
                                         onList = { kind -> push { ListPage(it, kind) } },
+                                        lock = app.lock,
                                         onFavorites = {
                                             showFavorites++
-                                            tab = Tab.Members
+                                            jump(Tab.Members)
                                         },
                                     )
                                     Tab.Videos -> VideosScreen(site.videos, app::mediaSources, openProfile, showMine)
@@ -418,15 +505,14 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                     pageStates.SaveableStateProvider(page.id) {
                         when (page) {
                             is ListPage -> PeopleScreen(site.people, page.kind, onBack = ::pop, onOpen = openProfile)
+                            is ChatPage -> ChatWith(site.chat, site.albums, site.profiles, app::mediaSources, page.user, openProfile, ::pop)
                             is ProfilePage -> ProfileScreen(site.profiles, page.uid, app::mediaSources, distanceOf, onBack = ::pop, onMessage = openChat, onShowOnMap = { lat, lng ->
                                 mapFocus = MapFocus(lat, lng)
-                                clearPages()
-                                select(Tab.Map)
+                                jump(Tab.Map)
                             }, onHashtag = { word ->
                                 // A keyword search for the tag in Members; every other filter stays as set.
                                 membersVm.apply(memberFilter.copy(keyword = word))
-                                clearPages()
-                                select(Tab.Members)
+                                jump(Tab.Members)
                             })
                         }
                     }

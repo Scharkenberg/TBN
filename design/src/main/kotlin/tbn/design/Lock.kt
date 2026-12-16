@@ -1,0 +1,276 @@
+package tbn.design
+
+import android.app.Activity
+import android.app.KeyguardManager
+import android.content.Context
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
+import android.os.Build
+import android.os.CancellationSignal
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import java.security.MessageDigest
+import java.security.SecureRandom
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
+import kotlinx.coroutines.delay
+
+/**
+ * The app lock, on this phone only: what unlocks the app (an app PIN, optionally with biometrics, or the phone's own
+ * screen lock), and when it locks (at launch, or every time the app is left). The PIN is kept as a salted PBKDF2 hash.
+ */
+class AppLock(context: Context) {
+    enum class Method(val label: String) { Off("Off"), Pin("PIN for this app"), Phone("Phone's screen lock") }
+    enum class When(val label: String) { Launch("At launch"), Leave("Every time you leave the app") }
+
+    private val prefs = context.getSharedPreferences("app_lock", Context.MODE_PRIVATE)
+    var method by mutableStateOf(Method.valueOf(prefs.getString("method", Method.Off.name)!!))
+        private set
+    var whenLocked by mutableStateOf(When.valueOf(prefs.getString("when", When.Leave.name)!!))
+        private set
+    var biometric by mutableStateOf(prefs.getBoolean("biometric", false))
+        private set
+    val pinLength get() = prefs.getInt("length", 0)
+
+    /** Locked now: from the process start when on, then as [whenLocked] says. */
+    var locked by mutableStateOf(method != Method.Off)
+        private set
+
+    /** A system prompt is up: its own screen stops the app, which must not lock it again. */
+    var authenticating = false
+
+    fun lock() {
+        if (method != Method.Off) locked = true
+    }
+
+    fun unlock() {
+        locked = false
+    }
+
+    /** The app went to the background. */
+    fun onLeave() {
+        if (whenLocked == When.Leave && !authenticating) lock()
+    }
+
+    fun setPin(pin: String) {
+        val salt = ByteArray(16).also(SecureRandom()::nextBytes)
+        prefs.edit().putString("salt", salt.hex()).putString("hash", hash(pin, salt).hex()).putInt("length", pin.length)
+            .putString("method", Method.Pin.name).apply()
+        method = Method.Pin
+    }
+
+    fun checkPin(pin: String): Boolean {
+        val salt = prefs.getString("salt", null)?.unhex() ?: return false
+        return MessageDigest.isEqual(hash(pin, salt), prefs.getString("hash", "")!!.unhex())
+    }
+
+    fun usePhoneLock() = choose(Method.Phone)
+
+    fun off() {
+        prefs.edit().remove("salt").remove("hash").remove("length").apply()
+        choose(Method.Off)
+        locked = false
+    }
+
+    private fun choose(m: Method) {
+        prefs.edit().putString("method", m.name).apply()
+        method = m
+    }
+
+    fun setWhen(w: When) {
+        prefs.edit().putString("when", w.name).apply()
+        whenLocked = w
+    }
+
+    fun useBiometric(on: Boolean) {
+        prefs.edit().putBoolean("biometric", on).apply()
+        biometric = on
+    }
+
+    private fun hash(pin: String, salt: ByteArray): ByteArray {
+        // SHA-256 from Android 8; the older ones have SHA-1 only. Either stays the same on one phone.
+        val algorithm = if (Build.VERSION.SDK_INT >= 26) "PBKDF2WithHmacSHA256" else "PBKDF2WithHmacSHA1"
+        return SecretKeyFactory.getInstance(algorithm).generateSecret(PBEKeySpec(pin.toCharArray(), salt, 20_000, 256)).encoded
+    }
+
+    private fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
+    private fun String.unhex() = chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+}
+
+/** Whether the phone has a screen lock to use. */
+fun Context.hasPhoneLock() = getSystemService(KeyguardManager::class.java).isDeviceSecure
+
+/** Whether biometrics are enrolled and usable on their own (Android 10+). */
+fun Context.hasBiometrics(): Boolean = when {
+    Build.VERSION.SDK_INT >= 30 -> getSystemService(BiometricManager::class.java).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS
+    Build.VERSION.SDK_INT >= 29 -> @Suppress("DEPRECATION") getSystemService(BiometricManager::class.java).canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS
+    else -> false
+}
+
+/**
+ * The system's own check: biometrics alone ([biometricOnly], Android 10+), or the phone's screen lock with biometrics
+ * where it offers them. Android 10+ uses its biometric prompt; older ones the screen lock's own confirmation.
+ */
+@Composable
+fun rememberSystemAuth(lock: AppLock, onResult: (Boolean) -> Unit): (biometricOnly: Boolean) -> Unit {
+    val context = LocalContext.current
+    val result by rememberUpdatedState(onResult)
+    val confirm = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        lock.authenticating = false
+        result(it.resultCode == Activity.RESULT_OK)
+    }
+    return remember {
+        { biometricOnly ->
+            lock.authenticating = true
+            if (Build.VERSION.SDK_INT >= 29) {
+                val b = BiometricPrompt.Builder(context).setTitle("Unlock TwoBalloons")
+                if (Build.VERSION.SDK_INT >= 30) b.setAllowedAuthenticators(
+                    if (biometricOnly) BiometricManager.Authenticators.BIOMETRIC_WEAK
+                    else BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL,
+                ) else @Suppress("DEPRECATION") b.setDeviceCredentialAllowed(!biometricOnly)
+                if (biometricOnly) b.setNegativeButton("Use PIN", context.mainExecutor) { _, _ ->
+                    lock.authenticating = false
+                    result(false)
+                }
+                b.build().authenticate(CancellationSignal(), context.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(r: BiometricPrompt.AuthenticationResult) {
+                        lock.authenticating = false
+                        result(true)
+                    }
+
+                    override fun onAuthenticationError(code: Int, message: CharSequence) {
+                        lock.authenticating = false
+                        result(false)
+                    }
+                })
+            } else {
+                @Suppress("DEPRECATION")
+                val intent = context.getSystemService(KeyguardManager::class.java).createConfirmDeviceCredentialIntent("Unlock TwoBalloons", null)
+                if (intent == null) {
+                    lock.authenticating = false
+                    result(false)
+                } else confirm.launch(intent)
+            }
+        }
+    }
+}
+
+/** The app with its lock: while locked, an opaque screen over everything that takes every touch and the back key. */
+@Composable
+fun LockGate(lock: AppLock, content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize()) {
+        content()
+        if (lock.locked) LockScreen(lock)
+    }
+}
+
+@Composable
+private fun LockScreen(lock: AppLock) {
+    val p = LocalPalette.current
+    val context = LocalContext.current
+    var entered by remember { mutableStateOf("") }
+    var wrong by remember { mutableStateOf(false) }
+    var fails by remember { mutableIntStateOf(0) }
+    var waitUntil by remember { mutableStateOf(0L) }
+    val auth = rememberSystemAuth(lock) { ok -> if (ok) lock.unlock() }
+    val byPhone = lock.method == AppLock.Method.Phone
+    val bio = lock.method == AppLock.Method.Pin && lock.biometric && context.hasBiometrics()
+    // Back while locked leaves the app instead of revealing it.
+    BackHandler { (context as? Activity)?.moveTaskToBack(true) }
+    // The system check comes up by itself: the phone's lock, or biometrics with the PIN as fallback.
+    LaunchedEffect(Unit) { if (byPhone || bio) auth(!byPhone) }
+    LaunchedEffect(wrong) {
+        if (wrong) {
+            delay(600)
+            wrong = false
+            entered = ""
+        }
+    }
+    fun type(d: Char) {
+        if (wrong || System.currentTimeMillis() < waitUntil || entered.length >= lock.pinLength) return
+        entered += d
+        if (entered.length == lock.pinLength) {
+            if (lock.checkPin(entered)) lock.unlock()
+            else {
+                wrong = true
+                // After five misses, each further one waits half a minute.
+                if (++fails >= 5) waitUntil = System.currentTimeMillis() + 30_000
+            }
+        }
+    }
+    Column(
+        Modifier.fillMaxSize().background(p.background).pointerInput(Unit) {}.padding(Space.xl),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(Icons.Rounded.Lock, null, Modifier.size(40.dp), tint = p.accent)
+        Spacer(Modifier.height(Space.md))
+        Text("TwoBalloons is locked", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(Space.xl))
+        if (byPhone) {
+            TbnTextButton({ auth(false) }) { Text("Unlock", style = MaterialTheme.typography.labelLarge, color = p.accent) }
+            return@Column
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.md)) {
+            repeat(lock.pinLength) { i ->
+                Box(Modifier.size(12.dp).clip(CircleShape).background(if (wrong) p.error else if (i < entered.length) p.accent else p.surface3))
+            }
+        }
+        Spacer(Modifier.height(Space.xl))
+        val keys = listOf("123", "456", "789", "b0<")
+        keys.forEach { row ->
+            Row(Modifier.padding(vertical = Space.xs), horizontalArrangement = Arrangement.spacedBy(Space.lg)) {
+                row.forEach { k ->
+                    val m = Modifier.size(68.dp).clip(CircleShape)
+                    when (k) {
+                        'b' -> if (bio) Box(m.clickable(role = Role.Button, onClickLabel = "Biometrics") { auth(true) }, contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Fingerprint, "Unlock with biometrics", Modifier.size(28.dp), tint = p.accent)
+                        } else Spacer(m)
+                        '<' -> Box(m.clickable(role = Role.Button) { entered = entered.dropLast(1) }, contentAlignment = Alignment.Center) {
+                            Icon(Icons.AutoMirrored.Rounded.Backspace, "Delete", Modifier.size(24.dp), tint = p.textSecondary)
+                        }
+                        else -> Box(m.background(p.surface3).clickable(role = Role.Button) { type(k) }, contentAlignment = Alignment.Center) {
+                            Text(k.toString(), style = MaterialTheme.typography.headlineSmall)
+                        }
+                    }
+                }
+            }
+        }
+        if (System.currentTimeMillis() < waitUntil) Text("Too many tries: wait half a minute", Modifier.padding(top = Space.md), color = p.error, style = MaterialTheme.typography.bodySmall)
+    }
+}

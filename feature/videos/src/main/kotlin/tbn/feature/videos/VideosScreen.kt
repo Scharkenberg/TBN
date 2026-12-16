@@ -262,8 +262,9 @@ private fun PlayerScreen(vm: VideosViewModel, v: Video, sources: MediaSource.Fac
         player?.pause()
         onOpenProfile(v.userUid)
     }
-    if (full && player != null) {
-        BackHandler { full = false }
+    // Full screen, or the picture-in-picture window: the video alone.
+    if ((full || LocalPip.current.inPip) && player != null) {
+        BackHandler(full) { full = false }
         Box(Modifier.fillMaxSize().background(p.media)) { VideoView(player, Modifier.fillMaxSize(), fullscreen = true) { full = false } }
         return
     }

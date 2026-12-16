@@ -129,8 +129,11 @@ fun rememberProgress(player: Player): Pair<Long, Long> {
 }
 
 @Composable
-fun VideoView(player: ExoPlayer, modifier: Modifier = Modifier, fullscreen: Boolean = false, onFullscreen: (() -> Unit)? = null) {
+fun VideoView(player: ExoPlayer, modifier: Modifier = Modifier, fullscreen: Boolean = false, pip: Boolean = true, onFullscreen: (() -> Unit)? = null) {
     val p = LocalPalette.current
+    // Any video may go picture-in-picture when the user leaves the app (not view-once media: [pip] false).
+    if (pip) PipCandidate(player)
+    val inPip = LocalPip.current.inPip
     val presentation = rememberPresentationState(player)
     var controls by remember { mutableStateOf(true) }
     var playing by remember { mutableStateOf(player.isPlaying || player.playWhenReady) }
@@ -169,7 +172,7 @@ fun VideoView(player: ExoPlayer, modifier: Modifier = Modifier, fullscreen: Bool
             player, Modifier.resizeWithContentScale(ContentScale.Fit, presentation.videoSizeDp),
             surfaceType = if (Build.VERSION.SDK_INT >= 26) SURFACE_TYPE_SURFACE_VIEW else SURFACE_TYPE_TEXTURE_VIEW,
         )
-        AnimatedVisibility(controls, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
+        AnimatedVisibility(controls && !inPip, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
             Box(Modifier.fillMaxSize().background(p.scrim.copy(alpha = 0.35f))) {
                 Icon(
                     if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play",
@@ -247,7 +250,7 @@ fun MediaViewer(
                 val label = if (pages.size > 1) "${if (page.video) "Video" else "Photo"} ${i + 1} of ${pages.size}" else null
                 if (page.video) {
                     // Resolved only once settled: neighbours are not requested from the site.
-                    if (pager.settledPage == i) VideoPage(i, resolveVideo, mediaSources(cache), onShown)
+                    if (pager.settledPage == i) VideoPage(i, resolveVideo, mediaSources(cache), cache, onShown)
                 } else ZoomableImage(page.url, page.preview, cache, label, onShown, onZoom = { zoomed = it })
             }
             if (pages.size > 1) Text(
@@ -271,7 +274,7 @@ fun MediaViewer(
 }
 
 @Composable
-private fun VideoPage(i: Int, resolve: suspend (Int) -> String, sources: MediaSource.Factory, onShown: () -> Unit) {
+private fun VideoPage(i: Int, resolve: suspend (Int) -> String, sources: MediaSource.Factory, cache: Boolean, onShown: () -> Unit) {
     val p = LocalPalette.current
     var url by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -293,7 +296,7 @@ private fun VideoPage(i: Int, resolve: suspend (Int) -> String, sources: MediaSo
                     player.addListener(l)
                     onDispose { player.removeListener(l) }
                 }
-                VideoView(player, Modifier.fillMaxSize().navigationBarsPadding())
+                VideoView(player, Modifier.fillMaxSize().navigationBarsPadding(), pip = cache)
             }
             error != null -> Box(Modifier.background(p.surface3, CardShape)) { ErrorState(error!!, { tries++ }) }
             else -> Progress(color = p.onMedia)

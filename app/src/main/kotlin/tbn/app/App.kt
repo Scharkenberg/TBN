@@ -1,15 +1,18 @@
 package tbn.app
 
 import android.app.Application
+import android.content.BroadcastReceiver
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.media.MediaScannerConnection
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.PowerManager
 import android.provider.MediaStore
 import android.util.Log
 import android.webkit.MimeTypeMap
@@ -56,11 +59,15 @@ import org.maplibre.android.module.http.HttpRequestUtil
 import org.maplibre.android.offline.OfflineManager
 import tbn.core.Storage
 import tbn.core.StorageItem
+import tbn.design.AppLock
 import tbn.design.MediaKind
 import tbn.design.UiPrefs
 import tbn.feature.account.LOCATION_PREFS
 import tbn.feature.chat.ChatDb
 import tbn.site.Site
+
+/** The app's name wherever it shows (launcher, dialogs, gallery folder); never sent to the site, which sees Edge. */
+const val APP_NAME = "TwoBalloons"
 
 private const val LOG_TAG = "TBN"
 /** View-once media's private copies, emptied on every app start. */
@@ -86,6 +93,11 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
     val live = MutableStateFlow(false)
     /** Set by the service itself, so bursts stay off only while it really runs. */
     @Volatile var serviceRunning = false
+    /** The app lock; locked from the process start when on. */
+    val lock by lazy { AppLock(this) }
+
+    /** Battery saver or deep idle: live messages pause, the periodic check takes over. */
+    val thrifty = MutableStateFlow(false)
     /** Bumped when the system trims memory; the map drops its avatars. */
     val trimmed = MutableStateFlow(0)
     /** Set while the Chats tab showed in this foreground session; gates the baseline rewrite and the burst. */
@@ -203,9 +215,27 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
             }
         })
         val session = site.session
+        val power = getSystemService(PowerManager::class.java)
+        fun readThrift() {
+            thrifty.value = power.isPowerSaveMode || (Build.VERSION.SDK_INT >= 23 && power.isDeviceIdleMode)
+        }
+        readThrift()
+        ContextCompat.registerReceiver(
+            this,
+            object : BroadcastReceiver() {
+                override fun onReceive(c: Context, i: Intent) = readThrift()
+            },
+            IntentFilter().apply {
+                addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+                addAction(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED)
+            },
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         scope.launch {
-            combine<Any, Triple<Boolean, Boolean, Boolean>>(foreground, live, site.socket.connected, network, session.uid, session.expired) { values ->
-                val wanted = values[0] as Boolean || values[1] as Boolean
+            combine<Any, Triple<Boolean, Boolean, Boolean>>(foreground, live, site.socket.connected, network, session.uid, session.expired, thrifty) { values ->
+                // Live in the background only while the phone is not saving power: under battery saver or in deep
+                // idle the socket closes (no keep-alive, no futile reconnects) and the periodic check covers it.
+                val wanted = values[0] as Boolean || (values[1] as Boolean && !(values[6] as Boolean))
                 val connected = values[2] as Boolean
                 val canConnect = values[3] as Boolean && (values[4] as String).isNotEmpty() && !(values[5] as Boolean)
                 Triple(wanted, connected, canConnect)
@@ -295,7 +325,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, name)
                 put(MediaStore.MediaColumns.MIME_TYPE, mime)
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "$dir/TB")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "$dir/$APP_NAME")
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
             val uri = contentResolver.insert(collection, values)!!
@@ -308,7 +338,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
             contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
         } else {
             @Suppress("DEPRECATION")
-            val file = File(File(Environment.getExternalStoragePublicDirectory(dir), "TB").apply { mkdirs() }, name)
+            val file = File(File(Environment.getExternalStoragePublicDirectory(dir), APP_NAME).apply { mkdirs() }, name)
             file.outputStream().use { input.copyTo(it) }
             MediaScannerConnection.scanFile(this, arrayOf(file.path), arrayOf(mime), null)
         }

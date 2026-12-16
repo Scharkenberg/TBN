@@ -98,6 +98,36 @@ fun ChatScreen(
     }
 }
 
+/**
+ * The chat with [userUid] as a page over whatever was shown (a profile, a card): back returns there. The Chats tab
+ * opens threads in its own list instead.
+ */
+@Composable
+fun ChatWith(
+    chat: Chat,
+    albums: Albums,
+    profiles: Profiles,
+    mediaSources: (cached: Boolean) -> MediaSource.Factory,
+    userUid: String,
+    onOpenProfile: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    val dao = ChatDb.get(LocalContext.current).dao()
+    var conversation by rememberSaveable { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var tries by remember { mutableIntStateOf(0) }
+    LaunchedEffect(userUid, tries) {
+        error = null
+        if (conversation == null) attempt({ error = it }) { conversation = resolveConversation(chat, dao, userUid) }
+    }
+    val c = conversation
+    if (c != null) ThreadScreen(chat, albums, profiles, mediaSources, dao, c, "", onOpenProfile, onBack)
+    else Column(Modifier.fillMaxSize().background(LocalPalette.current.background)) {
+        TopBar("", onBack)
+        error?.let { ErrorState(it, { tries++ }, Modifier.fillMaxSize()) } ?: LoadingState()
+    }
+}
+
 private fun Context.dayLabel(t: Long): String = when (dayOf(System.currentTimeMillis()) - dayOf(t)) {
     0 -> "Today"
     1 -> "Yesterday"

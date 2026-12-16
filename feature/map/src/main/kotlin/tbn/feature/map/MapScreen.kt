@@ -161,11 +161,21 @@ class MapViewModel(private val map: MemberMap) : ViewModel() {
      * when the last answer was capped. Answers are merged, not swapped: markers outside the new area stay, so nothing
      * blinks out and back while panning.
      */
-    fun load(b: LatLngBounds, zoom: Double, force: Boolean = false) {
+    /** When the shown area was last asked for. */
+    private var loadedAt = 0L
+
+    /** The shown area again, merged like a pan, when what is shown is older than [age] ms: positions and status move on. */
+    fun reloadArea(age: Long = 0) {
+        val b = bounds ?: return
+        if (System.currentTimeMillis() - loadedAt >= age) load(b, regionZoom.toDouble(), again = true)
+    }
+
+    fun load(b: LatLngBounds, zoom: Double, force: Boolean = false, again: Boolean = false) {
         bounds = b
         val r = region
         val inside = r != null && b.latitudeSouth >= r[0] && b.longitudeWest >= r[1] && b.latitudeNorth <= r[2] && b.longitudeEast <= r[3]
-        if (!force && inside && (zoom.toInt() <= regionZoom || !capped)) return
+        if (!force && !again && inside && (zoom.toInt() <= regionZoom || !capped)) return
+        loadedAt = System.currentTimeMillis()
         val dLat = (b.latitudeNorth - b.latitudeSouth) / 4
         val dLng = (b.longitudeEast - b.longitudeWest) / 4
         val next = doubleArrayOf(b.latitudeSouth - dLat, b.longitudeWest - dLng, b.latitudeNorth + dLat, b.longitudeEast + dLng)
@@ -193,7 +203,8 @@ private const val PHOTO_ZOOM = 11.0
 
 /** The first view: the own area close up, or the whole country without a known location. */
 private fun startZoom(center: Pair<Double, Double>?) = if (center == null) 5.5 else 12.5
-private const val MAX_IMAGES = 240
+private const val MAX_IMAGES = 320
+private const val REFRESH_MS = 60_000L
 private val FRANCE = 46.6 to 2.4
 
 /**
@@ -210,9 +221,12 @@ private fun features(users: List<MapUser>, held: Set<String>, first: Set<String>
             it.icon == "offline24Icon" -> 1
             else -> 2
         })
-        if (it.uid in held) addStringProperty("img", it.uid)
+        imageId(it).let { id -> if (id in held) addStringProperty("img", id) }
     }
 })
+
+/** The style image of a member's avatar: uid and status, as the status ring is part of the picture. */
+private fun imageId(u: MapUser) = u.uid + "|" + u.icon
 
 private fun ringed(src: Bitmap, px: Int, ring: Int): Bitmap {
     val out = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
@@ -316,12 +330,17 @@ private fun MapContent(
     val photoPx = with(density) { 30.dp.roundToPx() }
     val slop = with(density) { 12.dp.toPx() }
 
-    /** One avatar into the style: 8 at a time, kept in the LRU, skipped when present or already loading. */
+    /**
+     * One avatar into the style, 8 at a time, skipped when present or loading. Its image id carries the status, as the
+     * ring is drawn into it: a member who comes online gets a new ringed image. Old images are dropped at the next
+     * refresh, after the features stopped naming them, never while one is on screen.
+     */
     fun loadAvatar(u: MapUser) {
         // Discreet mode: plain dots, no faces.
         if (discreet) return
         val st = mapStyle ?: return
-        if (u.avatar.isEmpty() || u.uid in images || !loading.add(u.uid)) return
+        val id = imageId(u)
+        if (u.avatar.isEmpty() || id in images || !loading.add(id)) return
         val p = currentPalette
         scope.launch {
             try {
@@ -337,16 +356,11 @@ private fun MapContent(
                     withContext(Dispatchers.Default) { ringed(src, photoPx, ring.toArgb()) }
                 } ?: return@launch
                 if (st !== mapStyle) return@launch
-                st.addImage(u.uid, bitmap)
-                images[u.uid] = Unit
-                while (images.size > MAX_IMAGES) {
-                    val oldest = images.keys.first()
-                    images.remove(oldest)
-                    st.removeImage(oldest)
-                }
+                st.addImage(id, bitmap)
+                images[id] = Unit
                 imagesVersion++
             } finally {
-                loading.remove(u.uid)
+                loading.remove(id)
             }
         }
     }
@@ -380,6 +394,16 @@ private fun MapContent(
         }
     }
     DisposableEffect(Unit) { onDispose { mapView.onDestroy() } }
+    // While shown: the area is asked again each minute (and at once on return when older), so members move and their
+    // status rings change; nothing runs while the map is hidden or the app is in the background.
+    LaunchedEffect(run) {
+        if (!run) return@LaunchedEffect
+        vm.reloadArea(REFRESH_MS)
+        while (true) {
+            delay(REFRESH_MS)
+            vm.reloadArea()
+        }
+    }
 
     LaunchedEffect(loaded) {
         if (!loaded) return@LaunchedEffect
@@ -460,10 +484,23 @@ private fun MapContent(
             if (it == 0) return@collect
             // Avatars that arrive during the wait ride along; the next refresh is at least 600 ms later, so a pan costs one or two.
             delay(600)
-            val held = images.keys.toSet()
             val list = byUid.values.toList()
+            // Over the cap, the oldest images not on screen and not of a current status go; the features stop naming
+            // them first, then the style lets them go, so no marker is ever left without its picture.
+            val wanted = list.mapTo(HashSet(), ::imageId)
+            val bounds = mapRef?.projection?.visibleRegion?.latLngBounds
+            val onScreen = if (bounds == null) emptySet() else list.filter { bounds.contains(LatLng(it.lat, it.lng)) }.mapTo(HashSet(), ::imageId)
+            // Images of an old status or of members no longer held go first; then, oldest first, those off screen.
+            val dropped = images.keys.filterTo(LinkedHashSet()) { it !in wanted }
+            for (k in images.keys) {
+                if (images.size - dropped.size <= MAX_IMAGES) break
+                if (k !in onScreen) dropped += k
+            }
+            dropped.forEach(images::remove)
+            val held = images.keys.toSet()
             val ranked = currentFirst
             src.setGeoJson(withContext(Dispatchers.Default) { features(list, held, ranked) })
+            mapStyle?.let { st -> dropped.forEach(st::removeImage) }
         }
     }
     // Low memory drops the avatars and the renderer's caches; discreet mode drops the avatars, so only dots remain.

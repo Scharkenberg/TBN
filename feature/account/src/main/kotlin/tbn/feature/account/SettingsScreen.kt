@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -19,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.media3.exoplayer.source.MediaSource
 import kotlinx.coroutines.launch
@@ -29,7 +31,7 @@ import tbn.core.Storage
 import tbn.core.StorageItem
 import tbn.design.*
 
-private enum class Page { Edit, Albums, SiteSettings, Location, Theme, Delete, Storage }
+private enum class Page { Edit, Albums, SiteSettings, Location, Theme, Delete, Storage, Lock }
 
 private fun Context.open(url: String) {
     try {
@@ -58,6 +60,7 @@ fun SettingsScreen(
     onProfile: () -> Unit,
     onSignOut: () -> Unit,
     onList: (ListKind) -> Unit,
+    lock: AppLock,
     onFavorites: () -> Unit,
 ) {
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
@@ -148,6 +151,13 @@ fun SettingsScreen(
                 ListRow("Site settings", { page = Page.SiteSettings }, end = RowEnd.Push)
                 Divider()
                 ListRow("Storage", { page = Page.Storage }, end = RowEnd.Push)
+                Divider()
+                ListRow("App lock", { page = Page.Lock }, value = lock.method.label, end = RowEnd.Push)
+                // On demand, one tap away while the lock is set.
+                if (lock.method != AppLock.Method.Off) {
+                    Divider()
+                    ListRow("Lock now", lock::lock)
+                }
             }
             SectionHeader("About")
             Group {
@@ -166,7 +176,7 @@ fun SettingsScreen(
             // The version opens the credits beneath it.
             var credits by rememberSaveable { mutableStateOf(false) }
             Text(
-                "TB $version", Modifier.fillMaxWidth().padding(top = Space.lg).clip(CardShape).clickable(onClickLabel = if (credits) "Hide credits" else "Credits") { credits = !credits }
+                "TwoBalloons $version", Modifier.fillMaxWidth().padding(top = Space.lg).clip(CardShape).clickable(onClickLabel = if (credits) "Hide credits" else "Credits") { credits = !credits }
                     .padding(vertical = Space.xs),
                 style = MaterialTheme.typography.labelSmall, color = p.textSecondary, textAlign = TextAlign.Center,
             )
@@ -191,6 +201,7 @@ fun SettingsScreen(
             Page.Theme -> ThemeScreen { page = null }
             Page.Delete -> DeleteAccountScreen(account, { page = null }, onSignOut)
             Page.Storage -> StorageScreen(storage) { page = null }
+            Page.Lock -> AppLockScreen(lock) { page = null }
         }
     }
 }
@@ -276,5 +287,65 @@ private fun StorageScreen(storage: Storage, onBack: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** The app lock's settings: method, when it locks, biometrics with the PIN, and locking now. */
+@Composable
+private fun AppLockScreen(lock: AppLock, onBack: () -> Unit) {
+    val p = LocalPalette.current
+    val context = LocalContext.current
+    var setting by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    // The phone's lock is checked once before it guards the app.
+    val confirmPhone = rememberSystemAuth(lock) { ok -> if (ok) lock.usePhoneLock() else notice = "Not confirmed" }
+    Column(Modifier.fillMaxSize().background(p.background)) {
+        TopBar("App lock", onBack)
+        Notice(notice, error = true)
+        Body {
+            SectionHeader("Unlock with")
+            ChoiceList(AppLock.Method.entries.map { it to it.label }, lock.method, { m ->
+                notice = null
+                when (m) {
+                    AppLock.Method.Off -> lock.off()
+                    AppLock.Method.Pin -> setting = true
+                    AppLock.Method.Phone -> if (context.hasPhoneLock()) confirmPhone(false) else notice = "Set a screen lock on the phone first"
+                }
+            })
+            if (lock.method != AppLock.Method.Off) {
+                SectionHeader("Lock")
+                ChoiceList(AppLock.When.entries.map { it to it.label }, lock.whenLocked, lock::setWhen)
+                Group {
+                    if (lock.method == AppLock.Method.Pin && context.hasBiometrics()) {
+                        ToggleRow("Biometrics too", lock.biometric, lock::useBiometric)
+                        Divider()
+                    }
+                    if (lock.method == AppLock.Method.Pin) {
+                        ListRow("Change PIN", { setting = true })
+                        Divider()
+                    }
+                    ListRow("Lock now", lock::lock)
+                }
+            }
+        }
+    }
+    if (setting) PinSetup(lock) { setting = false }
+}
+
+/** A new PIN, 4 to 8 digits, typed twice. */
+@Composable
+private fun PinSetup(lock: AppLock, onDone: () -> Unit) {
+    var first by remember { mutableStateOf("") }
+    var second by remember { mutableStateOf("") }
+    val digits = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
+    val valid = first.length in 4..8 && first == second
+    TbnDialog("Set a PIN", onDone, confirm = "Set", confirmEnabled = valid, onConfirm = {
+        lock.setPin(first)
+        onDone()
+    }) {
+        CompactField(first, { first = it.filter(Char::isDigit).take(8) }, "4 to 8 digits", Modifier.fillMaxWidth(), secret = true, keyboardOptions = digits)
+        Spacer(Modifier.height(Space.sm))
+        CompactField(second, { second = it.filter(Char::isDigit).take(8) }, "Again", Modifier.fillMaxWidth(), secret = true, keyboardOptions = digits)
+        if (second.length >= 4 && first != second) Text("The two differ", Modifier.padding(top = Space.xs), color = LocalPalette.current.error, style = MaterialTheme.typography.bodySmall)
     }
 }
