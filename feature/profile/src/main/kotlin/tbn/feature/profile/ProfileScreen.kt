@@ -38,7 +38,6 @@ import tbn.core.Photo
 import tbn.core.Presence
 import tbn.core.Profile
 import tbn.core.Profiles
-import tbn.core.SiteError
 import tbn.design.*
 
 class ProfileViewModel(private val profiles: Profiles, private val uid: String) : ViewModel() {

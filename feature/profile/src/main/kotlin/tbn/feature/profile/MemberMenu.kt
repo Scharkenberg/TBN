@@ -1,7 +1,7 @@
 package tbn.feature.profile
 
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Favorite
@@ -18,11 +18,11 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import tbn.core.Member
 import tbn.core.Profiles
+import tbn.design.attempt
+import tbn.design.closing
 import tbn.design.CompactMenu
 import tbn.design.LocalNotify
 import tbn.design.MenuItem
-import tbn.design.attempt
-import tbn.design.closing
 
 /** A member's long-press menu on the members grid and list: the profile page's actions without opening it. Results show in the notice bar. */
 @Composable

@@ -3,8 +3,6 @@ package tbn.feature.chat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.File
-import java.util.Calendar
-import java.util.TimeZone
 import kotlin.math.abs
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -35,12 +33,10 @@ import tbn.core.Chat
 import tbn.core.ChatEvent
 import tbn.core.ConversationHead
 import tbn.core.Event
-import tbn.core.friendly
 import tbn.core.myReaction
 import tbn.core.Presence
 import tbn.core.Profiles
 import tbn.core.reactions
-import tbn.core.Rejected
 import tbn.core.SiteError
 import tbn.core.Upload
 import tbn.design.attempt

@@ -19,7 +19,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.media3.exoplayer.source.MediaSource
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
@@ -28,7 +27,6 @@ import kotlinx.coroutines.withContext
 import tbn.core.AlbumData
 import tbn.core.AlbumItem
 import tbn.core.Albums
-import tbn.core.SiteError
 import tbn.design.*
 
 @OptIn(ExperimentalFoundationApi::class)

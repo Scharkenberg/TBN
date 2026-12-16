@@ -2,7 +2,6 @@ package tbn.app
 
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
-import java.io.IOException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
