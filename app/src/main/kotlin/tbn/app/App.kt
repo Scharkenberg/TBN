@@ -41,19 +41,28 @@ import coil3.SingletonImageLoader
 import java.io.File
 import java.io.InputStream
 import java.io.IOException
+import java.util.UUID
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody
 import okio.Path.Companion.toOkioPath
 import org.maplibre.android.MapLibre
 import org.maplibre.android.module.http.HttpRequestUtil
@@ -241,15 +250,16 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
             },
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
+        // Discreet mode is the site's setting, changed here or in a browser: read once each time the app comes to the front.
         scope.launch {
-            combine<Any, Triple<Boolean, Boolean, Boolean>>(foreground, live, site.socket.connected, network, session.uid, session.expired, thrifty.map { it ?: "" }) { values ->
-                // Live in the background only while the phone is not saving power: under battery saver or in deep
-                // idle the socket closes (no keep-alive, no futile reconnects) and the periodic check covers it.
-                val wanted = values[0] as Boolean || (values[1] as Boolean && values[6] == "")
-                val connected = values[2] as Boolean
-                val canConnect = values[3] as Boolean && (values[4] as String).isNotEmpty() && !(values[5] as Boolean)
-                Triple(wanted, connected, canConnect)
-            }.distinctUntilChanged().collectLatest { (wanted, connected, canConnect) ->
+            combine(foreground, session.uid) { front, uid -> front && uid.isNotEmpty() }.distinctUntilChanged().filter { it }
+                .collect { attempt({}) { uiPrefs.discreet.set(site.discreet()) } }
+        }
+        scope.launch {
+            // Live in the background only while the phone is not saving power; the periodic check covers a pause.
+            val wanted = combine(foreground, live, thrifty) { front, on, pause -> front || (on && pause == null) }
+            val canConnect = combine(network, session.uid, session.expired) { up, uid, expired -> up && uid.isNotEmpty() && !expired }
+            combine(wanted, site.socket.connected, canConnect) { w, c, can -> Triple(w, c, can) }.distinctUntilChanged().collectLatest { (wanted, connected, canConnect) ->
                 if (session.expired.value && live.value) setLive(false)
                 if (!wanted) {
                     site.socket.stop()
@@ -290,48 +300,46 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
      * View-once media into a private file, fetched once: the viewer shows it from there and Save copies it, so the site is
      * not asked again. The thread deletes it when the viewer closes; sign-out clears the folder.
      */
-    suspend fun fetchOnce(url: String): String = withContext(Dispatchers.IO) {
-        mediaClient.newCall(Request.Builder().url(url).build()).execute().use { r ->
-            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
-            val body = r.body!!
-            val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(body.contentType()?.let { "${it.type}/${it.subtype}" }) ?: "bin"
-            val file = File(File(cacheDir, ONCE_DIR).apply { mkdirs() }, "${java.util.UUID.randomUUID()}.$ext")
-            file.outputStream().use { body.byteStream().copyTo(it) }
-            Uri.fromFile(file).toString()
-        }
+    suspend fun fetchOnce(url: String): String = download(url) { body ->
+        val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(body.contentType()?.let { "${it.type}/${it.subtype}" }) ?: "bin"
+        val file = File(File(cacheDir, ONCE_DIR).apply { mkdirs() }, "${UUID.randomUUID()}.$ext")
+        file.outputStream().use { body.byteStream().copyTo(it) }
+        Uri.fromFile(file).toString()
     }
 
-    /** Into Pictures, Movies or Music, folder TB: an http URL through the media client (site cookies and user agent), or a file. */
-    suspend fun saveMedia(url: String, kind: MediaKind): Unit = withContext(Dispatchers.IO) {
-        if (url.startsWith("file:")) {
+    /** Into Pictures, Movies or Music, the app's folder: an http URL through the media client, or a file. */
+    suspend fun saveMedia(url: String, kind: MediaKind) {
+        if (url.startsWith("file:")) withContext(Dispatchers.IO) {
             val file = File(Uri.parse(url).path!!)
             file.inputStream().use { write(it, MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension), kind) }
-        } else mediaClient.newCall(Request.Builder().url(url).build()).execute().use { r ->
+        } else download(url) { body -> write(body.byteStream(), body.contentType()?.let { "${it.type}/${it.subtype}" }, kind) }
+    }
+
+    /** [url]'s body through the media client (site cookies and user agent), on IO; the call is cancelled with the caller. */
+    private suspend fun <T> download(url: String, use: (ResponseBody) -> T): T = withContext(Dispatchers.IO) {
+        val call = mediaClient.newCall(Request.Builder().url(url).build())
+        val response = suspendCancellableCoroutine { c ->
+            c.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) = c.resumeWithException(e)
+                override fun onResponse(call: Call, response: Response) = c.resume(response)
+            })
+        }
+        response.use { r ->
             if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
-            val body = r.body!!
-            write(body.byteStream(), body.contentType()?.let { "${it.type}/${it.subtype}" }, kind)
+            use(r.body!!)
         }
     }
 
     private fun write(input: InputStream, type: String?, kind: MediaKind) {
-        val fallback = when (kind) {
-            MediaKind.Image -> "image/jpeg"
-            MediaKind.Video -> "video/mp4"
-            MediaKind.Audio -> "audio/mpeg"
+        val (fallback, dir, collection) = when (kind) {
+            MediaKind.Image -> Triple("image/jpeg", Environment.DIRECTORY_PICTURES, MediaStore.Images.Media.getContentUri("external_primary"))
+            MediaKind.Video -> Triple("video/mp4", Environment.DIRECTORY_MOVIES, MediaStore.Video.Media.getContentUri("external_primary"))
+            MediaKind.Audio -> Triple("audio/mpeg", Environment.DIRECTORY_MUSIC, MediaStore.Audio.Media.getContentUri("external_primary"))
         }
         val mime = type?.takeIf { it.startsWith(fallback.substringBefore('/')) } ?: fallback
         val name = "${getString(tbn.design.R.string.app_name)}_${System.currentTimeMillis()}.${MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: fallback.substringAfter('/')}"
-        val dir = when (kind) {
-            MediaKind.Image -> Environment.DIRECTORY_PICTURES
-            MediaKind.Video -> Environment.DIRECTORY_MOVIES
-            MediaKind.Audio -> Environment.DIRECTORY_MUSIC
-        }
         if (Build.VERSION.SDK_INT >= 29) {
-            val collection = when (kind) {
-                MediaKind.Image -> MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-                MediaKind.Video -> MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-                MediaKind.Audio -> MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-            }
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, name)
                 put(MediaStore.MediaColumns.MIME_TYPE, mime)
@@ -353,6 +361,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
             MediaScannerConnection.scanFile(this, arrayOf(file.path), arrayOf(mime), null)
         }
     }
+
     /** Signed out or expired: nothing of the previous account stays. */
     suspend fun wipe() {
         setLive(false)
