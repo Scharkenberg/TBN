@@ -191,7 +191,11 @@ fun SettingsScreen(
     Pushed(page, { page = null }) { pg ->
         when (pg) {
             Page.Edit -> FormScreen("Edit profile", account::profileForm, account::saveProfile) { page = null }
-            Page.SiteSettings -> FormScreen("Site settings", account::settingsForm, account::saveSettings, { v -> v["daltonien"]?.let { prefs.colorblind.set(it == "1") } }) { page = null }
+            Page.SiteSettings -> FormScreen("Site settings", account::settingsForm, account::saveSettings, { v ->
+                // The two site settings that also act in the app.
+                v["daltonien"]?.let { prefs.colorblind.set(it == "1") }
+                v["chat_sound"]?.let { prefs.chatSound.set(it == "1") }
+            }) { page = null }
             Page.Albums -> AlbumsScreen(albums, mediaSources) { page = null }
             Page.Location -> LocationScreen(account) { page = null }
             Page.Theme -> ThemeScreen { page = null }

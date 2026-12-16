@@ -1,5 +1,6 @@
 package tbn.design
 
+import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -34,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -141,15 +143,42 @@ fun gridTile(width: Dp): Dp {
     val cols = ((available + Space.xs) / (116.dp + Space.xs)).toInt().coerceAtLeast(1)
     return (available - Space.xs * (cols - 1)) / cols
 }
+/** What the chat list tells about members, by member uid: the exact last connection, and unread messages. */
+class ChatHints(val seen: Map<String, Long> = emptyMap(), val unread: Map<String, Int> = emptyMap())
+
+/** Provided by the app from the chat cache; every card, row and tile reads it. */
+val LocalChatHints = compositionLocalOf { ChatHints() }
+
+private val agoHoursOrDays = Regex("(\\d+) (hour|day)s? ago")
+
 /**
- * When the member was last online, as precisely as the site says it: "Online"; the time to the minute where it counts
- * in minutes ("Seen today 13:27"); else its own words ("Seen 2 hours ago").
+ * The exact moment a member was last online, when known: the site's minutes (to the minute), else the chat list's own
+ * timestamp for a chat partner, taken only when it agrees with what the site says now ("2 hours ago": 2 to 3 h back).
  */
-fun seenLabel(m: Member): String = when {
-    m.presence == Presence.Online && (m.lastSeen.isEmpty() || "currently" in m.lastSeen) -> "Online"
-    m.seenAt > 0 -> "Seen " + seenTime(m.seenAt)
-    m.lastSeen.isNotEmpty() -> "Seen " + m.lastSeen.removePrefix("online ")
-    else -> ""
+fun seenExact(m: Member, chatSeen: Long?): Long {
+    if (m.seenAt > 0) return m.seenAt
+    val t = chatSeen ?: return 0
+    val ago = agoHoursOrDays.find(m.lastSeen) ?: return if (m.lastSeen.isEmpty()) t else 0
+    val unit = if (ago.groupValues[2] == "hour") 3_600_000L else 86_400_000L
+    val back = System.currentTimeMillis() - t
+    val n = ago.groupValues[1].toLong()
+    return if (back in n * unit - 60_000..(n + 1) * unit + 60_000) t else 0
+}
+
+/**
+ * When the member was last online, one way everywhere: "Online"; the exact time where known ("Seen today 13:27", or in
+ * [short] "13:27" today and "Mon 09:12" before); else the site's words ("Seen 2 hours ago", short "2 h").
+ */
+@Composable
+fun seenLabel(m: Member, short: Boolean = false): String {
+    val exact = seenExact(m, LocalChatHints.current.seen[m.uid])
+    return when {
+        m.presence == Presence.Online && (m.lastSeen.isEmpty() || "currently" in m.lastSeen) -> "Online"
+        exact > 0 -> if (short) (if (DateUtils.isToday(exact)) hhmm(exact) else seenTime(exact)) else "Seen " + seenTime(exact)
+        short -> m.lastSeenShort
+        m.lastSeen.isNotEmpty() -> "Seen " + m.lastSeen.removePrefix("online ")
+        else -> ""
+    }
 }
 
 /** Verified, premium, favorite: the marks a member carries, in one order everywhere. */
@@ -268,6 +297,7 @@ fun MemberDetails(
                 if (m.presence != Presence.Offline) Spacer(Modifier.width(6.dp))
                 NameAge(m.name, m.age, Modifier.weight(1f, false), MaterialTheme.typography.titleMedium, uid = m.uid)
                 Marks(m.copy(favorite = false), Modifier.padding(start = Space.sm))
+                UnreadMark(LocalChatHints.current.unread[m.uid] ?: 0, Modifier.padding(start = Space.sm))
             }
             Text(
                 seenLabel(m), Modifier.padding(start = Space.sm).alignByBaseline(), style = MaterialTheme.typography.labelMedium, maxLines = 1,

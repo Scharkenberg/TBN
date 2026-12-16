@@ -135,11 +135,17 @@ private fun palette(choice: ThemeChoice) = when (choice) {
     ThemeChoice.DarkAmoled -> DarkAmoled
 }
 
-/** Self-emissive panels report a near-zero minimum luminance, range (0, 0.01]. */
+/**
+ * Whether the screen is self-emissive (OLED), for System's dark choice. Android has no direct answer; two signs count:
+ * a near-zero minimum luminance, which some panels report, or HDR support, which phone screens practically only have
+ * as OLED (the minimum alone missed panels such as the Xiaomi 15's).
+ */
 fun isOledPanel(context: Context): Boolean {
-    val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
-    val min = display.hdrCapabilities?.desiredMinLuminance ?: 0f
-    return min > 0f && min <= 0.01f
+    val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY) ?: return false
+    val caps = display.hdrCapabilities
+    val min = caps?.desiredMinLuminance ?: 0f
+    val hdr = (Build.VERSION.SDK_INT >= 26 && display.isHdr) || caps?.supportedHdrTypes?.isNotEmpty() == true
+    return (min > 0f && min <= 0.01f) || hdr
 }
 
 /** The concrete theme the window shows before Compose draws. */
@@ -245,6 +251,8 @@ class UiPrefs(context: Context) {
     val mapFavoritesFirst = Flag("map_favorites_first", false)
     /** The site's "daltonien" setting: presence colours become blue/orange. */
     val colorblind = Flag("colorblind", false)
+    /** The site's "Sound notifications" setting, mirrored: off makes the app's notifications silent too. */
+    val chatSound = Flag("chat_sound", true)
     /** The site's discreet mode, mirrored here: pictures blurred, map avatars off, notifications silent and anonymous. */
     val discreet = Flag("discreet", false)
     /** Live messages kept running in the background. */

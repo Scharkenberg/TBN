@@ -160,6 +160,9 @@ interface ChatDao {
     @Query("SELECT * FROM MessageEntity WHERE conversationUid = :uid ORDER BY id ASC LIMIT 1")
     suspend fun oldest(uid: String): MessageEntity?
 
+    @Query("SELECT * FROM MessageEntity WHERE postId = :postId LIMIT 1")
+    suspend fun message(postId: String): MessageEntity?
+
     @Query("SELECT COUNT(*) FROM MessageEntity WHERE postId = :postId")
     suspend fun has(postId: String): Int
 

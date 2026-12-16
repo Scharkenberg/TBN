@@ -59,7 +59,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import tbn.core.ChatEvent
 import tbn.core.Event
+import tbn.core.reactions
+import tbn.design.attempt
 import tbn.design.launchAccent
 import tbn.design.NotificationTag
 import tbn.feature.chat.ChatDb
@@ -97,6 +100,8 @@ private const val SHOWN = "shown"
 private const val GROUP_CHATS = "chats"
 private const val SUMMARY = "chats_summary"
 private const val COUNT = "tbn.count"
+/** A reaction's notification tag: this, then the conversation uid. */
+private const val REACT_TAG = "react:"
 private const val SYNC_FAST = "sync15"
 private const val SYNC_IDLE = "sync60"
 private const val RETIRED_SYNC = "sync"
@@ -244,9 +249,38 @@ fun rememberShown(context: Context) {
     context.getSharedPreferences(WORK_PREFS, Context.MODE_PRIVATE).edit().putStringSet(SHOWN, shownTags(context)).apply()
 }
 
+/**
+ * A reaction by the other member to one of the user's messages, in words ("Rafa reacted 🔥 to "See you""), with its
+ * conversation; null for anything else. The cache takes the new reactions either way, open thread or not.
+ */
+suspend fun reactionNews(app: App, e: ChatEvent): Pair<ConversationEntity, String>? {
+    if (e.type != Event.REACT || e.postId.isEmpty()) return null
+    val dao = ChatDb.get(app).dao()
+    dao.setReacts(e.postId, e.reacts.takeIf { it != "0,0" }.orEmpty())
+    val m = dao.message(e.postId) ?: return null
+    if (m.senderUid != app.site.session.myUid) return null
+    // "sender,receiver": on the user's own message, the other member's reaction is the second.
+    val emoji = reactions.firstOrNull { it.first == e.reacts.split(',').getOrNull(1)?.toIntOrNull() }?.second ?: return null
+    val c = dao.conversation(m.conversationUid) ?: return null
+    return c to "${c.name} reacted $emoji to “${m.summary().take(40)}”"
+}
+
+/** A reaction as a notification in the chats' group; it goes when the chat is opened. */
+fun showReaction(context: Context, c: ConversationEntity, text: String) {
+    val open = PendingIntent.getActivity(context, ("react" + c.uid).hashCode(), openChat(context, c.userUid), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    NotificationManagerCompat.from(context).notify(
+        REACT_TAG + c.uid, 0,
+        base(context, CH_MESSAGES, "New reaction", System.currentTimeMillis())
+            .setContentTitle(c.name).setContentText(text).setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setGroup(GROUP_CHATS).addExtras(bundleOf(COUNT to 0)).setContentIntent(open).build(),
+    )
+    updateSummary(context)
+}
+
 /** The user opened what [tag] is about. Visits are then read on the site too, so new ones count from zero. */
 fun clearNotification(context: Context, tag: String) {
     NotificationManagerCompat.from(context).cancel(tag, 0)
+    NotificationManagerCompat.from(context).cancel(REACT_TAG + tag, 0)
     // A conversation's shortcut goes with its notification: read or deleted, it is not pushed any more.
     ShortcutManagerCompat.removeDynamicShortcuts(context, listOf(tag))
     updateSummary(context)
@@ -285,7 +319,7 @@ private fun base(context: Context, channel: String, kind: String, time: Long?, c
         .apply { if (count > 1) setSubText("$count new") }
         .setAutoCancel(true)
         // Discreet mode, or a notification put back after an update: no sound, no vibration.
-        .setSilent(quiet || app.uiPrefs.discreet.on)
+        .setSilent(quiet || app.uiPrefs.discreet.on || !app.uiPrefs.chatSound.on)
         .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
         .setPublicVersion(NotificationCompat.Builder(context, channel).setSmallIcon(R.drawable.ic_notification).setColor(accent).setContentTitle(kind).build())
 }
@@ -369,7 +403,8 @@ fun updateSummary(context: Context) {
         return
     }
     val messages = chats.sumOf { it.notification.extras.getInt(COUNT, 1) }
-    val title = "$messages new ${if (messages == 1) "message" else "messages"}" + if (chats.size > 1) " in ${chats.size} chats" else ""
+    val talks = chats.count { it.tag?.startsWith(REACT_TAG) != true }
+    val title = if (messages == 0) "New reactions" else "$messages new ${if (messages == 1) "message" else "messages"}" + if (talks > 1) " in $talks chats" else ""
     val style = NotificationCompat.InboxStyle().setBigContentTitle(title)
     // Discreet mode: the count alone, no names or text.
     if (!(context.applicationContext as App).uiPrefs.discreet.on) chats.sortedByDescending { it.notification.`when` }.take(6).forEach { s ->
@@ -517,6 +552,12 @@ class LiveService : Service() {
         scope.launch {
             combine(connected, app.thrifty) { c, t -> c to t }.drop(1).distinctUntilChanged()
                 .collect { (c, t) -> NotificationManagerCompat.from(this@LiveService).notify(LIVE_ID, status(c, t)) }
+        }
+        // Reactions change no count, so only the socket hears them: notified here while the app is in the background.
+        scope.launch {
+            app.site.chat.events.filter { it.type == Event.REACT }.collect { e ->
+                attempt({}) { reactionNews(app, e)?.let { (c, text) -> if (!app.foreground.value) showReaction(this@LiveService, c, text) } }
+            }
         }
         val events = setOf(Event.MESSAGE, Event.FLASH, Event.VISIT, Event.COMMENT, Event.VIDEO_COMMENT)
         scope.launch {

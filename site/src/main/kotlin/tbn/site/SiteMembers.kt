@@ -15,7 +15,6 @@ import tbn.core.MemberFilter
 import tbn.core.MemberMode
 import tbn.core.Members
 import tbn.core.Photo
-import tbn.core.SiteError
 
 /** Any non-empty country is accepted; the city alone decides. */
 private const val COUNTRY = "FR"
@@ -78,14 +77,15 @@ class SiteMembers(private val s: Session, private val cache: File) : Members {
         ).decode<SearchResult>()
 
     override suspend fun cards(uids: List<String>, keep: Boolean): List<Member> {
-        val (filter, result) = last ?: throw SiteError("No search")
+        // Also without a search (a single member for the map's card): the site then needs no list context.
+        val (filter, result) = last ?: (null to null)
         val r = s.post(
             "api/search/ucards",
-            "action" to "user_search4_get_cards", "currentIndex" to result.uids.indexOf(uids.first()).coerceAtLeast(0),
-            "uids" to uids, "has_boosted" to result.has_boosted, "first_uid" to result.uids.getOrElse(1) { "" },
+            "action" to "user_search4_get_cards", "currentIndex" to (result?.uids?.indexOf(uids.first()) ?: 0).coerceAtLeast(0),
+            "uids" to uids, "has_boosted" to (result?.has_boosted ?: 0), "first_uid" to (result?.uids?.getOrElse(1) { "" } ?: ""),
         )
         val html = r.str("h")
-        if (keep && uids.first() == result.uids.firstOrNull()) withContext(Dispatchers.IO) { cache.writeText(filter.toString() + "\n" + uids.joinToString(",") + "\n" + html) }
+        if (keep && result != null && uids.first() == result.uids.firstOrNull()) withContext(Dispatchers.IO) { cache.writeText(filter.toString() + "\n" + uids.joinToString(",") + "\n" + html) }
         return withContext(Dispatchers.Default) { inOrder(html, uids) }
     }
 

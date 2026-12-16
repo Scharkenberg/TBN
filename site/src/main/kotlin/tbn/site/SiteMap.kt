@@ -180,6 +180,7 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
 
     override suspend fun favorites(of: Boolean) = s.listIds("favoris", if (of) "from" else "to", "").toSet()
 
+    /** The member card the Members list shows (same fields: last seen, bio, badges); the map's thinner card if that fails. */
     override suspend fun info(uid: String): Member =
-        parseMember(Jsoup.parseBodyFragment(s.post("api/map/user_infos", "action" to "map_user_infos", "uid" to uid).str("card")).selectFirst(".map_card").need("Member"))
+        members.cards(listOf(uid), keep = false).firstOrNull() ?: parseMember(Jsoup.parseBodyFragment(s.post("api/map/user_infos", "action" to "map_user_infos", "uid" to uid).str("card")).selectFirst(".map_card").need("Member"))
 }

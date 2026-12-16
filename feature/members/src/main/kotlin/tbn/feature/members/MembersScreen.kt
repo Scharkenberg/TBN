@@ -12,7 +12,6 @@ import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.ripple
@@ -423,6 +422,7 @@ private fun MemberTile(m: Member, distance: String?, open: Boolean, onLongPress:
         Column(Modifier.align(Alignment.TopStart).padding(Space.xs), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Badge(m)
             if (distance != null) MediaChip(distance)
+            UnreadMark(LocalChatHints.current.unread[m.uid] ?: 0, onMedia = true)
         }
         Marks(m, Modifier.align(Alignment.TopEnd).padding(Space.xs))
     }
@@ -455,13 +455,13 @@ private fun MemberRow(m: Member, distance: String?, open: Boolean, onLongPress: 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     NameAge(m.name, m.age, Modifier.weight(1f, false), uid = m.uid)
-                    if (m.certified) Icon(Icons.Rounded.Verified, "Verified", Modifier.padding(start = Space.xs).size(IconSize.xs), tint = p.online)
-                    if (m.premium) PremiumBadge(modifier = Modifier.padding(start = Space.xxs))
-                    if (m.favorite) FavoriteBadge(modifier = Modifier.padding(start = Space.xxs))
+                    // The same marks as the tile and the card.
+                    Marks(m, Modifier.padding(start = Space.xs))
                     Badge(m, Modifier.padding(start = Space.sm))
+                    UnreadMark(LocalChatHints.current.unread[m.uid] ?: 0, Modifier.padding(start = Space.sm))
                 }
                 Text(
-                    m.lastSeenShort, Modifier.padding(start = Space.md), style = MaterialTheme.typography.labelMedium,
+                    seenLabel(m, short = true), Modifier.padding(start = Space.md), style = MaterialTheme.typography.labelMedium,
                     color = if (m.presence == Presence.Online) p.online else p.textSecondary, maxLines = 1,
                 )
             }

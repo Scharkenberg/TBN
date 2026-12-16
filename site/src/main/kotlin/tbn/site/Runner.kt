@@ -74,7 +74,7 @@ private suspend fun run(site: Site, cmd: String, rest: List<String>, dir: File) 
             val t0 = System.currentTimeMillis()
             site.map.distances(false, list, true).let { d -> println("quick: ${d.size} known, ${list.count { it in d }} placed in ${System.currentTimeMillis() - t0} ms") }
             site.map.distances(false, list).let { d -> println("distances: ${d.size} known, ${list.count { it in d }}/${list.size} of the list placed in ${System.currentTimeMillis() - t0} ms; farthest placed ${list.mapNotNull { d[it] }.maxOrNull()?.let { tbn.core.distanceLabel(it) }}") }
-            site.map.info(users.first().uid).let { println("${it.uid} ${it.name} ${it.age} ${it.city} ${it.presence}") }
+            users.filter { it.icon == "offline24Icon" || it.icon == "offlineIcon" }.take(3).forEach { u -> site.map.info(u.uid).let { println("info ${it.name} ${it.presence} seen=[${it.lastSeen}] premium=${it.premium} bio=${it.presentation.isNotEmpty()}") } }
         }
         "videos" -> {
             val uids = site.videos.search(VideoFilter())

@@ -106,7 +106,7 @@ class Site(private val dir: File, cacheDir: File) : Account {
         if (!resume()) throw SiteError("Sign-in failed")
     }
 
-    override suspend fun profileForm() = readForm(session.get(EDIT_PAGE), "#inscription_form")
+    override suspend fun profileForm() = readForm(session.get(EDIT_PAGE, network = true), "#inscription_form")
 
     override suspend fun saveProfile(values: Map<String, String>) {
         val keys = listOf(
@@ -121,10 +121,12 @@ class Site(private val dir: File, cacheDir: File) : Account {
         ).done()
     }
 
+    /** The site's settings form, from the network (a cached page showed values from before a save), without the browser's
+     * push switch, which the site's save never sends. */
     override suspend fun settingsForm(): List<Field> {
-        val page = session.get(SETTINGS_PAGE)
+        val page = session.get(SETTINGS_PAGE, network = true)
         bodyLock.withLock { bodyClasses = System.currentTimeMillis() to parseBodyClasses(page) }
-        return readForm(page, "#reglages_form")
+        return readForm(page, "#reglages_form").filter { it.name != "pushNotifs" }
     }
 
     override suspend fun saveSettings(values: Map<String, String>) {

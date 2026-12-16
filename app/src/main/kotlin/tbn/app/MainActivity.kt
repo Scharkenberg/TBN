@@ -68,6 +68,9 @@ import tbn.core.friendly
 import tbn.core.ListKind
 import tbn.design.*
 import tbn.design.AppLock
+import tbn.design.ChatHints
+import tbn.design.LocalChatHints
+import tbn.design.LocalNotify
 import tbn.design.LocalPip
 import tbn.design.locationOn
 import tbn.design.LockGate
@@ -79,6 +82,7 @@ import tbn.feature.account.LocationPrefs
 import tbn.feature.account.LoginScreen
 import tbn.feature.account.SettingsScreen
 import tbn.feature.account.syncDeviceLocation
+import tbn.feature.chat.ChatDb
 import tbn.feature.chat.ChatScreen
 import tbn.feature.chat.ChatWith
 import tbn.feature.chat.OpenChat
@@ -495,10 +499,19 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
             if (me != null && at != null) distanceLabel(distanceKm(me.first, me.second, at.first, at.second)) else null
         }
     }
-    CompositionLocalProvider(LocalNavHidden provides navHidden, LocalBottomInset provides NavHeight + sysNav, LocalOpenProfile provides openProfile) {
+    // From the chat cache: each partner's exact last connection and unread count, for cards, rows and tiles.
+    val conversations by remember { ChatDb.get(context).dao().conversations() }.collectAsState(emptyList())
+    val hints = remember(conversations) {
+        ChatHints(
+            conversations.filter { it.lastSeen > 0 }.associate { it.userUid to it.lastSeen },
+            conversations.filter { it.unread > 0 }.associate { it.userUid to it.unread },
+        )
+    }
+    CompositionLocalProvider(LocalNavHidden provides navHidden, LocalBottomInset provides NavHeight + sysNav, LocalOpenProfile provides openProfile, LocalChatHints provides hints) {
         PeekHost {
           NoticeHost { MemberCardHost(cardSource, site.map::info, distanceOf, openProfile) {
             Box(Modifier.fillMaxSize().background(LocalPalette.current.background).windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal))) {
+                ReactionNotices(app)
                 // The map stays composed underneath so camera and style survive.
                 if (mapVisited) {
                     remember { app.mapReady }
@@ -585,6 +598,17 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                 }
             }
           } }
+        }
+    }
+}
+
+/** In front: another member's reaction to one of the user's messages, as a line in the notice bar. */
+@Composable
+private fun ReactionNotices(app: App) {
+    val notify = LocalNotify.current
+    LaunchedEffect(Unit) {
+        app.site.chat.events.filter { it.type == Event.REACT }.collect { e ->
+            attempt({}) { reactionNews(app, e)?.let { (_, text) -> if (app.foreground.value) notify(text) } }
         }
     }
 }

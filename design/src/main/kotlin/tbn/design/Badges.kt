@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Diamond
 import androidx.compose.material.icons.rounded.Favorite
@@ -55,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
@@ -266,5 +268,24 @@ fun Ticks(read: Boolean, modifier: Modifier = Modifier.size(14.dp, 9.dp)) {
         }
         check(0f)
         if (read) check(gap)
+    }
+}
+
+/**
+ * Unread messages from a member, quietly: a small chat glyph and the count, in the accent on a page or on the media
+ * scrim over a photo ([onMedia]). Nothing when there are none.
+ */
+@Composable
+fun UnreadMark(n: Int, modifier: Modifier = Modifier, onMedia: Boolean = false) {
+    if (n <= 0) return
+    val p = LocalPalette.current
+    val ink = if (onMedia) p.onMedia else p.accent
+    Row(
+        modifier.then(if (onMedia) Modifier.background(p.scrim, RoundedCornerShape(Radius.xs)).padding(horizontal = Space.xs) else Modifier)
+            .semantics(mergeDescendants = true) { contentDescription = "$n unread" },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.AutoMirrored.Rounded.Chat, null, Modifier.size(11.dp), tint = ink)
+        Text(" " + countLabel(n.toLong()), style = MaterialTheme.typography.labelSmall, color = ink, maxLines = 1)
     }
 }
