@@ -255,12 +255,15 @@ fun MemberDetails(
     val p = LocalPalette.current
     val discreet = LocalUiPrefs.current.discreet.on
     Column(Modifier.padding(vertical = Space.md), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-        Row(Modifier.padding(horizontal = Space.md), verticalAlignment = Alignment.CenterVertically) {
-            PresenceBadge(m.presence, size = DotSize.sm, ring = Color.Transparent)
-            if (m.presence != Presence.Offline) Spacer(Modifier.width(6.dp))
-            NameAge(m.name, m.age, Modifier.weight(1f, false).alignByBaseline(), MaterialTheme.typography.titleMedium, uid = m.uid)
-            Marks(m.copy(favorite = false), Modifier.padding(start = Space.sm))
-            Spacer(Modifier.weight(1f))
+        Row(Modifier.padding(horizontal = Space.md)) {
+            // The name side takes all the free width, so the last-seen label ends exactly at the card's edge (a spacer
+            // sharing the width with the name left part of it unused, short of the edge), on the name's baseline.
+            Row(Modifier.weight(1f).alignByBaseline(), verticalAlignment = Alignment.CenterVertically) {
+                PresenceBadge(m.presence, size = DotSize.sm, ring = Color.Transparent)
+                if (m.presence != Presence.Offline) Spacer(Modifier.width(6.dp))
+                NameAge(m.name, m.age, Modifier.weight(1f, false), MaterialTheme.typography.titleMedium, uid = m.uid)
+                Marks(m.copy(favorite = false), Modifier.padding(start = Space.sm))
+            }
             Text(
                 seenLabel(m), Modifier.padding(start = Space.sm).alignByBaseline(), style = MaterialTheme.typography.labelMedium, maxLines = 1,
                 color = if (m.presence == Presence.Online) p.online else p.textSecondary,

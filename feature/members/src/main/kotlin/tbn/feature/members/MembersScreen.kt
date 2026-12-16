@@ -46,11 +46,15 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.exoplayer.source.MediaSource
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
@@ -142,6 +146,21 @@ class MembersViewModel(private val members: Members, private val stored: UiPrefs
         }
         pager.refresh()
     }
+    /**
+     * Presence and last seen of the members loaded (the first 120), from the site's cards, merged in place: nothing
+     * moves, only dots and times change. Called each minute while the list is on screen.
+     */
+    suspend fun refreshPresence() {
+        val shown = pager.items.value?.take(120) ?: return
+        if (pager.loading.value || shown.isEmpty()) return
+        val fresh = HashMap<String, Member>()
+        attempt({}) { shown.map { it.uid }.chunked(40).forEach { c -> members.cards(c).forEach { fresh[it.uid] = it } } }
+        if (fresh.isEmpty()) return
+        pager.items.value = pager.items.value?.map { m ->
+            fresh[m.uid]?.let { f -> m.copy(presence = f.presence, lastSeen = f.lastSeen, lastSeenShort = f.lastSeenShort, seenAt = f.seenAt, availableNow = f.availableNow) } ?: m
+        }
+    }
+
     /** A favorite toggled from the card: the tile shows it at once. */
     fun setFavorite(uid: String, on: Boolean) {
         pager.items.value = pager.items.value?.map { if (it.uid == uid) it.copy(favorite = on) else it }
@@ -225,6 +244,16 @@ fun MembersScreen(
     // Scrolling closes the card: it belongs to a spot on screen.
     LaunchedEffect(grid.isScrollInProgress) { if (grid.isScrollInProgress) opened = null }
     OnNearEnd(grid, 12, vm.pager::more)
+    // While the list is on screen (tab shown, app in front): status each minute, in place.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(vm) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                delay(60_000)
+                vm.refreshPresence()
+            }
+        }
+    }
     ScrollTopOnReset(vm.pager) { grid.scrollToItem(0) }
     OnDiscreetChange {
         opened = null
@@ -277,7 +306,9 @@ fun MembersScreen(
             BoxWithConstraints(Modifier.matchParentSize()) {
                 // The card's photos are the size of a grid tile, worked out as the adaptive grid does, in either view.
                 val thumb = gridTile(maxWidth)
-                DetailsOverlay(opened, { opened = null }) { m ->
+                DetailsOverlay(opened, { opened = null }) { shownAt ->
+                    // The card follows the list's latest copy of the member: status refreshes reach it too.
+                    val m = items?.firstOrNull { it.uid == shownAt.uid } ?: shownAt
                     MemberDetails(
                         m, far[m.uid]?.let(::distanceLabel), photos[m.uid].orEmpty(), thumb, videoUrl, mediaSources(true),
                         // Every action closes the card first: left open under a profile or another tab, it would take the next back.

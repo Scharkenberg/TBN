@@ -35,8 +35,8 @@ class SiteMembers(private val s: Session, private val cache: File) : Members {
     /** The first page last seen for [filter] (one kept, keyed by the filter), for an instant grid that then updates in place. */
     override suspend fun cached(filter: MemberFilter): List<Member> = withContext(Dispatchers.IO) {
         if (!cache.exists()) return@withContext emptyList()
-        val (key, html) = cache.readText().split('\n', limit = 2).takeIf { it.size == 2 } ?: return@withContext emptyList()
-        if (key != filter.toString()) emptyList() else Jsoup.parseBodyFragment(html).select(".u_card[data-user-uid]").map(::parseMember)
+        val (key, order, html) = cache.readText().split('\n', limit = 3).takeIf { it.size == 3 } ?: return@withContext emptyList()
+        if (key != filter.toString()) emptyList() else inOrder(html, order.split(','))
     }
 
     /** Searches running now: [center] waits for one rather than racing it, and asks itself when none runs. */
@@ -85,8 +85,14 @@ class SiteMembers(private val s: Session, private val cache: File) : Members {
             "uids" to uids, "has_boosted" to result.has_boosted, "first_uid" to result.uids.getOrElse(1) { "" },
         )
         val html = r.str("h")
-        if (uids.first() == result.uids.firstOrNull()) withContext(Dispatchers.IO) { cache.writeText(filter.toString() + "\n" + html) }
-        return withContext(Dispatchers.Default) { Jsoup.parseBodyFragment(html).select(".u_card[data-user-uid]").map(::parseMember) }
+        if (uids.first() == result.uids.firstOrNull()) withContext(Dispatchers.IO) { cache.writeText(filter.toString() + "\n" + uids.joinToString(",") + "\n" + html) }
+        return withContext(Dispatchers.Default) { inOrder(html, uids) }
+    }
+
+    /** The cards in [uids]' order: the site returns them in its own, which undid the ranking within every page. */
+    private fun inOrder(html: String, uids: List<String>): List<Member> {
+        val byUid = Jsoup.parseBodyFragment(html).select(".u_card[data-user-uid]").map(::parseMember).associateBy { it.uid }
+        return uids.mapNotNull { byUid[it] }
     }
 
     override suspend fun photos(uid: String): List<Photo> = memberPhotos(s, uid)

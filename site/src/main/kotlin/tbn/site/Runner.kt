@@ -94,6 +94,14 @@ private suspend fun run(site: Site, cmd: String, rest: List<String>, dir: File) 
             site.socket.stop()
         }
         "ping" -> println("status inactif=1: " + s.status(first = false, active = false).keys)
+        "ranked" -> {
+            // The first page as the app ranks it: distances must rise card by card.
+            val list = site.members.search(MemberFilter()).flatten()
+            val d = site.map.distances(false, list)
+            val page = site.members.cards(list.sortedBy { d[it] ?: Double.MAX_VALUE }.take(40))
+            val km = page.map { d[it.uid] ?: -1.0 }
+            println("first: ${page.first().name}; monotonic: ${km.zipWithNext().all { (a, b) -> a <= b }}; " + km.take(12).joinToString { "%.2f".format(it) })
+        }
         "rated" -> {
             // Own grades: what the video popin says for each seen video (read-only GETs).
             for (uid in site.videos.search(VideoFilter(visited = "visited")).take(30)) {

@@ -193,6 +193,12 @@ class MapViewModel(private val map: MemberMap) : ViewModel() {
         }
     }
 
+    /** The open card's member again (status, last seen), when it is still the one open. */
+    fun refreshSelected() {
+        val uid = selected.value?.uid ?: return
+        guarded(error) { map.info(uid).let { m -> if (selected.value?.uid == uid) selected.value = m } }
+    }
+
     fun select(uid: String?) {
         selectJob?.cancel()
         selected.value = null
@@ -424,6 +430,7 @@ private fun MapContent(
         while (true) {
             delay(REFRESH_MS)
             vm.reloadArea()
+            vm.refreshSelected()
         }
     }
 

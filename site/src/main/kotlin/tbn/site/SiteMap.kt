@@ -118,7 +118,8 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
             }.forEach { (uid, at) -> if (at != null) positions[uid] = at else unplaced += uid }
         }
         if (!quick) save(lat, lng)
-        positions.mapValues { (_, at) -> distanceKm(lat, lng, at.first, at.second) }
+        // The user is at the own location: 0, whatever the map shows (an approximate position is set off on purpose).
+        positions.mapValues { (uid, at) -> if (uid == s.myUid) 0.0 else distanceKm(lat, lng, at.first, at.second) } + (s.myUid to 0.0)
     }
 
     /** Signed out: nothing of this account's map stays. */
