@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -63,6 +64,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.launch
 import tbn.core.distanceKm
@@ -75,6 +77,7 @@ import tbn.design.*
 import tbn.design.AppLock
 import tbn.design.ChatHints
 import tbn.design.LocalChatHints
+import tbn.design.LocalMyUid
 import tbn.design.LocalNotify
 import tbn.design.LocalPip
 import tbn.design.locationOn
@@ -445,7 +448,12 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
         askNotificationsOnce()
         if (app.live.value) app.setLive(true)
     }
-    LaunchedEffect(pendingShare.value) { if (pendingShare.value != null) tab = Tab.Chats }
+    // Something shared: the chat list, over no page.
+    LaunchedEffect(pendingShare.value) {
+        if (pendingShare.value == null) return@LaunchedEffect
+        nav.clearPages()
+        tab = Tab.Chats
+    }
     // A count notification opens the place it is about.
     LaunchedEffect(pendingOpen.value) {
         when (pendingOpen.value ?: return@LaunchedEffect) {
@@ -464,6 +472,8 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
             }
             NotificationTag.CHATS -> {
                 nav.clearPages()
+                // The list itself, not a thread left open there: shown, a reselect closes it; hidden, its saved state goes.
+                if (tab != Tab.Chats) tabState.removeState(Tab.Chats.name)
                 nav.select(Tab.Chats)
             }
         }
@@ -496,14 +506,20 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
         }
     }
     // From the chat cache: each partner's exact last connection and unread count, for cards, rows and tiles.
-    val conversations by remember { ChatDb.get(context).dao().conversations() }.collectAsState(emptyList())
-    val hints = remember(conversations) {
-        ChatHints(
-            conversations.filter { it.lastSeen > 0 }.associate { it.userUid to it.lastSeen },
-            conversations.filter { it.unread > 0 }.associate { it.userUid to it.unread },
-        )
-    }
-    CompositionLocalProvider(LocalNavHidden provides navHidden, LocalBottomInset provides NavHeight + sysNav, LocalOpenProfile provides openProfile, LocalChatHints provides hints) {
+    // A State, read only where shown: a chat write recomposes those marks, not this screen.
+    val hints = remember {
+        ChatDb.get(context).dao().conversations().map { list ->
+            ChatHints(
+                list.filter { it.lastSeen > 0 }.associate { it.userUid to it.lastSeen },
+                list.filter { it.unread > 0 }.associate { it.userUid to it.unread },
+            )
+        }
+    }.collectAsStateWithLifecycle(ChatHints())
+    val myUid by site.session.uid.collectAsState()
+    CompositionLocalProvider(
+        LocalNavHidden provides navHidden, LocalBottomInset provides NavHeight + sysNav, LocalOpenProfile provides openProfile, LocalChatHints provides hints,
+        LocalMyUid provides myUid,
+    ) {
         PeekHost {
             NoticeHost {
             MemberCardHost(cardSource, site.map::info, distanceOf, openProfile) {
@@ -645,8 +661,9 @@ private fun ForegroundSync(app: App, tab: () -> Tab, unread: MutableIntState, vi
 private fun ReactionNotices(app: App) {
     val notify = LocalNotify.current
     LaunchedEffect(Unit) {
-        app.site.chat.events.filter { it.type == Event.REACT }.collect { e ->
-            attempt({}) { reactionNews(app, e)?.let { (_, text) -> if (app.foreground.value) notify(text) } }
+        // Behind, Live's service takes it: one write per reaction.
+        app.site.chat.events.filter { it.type == Event.REACT && app.foreground.value }.collect { e ->
+            attempt({}) { reactionNews(app, e)?.let { (_, text) -> notify(text) } }
         }
     }
 }

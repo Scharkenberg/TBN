@@ -51,20 +51,23 @@ private fun year(t: Long) = calendars.get()!!.run {
     get(Calendar.YEAR)
 }
 
-/** A chat partner's exact last connection, used when it fits what the site says now (n hours ago: n to n+1 back). */
+/**
+ * A chat partner's exact last connection, used when it fits what the site says now. The site rounds ("1 hour ago" from
+ * about half an hour on), so n units ago means n - 1/2 to n + 1 back.
+ */
 private fun seenExact(m: Member, chatSeen: Long?): Long {
     if (m.seenAt > 0) return m.seenAt
     val t = chatSeen ?: return 0
     if (m.seenHours < 0) return if (m.presence == Presence.Online) 0 else t
     val unit = if (m.seenHours < 24) 3_600_000L else 86_400_000L
     val n = if (m.seenHours < 24) m.seenHours.toLong() else m.seenHours / 24L
-    return if (System.currentTimeMillis() - t in n * unit - 60_000..(n + 1) * unit + 60_000) t else 0
+    return if (System.currentTimeMillis() - t in n * unit - unit / 2 - 60_000..(n + 1) * unit + 60_000) t else 0
 }
 
 /** Last online, one way everywhere: "Online", the exact time where known (short: "13:27" today), else "n hours ago". */
 @Composable
 fun seenLabel(m: Member, short: Boolean = false): String {
-    val exact = seenExact(m, LocalChatHints.current.seen[m.uid])
+    val exact = seenExact(m, chatHints().seen[m.uid])
     val days = m.seenHours / 24
     return when {
         exact > 0 -> if (short) (if (dayOf(exact) == dayOf(System.currentTimeMillis())) hhmm(exact) else seenTime(exact)) else "Seen " + seenTime(exact)

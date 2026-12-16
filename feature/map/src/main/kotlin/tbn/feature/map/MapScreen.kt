@@ -542,10 +542,16 @@ fun MapScreen(
 
     Box(Modifier.fillMaxSize()) {
         // Gone while another tab shows: the GL surface is released, camera, style and sources stay.
+        // Left: still shown while the next tab fades in over it (the tab switch's 180 ms), not the bare page for that time.
+        var shown by remember { mutableStateOf(visible) }
+        LaunchedEffect(visible) {
+            if (!visible) delay(200)
+            shown = visible
+        }
         AndroidView(
             { mapView },
             Modifier.fillMaxSize().onPlaced { val o = it.positionInRoot(); origin[0] = o.x; origin[1] = o.y },
-            update = { it.visibility = if (visible) View.VISIBLE else View.GONE },
+            update = { it.visibility = if (shown || visible) View.VISIBLE else View.GONE },
         )
         // Keeps the clock readable over map labels.
         Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(palette.background.copy(alpha = 0.7f)))
@@ -565,14 +571,20 @@ fun MapScreen(
             )
         }
         val lift = Space.md + LocalBottomInset.current
+        // At once to the known position; then, while a fresh fix is sought (searching icon, accent), to that fix if it moved.
+        var locating by remember { mutableStateOf(false) }
         IconAction(
-            Icons.Rounded.MyLocation, "My location", {
+            if (locating) Icons.Rounded.LocationSearching else Icons.Rounded.MyLocation, if (locating) "Locating" else "My location", {
                 val me = users.firstOrNull { it.status == MapStatus.Self }?.let { LatLng(it.lat, it.lng) } ?: center?.let { LatLng(it.first, it.second) }
                 if (me != null) mapView.getMapAsync { it.animateCamera(CameraUpdateFactory.newLatLngZoom(me, 14.0)) }
-                // Then the device's fresh position, once sent: the camera follows it.
-                scope.launch { locate()?.let { l -> mapView.getMapAsync { it.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(l.latitude, l.longitude), 14.0)) } } }
+                if (!locating) scope.launch {
+                    locating = true
+                    val l = try { locate() } finally { locating = false }
+                    val fix = l?.let { LatLng(it.latitude, it.longitude) } ?: return@launch
+                    if (me == null || me.distanceTo(fix) > 50) mapView.getMapAsync { it.animateCamera(CameraUpdateFactory.newLatLngZoom(fix, 14.0)) }
+                }
             },
-            Modifier.align(Alignment.BottomEnd).padding(end = Space.md, bottom = lift), filled = true,
+            Modifier.align(Alignment.BottomEnd).padding(end = Space.md, bottom = lift), filled = true, active = locating,
         )
         // The map data's credits, in place of MapLibre's logo and its larger "i": the same dialog, behind a small control.
         IconAction(

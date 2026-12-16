@@ -197,6 +197,9 @@ fun NameAge(name: String, age: String, modifier: Modifier = Modifier, style: Tex
 /** Opens a member's profile on the app's page stack; the app provides it. */
 val LocalOpenProfile = staticCompositionLocalOf<((String) -> Unit)?> { null }
 
+/** The signed-in member's uid: cards and menus offer no message, favorite, flash, block or report to oneself. */
+val LocalMyUid = staticCompositionLocalOf { "" }
+
 
 /** An unread count on an icon: [countLabel] digits, accent pill, popping in and out. */
 @Composable
@@ -230,7 +233,7 @@ fun MediaChip(text: String, modifier: Modifier = Modifier) {
         text,
         modifier.background(p.scrim, RoundedCornerShape(Radius.xs)).border(Hairline, p.onMedia.copy(alpha = 0.35f), RoundedCornerShape(Radius.xs))
             .padding(horizontal = Space.xs),
-        style = MaterialTheme.typography.labelSmall, color = p.onMedia, maxLines = 1,
+        style = MaterialTheme.typography.labelSmall, color = p.onMedia, maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
 }
 

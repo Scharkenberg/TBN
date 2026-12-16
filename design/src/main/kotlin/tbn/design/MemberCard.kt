@@ -34,7 +34,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -44,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.State
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
@@ -52,6 +52,9 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
@@ -62,6 +65,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
@@ -145,7 +149,11 @@ fun gridTile(width: Dp): Dp {
 class ChatHints(val seen: Map<String, Long> = emptyMap(), val unread: Map<String, Int> = emptyMap())
 
 /** Provided by the app from the chat cache; every card, row and tile reads it. */
-val LocalChatHints = compositionLocalOf { ChatHints() }
+val LocalChatHints = staticCompositionLocalOf<State<ChatHints>> { mutableStateOf(ChatHints()) }
+
+/** Read where shown: a chat write then recomposes the marks that use it, not the screens around them. */
+@Composable
+fun chatHints() = LocalChatHints.current.value
 
 /** Verified, premium, favorite: the marks a member carries, in one order everywhere. */
 @Composable
@@ -203,6 +211,8 @@ fun DetailsOverlay(opened: Pair<Member, Rect>?, onDismiss: () -> Unit, content: 
                     clip = true
                 }
                 .layer(Level.Overlay, CardShape)
+                // What the bio's scroll leaves over at its ends stops here: no pull-to-refresh of the list behind.
+                .nestedScroll(Swallow)
                 .pointerInput(Unit) { detectTapGestures { } },
         ) {
             Box(Modifier.graphicsLayer { alpha = ((progress.value - 0.35f) / 0.65f).coerceIn(0f, 1f) }) { content(member) }
@@ -246,7 +256,6 @@ fun MemberDetails(
     onFavorite: suspend (String) -> Boolean,
 ) {
     val p = LocalPalette.current
-    val discreet = LocalUiPrefs.current.discreet.on
     Column(Modifier.padding(vertical = Space.md), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
         Row(Modifier.padding(horizontal = Space.md)) {
             // The name side takes all the free width, so the last-seen label ends exactly at the card's edge (a spacer
@@ -256,7 +265,7 @@ fun MemberDetails(
                 if (m.presence != Presence.Offline) Spacer(Modifier.width(6.dp))
                 NameAge(m.name, m.age, Modifier.weight(1f, false), MaterialTheme.typography.titleMedium, uid = m.uid)
                 Marks(m.copy(favorite = false), Modifier.padding(start = Space.sm))
-                UnreadMark(LocalChatHints.current.unread[m.uid] ?: 0, Modifier.padding(start = Space.sm))
+                UnreadMark(chatHints().unread[m.uid] ?: 0, Modifier.padding(start = Space.sm))
             }
             Text(
                 seenLabel(m), Modifier.padding(start = Space.sm).alignByBaseline(), style = MaterialTheme.typography.labelMedium, maxLines = 1,
@@ -293,6 +302,8 @@ fun MemberDetails(
             )
         }
         Row(Modifier.padding(horizontal = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+            // One's own card: the profile only.
+            if (m.uid == LocalMyUid.current) return@Row PillButton(Icons.Rounded.Person, "Profile", onProfile, filled = true, modifier = Modifier.weight(1f))
             PillButton(Icons.AutoMirrored.Rounded.Chat, "Message", onMessage, filled = true, modifier = Modifier.weight(1f))
             PillButton(Icons.Rounded.Person, "Profile", onProfile, filled = false, modifier = Modifier.weight(1f))
             // A toggle, as on the profile page: filled heart in the accent when a favorite.
@@ -321,3 +332,8 @@ fun MemberDetails(
     }
 }
 
+/** Takes whatever scroll and fling its children leave over, so nothing reaches the scrollables around. */
+private object Swallow : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = available
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity) = available
+}

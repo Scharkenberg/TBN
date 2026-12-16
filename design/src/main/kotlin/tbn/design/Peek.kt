@@ -1,6 +1,7 @@
 package tbn.design
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -99,27 +100,29 @@ fun Modifier.peek(onClick: () -> Unit = {}, preview: @Composable () -> Unit): Mo
 }
 
 /**
- * A photo, or a video playing muted, in its own proportions (the thumbnail's until the video reports its size), as large
- * as [maxHeightFraction] of the space allows.
+ * A photo, or a video playing muted, in its own proportions (the thumbnail's until the video reports its size; the frame
+ * eases between them), as large as [maxHeightFraction] of the space allows. Discreet mode holds here too: the mosaic, no video.
  */
 @Composable
 fun PeekMedia(url: String, video: Boolean, sources: MediaSource.Factory, maxHeightFraction: Float = 0.85f, resolveVideo: suspend () -> String) {
     var ratio by remember { mutableFloatStateOf(0.8f) }
     var source by remember { mutableStateOf<String?>(null) }
-    if (video) LaunchedEffect(url) { attempt({}) { source = resolveVideo() } }
+    val plays = video && !LocalUiPrefs.current.discreet.on
+    if (plays) LaunchedEffect(url) { attempt({}) { source = resolveVideo() } }
     val s = source
     val player = if (s == null) null else rememberPlayer(s, sources, muted = true) { MediaItem.fromUri(s) }
     val presentation = player?.let { rememberPresentationState(it) }
     presentation?.videoSizeDp?.let { if (it.width > 0f && it.height > 0f) ratio = it.width / it.height }
+    val shown by animateFloatAsState(ratio, motion(), label = "ratio")
     BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        val height = minOf(maxWidth / ratio, maxHeight * maxHeightFraction)
-        Box(Modifier.size(height * ratio, height).clip(CardShape).background(LocalPalette.current.media), contentAlignment = Alignment.Center) {
+        val height = minOf(maxWidth / shown, maxHeight * maxHeightFraction)
+        Box(Modifier.size(height * shown, height).clip(CardShape).background(LocalPalette.current.media), contentAlignment = Alignment.Center) {
             AsyncImage(
-                url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
+                peopleImage(url), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
                 onSuccess = { r -> r.painter.intrinsicSize.let { if (it.width > 0f && it.height > 0f && player == null) ratio = it.width / it.height } },
             )
             if (player != null) PlayerSurface(player, Modifier.fillMaxSize(), SURFACE_TYPE_TEXTURE_VIEW)
-            else if (video) Progress(color = LocalPalette.current.onMedia)
+            else if (plays) Progress(color = LocalPalette.current.onMedia)
         }
     }
 }

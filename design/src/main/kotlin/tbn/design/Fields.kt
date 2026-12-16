@@ -5,8 +5,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -172,11 +173,21 @@ fun TbnSlider(
             val pad = (thumb / 2).toPx()
             val width = size.width - 2 * pad
             fun valueAt(x: Float) = range.start + ((x - pad) / width).coerceIn(0f, 1f) * span
+            // A sideways drag moves the nearest thumb, a tap sets it; a vertical swipe is left to the scrolling around.
             awaitEachGesture {
                 val down = awaitFirstDown()
                 val i = current.indices.minBy { abs(pad + fraction(current[it]) * width - down.position.x) }
-                set(i, valueAt(down.position.x))
-                drag(down.id) {
+                val start = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
+                if (start == null) {
+                    val up = currentEvent.changes.firstOrNull { it.id == down.id }
+                    if (up != null && !up.pressed && !up.isConsumed) {
+                        set(i, valueAt(up.position.x))
+                        done()
+                    }
+                    return@awaitEachGesture
+                }
+                set(i, valueAt(start.position.x))
+                horizontalDrag(start.id) {
                     set(i, valueAt(it.position.x))
                     it.consume()
                 }

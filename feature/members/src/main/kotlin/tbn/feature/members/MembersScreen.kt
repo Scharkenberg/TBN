@@ -102,6 +102,11 @@ class MembersViewModel(private val members: Members, private val stored: UiPrefs
 
     private var rest: Job? = null
 
+    /** Out of sight (tab left, app in the background): the far rings wait for the next search. */
+    fun pause() {
+        rest?.cancel()
+    }
+
     // Online means online now; Active adds members active earlier today. Cards decide, as the site's lists can lag.
     val pager = Pager(viewModelScope, 40, Member::uid, { ranked(filter.value) }, { uids ->
         members.cards(uids).let { c ->
@@ -219,9 +224,13 @@ fun MembersScreen(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(vm) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                delay(120_000)
-                vm.refreshPresence(grid.firstVisibleItemIndex)
+            try {
+                while (true) {
+                    delay(120_000)
+                    vm.refreshPresence(grid.firstVisibleItemIndex)
+                }
+            } finally {
+                vm.pause()
             }
         }
     }
@@ -381,13 +390,14 @@ private fun MemberTile(m: Member, distance: String?, open: Boolean, onLongPress:
             Text(m.name, Modifier.weight(1f, false), style = MaterialTheme.typography.labelLarge, color = p.onMedia, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.width(Space.xs))
             Text(m.age, style = MaterialTheme.typography.labelMedium, color = p.onMedia.copy(alpha = 0.75f))
-            UnreadMark(LocalChatHints.current.unread[m.uid] ?: 0, Modifier.padding(start = Space.xs), onMedia = true)
+            UnreadMark(chatHints().unread[m.uid] ?: 0, Modifier.padding(start = Space.xs), onMedia = true)
         }
-        // One line along the top: distance and Now/New on the left, the marks on the right.
+        // One line along the top: distance and Now/New on the left, the marks on the right. Crowded, the distance gives way.
         Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(Space.xs), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (distance != null) MediaChip(distance)
-            Badge(m)
-            Spacer(Modifier.weight(1f))
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (distance != null) MediaChip(distance, Modifier.weight(1f, false))
+                Badge(m)
+            }
             Marks(m)
         }
     }
@@ -435,7 +445,7 @@ private fun MemberRow(m: Member, distance: String?, open: Boolean, onLongPress: 
                         style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                     Badge(m, Modifier.padding(start = Space.sm))
-                    UnreadMark(LocalChatHints.current.unread[m.uid] ?: 0, Modifier.padding(start = Space.sm))
+                    UnreadMark(chatHints().unread[m.uid] ?: 0, Modifier.padding(start = Space.sm))
                 }
             }
         }

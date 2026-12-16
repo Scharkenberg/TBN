@@ -532,8 +532,9 @@ class LiveService : Service() {
         }
         // Reactions change no count, so only the socket hears them: notified here while the app is in the background.
         scope.launch {
-            app.site.chat.events.filter { it.type == Event.REACT }.collect { e ->
-                attempt({}) { reactionNews(app, e)?.let { (c, text) -> if (!app.foreground.value) showReaction(this@LiveService, c, text) } }
+            // In front the app takes it (one write, a line in its notice bar).
+            app.site.chat.events.filter { it.type == Event.REACT && !app.foreground.value }.collect { e ->
+                attempt({}) { reactionNews(app, e)?.let { (c, text) -> showReaction(this@LiveService, c, text) } }
             }
         }
         val events = setOf(Event.MESSAGE, Event.FLASH, Event.VISIT, Event.COMMENT, Event.VIDEO_COMMENT)

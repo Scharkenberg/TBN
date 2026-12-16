@@ -21,6 +21,7 @@ import tbn.core.Profiles
 import tbn.design.attempt
 import tbn.design.closing
 import tbn.design.CompactMenu
+import tbn.design.LocalMyUid
 import tbn.design.LocalNotify
 import tbn.design.MenuItem
 
@@ -45,20 +46,26 @@ fun MemberMenu(
     }
     val actions = remember(m.uid) { MemberActions(profiles, m.uid, ::act, say) }
     fun pick(action: () -> Unit) = closing({ onDismiss() }, action)
+    // Oneself: the profile and the map only.
+    val other = m.uid != LocalMyUid.current
     CompactMenu(open, onDismiss) {
         MenuItem("Open profile", Icons.Rounded.Person, pick(onProfile))
-        MenuItem("Message", Icons.AutoMirrored.Rounded.Chat, pick(onMessage))
-        MenuItem(
-            if (m.favorite) "Remove from favorites" else "Add to favorites", if (m.favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-            pick { act { onFavorite(profiles.toggleFavorite(m.uid)) } },
-        )
-        MenuItem("Send a flash", Icons.Rounded.Bolt, pick {
-            ask = MemberAsk.Flash
-            actions.loadFlashTexts()
-        })
+        if (other) {
+            MenuItem("Message", Icons.AutoMirrored.Rounded.Chat, pick(onMessage))
+            MenuItem(
+                if (m.favorite) "Remove from favorites" else "Add to favorites", if (m.favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                pick { act { onFavorite(profiles.toggleFavorite(m.uid)) } },
+            )
+            MenuItem("Send a flash", Icons.Rounded.Bolt, pick {
+                ask = MemberAsk.Flash
+                actions.loadFlashTexts()
+            })
+        }
         MenuItem("Show on map", Icons.Rounded.Map, pick { actions.showOnMap(onShowOnMap) })
-        MenuItem("Block", Icons.Rounded.Block, pick { ask = MemberAsk.Block }, destructive = true)
-        MenuItem("Report", Icons.Rounded.Flag, pick { ask = MemberAsk.Report })
+        if (other) {
+            MenuItem("Block", Icons.Rounded.Block, pick { ask = MemberAsk.Block }, destructive = true)
+            MenuItem("Report", Icons.Rounded.Flag, pick { ask = MemberAsk.Report })
+        }
     }
     MemberPrompts(actions, m.name, ask, null, { ask = null }, onBlocked)
 }

@@ -40,6 +40,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.exoplayer.source.MediaSource
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import tbn.core.Albums
 import tbn.core.Chat
@@ -85,7 +86,10 @@ fun ChatScreen(
         list.refresh()
     }
     OnTabReselect { if (open != null) close() }
-    ConversationList(list, draft != null) {
+    // Something shared: the list with "Send to" shows, over no thread; leaving the tab drops it.
+    LaunchedEffect(draft) { if (draft != null && open != null) close() }
+    DisposableEffect(Unit) { onDispose { onDraftUsed() } }
+    ConversationList(list, open == null, if (draft != null) onDraftUsed else null) {
         initialText = draft.orEmpty()
         if (draft != null) onDraftUsed()
         open = it
@@ -146,10 +150,14 @@ fun DayLabel(t: Long) = Text(
     style = MaterialTheme.typography.labelSmall, color = LocalPalette.current.textSecondary,
 )
 
+/**
+ * [shown]: no thread over the list; under one it keeps its last rows and stops watching the table, which every message
+ * in the thread writes. [onCancelShare]: set while something shared waits for a chat; the header then says so, with a way out.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpen: (String) -> Unit) {
-    val items by vm.conversations.collectAsStateWithLifecycle()
+private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, onCancelShare: (() -> Unit)?, onOpen: (String) -> Unit) {
+    val items by remember(shown) { if (shown) vm.conversations else emptyFlow() }.collectAsStateWithLifecycle(vm.conversations.value)
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val p = LocalPalette.current
@@ -173,7 +181,10 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
     }
     Column(Modifier.fillMaxSize()) {
         HeaderBar(inset = true) {
-            if (sharing) Text("Send to", Modifier.padding(bottom = Space.sm), style = MaterialTheme.typography.titleSmall, color = p.accent)
+            if (onCancelShare != null) Row(Modifier.padding(bottom = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+                Text("Send to", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = p.accent)
+                IconAction(Icons.Rounded.Close, "Cancel sharing", onCancelShare, small = true)
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CompactField(query, { query = it }, "Search", Modifier.weight(1f), leading = Icons.Rounded.Search, onClear = {})
                 IconAction(Icons.Rounded.MarkChatUnread, if (unreadOnly) "Unread only, on" else "Unread only", { prefs.unreadOnly.set(!unreadOnly) }, Modifier.padding(start = Space.xs), active = unreadOnly, filled = true)
@@ -212,6 +223,7 @@ private fun ConversationRow(
 ) {
     val p = LocalPalette.current
     val scope = rememberCoroutineScope()
+    val openProfile = LocalOpenProfile.current
     // Swiped to the right: pin or unpin. To the left: delete, after its confirmation. Press and hold: the latest messages,
     // read from this phone only.
     val swipe = rememberSwipeToDismissBoxState()
@@ -254,6 +266,8 @@ private fun ConversationRow(
                     customActions = listOf(
                         CustomAccessibilityAction(if (pinned) "Unpin" else "Pin") { onPin(); true },
                         CustomAccessibilityAction("Delete discussion") { onArchive(); true },
+                        // The avatar's card is cleared with the rest of the row's semantics: its profile, as an action.
+                        CustomAccessibilityAction("Profile") { openProfile?.invoke(c.userUid); openProfile != null },
                     )
                 },
             verticalAlignment = Alignment.CenterVertically,

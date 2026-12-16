@@ -89,13 +89,14 @@ fun AlbumsScreen(albums: Albums, mediaSources: (Boolean) -> MediaSource.Factory,
                     listOf(false to "Public", true to "Private").forEach { (private, label) ->
                         item(span = { GridItemSpan(maxLineSpan) }) { Text(label, Modifier.padding(Space.xs), style = MaterialTheme.typography.titleSmall) }
                         item(key = "add$private") {
+                            // Dimmed while an upload or change runs: a tap then does nothing.
                             Box(
                                 Modifier.aspectRatio(1f).background(p.surface3, CardShape).combinedClickable(enabled = !busy, onClickLabel = "Add to ${label.lowercase()}", onClick = {
                                     uploadPrivate = private
                                     pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                                 }),
                                 contentAlignment = Alignment.Center,
-                            ) { Icon(Icons.Rounded.Add, "Add to ${label.lowercase()}", tint = p.accent) }
+                            ) { Icon(Icons.Rounded.Add, "Add to ${label.lowercase()}", tint = if (busy) p.textSecondary.copy(alpha = 0.4f) else p.accent) }
                         }
                         items(d.items.filter { it.private == private }, key = { it.uid }) { item ->
                             Box(

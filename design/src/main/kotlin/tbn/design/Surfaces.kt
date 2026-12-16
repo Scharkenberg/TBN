@@ -152,12 +152,12 @@ fun EmptyState(text: String, modifier: Modifier = Modifier) {
 }
 
 
-/** Status line pinned under a top bar; a non-error notice clears itself after 3 s. */
+/** Status line pinned under a top bar. With [onDone], a notice clears itself after 3 s; an error stays until tapped. */
 @Composable
-fun Notice(text: String?, error: Boolean = false, onTimeout: (() -> Unit)? = null) {
-    if (text != null && !error && onTimeout != null) LaunchedEffect(text) {
+fun Notice(text: String?, error: Boolean = false, onDone: (() -> Unit)? = null) {
+    if (text != null && !error && onDone != null) LaunchedEffect(text) {
         delay(3_000)
-        onTimeout()
+        onDone()
     }
     val p = LocalPalette.current
     // Unfolds in and folds away, keeping its last text while it leaves.
@@ -167,7 +167,8 @@ fun Notice(text: String?, error: Boolean = false, onTimeout: (() -> Unit)? = nul
     androidx.compose.animation.AnimatedVisibility(text != null, enter = expandVertically(motion()) + fadeIn(motion()), exit = shrinkVertically(motion()) + fadeOut(motion())) {
         Text(
             last[0].orEmpty(),
-            Modifier.fillMaxWidth().padding(horizontal = Space.xl, vertical = Space.xs).semantics { liveRegion = LiveRegionMode.Polite },
+            Modifier.fillMaxWidth().then(if (error && onDone != null) Modifier.clickable(onClickLabel = "Dismiss", onClick = onDone) else Modifier)
+                .padding(horizontal = Space.xl, vertical = Space.xs).semantics { liveRegion = LiveRegionMode.Polite },
             color = if (error) p.error else p.text,
             style = MaterialTheme.typography.bodySmall,
         )

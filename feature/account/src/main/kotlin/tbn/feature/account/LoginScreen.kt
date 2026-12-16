@@ -20,11 +20,13 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.widget.doAfterTextChanged
 import kotlinx.coroutines.launch
 import tbn.core.Account
+import tbn.core.SITE
 import tbn.core.SITE_HOST
 import tbn.design.*
 
@@ -62,6 +64,9 @@ fun LoginScreen(account: Account, onDone: () -> Unit) {
             SiteLoginField({ password = it }, "Password", password = true, ::submit)
             error?.let { Text(it, color = p.error, style = MaterialTheme.typography.bodySmall) }
             PillButton(null, if (busy) "Signing in" else "Sign in", ::submit, filled = true, Modifier.fillMaxWidth(), enabled = ready, height = 48.dp)
+            // The site's own recovery, a popin on its sign-in page: opened there in the browser.
+            val uri = LocalUriHandler.current
+            TbnTextButton({ uri.openUri("$SITE/en/login") }, Modifier.align(Alignment.CenterHorizontally), color = p.textSecondary) { Text("Forgot password?") }
         }
     }
 }
