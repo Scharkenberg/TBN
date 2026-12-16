@@ -254,7 +254,9 @@ private fun MessageList(
     onReply: (MessageEntity) -> Unit,
     onDelete: (MessageEntity) -> Unit,
 ) {
-    val rows by vm.rows.collectAsStateWithLifecycle()
+    val cachedRows by vm.rows.collectAsStateWithLifecycle()
+    // Until the cache answers, nothing: the first frame then holds every message, so none fades in as if new.
+    val rows = cachedRows ?: return Box(modifier.fillMaxWidth())
     val pending by vm.pending.collectAsStateWithLifecycle()
     val typing by vm.typing.collectAsStateWithLifecycle()
     val translations by vm.translations.collectAsStateWithLifecycle()

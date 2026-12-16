@@ -118,8 +118,8 @@ class MembersViewModel(private val members: Members, private val stored: UiPrefs
 
     init {
         viewModelScope.launch {
-            // The cache holds the default search's first page: shown only when that is the search being made.
-            val cached = if (filter.value == MemberFilter()) members.cached() else emptyList()
+            // The last first page of this very search shows at once; the fresh one replaces it in place.
+            val cached = members.cached(filter.value)
             if (cached.isNotEmpty()) pager.items.compareAndSet(null, cached)
         }
         pager.refresh()
@@ -135,7 +135,11 @@ class MembersViewModel(private val members: Members, private val stored: UiPrefs
         if (f == filter.value) return
         filter.value = f
         stored.set(f.stored())
-        pager.items.value = null
+        // The shown grid stays (or this search's last first page, when kept) until the new one moves in.
+        viewModelScope.launch {
+            val kept = members.cached(f)
+            if (kept.isNotEmpty() && filter.value == f && pager.loading.value) pager.items.value = kept
+        }
         pager.refresh()
     }
     /** A favorite toggled from the card: the tile shows it at once. */
@@ -187,6 +191,7 @@ fun MembersScreen(
     // The opened member and where its tile or row sat when tapped; the details card grows out of that spot.
     var opened by remember { mutableStateOf<Pair<Member, Rect>?>(null) }
     var menuFor by remember { mutableStateOf<String?>(null) }
+    var menuOpen by remember { mutableStateOf(false) }
     var sheet by rememberSaveable { mutableStateOf(false) }
     var pulled by remember { mutableStateOf(false) }
     val grid = rememberLazyGridState()
@@ -233,7 +238,8 @@ fun MembersScreen(
         val e = error
         if (l != null && e != null) ErrorState(e, vm.pager::retry)
         // One spinner: the pull indicator over a list, the page spinner when there is none.
-        PullToRefreshBox(pulled && loading && !l.isNullOrEmpty(), {
+        // The indicator also shows while a new search loads over the shown grid.
+        PullToRefreshBox(loading && !l.isNullOrEmpty(), {
             pulled = true
             vm.pull()
         }, Modifier.fillMaxSize()) {
@@ -255,10 +261,14 @@ fun MembersScreen(
                         }
                         val isOpen = opened?.first?.uid == m.uid
                         // Long press: the profile page's actions in a menu at the tile, without opening the profile.
-                val long = { menuFor = m.uid }
+                val long = {
+                    menuFor = m.uid
+                    menuOpen = true
+                }
                 Box(Modifier.animateItem()) {
                     if (asList) MemberRow(m, far[m.uid]?.let(::distanceLabel), isOpen, long, toggle) else MemberTile(m, far[m.uid]?.let(::distanceLabel), isOpen, long, toggle)
-                    memberMenu(m, menuFor == m.uid, { menuFor = null }, { on -> vm.setFavorite(m.uid, on) }) { vm.pager.remove(m) }
+                    // Composed only for the last pressed member (its dialogs outlive the menu): a menu per tile cost every tile.
+                    if (menuFor == m.uid) memberMenu(m, menuOpen, { menuOpen = false }, { on -> vm.setFavorite(m.uid, on) }) { vm.pager.remove(m) }
                 }
                     }
                 }

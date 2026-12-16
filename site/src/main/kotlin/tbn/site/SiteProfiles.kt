@@ -13,12 +13,15 @@ import tbn.core.SiteError
 class SiteProfiles(private val s: Session, private val socket: Socket) : Profiles {
     override suspend fun profile(uid: String): Profile {
         val card = Jsoup.parseBodyFragment(s.get("version5/user_profil.php?overlay&uid=$uid&v=1")).selectFirst(".u_card").need("Profile")
+        val comments = parseComments(card)
+        // The heading carries the total ("12 testimonies"): more exist exactly when it exceeds those shown.
+        val total = card.selectFirst(".uc_comments_title")?.ownText()?.let { Regex("\\d+").find(it)?.value?.toIntOrNull() } ?: 0
         return Profile(
             member = parseMember(card).copy(uid = uid),
             serology = card.select(".uc_pref.serologie").text(),
             photos = memberPhotos(s, uid),
-            comments = parseComments(card),
-            moreComments = card.hasClass("hasComments") && !card.hasClass("noMore"),
+            comments = comments,
+            moreComments = total > comments.size,
             self = card.hasClass("self"),
         )
     }

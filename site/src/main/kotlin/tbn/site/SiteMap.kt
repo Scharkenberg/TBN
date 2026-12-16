@@ -27,6 +27,8 @@ private const val CAP = 540
 private const val MAX_HALF = 2.0
 /** The ring learned before a first page is shown (about 55 km, complete); the rest follows in the background. */
 private const val QUICK_HALF = 0.5
+/** How long learned positions are kept between sessions: members move, but not that much in half a day. */
+private const val KEEP_MS = 12 * 3_600_000L
 /** At most this many members are placed one by one, after the rings. */
 private const val ONE_BY_ONE = 80
 
@@ -82,6 +84,7 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
      */
     override suspend fun distances(refresh: Boolean, wanted: Collection<String>, quick: Boolean): Map<String, Double> = positionsLock.withLock {
         val (lat, lng) = center() ?: return@withLock emptyMap()
+        if (coveredAround == null && !refresh) restore(lat, lng)
         val moved = coveredAround?.let { (a, b) -> distanceKm(a, b, lat, lng) > 5 } ?: false
         if (refresh || moved) {
             positions.clear()
@@ -114,7 +117,42 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
                 missing.map { uid -> async { gate.withPermit { uid to runCatching { profiles.location(uid) }.getOrNull() } } }.awaitAll()
             }.forEach { (uid, at) -> if (at != null) positions[uid] = at else unplaced += uid }
         }
+        if (!quick) save(lat, lng)
         positions.mapValues { (_, at) -> distanceKm(lat, lng, at.first, at.second) }
+    }
+
+    /** Signed out: nothing of this account's map stays. */
+    fun reset() {
+        positions.clear()
+        unplaced.clear()
+        covered = 0.0
+        coveredAround = null
+        saved.delete()
+    }
+
+    /** Positions kept on disk for [KEEP_MS]: a cold start sorts at once and only adds what is missing. */
+    private val saved = File(cacheDir, "positions.txt")
+
+    private suspend fun save(lat: Double, lng: Double) = withContext(Dispatchers.IO) {
+        saved.writeText(buildString {
+            append(System.currentTimeMillis()).append(' ').append(lat).append(' ').append(lng).append(' ').append(covered).append('\n')
+            unplaced.forEach { append(it).append(' ') }
+            append('\n')
+            positions.forEach { (uid, at) -> append(uid).append(' ').append(at.first).append(' ').append(at.second).append('\n') }
+        })
+    }
+
+    /** What the last session learned, when recent and around the same place; otherwise nothing. */
+    private suspend fun restore(lat: Double, lng: Double) = withContext(Dispatchers.IO) {
+        if (!saved.exists()) return@withContext
+        val lines = saved.readLines()
+        val head = lines.firstOrNull()?.split(' ')?.takeIf { it.size == 4 } ?: return@withContext
+        val at = head[0].toLongOrNull() ?: return@withContext
+        if (System.currentTimeMillis() - at > KEEP_MS || distanceKm(head[1].toDouble(), head[2].toDouble(), lat, lng) > 5) return@withContext
+        lines.getOrNull(1)?.split(' ')?.filterTo(unplaced) { it.isNotEmpty() }
+        lines.drop(2).forEach { l -> l.split(' ').takeIf { it.size == 3 }?.let { positions[it[0]] = it[1].toDouble() to it[2].toDouble() } }
+        covered = head[3].toDouble()
+        coveredAround = lat to lng
     }
 
     /** Every member in the box: split in four while the site's answer is at its cap. */

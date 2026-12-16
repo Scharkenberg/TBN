@@ -195,8 +195,9 @@ class ThreadViewModel(
 ) : ViewModel() {
     val myUid = chat.myUid
     private val window = MutableStateFlow(PAGE)
+    /** null until the cache has answered: the thread opens on its cached messages, never on an empty frame first. */
     val rows = window.flatMapLatest { dao.messages(uid, it) }.map { rows(it, myUid) }.flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     val conversation = dao.conversationFlow(uid).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     val presence = MutableStateFlow(Presence.Offline)
     val typing = MutableStateFlow(false)

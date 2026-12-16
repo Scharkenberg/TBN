@@ -72,11 +72,12 @@ private val LightPlain = Palette(
 
 private val LightColorful = Palette(
     dark = false,
-    background = Color(0xFFF6F5F7), surface1 = Color(0xFFFFFFFF), surface2 = Color(0xFFFBFAFC), surface3 = Color(0xFFFFFFFF),
-    border = Color(0xFFD8D4DC), text = Color(0xFF17151A), textSecondary = Color(0xFF57525E),
-    accent = Color(0xFFD1193E), onAccent = Color.White, accentSoft = Color(0xFFFCE4EA),
-    online = Color(0xFF16A34A), recent = Color(0xFFF59E0B), offline = Color(0xFF8B8792), error = Color(0xFFB91C1C),
-    bubbleSelf = Color(0xFFF7D0DA), bubbleOther = Color(0xFFFFFFFF), shadow = 4.dp,
+    // Rose-tinted neutrals and a deeper crimson: more hue and contrast, the same look (text 15:1, secondary 7.5:1).
+    background = Color(0xFFF7F1F4), surface1 = Color(0xFFFFFFFF), surface2 = Color(0xFFFCF7FA), surface3 = Color(0xFFFFFFFF),
+    border = Color(0xFFDDCDD6), text = Color(0xFF1A1117), textSecondary = Color(0xFF594753),
+    accent = Color(0xFFC8103A), onAccent = Color.White, accentSoft = Color(0xFFFBD8E2),
+    online = Color(0xFF0E8F47), recent = Color(0xFFE08600), offline = Color(0xFF857682), error = Color(0xFFB0152B),
+    bubbleSelf = Color(0xFFF6C6D4), bubbleOther = Color(0xFFFFFFFF), shadow = 4.dp,
 )
 
 private val LightSolarized = Palette(
@@ -99,11 +100,12 @@ private val DarkSolarized = Palette(
 
 private val DarkColorful = Palette(
     dark = true,
-    background = Color(0xFF0F0F12), surface1 = Color(0xFF17171B), surface2 = Color(0xFF1D1D22), surface3 = Color(0xFF25252B),
-    border = Color(0xFF33333B), text = Color(0xFFF4F4F5), textSecondary = Color(0xFFA1A1AA),
-    accent = Color(0xFFE11D48), onAccent = Color.White, accentSoft = Color(0xFF3A1621),
-    online = Color(0xFF34D399), recent = Color(0xFFFBBF24), offline = Color(0xFF8B8B94), error = Color(0xFFF87171),
-    bubbleSelf = Color(0xFF4B1B2C), bubbleOther = Color(0xFF25252C), shadow = 0.dp,
+    // Plum-black neutrals and a livelier rose: more hue and contrast, the same look (text 17:1, secondary 8:1).
+    background = Color(0xFF0E0A10), surface1 = Color(0xFF17121A), surface2 = Color(0xFF1E1822), surface3 = Color(0xFF28202C),
+    border = Color(0xFF3B3041), text = Color(0xFFF7F2F7), textSecondary = Color(0xFFB6AAB7),
+    accent = Color(0xFFE5184E), onAccent = Color.White, accentSoft = Color(0xFF461627),
+    online = Color(0xFF3DDC97), recent = Color(0xFFFFC23D), offline = Color(0xFF938895), error = Color(0xFFFF7A7A),
+    bubbleSelf = Color(0xFF5A1C35), bubbleOther = Color(0xFF2B2331), shadow = 0.dp,
 )
 
 private val DarkAmoled = Palette(

@@ -54,6 +54,6 @@ interface Members {
     suspend fun search(filter: MemberFilter): List<List<String>>
     suspend fun cards(uids: List<String>): List<Member>
     /** First page of the last default search, from disk. */
-    suspend fun cached(): List<Member>
+    suspend fun cached(filter: MemberFilter): List<Member>
     suspend fun photos(uid: String): List<Photo>
 }

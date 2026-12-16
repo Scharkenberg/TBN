@@ -2,8 +2,8 @@
 <resources>
     <!-- One launch theme per palette; Android 13+ reuses it for the next splash. -->
     <style name="Theme.TBN.LightColorful" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">#F6F5F7</item>
-        <item name="android:windowSplashScreenBackground">#F6F5F7</item>
+        <item name="android:windowBackground">#F7F1F4</item>
+        <item name="android:windowSplashScreenBackground">#F7F1F4</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_logo</item>
     </style>
     <style name="Theme.TBN.LightPlain" parent="android:Theme.Material.Light.NoActionBar">
@@ -17,8 +17,8 @@
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_logo</item>
     </style>
     <style name="Theme.TBN.DarkColorful" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#0F0F12</item>
-        <item name="android:windowSplashScreenBackground">#0F0F12</item>
+        <item name="android:windowBackground">#0E0A10</item>
+        <item name="android:windowSplashScreenBackground">#0E0A10</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_logo</item>
     </style>
     <style name="Theme.TBN.DarkSolarized" parent="android:Theme.Material.NoActionBar">

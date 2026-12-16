@@ -27,10 +27,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewModelScope
 import androidx.media3.exoplayer.source.MediaSource
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import tbn.core.Comment
 import tbn.core.Photo
 import tbn.core.Presence
@@ -39,8 +41,13 @@ import tbn.core.Profiles
 import tbn.core.SiteError
 import tbn.design.*
 
+/** The last profiles seen, for the app's life: one opened again shows at once and is updated in place. */
+private val seenProfiles = object : LinkedHashMap<String, Profile>(32, 0.75f, true) {
+    override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Profile>) = size > 24
+}
+
 class ProfileViewModel(private val profiles: Profiles, private val uid: String) : ViewModel() {
-    val profile = MutableStateFlow<Profile?>(null)
+    val profile = MutableStateFlow(synchronized(seenProfiles) { seenProfiles[uid] })
     val error = MutableStateFlow<String?>(null)
     val notice = MutableStateFlow<String?>(null)
     val busy = MutableStateFlow(false)
@@ -52,6 +59,8 @@ class ProfileViewModel(private val profiles: Profiles, private val uid: String) 
 
     init {
         load()
+        // Every change (a load, a favorite, more testimonials) is what shows next time.
+        viewModelScope.launch { profile.collect { p -> if (p != null) synchronized(seenProfiles) { seenProfiles[uid] = p } } }
     }
 
     fun load() = guarded(error) { profile.value = profiles.profile(uid) }

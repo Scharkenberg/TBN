@@ -6,5 +6,5 @@
         <item name="android:windowSplashScreenBackground">@color/launch</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_logo</item>
     </style>
-    <color name="launch">#F6F5F7</color>
+    <color name="launch">#F7F1F4</color>
 </resources>

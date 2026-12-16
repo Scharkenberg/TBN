@@ -43,6 +43,12 @@ fun <T : Any> Pushed(value: T?, onBack: () -> Unit, fullWidth: Boolean = false, 
     // The page a released gesture let go of, and how far it had moved.
     val leaving = remember { arrayOfNulls<Any>(1) }
     var leftAt by remember { mutableFloatStateOf(0f) }
+    // The same object shown again (a video reopened) starts at rest: it kept the offset it was swiped away at, and
+    // came back shifted, a ghost over the page.
+    if (value != null && value === leaving[0]) {
+        leaving[0] = null
+        leftAt = 0f
+    }
     // Registered anew with each page, so it comes before back handlers left enabled by the screens underneath.
     key(value) {
         PredictiveBackHandler(enabled = value != null) { events ->
