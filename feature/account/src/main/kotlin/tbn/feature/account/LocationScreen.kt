@@ -8,7 +8,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.launch
 import tbn.core.Account
 import tbn.core.locationModes
 import tbn.design.*
@@ -24,20 +23,10 @@ fun LocationScreen(account: Account, onBack: () -> Unit) {
     var system by remember { mutableStateOf(prefs.system) }
     var display by remember { mutableStateOf<String?>(null) }
     var city by remember { mutableStateOf(prefs.city) }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    fun run(onFail: () -> Unit = {}, block: suspend () -> Unit) = scope.launch {
-        busy = true
-        error = null
-        try {
-            attempt({
-                onFail()
-                error = it
-            }) { block() }
-        } finally {
-            busy = false
-        }
-    }
+    val task = rememberTask()
+    val busy by task::busy
+    var error by task::error
+    fun run(onFail: () -> Unit = {}, block: suspend () -> Unit) = task.run(onFail, block)
     fun useDevice() = run({
         system = false
         prefs.system = false

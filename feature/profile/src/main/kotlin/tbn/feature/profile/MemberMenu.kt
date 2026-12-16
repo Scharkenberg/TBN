@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 import tbn.core.Member
 import tbn.core.Profiles
 import tbn.design.ChoiceList
+import tbn.design.closing
 import tbn.design.CompactMenu
 import tbn.design.LocalNotify
 import tbn.design.PickerDialog
@@ -55,10 +56,7 @@ fun MemberMenu(
     fun run(block: suspend () -> Unit) {
         scope.launch { attempt(say) { block() } }
     }
-    fun pick(action: () -> Unit): () -> Unit = {
-        onDismiss()
-        action()
-    }
+    fun pick(action: () -> Unit) = closing({ onDismiss() }, action)
     CompactMenu(open, onDismiss) {
         MenuItem("Open profile", Icons.Rounded.Person, pick(onProfile))
         MenuItem("Message", Icons.AutoMirrored.Rounded.Chat, pick(onMessage))

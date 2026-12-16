@@ -3,20 +3,27 @@ package tbn.design
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import tbn.core.Member
 import tbn.core.friendly
+import tbn.core.Member
 
 /** The one failure handler: a cancellation goes on, any other failure becomes its user message. */
 suspend fun attempt(onError: (String) -> Unit, block: suspend () -> Unit) {
@@ -111,7 +118,8 @@ class Pager<T>(
 private fun OnNearEnd(key: Any, last: () -> Int, total: () -> Int, n: Int, action: () -> Unit) {
     val current = rememberUpdatedState(action)
     LaunchedEffect(key) {
-        snapshotFlow { last() to total() }.collect { (l, t) -> if (t > 0 && l >= t - n) current.value() }
+        // A Boolean per layout pass, acted on only when it turns true: no pair per frame, no repeated calls.
+        snapshotFlow { total() > 0 && last() >= total() - n }.distinctUntilChanged().collect { if (it) current.value() }
     }
 }
 
@@ -192,4 +200,60 @@ fun ScrollTopOnReset(pager: Pager<*>, scroll: suspend () -> Unit) {
             current()
         }
     }
+}
+
+/**
+ * The one way to run a user's action: [busy] while it runs, the error cleared first and set on failure, [rollback] on
+ * failure (a change shown before it was saved goes back), and with [single] a second start while busy is dropped.
+ * Screens keep the state themselves ([rememberTask]); view models hand in their flows ([ViewModel.task]).
+ */
+class Task(
+    private val scope: CoroutineScope,
+    private val single: Boolean,
+    private val setBusy: (Boolean) -> Unit,
+    private val setError: (String?) -> Unit,
+) {
+    private var running = 0
+
+    fun run(rollback: () -> Unit = {}, block: suspend () -> Unit): Job? {
+        if (single && running > 0) return null
+        running++
+        setBusy(true)
+        setError(null)
+        return scope.launch {
+            try {
+                attempt({
+                    rollback()
+                    setError(it)
+                }) { block() }
+            } finally {
+                if (--running == 0) setBusy(false)
+            }
+        }
+    }
+}
+
+/** A screen's [Task], with its [busy] and [error] as state. */
+class ScreenTask(scope: CoroutineScope, single: Boolean) {
+    var busy by mutableStateOf(false)
+        private set
+    var error by mutableStateOf<String?>(null)
+    val task = Task(scope, single, { busy = it }, { error = it })
+    fun run(rollback: () -> Unit = {}, block: suspend () -> Unit) = task.run(rollback, block)
+}
+
+@Composable
+fun rememberTask(single: Boolean = false): ScreenTask {
+    val scope = rememberCoroutineScope()
+    return remember { ScreenTask(scope, single) }
+}
+
+/** A view model's [Task] over its own flows. */
+fun ViewModel.task(error: MutableStateFlow<String?>, busy: MutableStateFlow<Boolean>, single: Boolean = true) =
+    Task(viewModelScope, single, { busy.value = it }, { error.value = it })
+
+/** A menu item's action: the menu closes first ([close]), then [action] runs. */
+fun closing(close: () -> Unit, action: () -> Unit): () -> Unit = {
+    close()
+    action()
 }

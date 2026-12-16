@@ -18,6 +18,9 @@ android {
     }
 }
 
+// Room writes each schema version here; the files are kept in git so migrations can be checked and generated.
+ksp { arg("room.schemaLocation", "$projectDir/schemas") }
+
 dependencies {
     implementation(project(":design"))
     implementation(libs.core.ktx)

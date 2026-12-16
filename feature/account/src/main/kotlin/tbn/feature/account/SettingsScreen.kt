@@ -73,15 +73,10 @@ fun SettingsScreen(
     var discreet by remember { mutableStateOf<Boolean?>(null) }
     var premium by remember { mutableStateOf(false) }
     var ageShown by remember { mutableStateOf<Boolean?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    val task = rememberTask()
+    var error by task::error
     var signOut by remember { mutableStateOf(false) }
-    fun run(onFail: () -> Unit = {}, block: suspend () -> Unit) = scope.launch {
-        error = null
-        attempt({
-            onFail()
-            error = it
-        }) { block() }
-    }
+    fun run(onFail: () -> Unit = {}, block: suspend () -> Unit) = task.run(onFail, block)
     /** Shows the change at once and rolls it back on failure. */
     fun set(v: Boolean, show: (Boolean?) -> Unit, save: suspend (Boolean) -> Unit) {
         show(v)
@@ -225,8 +220,9 @@ private fun DeleteAccountScreen(account: Account, onBack: () -> Unit, onDeleted:
     val scope = rememberCoroutineScope()
     var reason by rememberSaveable { mutableStateOf("") }
     var typed by rememberSaveable { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    val task = rememberTask(single = true)
+    val busy by task::busy
+    val error by task::error
     Column(Modifier.fillMaxSize().background(p.background)) {
         TopBar("Delete account", onBack, loading = busy)
         Notice(error, error = true)
@@ -242,17 +238,9 @@ private fun DeleteAccountScreen(account: Account, onBack: () -> Unit, onDeleted:
             Group {
                 ListRow("Delete account", if (!ready) null else {
                     {
-                        busy = true
-                        error = null
-                        scope.launch {
-                            try {
-                                attempt({ error = it }) {
-                                    account.deleteAccount(reason.trim())
-                                    onDeleted()
-                                }
-                            } finally {
-                                busy = false
-                            }
+                        task.run {
+                            account.deleteAccount(reason.trim())
+                            onDeleted()
                         }
                     }
                 }, color = if (ready) p.error else p.textSecondary)

@@ -1,0 +1,172 @@
+package tbn.design
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ripple
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+
+// Buttons and switches: icon actions, control buttons, pills, segments, text buttons, the toggle.
+
+@Composable
+fun IconAction(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color = LocalPalette.current.text, enabled: Boolean = true) {
+    // A button: it scales on press like every button (rows only ripple).
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        modifier
+            .minimumInteractiveComponentSize()
+            .pressScale(interaction)
+            .size(36.dp)
+            .clip(CircleShape)
+            .clickable(interaction, ripple(), enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, description, Modifier.size(IconSize.lg), tint = if (enabled) tint else tint.copy(alpha = 0.38f))
+    }
+}
+
+
+/** Multi-choice chip. */
+@Composable
+fun Pill(selected: Boolean, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    val interaction = remember { MutableInteractionSource() }
+    Row(
+        modifier
+            .pressScale(interaction)
+            .heightIn(min = 30.dp)
+            .clip(CircleShape)
+            .background(animateColorAsState(if (selected) p.accentSoft else p.surface3, motion(), label = "pill").value)
+            .border(Hairline, animateColorAsState(if (selected) p.accent.copy(alpha = 0.5f) else p.border, motion(), label = "pillRim").value, CircleShape)
+            .toggleable(selected, interaction, ripple(), role = Role.Checkbox) { onClick() }
+            .padding(horizontal = 11.dp, vertical = Space.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = if (selected) p.text else p.textSecondary, maxLines = 1)
+    }
+}
+
+
+/** Single choice: one outlined row split into equal segments. */
+@Composable
+fun <T> Segmented(options: List<Pair<T, String>>, selected: T?, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    val shape = RoundedCornerShape(Radius.sm)
+    Row(modifier.fillMaxWidth().heightIn(min = 36.dp).clip(shape).border(Hairline, p.border, shape)) {
+        options.forEachIndexed { i, (value, label) ->
+            if (i > 0) Box(Modifier.width(Hairline).heightIn(min = 36.dp).background(p.border))
+            val on = value == selected
+            Box(
+                Modifier.weight(1f).heightIn(min = 36.dp).background(if (on) p.accentSoft else Color.Transparent)
+                    .selectable(on, role = Role.RadioButton) { onSelect(value) }.padding(horizontal = Space.sm),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label, style = MaterialTheme.typography.labelMedium, color = p.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                )
+            }
+        }
+    }
+}
+
+
+/** Drawn only; the row owns the click. */
+@Composable
+fun Toggle(checked: Boolean?) {
+    val p = LocalPalette.current
+    val pos by animateFloatAsState(if (checked == true) 1f else 0f, if (LocalEffects.current) motion() else snap(), label = "toggle")
+    Canvas(Modifier.size(36.dp, 22.dp)) {
+        val alpha = if (checked == null) 0.4f else 1f
+        val track = lerp(p.surface3, p.accent, pos).copy(alpha = alpha)
+        drawRoundRect(track, cornerRadius = CornerRadius(size.height / 2))
+        if (pos < 1f) drawRoundRect(p.offline.copy(alpha = alpha * (1f - pos)), cornerRadius = CornerRadius(size.height / 2), style = Stroke(1.5.dp.toPx()))
+        val r = size.height / 2 - 3.dp.toPx()
+        drawCircle(lerp(p.offline, p.onAccent, pos).copy(alpha = alpha), r, Offset(size.height / 2 + (size.width - size.height) * pos, size.height / 2))
+    }
+}
+
+
+@Composable
+fun TbnTextButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, color: Color = LocalPalette.current.text, content: @Composable RowScope.() -> Unit) {
+    TextButton(
+        onClick, modifier, enabled = enabled, shape = CardShape,
+        colors = ButtonDefaults.textButtonColors(contentColor = color, disabledContentColor = LocalPalette.current.textSecondary.copy(alpha = 0.5f)),
+        content = content,
+    )
+}
+
+/**
+ * The pill button: filled accent for an action's main choice, outlined for the others; with a label, or an icon alone
+ * (then [description] names it). Presses scale like every button. [enabled] false greys it.
+ */
+@Composable
+fun PillButton(
+    icon: ImageVector?, label: String?, onClick: () -> Unit, filled: Boolean, modifier: Modifier = Modifier, tint: Color? = null,
+    description: String? = null, enabled: Boolean = true, height: Dp = 38.dp,
+) {
+    val p = LocalPalette.current
+    val interaction = remember { MutableInteractionSource() }
+    Row(
+        modifier
+            .pressScale(interaction)
+            .height(height)
+            .clip(CircleShape)
+            .background(if (filled && enabled) p.accent else if (filled) p.surface3 else Color.Transparent)
+            .border(Hairline, if (filled) p.accent else p.border, CircleShape)
+            .clickable(interaction, ripple(), enabled = enabled, role = Role.Button, onClick = onClick),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val content = if (!enabled) p.textSecondary else if (filled) p.onAccent else p.text
+        if (icon != null) Icon(icon, description, Modifier.size(IconSize.sm), tint = tint ?: content)
+        if (label != null) {
+            if (icon != null) Spacer(Modifier.width(Space.xs))
+            Text(label, style = MaterialTheme.typography.labelLarge, color = content)
+        }
+    }
+}

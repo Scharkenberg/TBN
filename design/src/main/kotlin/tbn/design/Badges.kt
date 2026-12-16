@@ -1,0 +1,264 @@
+package tbn.design
+
+import android.os.Build
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Diamond
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import coil3.compose.AsyncImage
+import kotlin.math.PI
+import kotlin.math.sin
+import tbn.core.Presence
+
+// Marks of a person: avatar, presence, badges, name and age, chips, counts, ticks.
+
+@Composable
+fun StatusDot(presence: Presence, modifier: Modifier = Modifier, size: Dp = DotSize.sm) {
+    val p = LocalPalette.current
+    Canvas(modifier.size(size).clearAndSetSemantics { contentDescription = presence.label() }) {
+        drawCircle(presence.color(p))
+    }
+}
+
+
+fun Presence.color(p: Palette) = when (this) {
+    Presence.Online -> p.online
+    Presence.Recent -> p.recent
+    Presence.Offline -> p.offline
+}
+
+
+/**
+ * The premium mark: a white diamond on an accent disc with a rim in the theme's background, like the presence dots.
+ * The diamond's mass sits in its wide top, so it is set a little low to look centred.
+ */
+@Composable
+fun PremiumBadge(size: Dp = IconSize.xs, modifier: Modifier = Modifier) = BadgeDisc(size, LocalPalette.current.accent, modifier) {
+    Icon(Icons.Rounded.Diamond, "Premium", Modifier.offset(y = size * 0.05f).size(size * 0.74f), tint = LocalPalette.current.onAccent)
+}
+
+
+/** A favourite: a white heart on the accent disc, beside the verified and premium marks. */
+@Composable
+fun FavoriteBadge(size: Dp = IconSize.xs, modifier: Modifier = Modifier) = BadgeDisc(size, LocalPalette.current.accent, modifier) {
+    Icon(Icons.Rounded.Favorite, "Favorite", Modifier.size(size * 0.62f), tint = LocalPalette.current.onAccent)
+}
+
+
+/** The verified seal on a photo: white on a dark disc, so it reads on light and dark images alike. */
+@Composable
+fun VerifiedBadge(size: Dp = IconSize.xs, modifier: Modifier = Modifier) = BadgeDisc(size, Color.Black.copy(alpha = 0.35f), modifier) {
+    Icon(Icons.Rounded.Verified, "Verified", Modifier.size(size * 0.86f), tint = LocalPalette.current.onMedia)
+}
+
+
+/** One disc for every badge: [fill] inside a 1 dp rim of the theme's background. */
+@Composable
+private fun BadgeDisc(size: Dp, fill: Color, modifier: Modifier, mark: @Composable () -> Unit) = Box(
+    modifier.size(size).background(LocalPalette.current.background, CircleShape).padding(1.dp).background(fill, CircleShape),
+    contentAlignment = Alignment.Center,
+) { mark() }
+
+
+/** Hidden when offline. */
+@Composable
+fun PresenceBadge(presence: Presence, modifier: Modifier = Modifier, size: Dp = DotSize.sm, ring: Color = LocalPalette.current.background) {
+    if (presence == Presence.Offline) return
+    StatusDot(presence, modifier.background(ring, CircleShape).padding(size / 5), size)
+}
+
+
+fun Presence.label() = when (this) {
+    Presence.Online -> "Online"
+    Presence.Recent -> "Active today"
+    Presence.Offline -> "Offline"
+}
+
+
+@Composable
+fun Avatar(url: String, presence: Presence?, size: Dp, modifier: Modifier = Modifier, uid: String? = null) {
+    val p = LocalPalette.current
+    // With a uid, a tap opens the member card, grown out of the picture.
+    val card = LocalOpenCard.current
+    val at = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val tap = if (uid == null || card == null) Modifier else Modifier.onPlaced { at[0] = it }.clip(CircleShape)
+        .clickable(onClickLabel = "Profile card", role = Role.Button) { at[0]?.let { card(uid, it.boundsInRoot()) } }
+    Box(modifier.size(size).then(tap)) {
+        AsyncImage(url, null, Modifier.size(size).clip(CircleShape).background(p.surface3).discreet(LocalUiPrefs.current.discreet.on, p.surface3), contentScale = ContentScale.Crop)
+        if (presence != null) PresenceBadge(presence, Modifier.align(Alignment.BottomEnd), if (size > 40.dp) DotSize.md else DotSize.sm)
+    }
+}
+
+
+@Composable
+fun AgeBadge(age: String) {
+    if (age.isEmpty()) return
+    Chip(age, emphasis = true, compact = true)
+}
+
+
+/**
+ * A fact as a chip (role, mobility, HIV status, age). A hairline rim keeps it visible in every theme, also where the
+ * fill matches the page; [emphasis] (the age) takes the accent's tint and rim. Text is the theme's text colour.
+ */
+@Composable
+fun Chip(text: String, modifier: Modifier = Modifier, emphasis: Boolean = false, compact: Boolean = false) {
+    val p = LocalPalette.current
+    val shape = RoundedCornerShape(if (compact) Radius.xs else Radius.sm)
+    Text(
+        text,
+        modifier
+            .background(if (emphasis) p.accentSoft else p.surface3, shape)
+            .border(Hairline, if (emphasis) p.accent.copy(alpha = 0.45f) else p.border, shape)
+            .padding(horizontal = if (compact) 5.dp else 7.dp, vertical = if (compact) 1.dp else 3.dp),
+        style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+        color = p.text,
+        maxLines = 1,
+    )
+}
+
+
+@Composable
+fun NameAge(name: String, age: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.titleSmall, uid: String? = null) {
+    // With a uid the name is a link to that profile, everywhere names show.
+    val open = LocalOpenProfile.current
+    val link = if (uid != null && open != null) Modifier.clip(RoundedCornerShape(Radius.xs)).clickable(role = Role.Button, onClickLabel = "Profile") { open(uid) } else Modifier
+    // The link covers the name and the age chip only, not the space the row is given around them.
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f, false).then(link), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(name, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
+            AgeBadge(age)
+        }
+    }
+}
+
+
+/** Opens a member's profile on the app's page stack; the app provides it. */
+val LocalOpenProfile = staticCompositionLocalOf<((String) -> Unit)?> { null }
+
+
+/** An unread count on an icon: [countLabel] digits, accent pill, popping in and out. */
+@Composable
+fun CountBadge(n: Int, modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    androidx.compose.animation.AnimatedVisibility(n > 0, modifier, enter = scaleIn(motion()) + fadeIn(motion()), exit = scaleOut(motion()) + fadeOut(motion())) {
+        AnimatedContent(countLabel(n.toLong()), label = "badge", transitionSpec = { (slideInVertically(motion()) { it / 2 } + fadeIn(motion())) togetherWith fadeOut(motion(120)) }) { label ->
+            Text(
+                label, Modifier.background(p.accent, CircleShape).padding(horizontal = Space.xs), color = p.onAccent,
+                style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false,
+            )
+        }
+    }
+}
+
+
+/** Discreet mode: people's pictures are blurred (a veil below Android 12, which cannot blur). */
+fun Modifier.discreet(on: Boolean, veil: Color): Modifier = when {
+    !on -> this
+    Build.VERSION.SDK_INT >= 31 -> blur(18.dp)
+    else -> drawWithContent { drawRect(veil) }
+}
+
+
+/** A chip over a photo: the media scrim and text, with a faint rim, so it reads on any picture. */
+@Composable
+fun MediaChip(text: String, modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    Text(
+        text,
+        modifier.background(p.scrim, RoundedCornerShape(Radius.xs)).border(Hairline, p.onMedia.copy(alpha = 0.35f), RoundedCornerShape(Radius.xs))
+            .padding(horizontal = Space.xs),
+        style = MaterialTheme.typography.labelSmall, color = p.onMedia, maxLines = 1,
+    )
+}
+
+
+@Composable
+fun TypingDots() {
+    val effects = LocalEffects.current
+    val color = LocalPalette.current.textSecondary
+    val phase = if (effects) rememberInfiniteTransition(label = "typing").animateFloat(0f, 3f, infiniteRepeatable(tween(1050), RepeatMode.Restart), label = "dots") else null
+    Canvas(Modifier.size(22.dp, 8.dp).clearAndSetSemantics { contentDescription = "Typing" }) {
+        val t = phase?.value ?: 0f
+        val r = size.height / 2.6f
+        for (i in 0..2) {
+            val d = (t - i + 3f) % 3f
+            val lift = if (phase != null && d < 1f) sin(d * PI).toFloat() else 0f
+            drawCircle(color.copy(alpha = 0.45f + 0.55f * lift), r, Offset(r + i * (size.width - 2 * r) / 2, size.height / 2 - lift * r * 0.8f))
+        }
+    }
+}
+
+
+/** One check for sent, two for read; the marks are centred in whatever size the caller gives. */
+@Composable
+fun Ticks(read: Boolean, modifier: Modifier = Modifier.size(14.dp, 9.dp)) {
+    val color = if (read) LocalPalette.current.accent else LocalPalette.current.textSecondary
+    Canvas(modifier.clearAndSetSemantics { contentDescription = if (read) "Read" else "Sent" }) {
+        val w = 1.4.dp.toPx()
+        val h = minOf(size.height, 9.dp.toPx())
+        val glyph = h * 0.95f
+        val gap = h * 0.5f
+        val total = if (read) glyph + gap else glyph
+        val x0 = (size.width - total) / 2
+        val y0 = (size.height - h) / 2
+        fun check(dx: Float) {
+            drawLine(color, Offset(x0 + dx, y0 + h * 0.55f), Offset(x0 + dx + h * 0.35f, y0 + h * 0.9f), w, StrokeCap.Round)
+            drawLine(color, Offset(x0 + dx + h * 0.35f, y0 + h * 0.9f), Offset(x0 + dx + glyph, y0 + h * 0.1f), w, StrokeCap.Round)
+        }
+        check(0f)
+        if (read) check(gap)
+    }
+}

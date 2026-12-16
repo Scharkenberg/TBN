@@ -4,23 +4,21 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModel
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlinx.coroutines.flow.MutableStateFlow
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
-import tbn.core.ListKind
 import tbn.core.Listed
+import tbn.core.ListKind
 import tbn.core.People
 import tbn.design.*
 
@@ -86,22 +84,14 @@ fun PeopleScreen(people: People, kind: ListKind, onBack: () -> Unit, onOpen: (St
 @Composable
 private fun PersonRow(m: Listed, kind: ListKind, onOpen: () -> Unit, onRemove: () -> Unit) {
     val p = LocalPalette.current
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = Space.row, end = Space.xs, top = Space.sm, bottom = Space.sm),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Avatar(m.avatar, m.presence, 44.dp, uid = m.uid)
-        Column(
-            Modifier.weight(1f).padding(start = 11.dp).clearAndSetSemantics {
-                contentDescription = listOf(m.name, m.age, m.city, m.presence.label(), m.ago).filter { it.isNotEmpty() }.joinToString(", ")
-            },
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                NameAge(m.name, m.age, Modifier.weight(1f, false), uid = m.uid)
-                if (kind == ListKind.Visits && m.unread) Box(Modifier.padding(start = Space.sm).size(7.dp).background(p.accent, CircleShape))
-            }
-            Text(listOf(m.city, m.ago).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
-        }
-        TbnTextButton(onRemove, color = p.textSecondary) { Text(if (kind == ListKind.Blocked) "Unblock" else "Remove") }
-    }
+    PersonRow(
+        m.avatar, m.presence, m.name, m.age, m.uid,
+        Modifier.semantics(mergeDescendants = true) {
+            contentDescription = listOf(m.name, m.age, m.city, m.presence.label(), m.ago).filter { it.isNotEmpty() }.joinToString(", ")
+        },
+        secondary = listOf(m.city, m.ago).filter { it.isNotEmpty() }.joinToString(" · "),
+        onClick = onOpen,
+        marks = { if (kind == ListKind.Visits && m.unread) Box(Modifier.padding(start = Space.sm).size(DotSize.sm).background(p.accent, CircleShape)) },
+        trailing = { TbnTextButton(onRemove, Modifier.align(Alignment.CenterVertically), color = p.textSecondary) { Text(if (kind == ListKind.Blocked) "Unblock" else "Remove") } },
+    )
 }

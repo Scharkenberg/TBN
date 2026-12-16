@@ -229,14 +229,14 @@ private val visits = listOf("all" to "All", "not_visited" to "Unseen", "visited"
 @Composable
 private fun FilterBar(filter: VideoFilter, onSearch: (VideoFilter) -> Unit) {
     var keyword by remember(filter) { mutableStateOf(filter.keyword) }
-    Column(Modifier.fillMaxWidth().bar().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 10.dp, vertical = Space.sm), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+    HeaderBar {
         CompactField(
-            keyword, { keyword = it }, "Search", Modifier.fillMaxWidth(), leading = Icons.Rounded.Search,
+            keyword, { keyword = it }, "Search", Modifier.fillMaxWidth().padding(horizontal = HeaderInset), leading = Icons.Rounded.Search,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             onAction = { onSearch(filter.copy(keyword = keyword.trim())) },
             onClear = { onSearch(filter.copy(keyword = "")) },
         )
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+        LazyRow(contentPadding = PaddingValues(horizontal = HeaderInset), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
             items(orders) { (k, label) -> Pill(filter.order == k, label, { onSearch(filter.copy(order = k)) }) }
             item { Spacer(Modifier.width(Space.xs)) }
             items(visits) { (k, label) -> Pill(filter.visited == k, label, { onSearch(filter.copy(visited = k)) }) }
@@ -372,17 +372,16 @@ private fun RateForm(vm: VideosViewModel, mine: Int, myComment: String) {
 @Composable
 private fun VideoComment(c: Comment) {
     val p = LocalPalette.current
-    Row(Modifier.fillMaxWidth().padding(vertical = Space.xxs)) {
-        Avatar(c.avatar, null, 34.dp, uid = c.userUid)
-        Column(Modifier.padding(start = 10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                NameAge(c.name, c.age, Modifier.weight(1f), uid = c.userUid.ifEmpty { null })
-                Row(Modifier.clearAndSetSemantics { contentDescription = "${c.rating} of 5" }) {
-                    repeat(c.rating) { Icon(Icons.Rounded.Star, null, Modifier.size(IconSize.xs), tint = p.recent) }
-                }
+    PersonRow(
+        c.avatar, null, c.name, c.age, c.userUid, avatarSize = AvatarSize.sm,
+        marks = {
+            Row(Modifier.padding(start = Space.sm).clearAndSetSemantics { contentDescription = "${c.rating} of 5" }) {
+                repeat(c.rating) { Icon(Icons.Rounded.Star, null, Modifier.size(IconSize.xs), tint = p.recent) }
             }
+        },
+        body = {
             if (c.text.isNotEmpty()) Text(c.text, style = MaterialTheme.typography.bodyMedium)
             Text(c.ago, style = MaterialTheme.typography.labelSmall, color = p.textSecondary)
-        }
-    }
+        },
+    )
 }

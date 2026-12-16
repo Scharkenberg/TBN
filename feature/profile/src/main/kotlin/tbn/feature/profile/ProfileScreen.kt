@@ -57,10 +57,10 @@ class ProfileViewModel(private val profiles: Profiles, private val uid: String) 
     fun load() = guarded(error) { profile.value = profiles.profile(uid) }
 
     /** One action at a time; [busy] covers it. */
+    private val actions = task(error, busy)
+
     private fun action(block: suspend () -> Unit) {
-        if (busy.value) return
-        busy.value = true
-        guarded(error) { block() }.invokeOnCompletion { busy.value = false }
+        actions.run(block = block)
     }
 
     fun more() = action {
@@ -197,10 +197,7 @@ private fun ProfileTopBar(vm: ProfileViewModel, pr: Profile?, onBack: () -> Unit
             sharing = false
         }
     }
-    fun pick(action: () -> Unit): () -> Unit = {
-        menu = false
-        action()
-    }
+    fun pick(action: () -> Unit) = closing({ menu = false }, action)
     TopBar(pr?.member?.name.orEmpty(), onBack, loading = busy) {
         if (pr == null) return@TopBar
         if (pr.self) IconAction(Icons.Rounded.Share, "Share", { sharing = true }, enabled = !sharing)
@@ -378,15 +375,10 @@ private fun WriteDialog(vm: ProfileViewModel, onDone: () -> Unit) {
 @Composable
 private fun CommentRow(c: Comment, onDelete: () -> Unit) {
     val p = LocalPalette.current
-    Row(Modifier.fillMaxWidth().padding(start = Space.row, end = if (c.deletable) Space.xxs else Space.row, top = Space.sm, bottom = Space.sm)) {
-        Avatar(c.avatar, null, 36.dp, uid = c.userUid)
-        Column(Modifier.weight(1f).padding(start = 10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                NameAge(c.name, c.age, Modifier.weight(1f), uid = c.userUid.ifEmpty { null })
-                Text(c.ago, style = MaterialTheme.typography.labelSmall, color = p.textSecondary)
-            }
-            Text(c.text, style = MaterialTheme.typography.bodyMedium)
-        }
-        if (c.deletable) IconAction(Icons.Rounded.Delete, "Delete testimonial", onDelete, tint = p.textSecondary)
-    }
+    PersonRow(
+        c.avatar, null, c.name, c.age, c.userUid, avatarSize = AvatarSize.sm,
+        marks = { Text(c.ago, Modifier.padding(start = Space.sm), style = MaterialTheme.typography.labelSmall, color = p.textSecondary) },
+        body = { Text(c.text, style = MaterialTheme.typography.bodyMedium) },
+        trailing = { if (c.deletable) IconAction(Icons.Rounded.Delete, "Delete testimonial", onDelete, tint = p.textSecondary) },
+    )
 }

@@ -1,8 +1,6 @@
 package tbn.feature.members
 
 import android.content.res.Configuration
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -29,7 +27,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.ContentScale
@@ -294,8 +292,8 @@ private fun Header(filter: MemberFilter, onApply: (MemberFilter) -> Unit, visitC
     val visits = visitCount()
     val p = LocalPalette.current
     var keyword by remember(filter) { mutableStateOf(filter.keyword) }
-    Column(Modifier.fillMaxWidth().bar().windowInsetsPadding(WindowInsets.statusBars)) {
-        Row(Modifier.padding(start = 10.dp, end = Space.xxs, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+    HeaderBar {
+        Row(Modifier.padding(start = HeaderInset, end = Space.xxs), verticalAlignment = Alignment.CenterVertically) {
             CompactField(
                 keyword, { keyword = it }, "Search", Modifier.weight(1f), leading = Icons.Rounded.Search,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -309,7 +307,7 @@ private fun Header(filter: MemberFilter, onApply: (MemberFilter) -> Unit, visitC
                 CountBadge(visits, Modifier.align(Alignment.TopEnd))
             }
         }
-        LazyRow(contentPadding = PaddingValues(horizontal = 10.dp, vertical = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+        LazyRow(contentPadding = PaddingValues(horizontal = HeaderInset), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
             items(MemberMode.entries) { mode -> Pill(filter.mode == mode, mode.label, { onApply(filter.copy(mode = mode)) }) }
             if (filter.mode == MemberMode.Favorites) {
                 item { Spacer(Modifier.width(Space.xs)) }
@@ -344,6 +342,8 @@ private fun MemberTile(m: Member, distance: String?, open: Boolean, onLongPress:
             .pressScale(interaction)
             .clip(CardShape)
             .background(p.surface3)
+            // The opened tile stays put and is marked while its card is up, as a row is.
+            .chosen(open, CardShape)
             .combinedClickable(interaction, ripple(), onLongClickLabel = "More", onLongClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onLongPress()
@@ -369,7 +369,7 @@ private fun MemberTile(m: Member, distance: String?, open: Boolean, onLongPress:
         Row(Modifier.align(Alignment.BottomStart).padding(horizontal = Space.sm, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             if (m.presence != Presence.Offline) {
                 // A white rim makes the dot a badge on any photo.
-                PresenceBadge(m.presence, size = 7.dp, ring = Color.White)
+                PresenceBadge(m.presence, size = DotSize.sm, ring = p.onMedia)
                 Spacer(Modifier.width(Space.xs))
             }
             Text(m.name, Modifier.weight(1f, false), style = MaterialTheme.typography.labelLarge, color = p.onMedia, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -381,9 +381,6 @@ private fun MemberTile(m: Member, distance: String?, open: Boolean, onLongPress:
             if (distance != null) MediaChip(distance)
         }
         Marks(m, Modifier.align(Alignment.TopEnd).padding(Space.xs))
-        // The opened tile stays put and takes an accent rim while its card is up.
-        val rim by animateFloatAsState(if (open) 1f else 0f, motion(), label = "rim")
-        if (rim > 0f) Box(Modifier.matchParentSize().graphicsLayer { alpha = rim }.border(2.dp, p.accent, CardShape))
     }
 }
 
@@ -392,13 +389,12 @@ private fun MemberRow(m: Member, distance: String?, open: Boolean, onLongPress: 
     val haptic = LocalHapticFeedback.current
     val p = LocalPalette.current
     val at = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    val tint by animateColorAsState(if (open) p.accentSoft else p.accentSoft.copy(alpha = 0f), motion(), label = "row")
     Column {
     Row(
         Modifier
             .onPlaced { at[0] = it }
             .fillMaxWidth()
-            .background(tint)
+            .chosen(open, RectangleShape)
             .combinedClickable(onLongClickLabel = "More", onLongClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onLongPress()
@@ -410,7 +406,7 @@ private fun MemberRow(m: Member, distance: String?, open: Boolean, onLongPress: 
             },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Avatar(m.avatar, m.presence, 52.dp)
+        Avatar(m.avatar, m.presence, AvatarSize.lg)
         Column(Modifier.weight(1f).padding(horizontal = Space.lg)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {

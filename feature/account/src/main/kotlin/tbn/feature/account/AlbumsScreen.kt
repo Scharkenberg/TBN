@@ -38,9 +38,10 @@ fun AlbumsScreen(albums: Albums, mediaSources: (Boolean) -> MediaSource.Factory,
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var data by remember { mutableStateOf<AlbumData?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    val task = rememberTask(single = true)
+    var error by task::error
     var progress by remember { mutableStateOf<Float?>(null) }
-    var busy by remember { mutableStateOf(false) }
+    val busy by task::busy
     var menu by remember { mutableStateOf<AlbumItem?>(null) }
     var deleting by remember { mutableStateOf<AlbumItem?>(null) }
     var viewing by remember { mutableStateOf<AlbumItem?>(null) }
@@ -50,18 +51,12 @@ fun AlbumsScreen(albums: Albums, mediaSources: (Boolean) -> MediaSource.Factory,
     // The site rotates in place under the same thumbnail URL; a fragment gives the image cache a new key.
     var rotated by remember { mutableStateOf(emptyMap<String, Long>()) }
     fun run(block: suspend () -> Unit) {
-        if (busy) return
-        busy = true
-        error = null
-        scope.launch {
+        task.run {
             try {
-                attempt({ error = it }) {
-                    block()
-                    data = albums.albums()
-                    large = null
-                }
+                block()
+                data = albums.albums()
+                large = null
             } finally {
-                busy = false
                 progress = null
             }
         }
@@ -117,10 +112,7 @@ fun AlbumsScreen(albums: Albums, mediaSources: (Boolean) -> MediaSource.Factory,
                                     color = p.onAccent, style = MaterialTheme.typography.labelSmall,
                                 )
                                 CompactMenu(menu == item, { menu = null }) {
-                                    fun pickItem(action: () -> Unit): () -> Unit = {
-                                        menu = null
-                                        action()
-                                    }
+                                    fun pickItem(action: () -> Unit) = closing({ menu = null }, action)
                                     if (!item.private && !item.video) MenuItem("Use as profile photo", null, pickItem { run { albums.setAvatar(item) } })
                                     MenuItem(if (item.private) "Make public" else "Make private", null, pickItem { run { albums.move(item) } })
                                     if (!item.video) MenuItem("Rotate", null, pickItem {

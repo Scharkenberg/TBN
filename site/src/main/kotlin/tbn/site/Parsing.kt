@@ -19,9 +19,12 @@ const val DAY_MS = 86_400_000L
 private val paris = TimeZone.getTimeZone("Europe/Paris")
 
 /** Server dates are Paris local time; 0 when missing. */
+/** One Calendar per thread for [serverTime], which runs per message and per card. */
+private val parisCalendar = ThreadLocal.withInitial { Calendar.getInstance(paris) }
+
 fun serverTime(s: String): Long {
     if (s.length < 19) return 0
-    return Calendar.getInstance(paris).run {
+    return parisCalendar.get()!!.run {
         clear()
         set(
             s.substring(0, 4).toInt(), s.substring(5, 7).toInt() - 1, s.substring(8, 10).toInt(),

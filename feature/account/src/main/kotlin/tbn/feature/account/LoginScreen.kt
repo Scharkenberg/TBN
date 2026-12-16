@@ -17,11 +17,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.widget.doAfterTextChanged
@@ -62,11 +60,7 @@ fun LoginScreen(account: Account, onDone: () -> Unit) {
             SiteLoginField({ email = it }, "Email", password = false) {}
             SiteLoginField({ password = it }, "Password", password = true, ::submit)
             error?.let { Text(it, color = p.error, style = MaterialTheme.typography.bodySmall) }
-            Box(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(CardShape).background(if (ready) p.accent else p.surface3)
-                    .clickable(enabled = ready, role = Role.Button, onClick = ::submit),
-                contentAlignment = Alignment.Center,
-            ) { Text(if (busy) "Signing in" else "Sign in", style = MaterialTheme.typography.labelLarge, color = if (ready) p.onAccent else p.textSecondary) }
+            PillButton(null, if (busy) "Signing in" else "Sign in", ::submit, filled = true, Modifier.fillMaxWidth(), enabled = ready, height = 48.dp)
         }
     }
 }

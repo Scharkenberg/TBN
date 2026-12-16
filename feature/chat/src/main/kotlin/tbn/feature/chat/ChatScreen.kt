@@ -23,7 +23,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -175,7 +174,7 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
             ?.sortedByDescending { it.c.uid in pinned }
     }
     Column(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxWidth().bar().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = Space.lg, vertical = Space.md)) {
+        HeaderBar(inset = true) {
             if (sharing) Text("Send to", Modifier.padding(bottom = Space.sm), style = MaterialTheme.typography.titleSmall, color = p.accent)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CompactField(query, { query = it }, "Search", Modifier.weight(1f), leading = Icons.Rounded.Search, onClear = {})
@@ -237,7 +236,7 @@ private fun ConversationRow(
                 contentAlignment = if (pin) Alignment.CenterStart else Alignment.CenterEnd,
             ) {
                 if (pin) Icon(if (pinned) Icons.Outlined.PushPin else Icons.Rounded.PushPin, if (pinned) "Unpin" else "Pin", Modifier.rotate(45f), tint = p.onAccent)
-                else Icon(Icons.Rounded.Delete, null, tint = Color.White)
+                else Icon(Icons.Rounded.Delete, null, tint = p.onAccent)
             }
         },
     ) {
@@ -261,7 +260,7 @@ private fun ConversationRow(
                 },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-                Avatar(c.avatar, if (c.online) Presence.Online else Presence.Offline, 46.dp, uid = c.userUid)
+                Avatar(c.avatar, if (c.online) Presence.Online else Presence.Offline, AvatarSize.md, uid = c.userUid)
                 Column(Modifier.weight(1f).padding(start = 11.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         NameAge(c.name, c.age, Modifier.weight(1f), uid = c.userUid)
@@ -300,7 +299,7 @@ private fun ConversationPeek(c: ConversationEntity, recent: () -> Flow<List<Mess
     val messages by remember(c.uid) { recent() }.collectAsState(emptyList())
     Column(Modifier.fillMaxWidth().layer(Level.Overlay, CardShape).padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Avatar(c.avatar, if (c.online) Presence.Online else Presence.Offline, 32.dp)
+            Avatar(c.avatar, if (c.online) Presence.Online else Presence.Offline, AvatarSize.xs)
             NameAge(c.name, c.age, Modifier.padding(start = Space.sm))
         }
         if (messages.isEmpty()) Text(c.preview, style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)

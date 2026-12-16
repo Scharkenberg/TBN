@@ -179,10 +179,7 @@ private fun ThreadTopBar(vm: ThreadViewModel, onBack: () -> Unit, onOpenProfile:
     val favorite by vm.favorite.collectAsStateWithLifecycle()
     var menu by remember { mutableStateOf(false) }
     val conversation = c
-    fun pick(action: () -> Unit): () -> Unit = {
-        menu = false
-        action()
-    }
+    fun pick(action: () -> Unit) = closing({ menu = false }, action)
     TopBar(
         title = conversation?.name.orEmpty(),
         onBack = onBack,
@@ -192,7 +189,7 @@ private fun ThreadTopBar(vm: ThreadViewModel, onBack: () -> Unit, onOpenProfile:
             presence != Presence.Online && (conversation?.lastSeen ?: 0) > 0 -> "Seen " + seenTime(conversation!!.lastSeen)
             else -> presence.label()
         },
-        leading = { if (conversation != null) Avatar(conversation.avatar, presence, 34.dp, uid = conversation.userUid) },
+        leading = { if (conversation != null) Avatar(conversation.avatar, presence, AvatarSize.sm, uid = conversation.userUid) },
         onTitleClick = { if (conversation != null) onOpenProfile(conversation.userUid) },
     ) {
         if (conversation != null) {
@@ -524,10 +521,7 @@ private fun BubbleMenu(
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    fun pick(action: () -> Unit): () -> Unit = {
-        onDismiss()
-        action()
-    }
+    fun pick(action: () -> Unit) = closing({ onDismiss() }, action)
     CompactMenu(open, onDismiss) {
         Text(dateTime(context, m.date), Modifier.padding(horizontal = Space.row, vertical = Space.sm), style = MaterialTheme.typography.labelSmall, color = p.textSecondary)
         if (m.deleted) return@CompactMenu
@@ -574,10 +568,7 @@ private fun Composer(vm: ThreadViewModel, initialText: String, replyTo: MessageE
     val pickDevice = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u ->
         if (u != null) scope.launch { vm.sendFromDevice(withContext(Dispatchers.IO) { context.uploadOf(u) }, expiring) }
     }
-    fun pick(action: () -> Unit): () -> Unit = {
-        attach = false
-        action()
-    }
+    fun pick(action: () -> Unit) = closing({ attach = false }, action)
     Column(Modifier.fillMaxWidth().bar(hairlineTop = true, hairlineBottom = false).padding(horizontal = Space.sm, vertical = 5.dp)) {
         val other = vm.conversation.collectAsStateWithLifecycle().value?.name.orEmpty()
         replyTo?.let { q ->

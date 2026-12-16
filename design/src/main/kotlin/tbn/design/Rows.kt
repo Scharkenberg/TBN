@@ -1,0 +1,241 @@
+package tbn.design
+
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.border
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import tbn.core.Presence
+
+// Lists and menus: section headers, rows, choice lists, groups, dividers, the compact menu.
+
+@Composable
+fun CompactMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val p = LocalPalette.current
+    DropdownMenu(
+        expanded, onDismiss,
+        shape = CardShape,
+        containerColor = p.surface3,
+        tonalElevation = 0.dp,
+        shadowElevation = p.shadow * 3,
+        border = BorderStroke(Hairline, p.border),
+        content = content,
+    )
+}
+
+
+/** selected: a trailing check marks the chosen option. */
+@Composable
+fun MenuItem(label: String, icon: ImageVector?, onClick: () -> Unit, destructive: Boolean = false, selected: Boolean = false) {
+    val p = LocalPalette.current
+    val color = if (destructive) p.error else p.text
+    Row(
+        Modifier.heightIn(min = RowHeight.compact).fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Space.row),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(icon, null, Modifier.size(IconSize.sm), tint = color)
+            Spacer(Modifier.width(Space.lg))
+        }
+        Text(label, Modifier.weight(1f, false), style = MaterialTheme.typography.bodyMedium, color = color)
+        if (selected) {
+            Spacer(Modifier.weight(1f).widthIn(min = Space.lg))
+            Icon(Icons.Rounded.Check, "selected", Modifier.size(IconSize.sm), tint = p.accent)
+        }
+    }
+}
+
+
+@Composable
+fun SectionHeader(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        modifier.padding(start = Space.row, end = Space.row, top = Space.xl, bottom = Space.sm),
+        style = MaterialTheme.typography.labelMedium,
+        color = LocalPalette.current.textSecondary,
+    )
+}
+
+
+enum class RowEnd { None, Push, External }
+
+
+/** stacked: value under the label (forms); otherwise on the same line, end-aligned. */
+@Composable
+fun ListRow(
+    label: String,
+    onClick: (() -> Unit)?,
+    value: String? = null,
+    stacked: Boolean = false,
+    color: Color = Color.Unspecified,
+    end: RowEnd = RowEnd.None,
+    lines: Int = 1,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val p = LocalPalette.current
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = RowHeight.list).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = Space.row, vertical = if (lines > 1) Space.sm else 0.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (stacked && value != null) Column(Modifier.weight(1f).padding(vertical = 7.dp)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge, color = color)
+            Text(value, style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
+        } else {
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = color, maxLines = lines, overflow = TextOverflow.Ellipsis)
+            if (value != null) Text(
+                value, Modifier.padding(start = Space.lg).widthIn(max = 200.dp), style = MaterialTheme.typography.bodyMedium, color = p.textSecondary,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End,
+            )
+        }
+        trailing?.invoke()
+        when (end) {
+            RowEnd.Push -> Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.padding(start = Space.xs).size(IconSize.sm), tint = p.textSecondary)
+            RowEnd.External -> Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.padding(start = Space.xs).size(IconSize.sm), tint = p.textSecondary)
+            RowEnd.None -> {}
+        }
+    }
+}
+
+
+/**
+ * One accessibility node: the row is the switch. checked null = still loading. [premium] puts the diamond after the label;
+ * with [enabled] false the row is dimmed and does not switch.
+ */
+@Composable
+fun ToggleRow(label: String, checked: Boolean?, onChange: (Boolean) -> Unit, enabled: Boolean = true, premium: Boolean = false) {
+    val haptic = LocalHapticFeedback.current
+    val p = LocalPalette.current
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = RowHeight.list)
+            .toggleable(checked == true, enabled = enabled && checked != null, role = Role.Switch) {
+                haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                onChange(it)
+            }
+            .alpha(if (enabled) 1f else 0.45f)
+            .padding(horizontal = Space.row),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (premium) PremiumBadge(IconSize.sm, Modifier.padding(start = Space.sm))
+        }
+        Toggle(checked)
+    }
+}
+
+
+/**
+ * The one way to pick from a list, in dialogs too: a card of rows like Settings, a check on [selected].
+ * [lines] lets long entries (quick replies) show more than one line.
+ */
+@Composable
+fun <T> ChoiceList(options: List<Pair<T, String>>, selected: T?, onSelect: (T) -> Unit, modifier: Modifier = Modifier, lines: Int = 1) =
+    Choices(options, { it == selected }, onSelect, modifier, lines)
+
+
+/** [ChoiceList] for several at once: a check on each of [selected]; a tap toggles. */
+@Composable
+fun <T> MultiChoiceList(options: List<Pair<T, String>>, selected: Set<T>, onToggle: (T) -> Unit, modifier: Modifier = Modifier) =
+    Choices(options, { it in selected }, onToggle, modifier, 1)
+
+
+@Composable
+private fun <T> Choices(options: List<Pair<T, String>>, isSelected: (T) -> Boolean, onClick: (T) -> Unit, modifier: Modifier, lines: Int) {
+    val p = LocalPalette.current
+    Column(modifier.fillMaxWidth().layer(Level.Card)) {
+        options.forEachIndexed { i, (v, label) ->
+            if (i > 0) Divider()
+            ListRow(label, { onClick(v) }, lines = lines, trailing = {
+                androidx.compose.animation.AnimatedVisibility(isSelected(v), enter = scaleIn(motion()) + fadeIn(motion()), exit = scaleOut(motion()) + fadeOut(motion())) {
+                    Icon(Icons.Rounded.Check, "Selected", Modifier.padding(start = Space.sm).size(IconSize.md), tint = p.accent)
+                }
+            })
+        }
+    }
+}
+
+
+@Composable
+fun Group(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().layer(Level.Card), content = content)
+}
+
+
+@Composable
+/** Between rows of a card: [inset] from the start (the text, or past an avatar), always [Space.row] from the end. */
+fun Divider(inset: Dp = Space.row) = HorizontalDivider(Modifier.padding(start = inset, end = Space.row), thickness = Hairline, color = LocalPalette.current.border)
+
+/**
+ * A person in a list (visits, testimonials, video comments): the avatar (a tap opens the member card), name and age
+ * with [marks] after them, [secondary] beneath, any [body] under that, and [trailing] at the end. One spacing for all.
+ */
+@Composable
+fun PersonRow(
+    avatar: String,
+    presence: Presence?,
+    name: String,
+    age: String,
+    uid: String,
+    modifier: Modifier = Modifier,
+    secondary: String = "",
+    avatarSize: Dp = AvatarSize.md,
+    onClick: (() -> Unit)? = null,
+    marks: @Composable RowScope.() -> Unit = {},
+    body: @Composable ColumnScope.() -> Unit = {},
+    trailing: @Composable RowScope.() -> Unit = {},
+) {
+    val p = LocalPalette.current
+    Row(
+        modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(start = Space.row, end = Space.xs, top = Space.sm, bottom = Space.sm),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Avatar(avatar, presence, avatarSize, uid = uid.ifEmpty { null })
+        Column(Modifier.weight(1f).padding(start = Space.lg)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                NameAge(name, age, Modifier.weight(1f, false), uid = uid.ifEmpty { null })
+                marks()
+            }
+            if (secondary.isNotEmpty()) Text(secondary, style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
+            body()
+        }
+        trailing()
+    }
+}

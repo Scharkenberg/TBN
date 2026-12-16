@@ -44,6 +44,7 @@ import tbn.core.myReaction
 import tbn.core.reactions
 import tbn.design.attempt
 import tbn.design.guarded
+import tbn.design.task
 
 private const val PAGE = 60
 private const val STALE_MS = 15_000L
@@ -434,13 +435,10 @@ class ThreadViewModel(
         chat.sendMedia(uid, userUid(), added, expiring)
     }
 
-    private fun withBusy(block: suspend () -> Unit) = guarded(error) {
-        busy.value = true
-        try {
-            block()
-            trigger.trySend(Unit)
-        } finally {
-            busy.value = false
-        }
+    private val actions by lazy { task(error, busy, single = false) }
+
+    private fun withBusy(block: suspend () -> Unit) = actions.run {
+        block()
+        trigger.trySend(Unit)
     }
 }

@@ -4,10 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
@@ -35,7 +32,6 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ripple
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -55,14 +51,12 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -262,7 +256,7 @@ fun MemberDetails(
     val discreet = LocalUiPrefs.current.discreet.on
     Column(Modifier.padding(vertical = Space.md), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
         Row(Modifier.padding(horizontal = Space.md), verticalAlignment = Alignment.CenterVertically) {
-            PresenceBadge(m.presence, size = 8.dp, ring = Color.Transparent)
+            PresenceBadge(m.presence, size = DotSize.sm, ring = Color.Transparent)
             if (m.presence != Presence.Offline) Spacer(Modifier.width(6.dp))
             NameAge(m.name, m.age, Modifier.weight(1f, false).alignByBaseline(), MaterialTheme.typography.titleMedium, uid = m.uid)
             Marks(m.copy(favorite = false), Modifier.padding(start = Space.sm))
@@ -302,13 +296,13 @@ fun MemberDetails(
             )
         }
         Row(Modifier.padding(horizontal = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-            ActionPill(Icons.AutoMirrored.Rounded.Chat, "Message", onMessage, filled = true, modifier = Modifier.weight(1f))
-            ActionPill(Icons.Rounded.Person, "Profile", onProfile, filled = false, modifier = Modifier.weight(1f))
+            PillButton(Icons.AutoMirrored.Rounded.Chat, "Message", onMessage, filled = true, modifier = Modifier.weight(1f))
+            PillButton(Icons.Rounded.Person, "Profile", onProfile, filled = false, modifier = Modifier.weight(1f))
             // A toggle, as on the profile page: filled heart in the accent when a favorite.
             var fav by remember(m.uid, m.favorite) { mutableStateOf(m.favorite) }
             var busy by remember { mutableStateOf(false) }
             val scope = rememberCoroutineScope()
-            ActionPill(
+            PillButton(
                 if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, null, {
                     if (!busy) scope.launch {
                         busy = true
@@ -322,28 +316,3 @@ fun MemberDetails(
     }
 }
 
-/** A compact action button: filled accent for the main one, outlined for the other. */
-@Composable
-private fun ActionPill(
-    icon: ImageVector, label: String?, onClick: () -> Unit, filled: Boolean, modifier: Modifier = Modifier, tint: Color? = null, description: String? = null,
-) {
-    val p = LocalPalette.current
-    val interaction = remember { MutableInteractionSource() }
-    Row(
-        modifier
-            .pressScale(interaction)
-            .height(38.dp)
-            .clip(CircleShape)
-            .background(if (filled) p.accent else Color.Transparent)
-            .border(Hairline, if (filled) p.accent else p.border, CircleShape)
-            .clickable(interaction, ripple(), role = Role.Button, onClick = onClick),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, description, Modifier.size(IconSize.sm), tint = tint ?: if (filled) p.onAccent else p.text)
-        if (label != null) {
-            Spacer(Modifier.width(Space.xs))
-            Text(label, style = MaterialTheme.typography.labelLarge, color = if (filled) p.onAccent else p.text)
-        }
-    }
-}

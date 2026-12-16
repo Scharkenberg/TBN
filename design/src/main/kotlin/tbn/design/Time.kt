@@ -11,7 +11,7 @@ import java.util.TimeZone
 
 /** Always 24-hour, ASCII digits. */
 fun hhmm(t: Long): String {
-    val c = Calendar.getInstance().apply { timeInMillis = t }
+    val c = calendars.get()!!.apply { timeInMillis = t }
     return "%02d:%02d".format(Locale.ROOT, c[Calendar.HOUR_OF_DAY], c[Calendar.MINUTE])
 }
 
@@ -23,15 +23,30 @@ fun seenTime(t: Long): String {
     fun day(ms: Long) = (ms + TimeZone.getDefault().getOffset(ms)) / 86_400_000L
     val now = System.currentTimeMillis()
     val back = day(now) - day(t)
-    val sameYear = Calendar.getInstance().apply { timeInMillis = now }[Calendar.YEAR] == Calendar.getInstance().apply { timeInMillis = t }[Calendar.YEAR]
+    val sameYear = year(now) == year(t)
     val d = when {
         back == 0L -> "today"
         back == 1L -> "yesterday"
-        back in 2..6 -> SimpleDateFormat("EEE", Locale.getDefault()).format(t)
-        sameYear -> SimpleDateFormat("d MMM", Locale.getDefault()).format(t)
-        else -> SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(t)
+        back in 2..6 -> format("EEE", t)
+        sameYear -> format("d MMM", t)
+        else -> format("d MMM yyyy", t)
     }
     return "$d ${hhmm(t)}"
+}
+
+/** Date formats by pattern, made once per thread and locale (they are not thread-safe, and costly to build). */
+private val formats = ThreadLocal.withInitial { HashMap<String, SimpleDateFormat>() }
+
+private fun format(pattern: String, t: Long): String {
+    val locale = Locale.getDefault()
+    return formats.get()!!.getOrPut("$pattern|$locale") { SimpleDateFormat(pattern, locale) }.format(t)
+}
+
+private val calendars = ThreadLocal.withInitial { Calendar.getInstance() }
+
+private fun year(t: Long) = calendars.get()!!.run {
+    timeInMillis = t
+    get(Calendar.YEAR)
 }
 
 fun dateTime(context: Context, t: Long): String =

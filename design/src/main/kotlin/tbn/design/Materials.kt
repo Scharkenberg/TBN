@@ -4,18 +4,24 @@ import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.*
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 
 enum class Level(val step: Int) { Card(1), Overlay(3) }
 
@@ -53,5 +59,23 @@ fun Modifier.pressScale(interaction: MutableInteractionSource): Modifier {
     return graphicsLayer {
         scaleX = scale
         scaleY = scale
+    }
+}
+
+/**
+ * The one mark of a chosen tile or row (a member whose card is open): an accent rim and a light accent tint over the
+ * content, eased in and out. Pressing is shown apart from it: buttons and tiles scale ([pressScale]) and ripple; rows ripple.
+ */
+@Composable
+fun Modifier.chosen(on: Boolean, shape: Shape): Modifier {
+    val p = LocalPalette.current
+    val f by animateFloatAsState(if (on) 1f else 0f, motion(), label = "chosen")
+    return drawWithContent {
+        drawContent()
+        if (f > 0f) {
+            val outline = shape.createOutline(size, layoutDirection, this)
+            drawOutline(outline, p.accentSoft.copy(alpha = p.accentSoft.alpha * 0.6f * f))
+            drawOutline(outline, p.accent.copy(alpha = f), style = Stroke(2.dp.toPx()))
+        }
     }
 }

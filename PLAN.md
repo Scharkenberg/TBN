@@ -27,7 +27,7 @@ Goal: every feature native, fast and fluid, on as many phones as possible. No We
 ```
 :core      models + the interfaces features use (Members, Chat, Map, Videos, Account). Pure Kotlin.
 :site      theblowers implementation: session, endpoints, HTML→model parsing, socket. Pure Kotlin/JVM, has the CLI runner.
-:design    palettes, tokens (Tokens.kt), motion (Motion.kt), media (player, VideoView, MediaViewer), the component family (dialog, sheet, toggle, slider, progress, empty/error states).
+:design    palettes, tokens (Tokens.kt), motion (Motion.kt), media (player, VideoView, MediaViewer), the component family split by kind (Badges, Buttons, Fields, Rows, Surfaces, Pickers), shared overlays (member card, peek, PiP, app lock), and the small Android helpers more than one feature needs (Task, uploads, device location, notification tags, save to gallery). A helper one feature alone uses lives in that feature.
 :feature:members  :feature:profile  :feature:chat  :feature:map  :feature:videos  :feature:account
 :app       navigation, wiring, notifications, background sync.
 ```
@@ -203,7 +203,7 @@ Favorites, Add to favorites / Remove from favorites, testimonials, Blocklist, Vi
 
 ## 9. Identity, version, login matching
 
-- Application id `dev.Scharkenberg.TB` (the Kotlin namespace stays `tbn.*`), label "TB", versionName 0.5.0, versionCode 500 (written 000500). Settings shows the version in its footer.
+- Application id `dev.Scharkenberg.TB` (the Kotlin namespace stays `tbn.*`), label "TwoBalloons" (the site never sees it: requests carry the Edge user agent), versionName 0.5.5, versionCode 505 (written 000505). Settings shows the version in its footer.
 - Icons: one family of vector drawables built from the site's favicon colours (white on `#B70300`) and the name, with two balloons as the motif ("Two Balloons"). It covers the adaptive launcher icon (foreground, background, monochrome), the round badge for API 24–25 (`icon` and `roundIcon`), the notification small icon, and the Quick Settings tile. Conversation shortcuts fall back to the launcher icon.
 - Times are 24-hour HH:mm everywhere (bubbles, list, menus, accessibility text, notification sub-text); dates keep the locale format.
 - Site domains (checked 2026-12-14 with read-only GETs). There is one account base on `www.theblowers.com`:

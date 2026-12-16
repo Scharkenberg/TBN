@@ -39,7 +39,8 @@ data class ConversationEntity(
 @Entity
 data class OpenedEntity(@PrimaryKey val uid: String, val at: Long)
 
-@Entity(indices = [Index("conversationUid", "id")])
+// By id for paging (what the site pages by), by date for showing (ids do not always follow time).
+@Entity(indices = [Index("conversationUid", "id"), Index("conversationUid", "date")])
 data class MessageEntity(
     @PrimaryKey val postId: String,
     val id: Long,
@@ -191,7 +192,12 @@ interface ChatDao {
     suspend fun setReacts(postId: String, reacts: String)
 }
 
-@Database(entities = [ConversationEntity::class, MessageEntity::class, OpenedEntity::class], version = 8, exportSchema = false)
+/**
+ * The chat cache, which is also the chat list at a cold start. Its schema is exported to `schemas/` (kept in git), and
+ * each new version declares how it migrates (an `AutoMigration`, or a `Migration` where columns are renamed), so an
+ * update keeps the cache. Versions before 9 had no exported schema: they alone are dropped, once.
+ */
+@Database(entities = [ConversationEntity::class, MessageEntity::class, OpenedEntity::class], version = 9, exportSchema = true)
 abstract class ChatDb : RoomDatabase() {
     abstract fun dao(): ChatDao
 
@@ -202,7 +208,9 @@ abstract class ChatDb : RoomDatabase() {
         private var db: ChatDb? = null
 
         fun get(context: Context) = db ?: synchronized(this) {
-            db ?: Room.databaseBuilder(context.applicationContext, ChatDb::class.java, NAME).fallbackToDestructiveMigration(true).build().also { db = it }
+            db ?: Room.databaseBuilder(context.applicationContext, ChatDb::class.java, NAME)
+                .fallbackToDestructiveMigrationFrom(true, 1, 2, 3, 4, 5, 6, 7, 8)
+                .build().also { db = it }
         }
     }
 }

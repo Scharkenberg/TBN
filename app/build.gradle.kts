@@ -16,8 +16,9 @@ android {
         applicationId = "dev.Scharkenberg.TB"
         minSdk = 24
         targetSdk = 37
-        versionCode = 500
-        versionName = "0.5.0"
+        // 0.5.5, written 000505.
+        versionCode = 505
+        versionName = "0.5.5"
     }
 
     buildTypes {

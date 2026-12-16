@@ -30,6 +30,20 @@ object IconSize {
     val lg = 22.dp
 }
 
+/** Avatars by place: peeks (xs), headers and comments (sm), list rows (md), member rows (lg). */
+object AvatarSize {
+    val xs = 32.dp
+    val sm = 36.dp
+    val md = 44.dp
+    val lg = 52.dp
+}
+
+/** Presence and unread dots: inline and on small avatars (sm), on large avatars (md). */
+object DotSize {
+    val sm = 8.dp
+    val md = 11.dp
+}
+
 object RowHeight {
     val compact = 40.dp // menu items, fields
     val list = 48.dp // settings rows, list rows with a control

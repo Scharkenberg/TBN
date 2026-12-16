@@ -45,6 +45,7 @@ import coil3.request.allowHardware
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.toBitmap
+import kotlin.math.floor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -225,6 +226,26 @@ private fun features(users: List<MapUser>, held: Set<String>, first: Set<String>
     }
 })
 
+/**
+ * Members by map cell (0.1° squares). The members in a view come from the cells it covers; a view wider than the cells
+ * held (zoomed far out) or across the date line is tested member by member instead.
+ */
+private class Cells(private val users: List<MapUser>) {
+    private val cells = HashMap<Long, MutableList<MapUser>>().apply { users.forEach { getOrPut(key(cell(it.lat), cell(it.lng))) { ArrayList() }.add(it) } }
+
+    fun within(b: LatLngBounds): List<MapUser> {
+        val (s, n) = cell(b.latitudeSouth) to cell(b.latitudeNorth)
+        val (w, e) = cell(b.longitudeWest) to cell(b.longitudeEast)
+        if (e < w || (n - s + 1).toLong() * (e - w + 1) > cells.size) return users.filter { b.contains(LatLng(it.lat, it.lng)) }
+        val out = ArrayList<MapUser>()
+        for (y in s..n) for (x in w..e) cells[key(y, x)]?.forEach { if (b.contains(LatLng(it.lat, it.lng))) out += it }
+        return out
+    }
+
+    private fun cell(d: Double) = floor(d * 10).toInt()
+    private fun key(y: Int, x: Int) = (y.toLong() shl 32) or (x.toLong() and 0xffffffffL)
+}
+
 /** The style image of a member's avatar: uid and status, as the status ring is part of the picture. */
 private fun imageId(u: MapUser) = u.uid + "|" + u.icon
 
@@ -325,6 +346,8 @@ private fun MapContent(
     val discreet = LocalUiPrefs.current.discreet.on
     // Looked up per image request; a map, not a scan per id.
     val byUid by rememberUpdatedState(remember(users) { users.associateBy { it.uid } })
+    // Who is on screen, found from the cells the view covers rather than by testing every member held.
+    val cells by rememberUpdatedState(remember(users) { Cells(users) })
     var mapRef by remember { mutableStateOf<MapLibreMap?>(null) }
     val currentPalette by rememberUpdatedState(palette)
     val photoPx = with(density) { 30.dp.roundToPx() }
@@ -371,8 +394,7 @@ private fun MapContent(
     fun loadVisible() {
         val map = mapRef ?: return
         if (map.cameraPosition.zoom < PHOTO_ZOOM) return
-        val bounds = map.projection.visibleRegion.latLngBounds
-        byUid.values.forEach { if (bounds.contains(LatLng(it.lat, it.lng))) loadAvatar(it) }
+        cells.within(map.projection.visibleRegion.latLngBounds).forEach(::loadAvatar)
     }
 
     LaunchedEffect(vm) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.loadCenter() } }
@@ -489,7 +511,7 @@ private fun MapContent(
             // them first, then the style lets them go, so no marker is ever left without its picture.
             val wanted = list.mapTo(HashSet(), ::imageId)
             val bounds = mapRef?.projection?.visibleRegion?.latLngBounds
-            val onScreen = if (bounds == null) emptySet() else list.filter { bounds.contains(LatLng(it.lat, it.lng)) }.mapTo(HashSet(), ::imageId)
+            val onScreen = if (bounds == null) emptySet() else cells.within(bounds).mapTo(HashSet(), ::imageId)
             // Images of an old status or of members no longer held go first; then, oldest first, those off screen.
             val dropped = images.keys.filterTo(LinkedHashSet()) { it !in wanted }
             for (k in images.keys) {
