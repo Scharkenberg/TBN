@@ -86,7 +86,7 @@ private fun SiteLoginField(onValue: (String) -> Unit, label: String, password: B
             SiteField(ctx).apply {
                 hint = label
                 isSingleLine = true
-                textSize = 15f
+                textSize = 16f
                 inputType = InputType.TYPE_CLASS_TEXT or if (password) InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
                 imeOptions = if (password) EditorInfo.IME_ACTION_DONE else EditorInfo.IME_ACTION_NEXT
                 setOnEditorActionListener { _, action, _ ->

@@ -86,7 +86,6 @@ import tbn.design.PipState
 import tbn.feature.account.LocationPrefs
 import tbn.feature.account.LoginScreen
 import tbn.feature.account.SettingsScreen
-import tbn.feature.account.syncDeviceLocation
 import tbn.feature.chat.ChatDb
 import tbn.feature.chat.ChatScreen
 import tbn.feature.chat.ChatWith
@@ -394,7 +393,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     val locationPrefs = remember { LocationPrefs(context) }
     val navHidden = remember { mutableIntStateOf(0) }
     // The map follows the Members filter: one filter, one sheet.
-    val membersVm = viewModel { MembersViewModel(site.members, app.uiPrefs.memberFilter, site.map::distances) }
+    val membersVm = viewModel { MembersViewModel(site.members, app.uiPrefs.memberFilter, site.map::distances) { app.locate() } }
     val memberFilter by membersVm.filter.collectAsState()
     // The own position changed (sent from the device, or set on the map): Members searches again from there.
     val moves by site.moves.collectAsState()
@@ -517,7 +516,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                         MapScreen(
                             site.map, !locationPrefs.system, tab == Tab.Map, openProfile, site::setFixedPosition, mapFocus, trimmed,
                             memberFilter, app.uiPrefs.mapFavoritesFirst.on, membersVm::apply,
-                            cardSource, moves,
+                            cardSource, moves, { app.locate() },
                         ) { mapFilters = true }
                     }
                 }
@@ -606,6 +605,8 @@ private fun ForegroundSync(app: App, tab: () -> Tab, unread: MutableIntState, vi
     val site = app.site
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // The app opened (a new window, also after a swipe from recents while Live kept the process): a fresh fix at once.
+    val opened = remember { booleanArrayOf(true) }
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             suspend fun refreshUnread() {
@@ -615,7 +616,8 @@ private fun ForegroundSync(app: App, tab: () -> Tab, unread: MutableIntState, vi
                     visits.intValue = u.visits
                 }
             }
-            launch { attempt({}) { syncDeviceLocation(context, site) } }
+            launch { app.locate(force = opened[0]) }
+            opened[0] = false
             // The phone's location switched on while the app is open: the position is sent at once, freshly.
             launch {
                 callbackFlow {
@@ -627,7 +629,7 @@ private fun ForegroundSync(app: App, tab: () -> Tab, unread: MutableIntState, vi
                     ContextCompat.registerReceiver(context, r, IntentFilter(LocationManager.PROVIDERS_CHANGED_ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)
                     awaitClose { context.unregisterReceiver(r) }
                 }.debounce(1_000).collect {
-                    if (context.locationOn()) attempt({}) { syncDeviceLocation(context, site, force = true) }
+                    if (context.locationOn()) app.locate()
                 }
             }
             launch { snapshotFlow { tab() }.collect { if (it == Tab.Chats) app.chatsSeen = true } }

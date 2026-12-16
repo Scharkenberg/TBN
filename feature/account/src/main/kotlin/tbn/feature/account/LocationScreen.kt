@@ -1,6 +1,5 @@
 package tbn.feature.account
 
-import android.Manifest
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
@@ -35,12 +34,12 @@ fun LocationScreen(account: Account, onBack: () -> Unit) {
         when {
             !context.locationOn() -> error = "Location is off on the phone"
             prefs.display == "ghost" -> error = "Hidden on the map: not sent"
-            !syncDeviceLocation(context, account, force = true) -> error = "No fix yet: try again outdoors or in a moment"
+            syncDeviceLocation(context, account, force = true) == null -> error = "No fix yet: try again outdoors or in a moment"
         }
         city = prefs.city
     }
-    val coarse = rememberPermission(Manifest.permission.ACCESS_COARSE_LOCATION) { error = "Location access needed" }
-    fun pickDevice() = coarse { useDevice() }
+    val access = rememberLocationPermission { error = "Location access needed" }
+    fun pickDevice() = access { useDevice() }
     LaunchedEffect(Unit) {
         run {
             display = account.locationDisplay().also {
@@ -67,7 +66,11 @@ fun LocationScreen(account: Account, onBack: () -> Unit) {
                 }
             })
             Text(
-                listOfNotNull(if (system) "Sent when you open the app" else "Long press the map to set it", city.ifEmpty { null }).joinToString(" · "),
+                listOfNotNull(
+                    if (system) "Sent when you open the app or refresh" else "Long press the map to set it", city.ifEmpty { null },
+                    // Approximate access: Android refreshes the position itself, at most every 10 min.
+                    if (system && !context.preciseLocation()) "approximate, renewed every 10 min" else null,
+                ).joinToString(" · "),
                 Modifier.padding(horizontal = Space.row, vertical = Space.sm), style = MaterialTheme.typography.bodySmall, color = p.textSecondary,
             )
             if (system) Group { ListRow("Update now", { pickDevice() }) }

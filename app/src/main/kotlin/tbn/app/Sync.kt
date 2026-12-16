@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Process
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -546,6 +547,13 @@ class LiveService : Service() {
                     }
                 }
         }
+    }
+
+    /** Swiped from recents: the app quits, Live with it; Live starts again when the app is next opened (it stays on). */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // Stopped first, so Android does not restart it as a sticky service.
+        stopSelf()
+        Process.killProcess(Process.myPid())
     }
 
     override fun onDestroy() {

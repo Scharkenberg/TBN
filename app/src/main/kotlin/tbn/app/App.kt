@@ -6,6 +6,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.location.Location
 import android.media.MediaScannerConnection
 import android.net.ConnectivityManager
 import android.net.Network
@@ -44,7 +45,9 @@ import java.io.IOException
 import java.util.UUID
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
@@ -74,6 +77,7 @@ import tbn.design.attempt
 import tbn.design.MediaKind
 import tbn.design.UiPrefs
 import tbn.feature.account.LOCATION_PREFS
+import tbn.feature.account.syncDeviceLocation
 import tbn.feature.chat.ChatDb
 import tbn.site.Site
 
@@ -288,6 +292,12 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
             trimmed.value++
         } else if (level >= TRIM_MEMORY_UI_HIDDEN) cache.trimToSize(cache.size / 2)
     }
+
+    private var locating: Deferred<Location?>? = null
+
+    /** The device position sent now ([force]: a fresh fix, no 15-min wait); callers at the same time share one attempt. */
+    suspend fun locate(force: Boolean = true): Location? =
+        (locating?.takeIf { it.isActive } ?: scope.async { runCatching { syncDeviceLocation(this@App, site, force) }.getOrNull() }.also { locating = it }).await()
 
     fun setLive(on: Boolean) {
         live.value = on

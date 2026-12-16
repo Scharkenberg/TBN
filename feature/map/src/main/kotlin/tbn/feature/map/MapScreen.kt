@@ -1,6 +1,7 @@
 package tbn.feature.map
 
 import android.app.ActivityManager
+import android.location.Location
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
@@ -295,6 +296,8 @@ fun MapScreen(
     onFilter: (MemberFilter) -> Unit,
     card: MemberCardSource,
     moved: Int,
+    /** A fresh device fix sent to the site, or null (fixed position, hidden, no fix). */
+    locate: suspend () -> Location?,
     onFilters: () -> Unit,
 ) {
     // MapLibre needs OpenGL ES 3.0; without it the native renderer crashes the process.
@@ -564,6 +567,8 @@ fun MapScreen(
             Icons.Rounded.MyLocation, "My location", {
                 val me = users.firstOrNull { it.status == MapStatus.Self }?.let { LatLng(it.lat, it.lng) } ?: center?.let { LatLng(it.first, it.second) }
                 if (me != null) mapView.getMapAsync { it.animateCamera(CameraUpdateFactory.newLatLngZoom(me, 14.0)) }
+                // Then the device's fresh position, once sent: the camera follows it.
+                scope.launch { locate()?.let { l -> mapView.getMapAsync { it.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(l.latitude, l.longitude), 14.0)) } } }
             },
             Modifier.align(Alignment.BottomEnd).padding(end = Space.md, bottom = lift), filled = true,
         )
@@ -630,7 +635,7 @@ private fun addLayers(style: Style, palette: Palette, onReady: (GeoJsonSource) -
         SymbolLayer("cluster-count", "users").withFilter(has("point_count")).withProperties(
             textField(toString(get("point_count_abbreviated"))),
             textFont(arrayOf("Noto Sans Bold")),
-            textSize(12f),
+            textSize(13f),
             textColor(color(palette.onAccent.toArgb())),
             textAllowOverlap(true),
             textIgnorePlacement(true),

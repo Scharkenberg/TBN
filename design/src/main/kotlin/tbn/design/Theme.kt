@@ -170,17 +170,17 @@ private fun style(size: Int, line: Int, weight: FontWeight = FontWeight.Normal, 
     TextStyle(fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = tracking.em)
 
 val TbnType = Typography(
-    displaySmall = style(28, 34, FontWeight.Bold, -0.02),
-    headlineSmall = style(22, 28, FontWeight.Bold, -0.015),
-    titleLarge = style(19, 24, FontWeight.SemiBold, -0.01),
-    titleMedium = style(16, 21, FontWeight.SemiBold, -0.005),
-    titleSmall = style(14, 19, FontWeight.SemiBold),
-    bodyLarge = style(15, 20),
-    bodyMedium = style(14, 19),
-    bodySmall = style(13, 17),
-    labelLarge = style(14, 18, FontWeight.Medium),
-    labelMedium = style(12, 16, FontWeight.Medium),
-    labelSmall = style(11, 13, FontWeight.Medium, 0.01),
+    displaySmall = style(29, 35, FontWeight.Bold, -0.02),
+    headlineSmall = style(23, 29, FontWeight.Bold, -0.015),
+    titleLarge = style(20, 25, FontWeight.SemiBold, -0.01),
+    titleMedium = style(17, 22, FontWeight.SemiBold, -0.005),
+    titleSmall = style(15, 20, FontWeight.SemiBold),
+    bodyLarge = style(16, 21),
+    bodyMedium = style(15, 20),
+    bodySmall = style(14, 18),
+    labelLarge = style(15, 19, FontWeight.Medium),
+    labelMedium = style(13, 17, FontWeight.Medium),
+    labelSmall = style(12, 14, FontWeight.Medium, 0.01),
 )
 
 val LocalPalette = staticCompositionLocalOf { LightColorful }

@@ -63,9 +63,13 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.util.lerp
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import androidx.media3.exoplayer.source.MediaSource
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import tbn.core.Member
 import tbn.core.Photo
 import tbn.core.Presence
@@ -292,10 +296,24 @@ fun MemberDetails(
             PillButton(Icons.AutoMirrored.Rounded.Chat, "Message", onMessage, filled = true, modifier = Modifier.weight(1f))
             PillButton(Icons.Rounded.Person, "Profile", onProfile, filled = false, modifier = Modifier.weight(1f))
             // A toggle, as on the profile page: filled heart in the accent when a favorite.
+            // Flips at once; the requests run one after another on the screen's scope, so closing the card cancels none, and
+            // the last answer sets the heart. A failure flips it back and says why.
             var fav by remember(m.uid, m.favorite) { mutableStateOf(m.favorite) }
-            val toggle = rememberTask(single = true)
+            val scope = LocalLifecycleOwner.current.lifecycleScope
+            val notify = LocalNotify.current
+            val queue = remember { Mutex() }
+            val pending = remember { intArrayOf(0) }
             PillButton(
-                if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, null, { toggle.run { fav = onFavorite(m.uid) } },
+                if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, null, {
+                    fav = !fav
+                    pending[0]++
+                    scope.launch {
+                        queue.withLock {
+                            attempt({ fav = !fav; notify(it) }) { onFavorite(m.uid).let { if (pending[0] == 1) fav = it } }
+                            pending[0]--
+                        }
+                    }
+                },
                 filled = false, Modifier.width(56.dp), tint = if (fav) p.accent else null,
                 description = if (fav) "Remove from favorites" else "Add to favorites",
             )

@@ -564,7 +564,7 @@ private fun Composer(vm: ThreadViewModel, initialText: String, replyTo: MessageE
         if (location == null) vm.error.value = "No location yet"
     }
     val mic = rememberPermission(Manifest.permission.RECORD_AUDIO) { vm.error.value = "Microphone access needed" }
-    val coarse = rememberPermission(Manifest.permission.ACCESS_COARSE_LOCATION) { vm.error.value = "Location access needed" }
+    val access = rememberLocationPermission { vm.error.value = "Location access needed" }
     val pickDevice = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u ->
         if (u != null) scope.launch { vm.sendFromDevice(withContext(Dispatchers.IO) { context.uploadOf(u) }, expiring) }
     }
@@ -593,7 +593,7 @@ private fun Composer(vm: ThreadViewModel, initialText: String, replyTo: MessageE
                     })
                     MenuItem("Voice message", null, pick { mic { recording = true } })
                     MenuItem("Send location", null, pick {
-                        coarse { locate() }
+                        access { locate() }
                     })
                     MenuItem("Quick replies", null, pick {
                         vm.loadPredefined()

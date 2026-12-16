@@ -2,6 +2,7 @@ package tbn.feature.account
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.location.Location
 import android.Manifest
 import androidx.core.content.ContextCompat
 import tbn.core.Account
@@ -40,22 +41,22 @@ fun hasLocationPermission(context: Context) =
     ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
 /**
- * Sends the device location, at most every 15 min unless [force]; true when sent. Not while the map shows the user as
- * hidden ("ghost"), a mode read again from the site at most hourly (it can change in a browser). A network failure is
+ * Sends the device location, at most every 15 min unless [force]; the sent fix, or null. Not while the map shows the user
+ * as hidden ("ghost"), a mode read again from the site at most hourly (it can change in a browser). A network failure is
  * retried twice (2 s, then 6 s); the next call tries again otherwise.
  */
-suspend fun syncDeviceLocation(context: Context, account: Account, force: Boolean = false): Boolean {
+suspend fun syncDeviceLocation(context: Context, account: Account, force: Boolean = false): Location? {
     val prefs = LocationPrefs(context)
-    if (!prefs.system || !hasLocationPermission(context)) return false
-    if (!force && System.currentTimeMillis() - prefs.updated < SYNC_EVERY_MS) return false
+    if (!prefs.system || !hasLocationPermission(context)) return null
+    if (!force && System.currentTimeMillis() - prefs.updated < SYNC_EVERY_MS) return null
     if (prefs.display.isEmpty() || System.currentTimeMillis() - prefs.displayRead > DISPLAY_EVERY_MS) {
         prefs.display = account.locationDisplay()
         prefs.displayRead = System.currentTimeMillis()
     }
-    if (prefs.display == "ghost") return false
-    // On demand (Update now, location switched on) a fix at most 30 s old: an older one is what the user wants replaced.
-    val l = deviceLocation(context, if (force) 30_000 else FIX_MAX_AGE_MS) ?: return false
+    if (prefs.display == "ghost") return null
+    // On demand (Update now, a pull, My location, app start) a fix at most 30 s old: an older one is what the user wants replaced.
+    val l = deviceLocation(context, if (force) 30_000 else FIX_MAX_AGE_MS) ?: return null
     prefs.city = account.updateGeoloc(l.latitude, l.longitude, l.accuracy)
     prefs.updated = System.currentTimeMillis()
-    return true
+    return l
 }

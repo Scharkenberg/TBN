@@ -70,7 +70,7 @@ import tbn.core.stored
 import tbn.design.*
 
 /** [stored] keeps the filter (not the keyword) over restarts; the map follows the same filter. */
-class MembersViewModel(private val members: Members, private val stored: UiPrefs.Line, private val distanceSource: suspend (Boolean, Collection<String>, Boolean) -> Map<String, Double>) : ViewModel() {
+class MembersViewModel(private val members: Members, private val stored: UiPrefs.Line, private val distanceSource: suspend (Boolean, Collection<String>, Boolean) -> Map<String, Double>, private val locate: suspend () -> Unit) : ViewModel() {
     /** Distances in km by uid; empty until known. */
     val distances = MutableStateFlow<Map<String, Double>>(emptyMap())
     /** Set by a pull to refresh: the positions are fetched again with the list. */
@@ -128,10 +128,11 @@ class MembersViewModel(private val members: Members, private val stored: UiPrefs
         pager.refresh()
     }
 
-    /** A pull to refresh: the list and the positions both fetched again. */
+    /** A pull to refresh: the list and the positions fetched again, and a fresh device fix sent (its move searches again). */
     fun pull() {
         freshPositions = true
         pager.refresh()
+        viewModelScope.launch { locate() }
     }
 
     fun apply(f: MemberFilter) {
