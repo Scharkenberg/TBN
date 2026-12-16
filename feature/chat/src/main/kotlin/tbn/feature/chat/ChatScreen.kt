@@ -181,7 +181,7 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
             if (sharing) Text("Send to", Modifier.padding(bottom = Space.sm), style = MaterialTheme.typography.titleSmall, color = p.accent)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CompactField(query, { query = it }, "Search", Modifier.weight(1f), leading = Icons.Rounded.Search, onClear = {})
-                ControlButton(Icons.Rounded.MarkChatUnread, if (unreadOnly) "Unread only, on" else "Unread only", { prefs.unreadOnly.set(!unreadOnly) }, Modifier.padding(start = Space.xs), active = unreadOnly)
+                IconAction(Icons.Rounded.MarkChatUnread, if (unreadOnly) "Unread only, on" else "Unread only", { prefs.unreadOnly.set(!unreadOnly) }, Modifier.padding(start = Space.xs), active = unreadOnly, filled = true)
             }
         }
         // One spinner: the pull indicator over a list, the page spinner when there is none.

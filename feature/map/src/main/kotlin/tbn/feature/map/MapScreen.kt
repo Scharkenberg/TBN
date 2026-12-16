@@ -572,7 +572,7 @@ private fun MapContent(
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                     MemberMode.entries.forEach { mode -> Pill(filter.mode == mode, mode.label, { onFilter(filter.copy(mode = mode)) }) }
                 }
-                ControlButton(Icons.Rounded.Tune, if (filter.narrowed) "Filters, narrowed" else "Filters", onFilters, Modifier.padding(start = Space.xs), active = filter.narrowed)
+                IconAction(Icons.Rounded.Tune, if (filter.narrowed) "Filters, narrowed" else "Filters", onFilters, Modifier.padding(start = Space.xs), active = filter.narrowed, filled = true)
             }
             Notice(error, error = true)
             Notice(placed) { placed = null }
@@ -583,17 +583,17 @@ private fun MapContent(
             )
         }
         val lift = Space.md + LocalBottomInset.current
-        ControlButton(
+        IconAction(
             Icons.Rounded.MyLocation, "My location", {
                 val me = users.firstOrNull { it.icon == "selfIcon" }?.let { LatLng(it.lat, it.lng) } ?: center?.let { LatLng(it.first, it.second) }
                 if (me != null) mapView.getMapAsync { it.animateCamera(CameraUpdateFactory.newLatLngZoom(me, 14.0)) }
             },
-            Modifier.align(Alignment.BottomEnd).padding(end = Space.md, bottom = lift),
+            Modifier.align(Alignment.BottomEnd).padding(end = Space.md, bottom = lift), filled = true,
         )
         // The map data's credits, in place of MapLibre's logo and its larger "i": the same dialog, behind a small control.
-        ControlButton(
+        IconAction(
             Icons.Rounded.Info, "Map credits", { mapRef?.let { AttributionDialogManager(context, it).onClick(mapView) } },
-            Modifier.align(Alignment.BottomStart).padding(start = Space.md, bottom = lift), small = true,
+            Modifier.align(Alignment.BottomStart).padding(start = Space.md, bottom = lift), filled = true, small = true,
         )
         // The same card as on the members grid, growing out of the tapped marker; the map underneath stays put.
         val cardPhotos by produceState(emptyList<Photo>(), selected?.uid) {

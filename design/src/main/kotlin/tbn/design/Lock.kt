@@ -33,8 +33,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,6 +52,9 @@ import java.security.SecureRandom
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The app lock, on this phone only: what unlocks the app (an app PIN, optionally with biometrics, or the phone's own
@@ -96,9 +101,21 @@ class AppLock(context: Context) {
         method = Method.Pin
     }
 
-    fun checkPin(pin: String): Boolean {
-        val salt = prefs.getString("salt", null)?.unhex() ?: return false
-        return MessageDigest.isEqual(hash(pin, salt), prefs.getString("hash", "")!!.unhex())
+    /** Until when PIN entry waits after five wrong ones in a row; kept across restarts, cleared by the right PIN. */
+    var waitUntil by mutableLongStateOf(prefs.getLong("wait_until", 0))
+        private set
+
+    /** Checks [pin] off the main thread (the hash is slow by design); unlocks, or counts a miss. */
+    suspend fun tryPin(pin: String): Boolean {
+        val ok = withContext(Dispatchers.Default) {
+            val salt = prefs.getString("salt", null)?.unhex() ?: return@withContext false
+            MessageDigest.isEqual(hash(pin, salt), prefs.getString("hash", "")!!.unhex())
+        }
+        val fails = if (ok) 0 else prefs.getInt("fails", 0) + 1
+        waitUntil = if (fails >= 5) System.currentTimeMillis() + 30_000 else 0
+        prefs.edit().putInt("fails", fails).putLong("wait_until", waitUntil).apply()
+        if (ok) unlock()
+        return ok
     }
 
     fun usePhoneLock() = choose(Method.Phone)
@@ -207,8 +224,8 @@ private fun LockScreen(lock: AppLock) {
     val context = LocalContext.current
     var entered by remember { mutableStateOf("") }
     var wrong by remember { mutableStateOf(false) }
-    var fails by remember { mutableIntStateOf(0) }
-    var waitUntil by remember { mutableStateOf(0L) }
+    val scope = rememberCoroutineScope()
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val auth = rememberSystemAuth(lock) { ok -> if (ok) lock.unlock() }
     val byPhone = lock.method == AppLock.Method.Phone
     val bio = lock.method == AppLock.Method.Pin && lock.biometric && context.hasBiometrics()
@@ -224,16 +241,9 @@ private fun LockScreen(lock: AppLock) {
         }
     }
     fun type(d: Char) {
-        if (wrong || System.currentTimeMillis() < waitUntil || entered.length >= lock.pinLength) return
+        if (wrong || System.currentTimeMillis() < lock.waitUntil || entered.length >= lock.pinLength) return
         entered += d
-        if (entered.length == lock.pinLength) {
-            if (lock.checkPin(entered)) lock.unlock()
-            else {
-                wrong = true
-                // After five misses, each further one waits half a minute.
-                if (++fails >= 5) waitUntil = System.currentTimeMillis() + 30_000
-            }
-        }
+        if (entered.length == lock.pinLength) scope.launch { if (!lock.tryPin(entered)) wrong = true }
     }
     Column(
         Modifier.fillMaxSize().background(p.background).pointerInput(Unit) {}.padding(Space.xl),
@@ -280,13 +290,13 @@ private fun LockScreen(lock: AppLock) {
             }
         }
         // The line goes when the wait is over, not at the next tap.
-        LaunchedEffect(waitUntil) {
-            val left = waitUntil - System.currentTimeMillis()
-            if (left > 0) {
-                delay(left)
-                waitUntil = 0L
+        LaunchedEffect(lock.waitUntil) {
+            now = System.currentTimeMillis()
+            if (lock.waitUntil > now) {
+                delay(lock.waitUntil - now)
+                now = System.currentTimeMillis()
             }
         }
-        if (waitUntil > 0L) Text("Too many tries: wait half a minute", Modifier.padding(top = Space.md), color = p.error, style = MaterialTheme.typography.bodySmall)
+        if (now < lock.waitUntil) Text("Too many tries: wait half a minute", Modifier.padding(top = Space.md), color = p.error, style = MaterialTheme.typography.bodySmall)
     }
 }

@@ -52,20 +52,35 @@ import androidx.compose.ui.unit.Dp
 
 // Buttons and switches: icon actions, control buttons, pills, segments, text buttons, the toggle.
 
+/**
+ * The icon button. [filled]: a circle with the chips' fill and rim, beside fields and over the map; [active] takes the
+ * selected chip's accent; [small] for minor ones.
+ */
 @Composable
-fun IconAction(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color = LocalPalette.current.text, enabled: Boolean = true) {
-    // A button: it scales on press like every button (rows only ripple).
+fun IconAction(
+    icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color = LocalPalette.current.text,
+    enabled: Boolean = true, filled: Boolean = false, active: Boolean = false, small: Boolean = false,
+) {
+    val p = LocalPalette.current
     val interaction = remember { MutableInteractionSource() }
+    val fill by animateColorAsState(if (!filled) Color.Transparent else if (active) p.accentSoft else p.surface3, motion(), label = "fill")
+    val rim by animateColorAsState(if (!filled) Color.Transparent else if (active) p.accent.copy(alpha = 0.5f) else p.border, motion(), label = "rim")
+    val ink = if (active) p.accent else tint
     Box(
         modifier
             .minimumInteractiveComponentSize()
             .pressScale(interaction)
-            .size(36.dp)
+            .size(if (small) 28.dp else 36.dp)
             .clip(CircleShape)
+            .background(fill)
+            .border(Hairline, rim, CircleShape)
             .clickable(interaction, ripple(), enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, description, Modifier.size(IconSize.lg), tint = if (enabled) tint else tint.copy(alpha = 0.38f))
+        Icon(
+            icon, description, Modifier.size(if (small) 16.dp else if (filled) IconSize.md else IconSize.lg),
+            tint = if (enabled) ink else ink.copy(alpha = 0.38f),
+        )
     }
 }
 
@@ -142,10 +157,7 @@ fun TbnTextButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: B
     )
 }
 
-/**
- * The pill button: filled accent for an action's main choice, outlined for the others; with a label, or an icon alone
- * (then [description] names it). Presses scale like every button. [enabled] false greys it.
- */
+/** The pill button: filled accent for the main choice, outlined for others; a label, or an icon alone with [description]. */
 @Composable
 fun PillButton(
     icon: ImageVector?, label: String?, onClick: () -> Unit, filled: Boolean, modifier: Modifier = Modifier, tint: Color? = null,

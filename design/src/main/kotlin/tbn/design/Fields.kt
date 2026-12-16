@@ -75,13 +75,7 @@ import kotlin.math.abs
 
 // Inputs: the one text field and the slider.
 
-/** label: shown above the input for form fields; otherwise the placeholder labels the field. */
-/**
- * The one text field. [value]/[onValueChange] as usual; the field keeps its own editing state and follows outside changes
- * (a reset, a restored draft). [secret] masks the text; [onAction] runs on the keyboard's action key.
- * [boxed] false draws it as a row of a card (forms): no box of its own, label in the accent while focused.
- * [onClear] adds an × while there is text: it empties the field, then runs (a search field re-searches).
- */
+/** The one text field; [label] shows above it in forms, otherwise the placeholder labels it. */
 @Composable
 fun CompactField(
     value: String,
@@ -150,28 +144,6 @@ fun CompactField(
         onKeyboardAction = action, lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(1, maxLines),
         decorator = decorator,
     )
-}
-/**
- * The one control button for actions beside fields and chips, on bars and over the map: a circle with the chips' fill and
- * hairline rim; [active] takes the selected chip's accent tint. [small] for minor ones (the map's credits).
- */
-@Composable
-fun ControlButton(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, active: Boolean = false, small: Boolean = false) {
-    val p = LocalPalette.current
-    val interaction = remember { MutableInteractionSource() }
-    val size = if (small) 28.dp else 36.dp
-    Box(
-        modifier
-            .minimumInteractiveComponentSize()
-            .pressScale(interaction)
-            .size(size)
-            .clip(CircleShape)
-            .background(animateColorAsState(if (active) p.accentSoft else p.surface3, motion(), label = "control").value)
-            .border(Hairline, animateColorAsState(if (active) p.accent.copy(alpha = 0.5f) else p.border, motion(), label = "controlRim").value, CircleShape)
-            .clickable(interaction, ripple(), role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = description },
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, Modifier.size(if (small) 16.dp else IconSize.md), tint = if (active) p.accent else p.text) }
 }
 
 

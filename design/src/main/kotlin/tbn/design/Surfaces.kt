@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.WindowInsets
@@ -44,6 +45,7 @@ import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -161,6 +163,7 @@ fun Notice(text: String?, error: Boolean = false, onTimeout: (() -> Unit)? = nul
     // Unfolds in and folds away, keeping its last text while it leaves.
     val last = remember { arrayOf(text) }
     if (text != null) last[0] = text
+    // Written out: inside a Row or Column the scoped AnimatedVisibility would be picked (also in Rows.kt, Badges.kt).
     androidx.compose.animation.AnimatedVisibility(text != null, enter = expandVertically(motion()) + fadeIn(motion()), exit = shrinkVertically(motion()) + fadeOut(motion())) {
         Text(
             last[0].orEmpty(),
@@ -233,8 +236,7 @@ fun TbnSheet(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
         onDismissRequest, sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)), shape = shape, containerColor = p.background,
         contentColor = p.text, tonalElevation = 0.dp, dragHandle = null, contentWindowInsets = { WindowInsets.ime },
     ) {
-        // The rim goes on the content, which moves with the sheet: on the sheet's modifier it was drawn where the sheet
-        // started, a faint frame over the screen behind it. The content pads the navigation bar itself.
+        // The rim on the content, which moves with the sheet; the content pads the navigation bar itself.
         Box(Modifier.holdFocus().border(Hairline, p.border, shape)) { content() }
     }
 }
@@ -249,3 +251,19 @@ fun HeaderBar(modifier: Modifier = Modifier, inset: Boolean = false, content: @C
     verticalArrangement = Arrangement.spacedBy(Space.sm),
     content = content,
 )
+
+/** Shows a short line ("Flash sent") in the app-wide notice bar; for actions taken where no screen has its own. */
+val LocalNotify = staticCompositionLocalOf<(String) -> Unit> { {} }
+
+/** The app-wide notice bar, at the top over [content], gone after a few seconds: the same [Notice] as on every screen. */
+@Composable
+fun NoticeHost(content: @Composable () -> Unit) {
+    var text by remember { mutableStateOf<String?>(null) }
+    val notify = remember { { t: String -> text = t } }
+    CompositionLocalProvider(LocalNotify provides notify) {
+        Box(Modifier.fillMaxSize()) {
+            content()
+            Box(Modifier.align(Alignment.TopCenter).statusBarsPadding()) { Notice(text) { text = null } }
+        }
+    }
+}

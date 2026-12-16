@@ -1,3 +1,4 @@
+
 package tbn.design
 
 import android.os.Build
@@ -53,6 +54,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
@@ -62,6 +64,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 import kotlin.math.PI
 import kotlin.math.sin
 import tbn.core.Presence
@@ -143,7 +146,7 @@ fun Avatar(url: String, presence: Presence?, size: Dp, modifier: Modifier = Modi
             at[0]?.let { card(uid, it.boundsInRoot()) }
         }
     Box(modifier.size(size).then(tap)) {
-        AsyncImage(url, null, Modifier.size(size).clip(CircleShape).background(p.surface3).discreet(LocalUiPrefs.current.discreet.on, p.surface3), contentScale = ContentScale.Crop)
+        AsyncImage(peopleImage(url), null, Modifier.size(size).clip(CircleShape).background(p.surface3), contentScale = ContentScale.Crop)
         if (presence != null) PresenceBadge(presence, Modifier.align(Alignment.BottomEnd), if (size > 40.dp) DotSize.md else DotSize.sm)
     }
 }
@@ -212,11 +215,12 @@ fun CountBadge(n: Int, modifier: Modifier = Modifier) {
 }
 
 
-/** Discreet mode: people's pictures are blurred (a veil below Android 12, which cannot blur). */
-fun Modifier.discreet(on: Boolean, veil: Color): Modifier = when {
-    !on -> this
-    Build.VERSION.SDK_INT >= 31 -> blur(18.dp)
-    else -> drawWithContent { drawRect(veil) }
+/** A picture of people: in discreet mode a 16 px copy, scaled up to mere colours (no layer per image, every Android). */
+@Composable
+fun peopleImage(url: String): Any {
+    if (!LocalUiPrefs.current.discreet.on) return url
+    val context = LocalContext.current
+    return remember(url) { ImageRequest.Builder(context).data(url).size(16).build() }
 }
 
 

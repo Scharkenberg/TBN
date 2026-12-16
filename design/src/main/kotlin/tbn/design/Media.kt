@@ -305,13 +305,15 @@ private fun VideoPage(i: Int, resolve: suspend (Int) -> String, sources: MediaSo
     }
 }
 
+private enum class Load { Loading, Shown, Failed }
+
 @Composable
 private fun ZoomableImage(url: String, preview: String, cache: Boolean, label: String?, onShown: () -> Unit, onZoom: (Boolean) -> Unit) {
     val p = LocalPalette.current
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var box by remember { mutableStateOf(IntSize.Zero) }
-    var state by remember(url) { mutableIntStateOf(0) } // 0 loading, 1 shown, 2 failed
+    var state by remember(url) { mutableStateOf(Load.Loading) }
     fun clamp(o: Offset): Offset {
         val maxX = box.width * (scale - 1) / 2
         val maxY = box.height * (scale - 1) / 2
@@ -328,7 +330,7 @@ private fun ZoomableImage(url: String, preview: String, cache: Boolean, label: S
     }
     Box(Modifier.fillMaxSize().onSizeChanged { box = it }, contentAlignment = Alignment.Center) {
         // The thumbnail (in memory already) holds the place until the full size is in: no spinner, no blank swap.
-        if (preview.isNotEmpty() && state != 1) AsyncImage(preview, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        if (preview.isNotEmpty() && state != Load.Shown) AsyncImage(preview, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         // Twice the viewport covers the 2.5× double-tap zoom on screen; never the original size.
         if (box != IntSize.Zero) AsyncImage(
             ImageRequest.Builder(LocalContext.current).data(url).size(box.width * 2, box.height * 2).crossfade(150).apply {
@@ -353,14 +355,15 @@ private fun ZoomableImage(url: String, preview: String, cache: Boolean, label: S
                 },
             contentScale = ContentScale.Fit,
             onSuccess = {
-                state = 1
+                state = Load.Shown
                 onShown()
             },
-            onError = { state = 2 },
+            onError = { state = Load.Failed },
         )
         when (state) {
-            0 -> if (preview.isEmpty()) Progress(color = p.onMedia)
-            2 -> Text("Failed", color = p.onMedia, style = MaterialTheme.typography.bodyMedium)
+            Load.Loading -> if (preview.isEmpty()) Progress(color = p.onMedia)
+            Load.Failed -> Text("Failed", color = p.onMedia, style = MaterialTheme.typography.bodyMedium)
+            Load.Shown -> {}
         }
     }
 }

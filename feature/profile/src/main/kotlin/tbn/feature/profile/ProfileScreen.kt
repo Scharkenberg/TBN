@@ -271,7 +271,7 @@ private fun Photos(pr: Profile, onView: (Int) -> Unit) {
         HorizontalPager(pager, Modifier.fillMaxSize()) { i ->
             val photo = pr.photos.getOrNull(i)
             Box(Modifier.clickable(enabled = photo != null) { onView(i) }) {
-                AsyncImage(photo?.url ?: pr.member.avatar, "Photo ${i + 1} of ${pr.photos.size}", Modifier.fillMaxSize().discreet(LocalUiPrefs.current.discreet.on, p.media), contentScale = ContentScale.Crop)
+                AsyncImage(peopleImage(photo?.url ?: pr.member.avatar), "Photo ${i + 1} of ${pr.photos.size}", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 if (photo?.video == true) Icon(
                     Icons.Rounded.PlayArrow, "Video", Modifier.align(Alignment.Center).size(44.dp).background(p.scrim, CircleShape).padding(Space.sm), tint = p.onMedia,
                 )

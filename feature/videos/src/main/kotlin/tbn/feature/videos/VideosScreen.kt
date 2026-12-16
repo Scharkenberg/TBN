@@ -57,7 +57,7 @@ import tbn.design.*
 const val MY_VIDEOS = "my_videos"
 
 /** [stored] keeps the order, visited and age choices (not the keyword) over restarts. */
-class VideosViewModel(private val videos: Videos, private val stored: UiPrefs.Text) : ViewModel() {
+class VideosViewModel(private val videos: Videos, private val stored: UiPrefs.Line) : ViewModel() {
     val filter = MutableStateFlow(videoFilterOf(stored.value))
     val pager = Pager(viewModelScope, 30, Video::uid, { videos.search(filter.value) }, videos::cards)
     val playing = MutableStateFlow<Video?>(null)
@@ -205,7 +205,7 @@ private fun VideoTile(v: Video, sources: MediaSource.Factory, source: suspend ()
             },
     ) {
         Box(Modifier.clip(CardShape)) {
-            AsyncImage(v.thumb, null, Modifier.fillMaxWidth().aspectRatio(0.72f).background(p.media).discreet(LocalUiPrefs.current.discreet.on, p.media), contentScale = ContentScale.Crop)
+            AsyncImage(peopleImage(v.thumb), null, Modifier.fillMaxWidth().aspectRatio(0.72f).background(p.media), contentScale = ContentScale.Crop)
             Text(
                 v.duration,
                 Modifier.align(Alignment.BottomEnd).padding(Space.xs).background(p.scrim, RoundedCornerShape(Radius.xs)).padding(horizontal = Space.xs),

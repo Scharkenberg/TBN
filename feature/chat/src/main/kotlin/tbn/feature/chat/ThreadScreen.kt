@@ -450,7 +450,7 @@ private fun BubbleMedia(r: ChatRow.Msg) {
         Text(if (m.viewed) "Viewed" else "View once", Modifier.padding(start = Space.sm), style = MaterialTheme.typography.bodyMedium, color = if (m.viewed) p.textSecondary else p.text)
     }
     else Box {
-        AsyncImage(m.photoUrl, null, Modifier.size(210.dp).clip(CardShape).background(p.media).discreet(LocalUiPrefs.current.discreet.on, p.media), contentScale = ContentScale.Crop)
+        AsyncImage(peopleImage(m.photoUrl), null, Modifier.size(210.dp).clip(CardShape).background(p.media), contentScale = ContentScale.Crop)
         if (m.video) Icon(Icons.Rounded.PlayArrow, null, Modifier.align(Alignment.Center).size(40.dp).background(p.scrim, CircleShape).padding(Space.sm), tint = p.onMedia)
         if (m.expiring) Row(
             Modifier.align(Alignment.TopStart).padding(Space.sm).background(p.scrim, CircleShape).padding(horizontal = Space.sm, vertical = Space.xxs),
@@ -658,7 +658,7 @@ private fun MediaList(vm: ThreadViewModel, onDismiss: () -> Unit, onOpen: (Messa
         TileGrid(list, { it.postId }) { m ->
             val hidden = m.expiring && m.senderUid != vm.myUid
             Box(Modifier.matchParentSize().background(p.media).clickable { onOpen(m) })
-            if (!hidden) AsyncImage(m.photoUrl, if (m.video) "Video" else "Photo", Modifier.matchParentSize().discreet(LocalUiPrefs.current.discreet.on, p.media), contentScale = ContentScale.Crop)
+            if (!hidden) AsyncImage(peopleImage(m.photoUrl), if (m.video) "Video" else "Photo", Modifier.matchParentSize(), contentScale = ContentScale.Crop)
             if (m.video || hidden) Icon(
                 if (hidden) Icons.Rounded.Timer else Icons.Rounded.PlayArrow, if (hidden) "View once" else null,
                 Modifier.align(Alignment.Center).size(28.dp), tint = p.onMedia,

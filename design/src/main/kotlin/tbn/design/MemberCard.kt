@@ -84,10 +84,7 @@ class MemberCardSource(
 /** Opens the member card over the screen for a member's uid and the bounds of what was tapped (a profile picture). */
 val LocalOpenCard = staticCompositionLocalOf<((String, Rect) -> Unit)?> { null }
 
-/**
- * Hosts the member card for profile pictures anywhere in [content]: a tap on one ([Avatar] with a uid) looks the
- * member up with [info] and grows the card out of the picture, as on the members grid and the map.
- */
+/** Hosts the member card for profile pictures anywhere in [content] ([Avatar] with a uid opens it). */
 @Composable
 fun MemberCardHost(
     source: MemberCardSource,
@@ -101,21 +98,18 @@ fun MemberCardHost(
     var far by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val notify = LocalNotify.current
-    // One lookup at a time: a second tap while the first is on its way does nothing.
-    val opening = remember { booleanArrayOf(false) }
+    // One lookup at a time; a failure shows in the notice bar.
+    val lookup = rememberTask(single = true)
+    LaunchedEffect(lookup.error) { lookup.error?.let(notify) }
     val open = remember {
         { uid: String, at: Rect ->
-            if (!opening[0]) scope.launch {
-                opening[0] = true
-                attempt({ notify(it) }) {
-                    val m = info(uid)
-                    photos = emptyList()
-                    far = null
-                    opened = m to at
-                    launch { attempt({}) { photos = source.photos(uid) } }
-                    launch { attempt({}) { far = distance(uid) } }
-                }
-                opening[0] = false
+            lookup.run {
+                val m = info(uid)
+                photos = emptyList()
+                far = null
+                opened = m to at
+                scope.launch { attempt({}) { photos = source.photos(uid) } }
+                scope.launch { attempt({}) { far = distance(uid) } }
             }
             Unit
         }
@@ -143,6 +137,7 @@ fun gridTile(width: Dp): Dp {
     val cols = ((available + Space.xs) / (Grid.member + Space.xs)).toInt().coerceAtLeast(1)
     return (available - Space.xs * (cols - 1)) / cols
 }
+
 /** What the chat list tells about members, by member uid: the exact last connection, and unread messages. */
 class ChatHints(val seen: Map<String, Long> = emptyMap(), val unread: Map<String, Int> = emptyMap())
 
@@ -159,11 +154,7 @@ fun Marks(m: Member, modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * The member card over a screen (the members grid, the map), for [opened] (a member and the bounds its tile or row had): a scrim, and the card growing out
- * of those bounds to its place beside them (below if it fits, else above), its content fading in once it has room.
- * Closing runs the same morph back into the tile. What is underneath never moves.
- */
+/** The member card over a screen, grown out of the bounds in [opened] and back into them; what is under it never moves. */
 @Composable
 fun DetailsOverlay(opened: Pair<Member, Rect>?, onDismiss: () -> Unit, content: @Composable (Member) -> Unit) {
     val last = remember { arrayOfNulls<Pair<Member, Rect>>(1) }
@@ -236,10 +227,7 @@ fun DetailsOverlay(opened: Pair<Member, Rect>?, onDismiss: () -> Unit, content: 
     }
 }
 
-/**
- * The opened member, compact: marks and last seen, a strip of photos (press and hold one to see it large, videos muted),
- * the facts on one line, the bio, and two actions.
- */
+/** The opened member: name, marks and last seen, a strip of photos, the facts, the bio and the actions. */
 @Composable
 fun MemberDetails(
     m: Member,
@@ -281,8 +269,8 @@ fun MemberDetails(
                     Modifier.width(thumb).aspectRatio(0.8f).clip(CardShape).background(p.surface3)
                         .peek { PeekMedia(ph.url, ph.video, sources) { videoUrl(ph) } },
                 ) {
-                    if (i == 0 && ph.url != m.avatar) AsyncImage(m.avatar, null, Modifier.fillMaxSize().discreet(discreet, p.surface3), contentScale = ContentScale.Crop)
-                    AsyncImage(ph.url, null, Modifier.fillMaxSize().discreet(discreet, p.surface3), contentScale = ContentScale.Crop)
+                    if (i == 0 && ph.url != m.avatar) AsyncImage(peopleImage(m.avatar), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    AsyncImage(peopleImage(ph.url), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     if (ph.video) Icon(Icons.Rounded.PlayArrow, null, Modifier.align(Alignment.Center).size(28.dp).background(p.scrim, CircleShape), tint = p.onMedia)
                 }
             }
@@ -306,16 +294,10 @@ fun MemberDetails(
             PillButton(Icons.Rounded.Person, "Profile", onProfile, filled = false, modifier = Modifier.weight(1f))
             // A toggle, as on the profile page: filled heart in the accent when a favorite.
             var fav by remember(m.uid, m.favorite) { mutableStateOf(m.favorite) }
-            var busy by remember { mutableStateOf(false) }
-            val scope = rememberCoroutineScope()
+            val toggle = rememberTask(single = true)
             PillButton(
-                if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, null, {
-                    if (!busy) scope.launch {
-                        busy = true
-                        attempt({}) { fav = onFavorite(m.uid) }
-                        busy = false
-                    }
-                }, filled = false, Modifier.width(56.dp), tint = if (fav) p.accent else null,
+                if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, null, { toggle.run { fav = onFavorite(m.uid) } },
+                filled = false, Modifier.width(56.dp), tint = if (fav) p.accent else null,
                 description = if (fav) "Remove from favorites" else "Add to favorites",
             )
         }

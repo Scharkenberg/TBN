@@ -76,7 +76,7 @@ fun MenuItem(label: String, icon: ImageVector?, onClick: () -> Unit, destructive
         Text(label, Modifier.weight(1f, false), style = MaterialTheme.typography.bodyMedium, color = color)
         if (selected) {
             Spacer(Modifier.weight(1f).widthIn(min = Space.lg))
-            Icon(Icons.Rounded.Check, "selected", Modifier.size(IconSize.sm), tint = p.accent)
+            Icon(Icons.Rounded.Check, "Selected", Modifier.size(IconSize.sm), tint = p.accent)
         }
     }
 }
@@ -197,15 +197,11 @@ fun Group(content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().layer(Level.Card), content = content)
 }
 
-
-@Composable
 /** Between rows of a card: [inset] from the start (the text, or past an avatar), always [Space.row] from the end. */
+@Composable
 fun Divider(inset: Dp = Space.row) = HorizontalDivider(Modifier.padding(start = inset, end = Space.row), thickness = Hairline, color = LocalPalette.current.border)
 
-/**
- * A person in a list (visits, testimonials, video comments): the avatar (a tap opens the member card), name and age
- * with [marks] after them, [secondary] beneath, any [body] under that, and [trailing] at the end. One spacing for all.
- */
+/** A person in a list: avatar, name and age with [marks], [secondary] beneath, any [body], then [trailing]. */
 @Composable
 fun PersonRow(
     avatar: String,

@@ -63,7 +63,6 @@ enum class ThemeChoice(val label: String) {
 
 private val LightPlain = Palette(
     dark = false,
-    // Greys with more bite on white: secondary text 9.6:1, borders and the offline grey a step darker.
     background = Color(0xFFF1F1F3), surface1 = Color(0xFFFFFFFF), surface2 = Color(0xFFF8F8FA), surface3 = Color(0xFFFFFFFF),
     border = Color(0xFFC6C6CE), text = Color(0xFF111114), textSecondary = Color(0xFF45454D),
     accent = Color(0xFF27272A), onAccent = Color.White, accentSoft = Color(0xFFDDDDE3),
@@ -73,7 +72,6 @@ private val LightPlain = Palette(
 
 private val LightColorful = Palette(
     dark = false,
-    // Rose through the surfaces and borders too, not only the page: the same look, more colour (text 15:1, secondary 7.6:1).
     background = Color(0xFFF6ECF1), surface1 = Color(0xFFFFFAFC), surface2 = Color(0xFFFBF2F6), surface3 = Color(0xFFFFF8FB),
     border = Color(0xFFD9BFCB), text = Color(0xFF1A1117), textSecondary = Color(0xFF574351),
     accent = Color(0xFFC8103A), onAccent = Color.White, accentSoft = Color(0xFFFAD3DF),
@@ -83,7 +81,6 @@ private val LightColorful = Palette(
 
 private val LightSolarized = Palette(
     dark = false,
-    // Solarized base3/base2 with darker inks for contrast: secondary 6.3:1, status colours readable on the cream.
     background = Color(0xFFEEE8D5), surface1 = Color(0xFFFDF6E3), surface2 = Color(0xFFF6EFD9), surface3 = Color(0xFFFDF6E3),
     border = Color(0xFFC8BB97), text = Color(0xFF073642), textSecondary = Color(0xFF45575C),
     accent = Color(0xFFB42825), onAccent = Color(0xFFFDF6E3), accentSoft = Color(0xFFF1D7C9),
@@ -93,7 +90,6 @@ private val LightSolarized = Palette(
 
 private val DarkSolarized = Palette(
     dark = true,
-    // Solarized base03/base02 with clearer steps between surfaces and borders; the accent's soft tint warmer.
     background = Color(0xFF002B36), surface1 = Color(0xFF073642), surface2 = Color(0xFF0A3C49), surface3 = Color(0xFF104653),
     border = Color(0xFF2A6070), text = Color(0xFFEEE8D5), textSecondary = Color(0xFFB4C0C0),
     accent = Color(0xFFEF6A65), onAccent = Color(0xFF002B36), accentSoft = Color(0xFF4A2F33),
@@ -103,7 +99,6 @@ private val DarkSolarized = Palette(
 
 private val DarkColorful = Palette(
     dark = true,
-    // Plum through the surfaces and borders: more colour, the same look (text 17:1, secondary 8:1).
     background = Color(0xFF0E0A10), surface1 = Color(0xFF1A131D), surface2 = Color(0xFF221A27), surface3 = Color(0xFF2D2232),
     border = Color(0xFF4A3851), text = Color(0xFFF7F2F7), textSecondary = Color(0xFFB8ABBA),
     accent = Color(0xFFE5184E), onAccent = Color.White, accentSoft = Color(0xFF4A1729),
@@ -113,7 +108,6 @@ private val DarkColorful = Palette(
 
 private val DarkAmoled = Palette(
     dark = true,
-    // Greys with more light on black: secondary text 10:1, borders and the offline grey a step brighter.
     background = Color(0xFF000000), surface1 = Color(0xFF000000), surface2 = Color(0xFF141417), surface3 = Color(0xFF1C1C20),
     border = Color(0xFF3B3B43), text = Color(0xFFFAFAFA), textSecondary = Color(0xFFB4B4BC),
     accent = Color(0xFFE11D48), onAccent = Color.White, accentSoft = Color(0xFF33101C),
@@ -139,11 +133,7 @@ private fun palette(choice: ThemeChoice) = when (choice) {
     ThemeChoice.DarkAmoled -> DarkAmoled
 }
 
-/**
- * Whether the screen is self-emissive (OLED), for System's dark choice. Android has no direct answer; two signs count:
- * a near-zero minimum luminance, which some panels report, or HDR support, which phone screens practically only have
- * as OLED (the minimum alone missed panels such as the Xiaomi 15's).
- */
+/** Whether the screen is self-emissive (OLED), for System's dark choice. */
 fun isOledPanel(context: Context): Boolean {
     val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY) ?: return false
     val caps = display.hdrCapabilities
@@ -231,7 +221,7 @@ class UiPrefs(context: Context) {
     }
 
     /** A persisted line of text (an encoded filter). */
-    inner class Text(private val key: String) {
+    inner class Line(private val key: String) {
         var value by mutableStateOf(prefs.getString(key, "")!!)
             private set
 
@@ -262,11 +252,11 @@ class UiPrefs(context: Context) {
     /** Live messages kept running in the background. */
     val live = Flag("live", false)
     /** Members (and so map) filter, videos filter and the chats' unread-only switch, kept over restarts. */
-    val memberFilter = Text("member_filter")
-    val videoFilter = Text("video_filter")
+    val memberFilter = Line("member_filter")
+    val videoFilter = Line("video_filter")
     val unreadOnly = Flag("chats_unread_only", false)
     /** Chats pinned on this phone only (conversation uids): they head the list, newest first among them. */
-    private val pinnedChats = Text("pinned_chats")
+    private val pinnedChats = Line("pinned_chats")
     // Parsed once per change, not per read: read in composition and keyed on.
     var pinned: Set<String> by mutableStateOf(pinnedChats.value.split(',').filterTo(HashSet()) { it.isNotEmpty() })
         private set
@@ -277,6 +267,7 @@ class UiPrefs(context: Context) {
     /** The notification permission was asked for once. */
     val askedNotifications = Flag("asked_notifications", false)
 }
+
 val LocalUiPrefs = staticCompositionLocalOf<UiPrefs> { error("no ui prefs") }
 
 @Composable

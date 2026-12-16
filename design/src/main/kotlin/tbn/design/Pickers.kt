@@ -35,19 +35,3 @@ fun <T> PickerDialog(
 fun CloseOnLoadError(error: String?, loaded: Boolean, onDismiss: () -> Unit) {
     LaunchedEffect(error) { if (error != null && !loaded) onDismiss() }
 }
-
-/** Shows a short line ("Flash sent") in the app-wide notice bar; for actions taken where no screen has its own. */
-val LocalNotify = staticCompositionLocalOf<(String) -> Unit> { {} }
-
-/** The app-wide notice bar, at the top over [content], gone after a few seconds: the same [Notice] as on every screen. */
-@Composable
-fun NoticeHost(content: @Composable () -> Unit) {
-    var text by remember { mutableStateOf<String?>(null) }
-    val notify = remember { { t: String -> text = t } }
-    CompositionLocalProvider(LocalNotify provides notify) {
-        Box(Modifier.fillMaxSize()) {
-            content()
-            Box(Modifier.align(Alignment.TopCenter).statusBarsPadding()) { Notice(text) { text = null } }
-        }
-    }
-}

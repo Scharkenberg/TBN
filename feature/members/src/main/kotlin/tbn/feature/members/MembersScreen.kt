@@ -70,7 +70,7 @@ import tbn.core.stored
 import tbn.design.*
 
 /** [stored] keeps the filter (not the keyword) over restarts; the map follows the same filter. */
-class MembersViewModel(private val members: Members, private val stored: UiPrefs.Text, private val distanceSource: suspend (Boolean, Collection<String>, Boolean) -> Map<String, Double>) : ViewModel() {
+class MembersViewModel(private val members: Members, private val stored: UiPrefs.Line, private val distanceSource: suspend (Boolean, Collection<String>, Boolean) -> Map<String, Double>) : ViewModel() {
     /** Distances in km by uid; empty until known. */
     val distances = MutableStateFlow<Map<String, Double>>(emptyMap())
     /** Set by a pull to refresh: the positions are fetched again with the list. */
@@ -347,10 +347,10 @@ private fun Header(filter: MemberFilter, onApply: (MemberFilter) -> Unit, visitC
                 onAction = { onApply(filter.copy(keyword = keyword.trim())) },
                 onClear = { onApply(filter.copy(keyword = "")) },
             )
-            ControlButton(Icons.Rounded.Tune, if (filter.narrowed) "Filters, narrowed" else "Filters", onFilters, Modifier.padding(start = Space.xs), active = filter.narrowed)
+            IconAction(Icons.Rounded.Tune, if (filter.narrowed) "Filters, narrowed" else "Filters", onFilters, Modifier.padding(start = Space.xs), active = filter.narrowed, filled = true)
             // Visits, counted like the chats: the site updates them as they happen.
             Box {
-                ControlButton(Icons.Rounded.Visibility, if (visits > 0) "Visits, $visits new" else "Visits", onVisits)
+                IconAction(Icons.Rounded.Visibility, if (visits > 0) "Visits, $visits new" else "Visits", onVisits, filled = true)
                 CountBadge(visits, Modifier.align(Alignment.TopEnd))
             }
         }
@@ -397,9 +397,9 @@ private fun MemberTile(m: Member, distance: String?, open: Boolean, onLongPress:
             },
     ) {
         AsyncImage(
-            m.avatar, null,
+            peopleImage(m.avatar), null,
             // The name scrim is drawn over the image in the same node, built once per size.
-            Modifier.fillMaxSize().discreet(LocalUiPrefs.current.discreet.on, p.surface3).drawWithCache {
+            Modifier.fillMaxSize().drawWithCache {
                 val h = 56.dp.toPx()
                 val brush = Brush.verticalGradient(listOf(Color.Transparent, scrim.copy(alpha = 0.75f)), startY = size.height - h, endY = size.height)
                 onDrawWithContent {

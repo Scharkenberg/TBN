@@ -82,6 +82,7 @@ fun formatTime(ms: Long): String {
     val s = ms / 1000
     return if (s >= 3600) "%d:%02d:%02d".format(Locale.ROOT, s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(Locale.ROOT, s / 60, s % 60)
 }
+
 /**
  * A count for a badge: up to 9999 in full, then three significant digits with K, M or G in the device's number format
  * (38,5K, 1,24M, 999G); more than that is "***".

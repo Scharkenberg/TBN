@@ -25,15 +25,7 @@ const val MOTION_MS = 220
 
 fun <T> motion(ms: Int = MOTION_MS) = tween<T>(ms, easing = MotionEasing)
 
-/**
- * A screen over the current one. Follows predictive back; no animation with effects off.
- * It hides the nav bar and gets its own bottom inset, so the screen underneath keeps its layout and scroll.
- * Each value gets its own ViewModel store, cleared when it leaves.
- *
- * Motion is opaque slides only: a page never fades over another, so no frame shows two screens blended (that read as
- * flicker, and blending a full screen costs a layer). Back follows the finger, and a released gesture carries on from
- * where the page is: the leaving page keeps its offset while its exit slide adds to it.
- */
+/** A screen over the current one. */
 @Composable
 fun <T : Any> Pushed(value: T?, onBack: () -> Unit, fullWidth: Boolean = false, depth: (T) -> Int = { 0 }, content: @Composable (T) -> Unit) {
     val effects = LocalEffects.current
@@ -98,6 +90,7 @@ fun <T : Any> Pushed(value: T?, onBack: () -> Unit, fullWidth: Boolean = false, 
         }
     }
 }
+
 @Composable
 private fun WithOwnStore(content: @Composable () -> Unit) {
     val owner = remember {
