@@ -65,12 +65,14 @@ data class MessageEntity(
 /** What a message is when it is not plain text: one wording for the thread, the notifications and the peek; "" for text. */
 fun MessageEntity.kind() = when {
     deleted -> "Message deleted"
-    audio.isNotEmpty() -> "Voice message"
+    audio.isNotEmpty() -> VOICE_MESSAGE
     location.isNotEmpty() -> "Location"
     expiring -> "View once"
     mediaRef.isNotEmpty() -> if (video) "Video" else "Photo"
     else -> ""
 }
+
+const val VOICE_MESSAGE = "Voice message"
 
 /** The message in one line: its kind, or its text. */
 fun MessageEntity.summary() = kind().ifEmpty { text }
@@ -162,9 +164,6 @@ interface ChatDao {
 
     @Query("SELECT * FROM MessageEntity WHERE postId = :postId LIMIT 1")
     suspend fun message(postId: String): MessageEntity?
-
-    @Query("SELECT COUNT(*) FROM MessageEntity WHERE postId = :postId")
-    suspend fun has(postId: String): Int
 
     @Query("DELETE FROM MessageEntity WHERE conversationUid = :uid AND date < :date")
     suspend fun deleteOlder(uid: String, date: Long)

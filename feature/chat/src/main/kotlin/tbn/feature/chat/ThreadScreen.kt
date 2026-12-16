@@ -6,8 +6,6 @@ import android.content.Intent
 import android.location.Location
 import android.Manifest
 import android.net.Uri
-import android.os.Handler
-import android.os.Looper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
@@ -86,9 +84,9 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.source.MediaSource
 import coil3.compose.AsyncImage
 import java.io.File
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -98,6 +96,7 @@ import tbn.core.Presence
 import tbn.core.Profiles
 import tbn.core.reactions
 import tbn.design.*
+import tbn.design.CloseOnLoadError
 
 private val Tile = Grid.media
 private const val FIX_MAX_AGE_MS = 120_000L
@@ -153,7 +152,7 @@ fun ThreadScreen(
     }
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))) {
         ThreadTopBar(vm, onBack, onOpenProfile, { showMedia = true }) { prompt = it }
-        Notice(error, error = true)
+        Notice(error, error = true) { vm.error.value = null }
         Notice(notice) { vm.notice.value = null }
         MessageList(vm, mediaSources, Modifier.weight(1f), ::open, { replyTo = it }) { prompt = Prompt.DeleteMessage(it) }
         Composer(vm, initialText, replyTo) { replyTo = null }
@@ -278,7 +277,7 @@ private fun MessageList(
                         .clickable(enabled = m.failed) { vm.retry(m) }.padding(horizontal = 10.dp, vertical = Space.sm),
                     verticalAlignment = Alignment.Bottom,
                 ) {
-                    Text(if (m.audio != null) "Voice message" else m.text, Modifier.weight(1f, false), style = MaterialTheme.typography.bodyLarge)
+                    Text(if (m.audio != null) VOICE_MESSAGE else m.text, Modifier.weight(1f, false), style = MaterialTheme.typography.bodyLarge)
                     Icon(
                         if (m.failed) Icons.Rounded.ErrorOutline else Icons.Rounded.Schedule, null, Modifier.padding(start = Space.sm).size(13.dp),
                         tint = if (m.failed) p.error else p.textSecondary,
@@ -306,8 +305,6 @@ private fun MessageList(
         }
     }
 }
-
-/** Incoming bubbles: a step above the background, so they stand out on AMOLED black too. */
 
 /** One material for every bubble: fill, a soft sheen at the top and a rim that catches the light. */
 @Composable
@@ -435,7 +432,7 @@ private fun Bubble(
         }
         if (r.reacted.isNotEmpty() && !m.deleted) Text(
             r.reacted.joinToString(" "),
-            Modifier.padding(horizontal = Space.sm).bubble(CircleShape, LocalPalette.current.bubbleOther).padding(horizontal = Space.sm, vertical = 1.dp).clearAndSetSemantics {},
+            Modifier.padding(horizontal = Space.sm).bubble(CircleShape, p.bubbleOther).padding(horizontal = Space.sm, vertical = 1.dp).clearAndSetSemantics {},
             style = MaterialTheme.typography.bodySmall,
         )
     }
@@ -491,7 +488,7 @@ private fun BubbleContent(r: ChatRow.Msg, name: String, media: Boolean, flash: B
     val small = MaterialTheme.typography.labelSmall.fontSize
     val body = remember(m.deleted, m.text, r.time, m.read, p) {
         buildAnnotatedString {
-            if (m.deleted) withStyle(SpanStyle(fontStyle = FontStyle.Italic, color = p.textSecondary)) { append("Message deleted") } else append(m.text)
+            if (m.deleted) withStyle(SpanStyle(fontStyle = FontStyle.Italic, color = p.textSecondary)) { append(m.kind()) } else append(m.text)
             withStyle(SpanStyle(color = p.textSecondary, fontSize = small)) { append("  " + r.time) }
             if (r.self) appendInlineContent(if (m.read) "read" else "sent", if (m.read) "read" else "sent")
         }
@@ -515,9 +512,12 @@ private fun QuoteBlock(author: String?, text: String, modifier: Modifier = Modif
         }
     }
 }
+
 @Composable
 private fun BubbleMenu(
-    vm: ThreadViewModel, r: ChatRow.Msg, open: Boolean, translation: String?, save: (MediaKind, suspend () -> String) -> Unit, onDismiss: () -> Unit, onReply: () -> Unit, onDelete: () -> Unit) {
+    vm: ThreadViewModel, r: ChatRow.Msg, open: Boolean, translation: String?, save: (MediaKind, suspend () -> String) -> Unit, onDismiss: () -> Unit,
+    onReply: () -> Unit, onDelete: () -> Unit,
+) {
     val p = LocalPalette.current
     val m = r.m
     val context = LocalContext.current
@@ -540,7 +540,8 @@ private fun BubbleMenu(
         MenuItem("Reply", Icons.AutoMirrored.Rounded.Reply, pick(onReply))
         if (m.text.isNotEmpty()) MenuItem("Copy", Icons.Rounded.ContentCopy, pick { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("message", m.text))) } })
         if (m.text.isNotEmpty() && translation == null) MenuItem("Translate", Icons.Rounded.Translate, pick { vm.translate(m) })
-        if (m.mediaRef.isNotEmpty()) MenuItem("Save to gallery", Icons.Rounded.Download, pick { save(if (m.video) MediaKind.Video else MediaKind.Image) { vm.mediaUrl(m) } })
+        // View-once media of the other member is saved from the viewer's private copy only.
+        if (m.mediaRef.isNotEmpty() && !(m.expiring && !r.self)) MenuItem("Save to gallery", Icons.Rounded.Download, pick { save(if (m.video) MediaKind.Video else MediaKind.Image) { vm.mediaUrl(m) } })
         if (m.audio.isNotEmpty()) MenuItem("Save to gallery", Icons.Rounded.Download, pick { save(MediaKind.Audio) { m.audio } })
         if (r.self) MenuItem("Delete", Icons.Rounded.Delete, pick(onDelete), destructive = true)
     }
@@ -609,6 +610,7 @@ private fun Composer(vm: ThreadViewModel, initialText: String, replyTo: MessageE
                 vm.onInput()
             }, "Message", Modifier.weight(1f).padding(vertical = Space.xs), singleLine = false, maxLines = 6)
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                // Written out: the Box scope has no AnimatedVisibility of its own, but the RowScope around it does.
                 androidx.compose.animation.AnimatedVisibility(visible = text.isNotBlank(), enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
                     Box(
                         Modifier.size(36.dp).clip(CircleShape).background(p.accent).clickable(role = Role.Button) {
@@ -673,7 +675,7 @@ private fun AlbumPicker(vm: ThreadViewModel, onDismiss: () -> Unit, onSend: (Lis
     val error by vm.error.collectAsStateWithLifecycle()
     val p = LocalPalette.current
     val selected = remember { mutableStateListOf<String>() }
-    LaunchedEffect(error) { if (error != null && items == null) onDismiss() }
+    CloseOnLoadError(error, items != null, onDismiss)
     PickerDialog(
         "Private album", items, "No private media", onDismiss,
         confirm = if (selected.isEmpty()) "Send" else "Send ${selected.size}", confirmEnabled = selected.isNotEmpty(), onConfirm = { onSend(selected.toList()) },
@@ -694,7 +696,7 @@ private fun AlbumPicker(vm: ThreadViewModel, onDismiss: () -> Unit, onSend: (Lis
 private fun PredefinedPicker(vm: ThreadViewModel, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     val items by vm.predefined.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
-    LaunchedEffect(error) { if (error != null && items == null) onDismiss() }
+    CloseOnLoadError(error, items != null, onDismiss)
     PickerDialog("Quick replies", items, "No quick replies", onDismiss) { list ->
         ChoiceList(list, null, onPick, lines = 3)
     }
@@ -710,20 +712,15 @@ private fun Recorder(vm: ThreadViewModel, onDismiss: () -> Unit) {
     var failed by remember { mutableStateOf(false) }
     var seconds by remember { mutableIntStateOf(0) }
     var finishing by remember { mutableStateOf(false) }
-    val disposed = remember { AtomicBoolean(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { onDismiss() }
     LaunchedEffect(Unit) {
         // Made whole even if the dialog closes meanwhile, then let go at once: the microphone is never left recording.
-        val r = withContext(NonCancellable + Dispatchers.IO) { Mp3Recorder(file) }
-        if (disposed.get()) Thread(r::cancel).start() else if (r.started) recorder = r else failed = true
+        val job = coroutineContext.job
+        val r = withContext(NonCancellable + Dispatchers.IO) { Mp3Recorder(file).also { if (job.isCancelled) it.cancel() } }
+        if (r.started) recorder = r else failed = true
     }
     DisposableEffect(Unit) {
-        onDispose {
-            disposed.set(true)
-            // Joining the audio thread blocks; do it off main.
-            val r = recorder
-            if (r != null && !finishing) Thread(r::cancel).start()
-        }
+        onDispose { recorder?.let { if (!finishing) vm.cancelRecording(it) } }
     }
     LaunchedEffect(recorder) {
         while (recorder != null && !finishing && seconds < MAX_SECONDS) {
@@ -737,27 +734,9 @@ private fun Recorder(vm: ThreadViewModel, onDismiss: () -> Unit) {
         confirm = "Send",
         confirmEnabled = recorder != null && !finishing && seconds >= 1,
         onConfirm = {
-            val r = recorder!!
             finishing = true
-            val main = Handler(Looper.getMainLooper())
-            Thread {
-                val ok = r.finish()
-                main.post {
-                    when {
-                        !ok -> {
-                            file.delete()
-                            vm.error.value = "No microphone"
-                            if (!disposed.get()) onDismiss()
-                        }
-                        // Dismissed while finishing: nobody sends it.
-                        disposed.get() -> file.delete()
-                        else -> {
-                            vm.sendAudio(file)
-                            onDismiss()
-                        }
-                    }
-                }
-            }.start()
+            vm.finishRecording(recorder!!, file)
+            onDismiss()
         },
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -774,7 +753,7 @@ private fun AudioClip(url: String, sources: MediaSource.Factory) {
     Row(Modifier.width(220.dp).padding(vertical = Space.xxs), verticalAlignment = Alignment.CenterVertically) {
         if (!started) {
             IconAction(Icons.Rounded.PlayArrow, "Play", { started = true }, tint = p.accent)
-            Text("Voice message", style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
+            Text(VOICE_MESSAGE, style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
             return@Row
         }
         val player = rememberPlayer(url, sources, video = false) { MediaItem.fromUri(url) } ?: return@Row Progress(small = true)

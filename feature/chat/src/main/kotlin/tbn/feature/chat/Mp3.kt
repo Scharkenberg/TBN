@@ -65,7 +65,7 @@ internal class Mp3Recorder(private val file: File) {
                 record.stop()
                 write(Mp3.flush(handle, out))
             }
-        } catch (e: Throwable) {
+        } catch (e: Exception) {
             failure = e
         }
     }, "mp3")

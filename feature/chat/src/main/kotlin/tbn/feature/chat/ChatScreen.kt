@@ -79,25 +79,18 @@ fun ChatScreen(
             onOpenWithUsed()
         }
     }
-    OnTabReselect {
-        if (open != null) {
-            open = null
-            list.refresh()
-        }
+    fun close() {
+        open = null
+        list.refresh()
     }
+    OnTabReselect { if (open != null) close() }
     ConversationList(list, draft != null) {
         initialText = draft.orEmpty()
         if (draft != null) onDraftUsed()
         open = it
     }
-    Pushed(open, {
-        open = null
-        list.refresh()
-    }) { current ->
-        ThreadScreen(chat, albums, profiles, mediaSources, dao, current, initialText, onOpenProfile) {
-            open = null
-            list.refresh()
-        }
+    Pushed(open, ::close) { current ->
+        ThreadScreen(chat, albums, profiles, mediaSources, dao, current, initialText, onOpenProfile, ::close)
     }
 }
 
@@ -185,17 +178,17 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
             }
         }
         // One spinner: the pull indicator over a list, the page spinner when there is none.
-        PullToRefreshBox(refreshing && list != null, vm::refresh, Modifier.fillMaxSize()) {
+        PullToRefreshBox(refreshing && list != null, { vm.refresh(pull = true) }, Modifier.fillMaxSize()) {
             when {
                 list == null && refreshing -> LoadingState()
                 list.isNullOrEmpty() && error != null -> Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
-                    ErrorState(error!!, vm::refresh)
+                    ErrorState(error!!, { vm.refresh(pull = true) })
                 }
                 list.isNullOrEmpty() -> Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
                     EmptyState(if (unreadOnly) "No unread chats" else "No chats")
                 }
                 else -> LazyColumn(Modifier.fillMaxSize(), rows, contentPadding = PaddingValues(bottom = Space.md + LocalBottomInset.current)) {
-                    if (error != null) item(key = "error") { ErrorState(error!!, vm::refresh) }
+                    if (error != null) item(key = "error") { ErrorState(error!!, { vm.refresh(pull = true) }) }
                     items(list.orEmpty(), key = { it.c.uid }, contentType = { 0 }) { row -> Box(Modifier.animateItem()) { ConversationRow(row.c, row.time, row.c.uid in pinned, { vm.recent(row.c.uid) }, { onOpen(row.c.uid) }, { prefs.pin(row.c.uid, row.c.uid !in pinned) }) { archiving = row.c } } }
                 }
             }
@@ -216,7 +209,6 @@ private fun ConversationRow(
     c: ConversationEntity, time: String, pinned: Boolean, recent: () -> Flow<List<MessageEntity>>, onOpen: () -> Unit, onPin: () -> Unit, onArchive: () -> Unit,
 ) {
     val p = LocalPalette.current
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // Swiped to the right: pin or unpin. To the left: delete, after its confirmation. Press and hold: the latest messages,
     // read from this phone only.
@@ -264,34 +256,33 @@ private fun ConversationRow(
                 },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-                Avatar(c.avatar, if (c.online) Presence.Online else Presence.Offline, AvatarSize.md, uid = c.userUid)
-                Column(Modifier.weight(1f).padding(start = 11.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        NameAge(c.name, c.age, Modifier.weight(1f), uid = c.userUid)
-                        if (pinned) Icon(Icons.Rounded.PushPin, "Pinned", Modifier.padding(start = Space.sm).size(14.dp).rotate(45f), tint = p.textSecondary)
-                        Text(
-                            time, Modifier.padding(start = Space.sm),
-                            style = MaterialTheme.typography.labelSmall, color = if (c.unread > 0) p.accent else p.textSecondary,
-                        )
-                    }
-                    Spacer(Modifier.height(Space.xxs))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (c.lastFromMe) Ticks(c.lastRead, Modifier.padding(end = Space.xs).size(14.dp, 9.dp))
-                        if (c.flash) Icon(Icons.Rounded.Bolt, null, Modifier.padding(end = Space.xxs).size(15.dp), tint = p.accent)
-                        Text(
-                            c.preview, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
-                            color = if (c.unread > 0) p.text else p.textSecondary,
-                            fontWeight = if (c.unread > 0) FontWeight.Medium else FontWeight.Normal,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
-                        if (c.unread > 0) Text(
-                            "${c.unread}",
-                            Modifier.padding(start = Space.sm).background(p.accent, CircleShape).padding(horizontal = Space.sm, vertical = 1.dp),
-                            color = p.onAccent, style = MaterialTheme.typography.labelSmall,
-                        )
-                    }
+            Avatar(c.avatar, if (c.online) Presence.Online else Presence.Offline, AvatarSize.md, uid = c.userUid)
+            Column(Modifier.weight(1f).padding(start = 11.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    NameAge(c.name, c.age, Modifier.weight(1f), uid = c.userUid)
+                    if (pinned) Icon(Icons.Rounded.PushPin, "Pinned", Modifier.padding(start = Space.sm).size(14.dp).rotate(45f), tint = p.textSecondary)
+                    Text(
+                        time, Modifier.padding(start = Space.sm),
+                        style = MaterialTheme.typography.labelSmall, color = if (c.unread > 0) p.accent else p.textSecondary,
+                    )
                 }
-
+                Spacer(Modifier.height(Space.xxs))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (c.lastFromMe) Ticks(c.lastRead, Modifier.padding(end = Space.xs).size(14.dp, 9.dp))
+                    if (c.flash) Icon(Icons.Rounded.Bolt, null, Modifier.padding(end = Space.xxs).size(15.dp), tint = p.accent)
+                    Text(
+                        c.preview, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                        color = if (c.unread > 0) p.text else p.textSecondary,
+                        fontWeight = if (c.unread > 0) FontWeight.Medium else FontWeight.Normal,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    if (c.unread > 0) Text(
+                        "${c.unread}",
+                        Modifier.padding(start = Space.sm).background(p.accent, CircleShape).padding(horizontal = Space.sm, vertical = 1.dp),
+                        color = p.onAccent, style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+            }
         }
     }
 }
@@ -309,9 +300,8 @@ private fun ConversationPeek(c: ConversationEntity, recent: () -> Flow<List<Mess
         if (messages.isEmpty()) Text(c.preview, style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
         messages.asReversed().forEach { m ->
             val self = m.senderUid != c.userUid
-            val text = m.summary()
             Text(
-                text,
+                m.summary(),
                 Modifier.align(if (self) Alignment.End else Alignment.Start).widthIn(max = 260.dp)
                     .background(if (self) p.bubbleSelf else p.bubbleOther, RoundedCornerShape(Radius.md)).padding(horizontal = 10.dp, vertical = 6.dp),
                 style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis,

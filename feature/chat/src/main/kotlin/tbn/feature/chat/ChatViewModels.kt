@@ -28,6 +28,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import tbn.core.AlbumItem
 import tbn.core.Albums
 import tbn.core.Chat
@@ -63,8 +64,7 @@ sealed interface ChatRow {
     data class Day(val t: Long) : ChatRow
 }
 
-
-/** Newest first, with day separators; one Calendar for the whole list. */
+/** Newest first, with day separators. */
 private fun rows(messages: List<MessageEntity>, me: String): List<ChatRow> {
     val out = ArrayList<ChatRow>(messages.size + 8)
     val days = IntArray(messages.size) { dayOf(messages[it].date) }
@@ -84,7 +84,6 @@ private fun rows(messages: List<MessageEntity>, me: String): List<ChatRow> {
     return out
 }
 
-@OptIn(FlowPreview::class)
 /** A conversation with its list time formatted once, off the main thread. */
 data class ChatItem(val c: ConversationEntity, val time: String)
 
@@ -122,6 +121,7 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, t
      * Keeps the list current from socket events and reconnects, only while the chat list is on screen (it runs in the
      * screen's lifecycle): the view model outlives the tab, and the list's two requests per event were spent unseen.
      */
+    @OptIn(FlowPreview::class)
     suspend fun live() = coroutineScope {
         refreshIfStale()
         launch { chat.events.filter { it.type in listEvents }.debounce(400).collect { refresh() } }
@@ -151,13 +151,13 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, t
         refresh()
     }
 
-    /** Single flight; a request during a run queues one more. */
-    fun refresh() {
+    /** Single flight; a request during a run queues one more. The spinner only for a pull and the first load. */
+    fun refresh(pull: Boolean = false) {
+        if (pull || lastRefresh == 0L) refreshing.value = true
         if (refreshJob?.isActive == true) {
             again = true
             return
         }
-        refreshing.value = true
         refreshJob = viewModelScope.launch {
             do {
                 again = false
@@ -252,7 +252,7 @@ class ThreadViewModel(
         val page = chat.base(uid)
         val oldest = page.messages.minByOrNull { it.date }
         // A gap between the cache and the newest page: drop the older cache instead of showing a silent hole.
-        if (oldest != null && dao.has(oldest.postId) == 0) dao.deleteOlder(uid, oldest.date)
+        if (oldest != null && dao.message(oldest.postId) == null) dao.deleteOlder(uid, oldest.date)
         dao.upsertMessages(page.messages.map { it.toEntity() })
         dao.clearUnread(uid)
         hasMore = page.hasMore
@@ -325,6 +325,7 @@ class ThreadViewModel(
         pending.update { l -> l.filter { it.id != p.id } + p }
         viewModelScope.launch {
             sendLock.withLock {
+                val before = dao.newest(uid)?.postId
                 var failure: String? = null
                 attempt({ failure = it }) {
                     if (p.audio != null) chat.sendAudio(uid, userUid(), p.audio) else chat.send(uid, userUid(), p.text, p.replyTo?.toMessage())
@@ -337,7 +338,7 @@ class ThreadViewModel(
                 var arrived = false
                 attempt({}) {
                     newer()
-                    arrived = p.audio == null && dao.newest(uid)?.let { it.senderUid == myUid && it.text == p.text } == true
+                    arrived = p.audio == null && dao.newest(uid)?.let { it.postId != before && it.senderUid == myUid && it.text == p.text } == true
                 }
                 pending.update { l -> if (arrived) l.filter { it.id != p.id } else l.map { if (it.id == p.id) it.copy(failed = true) else it } }
                 if (!arrived) error.value = message
@@ -387,14 +388,8 @@ class ThreadViewModel(
 
     fun loadPredefined() {
         predefined.value = null
-        guarded(error) {
-            predefined.value = try {
-                chat.predefined()
-            } catch (e: Rejected) {
-                error.value = e.friendly()
-                null
-            }
-        }
+        error.value = null
+        guarded(error) { predefined.value = chat.predefined() }
     }
 
     suspend fun usePredefined(id: String) = chat.usePredefined(id, userUid())
@@ -402,6 +397,20 @@ class ThreadViewModel(
     fun sendLocation(lat: Double, lng: Double) = withBusy { chat.sendLocation(uid, userUid(), lat, lng) }
 
     fun sendAudio(file: File) = deliver(Pending(System.nanoTime(), "", null, audio = file))
+
+    /** Ends a recording off the main thread: sent when whole, else deleted with the error. */
+    internal fun finishRecording(r: Mp3Recorder, file: File) = viewModelScope.launch {
+        if (withContext(Dispatchers.IO) { r.finish() }) sendAudio(file)
+        else {
+            file.delete()
+            error.value = "No microphone"
+        }
+    }
+
+    /** Joining the audio thread blocks: off the main thread. */
+    internal fun cancelRecording(r: Mp3Recorder) {
+        viewModelScope.launch(Dispatchers.IO) { r.cancel() }
+    }
 
     suspend fun mediaUrl(m: MessageEntity): String = chat.mediaUrl(uid, userUid(), m.toMessage())
 
@@ -416,6 +425,7 @@ class ThreadViewModel(
 
     fun loadAlbum() {
         privateAlbum.value = null
+        error.value = null
         guarded(error) { privateAlbum.value = albums.albums().items.filter { it.private } }
     }
 
@@ -430,6 +440,7 @@ class ThreadViewModel(
             progress.value = null
         }
         val added = albums.albums().items.filter { it.private && it.uid !in before }.map { it.uid }
+        if (added.isEmpty()) throw SiteError("Upload failed")
         chat.sendMedia(uid, userUid(), added, expiring)
     }
 
