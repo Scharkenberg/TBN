@@ -35,7 +35,6 @@ import coil3.ImageLoader
 import coil3.intercept.Interceptor
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
-import coil3.request.crossfade
 import coil3.request.ImageResult
 import coil3.SingletonImageLoader
 import java.io.File
@@ -368,7 +367,6 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
 
     override fun newImageLoader(context: Context) = ImageLoader.Builder(context)
         .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.15).build() }
-        .crossfade(120)
         .diskCache { DiskCache.Builder().directory(cacheDir.resolve(IMAGE_CACHE).toOkioPath()).maxSizeBytes(96L shl 20).build() }
         .components {
             add(StableImageKey)

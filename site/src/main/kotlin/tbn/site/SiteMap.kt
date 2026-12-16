@@ -30,7 +30,10 @@ private const val QUICK_HALF = 0.5
 /** How long learned positions are kept between sessions: members move, but not that much in half a day. */
 private const val KEEP_MS = 12 * 3_600_000L
 /** At most this many members are placed one by one, after the rings. */
-private const val ONE_BY_ONE = 80
+private const val ONE_BY_ONE = 24
+/** Map requests per call: a first page gets [QUICK_BOXES], the background placing [BOXES]; saved positions make later calls cheap. */
+private const val QUICK_BOXES = 8
+private const val BOXES = 32
 
 class SiteMap(private val s: Session, private val cacheDir: File, private val members: SiteMembers, private val profiles: SiteProfiles) : MemberMap {
     override suspend fun style(dark: Boolean): String {
@@ -49,6 +52,8 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
     private class User(val uid: String, val icon: String, val lat: Double, val lng: Double, val avatar: String = "")
 
     override suspend fun center() = members.center()
+
+    override fun knownCenter() = members.knownCenter()
 
     override suspend fun users(south: Double, west: Double, north: Double, east: Double, filter: MemberFilter): List<MapUser> {
         val online = when (filter.mode) {
@@ -96,7 +101,8 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
         val stretch = 1 / cos(Math.toRadians(lat)).coerceAtLeast(0.2)
         // Rings while many are unplaced; the last few are asked one by one (their own location), cheaper than a wide ring.
         val reach = if (quick) QUICK_HALF else MAX_HALF
-        while (covered < reach && (covered == 0.0 || wanted.count { it !in positions } > ONE_BY_ONE)) {
+        val budget = java.util.concurrent.atomic.AtomicInteger(if (quick) QUICK_BOXES else BOXES)
+        while (covered < reach && budget.get() > 0 && (covered == 0.0 || wanted.count { it !in positions } > ONE_BY_ONE)) {
             val inner = covered
             val outer = if (covered == 0.0) 0.5 else covered * 2
             val (s, n) = lat - outer to lat + outer
@@ -107,7 +113,10 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
                 // The ring as four strips: below, above, and the two sides between them.
                 listOf(doubleArrayOf(s, w, si, e), doubleArrayOf(ni, w, n, e), doubleArrayOf(si, w, ni, wi), doubleArrayOf(si, ei, ni, e))
             }
-            coroutineScope { boxes.map { async { complete(it, 0) } }.awaitAll() }.forEach { positions += it }
+            val left = budget.get()
+            coroutineScope { boxes.map { async { complete(it, 0, budget) } }.awaitAll() }.forEach { positions += it }
+            // A ring cut short by the budget is not counted as covered: the next call goes on from it.
+            if (budget.get() <= 0 && left > 0) break
             covered = outer
         }
         val missing = if (quick) emptyList() else wanted.filter { it !in positions && it !in unplaced }.take(ONE_BY_ONE)
@@ -157,15 +166,16 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
     }
 
     /** Every member in the box: split in four while the site's answer is at its cap. */
-    private suspend fun complete(b: DoubleArray, depth: Int): Map<String, Pair<Double, Double>> {
+    private suspend fun complete(b: DoubleArray, depth: Int, budget: java.util.concurrent.atomic.AtomicInteger): Map<String, Pair<Double, Double>> {
+        if (budget.getAndDecrement() <= 0) return emptyMap()
         val found = users(b[0], b[1], b[2], b[3], MemberFilter(mode = MemberMode.All)).associate { it.uid to (it.lat to it.lng) }
-        if (found.size < CAP || depth >= 3) return found
+        if (found.size < CAP || depth >= 3 || budget.get() < 4) return found
         val (mLat, mLng) = (b[0] + b[2]) / 2 to (b[1] + b[3]) / 2
         val quarters = listOf(
             doubleArrayOf(b[0], b[1], mLat, mLng), doubleArrayOf(b[0], mLng, mLat, b[3]),
             doubleArrayOf(mLat, b[1], b[2], mLng), doubleArrayOf(mLat, mLng, b[2], b[3]),
         )
-        return found + coroutineScope { quarters.map { async { complete(it, depth + 1) } }.awaitAll() }.fold(emptyMap()) { a, m -> a + m }
+        return found + coroutineScope { quarters.map { async { complete(it, depth + 1, budget) } }.awaitAll() }.fold(emptyMap()) { a, m -> a + m }
     }
 
     override suspend fun favorites(of: Boolean) = s.listIds("favoris", if (of) "from" else "to", "").toSet()

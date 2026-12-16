@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -230,7 +231,7 @@ fun TbnSheet(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(topStart = Radius.lg, topEnd = Radius.lg)
     ModalBottomSheet(
         onDismissRequest, sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)), shape = shape, containerColor = p.background,
-        contentColor = p.text, tonalElevation = 0.dp, dragHandle = null, contentWindowInsets = { WindowInsets(0) },
+        contentColor = p.text, tonalElevation = 0.dp, dragHandle = null, contentWindowInsets = { WindowInsets.ime },
     ) {
         // The rim goes on the content, which moves with the sheet: on the sheet's modifier it was drawn where the sheet
         // started, a faint frame over the screen behind it. The content pads the navigation bar itself.

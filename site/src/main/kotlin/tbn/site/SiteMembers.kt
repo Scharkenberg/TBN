@@ -77,7 +77,7 @@ class SiteMembers(private val s: Session, private val cache: File) : Members {
             "pseudo" to filter.username, "online" to filter.mode.value!!, "trips" to "", "count" to 1, "display" to "mosaic",
         ).decode<SearchResult>()
 
-    override suspend fun cards(uids: List<String>): List<Member> {
+    override suspend fun cards(uids: List<String>, keep: Boolean): List<Member> {
         val (filter, result) = last ?: throw SiteError("No search")
         val r = s.post(
             "api/search/ucards",
@@ -85,7 +85,7 @@ class SiteMembers(private val s: Session, private val cache: File) : Members {
             "uids" to uids, "has_boosted" to result.has_boosted, "first_uid" to result.uids.getOrElse(1) { "" },
         )
         val html = r.str("h")
-        if (uids.first() == result.uids.firstOrNull()) withContext(Dispatchers.IO) { cache.writeText(filter.toString() + "\n" + uids.joinToString(",") + "\n" + html) }
+        if (keep && uids.first() == result.uids.firstOrNull()) withContext(Dispatchers.IO) { cache.writeText(filter.toString() + "\n" + uids.joinToString(",") + "\n" + html) }
         return withContext(Dispatchers.Default) { inOrder(html, uids) }
     }
 
@@ -106,6 +106,9 @@ class SiteMembers(private val s: Session, private val cache: File) : Members {
         val r = last?.second?.takeIf { it.lat != null } ?: query(MemberFilter())
         return (r.lat ?: return null) to (r.lng ?: return null)
     }
+
+    /** The own location from the last search, if one ran. */
+    fun knownCenter(): Pair<Double, Double>? = last?.second?.let { r -> (r.lat ?: return null) to (r.lng ?: return null) }
 
     fun reset() {
         last = null

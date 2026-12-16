@@ -1,13 +1,16 @@
 package tbn.site
 
 import java.io.File
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.Serializable
 import org.jsoup.Jsoup
 import tbn.core.Chat
 import tbn.core.Conversation
@@ -64,7 +67,10 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
             .map { ConversationHead(it.uid, it.other_user_uid, it.lastMessageUid, it.lastMessageSenderUid, serverTime(it.lastMessageDate), it.notifications, it.is_online == 1,
                 if (it.last_connection.isEmpty()) 0 else serverTime(it.last_connection)) }
 
-    override suspend fun cards(heads: List<ConversationHead>): List<Conversation> = heads.chunked(CARD_BATCH).flatMap { batch ->
+    // Batches fetched side by side (each its own request); results keep the heads' order.
+    override suspend fun cards(heads: List<ConversationHead>): List<Conversation> = coroutineScope { heads.chunked(CARD_BATCH).map { batch -> async { cardsOf(batch) } }.awaitAll().flatten() }
+
+    private suspend fun cardsOf(batch: List<ConversationHead>): List<Conversation> = run {
         val byUid = batch.associateBy { it.uid }
         val cards = s.post(
             "api/chat/get_conversations_cards",

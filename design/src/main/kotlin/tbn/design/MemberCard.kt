@@ -98,10 +98,14 @@ fun MemberCardHost(
     var photos by remember { mutableStateOf(emptyList<Photo>()) }
     var far by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val notify = LocalNotify.current
+    // One lookup at a time: a second tap while the first is on its way does nothing.
+    val opening = remember { booleanArrayOf(false) }
     val open = remember {
         { uid: String, at: Rect ->
-            scope.launch {
-                attempt({}) {
+            if (!opening[0]) scope.launch {
+                opening[0] = true
+                attempt({ notify(it) }) {
                     val m = info(uid)
                     photos = emptyList()
                     far = null
@@ -109,6 +113,7 @@ fun MemberCardHost(
                     launch { attempt({}) { photos = source.photos(uid) } }
                     launch { attempt({}) { far = distance(uid) } }
                 }
+                opening[0] = false
             }
             Unit
         }

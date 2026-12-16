@@ -66,8 +66,9 @@ fun ChatScreen(
     val appContext = LocalContext.current.applicationContext
     val list = viewModel { ConversationsViewModel(chat, dao, appContext::listTime) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(list) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { list.live() } }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
+    // Only while the list itself is in view: under an open thread it would refetch on every message.
+    LaunchedEffect(list, open == null) { if (open == null) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { list.live() } }
     var initialText by remember { mutableStateOf("") }
     LaunchedEffect(openWith) {
         if (openWith != null) {
@@ -160,6 +161,7 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
     val prefs = LocalUiPrefs.current
     val unreadOnly = prefs.unreadOnly.on
     var archiving by remember { mutableStateOf<ConversationEntity?>(null) }
+    val clear = LocalClearNotification.current
     val rows = rememberLazyListState()
     OnTabReselect { rows.animateScrollToItem(0) }
     // Avatars and previews come as censored or plain files: every card is fetched again.
@@ -182,9 +184,9 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
             }
         }
         // One spinner: the pull indicator over a list, the page spinner when there is none.
-        PullToRefreshBox(refreshing && !list.isNullOrEmpty(), vm::refresh, Modifier.fillMaxSize()) {
+        PullToRefreshBox(refreshing && list != null, vm::refresh, Modifier.fillMaxSize()) {
             when {
-                list.isNullOrEmpty() && refreshing -> LoadingState()
+                list == null && refreshing -> LoadingState()
                 list.isNullOrEmpty() && error != null -> Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
                     ErrorState(error!!, vm::refresh)
                 }
@@ -200,6 +202,7 @@ private fun ConversationList(vm: ConversationsViewModel, sharing: Boolean, onOpe
     }
     archiving?.let { c ->
         TbnDialog("Delete discussion?", { archiving = null }, confirm = "Delete", destructive = true, onConfirm = {
+            clear(c.uid)
             vm.archive(c.uid)
             archiving = null
         })

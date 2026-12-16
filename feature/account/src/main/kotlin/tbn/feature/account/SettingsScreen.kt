@@ -83,8 +83,9 @@ fun SettingsScreen(
         run({ show(!v) }) { save(v) }
     }
     LaunchedEffect(Unit) {
+        // The status call and the settings page (one page, read once, answers the three below) side by side.
+        run { available = account.availableNow() }
         run {
-            available = account.availableNow()
             invisible = account.invisible()
             // Mirrored locally: the app blurs pictures and quiets notifications with it.
             discreet = account.discreet().also(prefs.discreet::set)

@@ -44,30 +44,31 @@ fun AlbumsScreen(albums: Albums, mediaSources: (Boolean) -> MediaSource.Factory,
     val busy by task::busy
     var menu by remember { mutableStateOf<AlbumItem?>(null) }
     var deleting by remember { mutableStateOf<AlbumItem?>(null) }
-    var viewing by remember { mutableStateOf<AlbumItem?>(null) }
+    // By uid, saved: the viewer survives rotation and finds its item again in the reloaded album.
+    var viewingUid by rememberSaveable { mutableStateOf<String?>(null) }
     var uploadPrivate by rememberSaveable { mutableStateOf(false) }
     var tries by remember { mutableIntStateOf(0) }
     var large by remember { mutableStateOf<Map<String, String>?>(null) }
     // The site rotates in place under the same thumbnail URL; a fragment gives the image cache a new key.
     var rotated by remember { mutableStateOf(emptyMap<String, Long>()) }
-    fun run(block: suspend () -> Unit) {
-        task.run {
-            try {
-                block()
-                data = albums.albums()
-                large = null
-            } finally {
-                progress = null
-            }
+    /** false when another action is still running (then nothing starts). */
+    fun run(block: suspend () -> Unit): Boolean = null != task.run {
+        try {
+            block()
+            data = albums.albums()
+            large = null
+        } finally {
+            progress = null
         }
     }
+
     LaunchedEffect(tries) { attempt({ error = it }) { data = albums.albums() } }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) run {
+        if (uri != null) if (!run {
             progress = 0f
             val file = withContext(Dispatchers.IO) { context.uploadOf(uri) }
             albums.upload(file, uploadPrivate) { f -> scope.launch { progress = f } }
-        }
+        }) error = "Wait for the current action to finish"
     }
     fun thumb(item: AlbumItem) = item.thumb + (rotated[item.uid]?.let { "#r$it" } ?: "")
     Column(Modifier.fillMaxSize().background(p.background)) {
@@ -103,7 +104,7 @@ fun AlbumsScreen(albums: Albums, mediaSources: (Boolean) -> MediaSource.Factory,
                         items(d.items.filter { it.private == private }, key = { it.uid }) { item ->
                             Box(
                                 Modifier.aspectRatio(1f).background(p.media, CardShape)
-                                    .combinedClickable(onClick = { viewing = item }, onLongClick = { menu = item }),
+                                    .combinedClickable(onClick = { viewingUid = item.uid }, onLongClick = { menu = item }),
                             ) {
                                 AsyncImage(thumb(item), if (item.video) "Video" else "Photo", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                                 if (item.video) Icon(Icons.Rounded.PlayArrow, null, Modifier.align(Alignment.Center).background(p.scrim, CircleShape), tint = p.onMedia)
@@ -136,13 +137,13 @@ fun AlbumsScreen(albums: Albums, mediaSources: (Boolean) -> MediaSource.Factory,
             run { albums.remove(item) }
         })
     }
-    viewing?.let { item ->
+    data?.items?.firstOrNull { it.uid == viewingUid }?.let { item ->
         // Opens at once on the thumbnails; each page shows its full size once the album's full-size URLs are in.
         LaunchedEffect(item) { if (large == null) attempt({}) { large = albums.largePhotos() } }
         val l = large
         val section = data?.items.orEmpty().filter { it.private == item.private }
         MediaViewer(
-            section.map { MediaPage(l?.get(it.uid) ?: thumb(it), it.video, preview = thumb(it)) }, section.indexOf(item).coerceAtLeast(0), mediaSources, { viewing = null },
+            section.map { MediaPage(l?.get(it.uid) ?: thumb(it), it.video, preview = thumb(it)) }, section.indexOf(item).coerceAtLeast(0), mediaSources, { viewingUid = null },
             resolveVideo = { albums.videoUrl(section[it]) },
             saveUrl = { i ->
                 val it = section[i]

@@ -1,10 +1,16 @@
 package tbn.app
 
+import android.app.PendingIntent
 import android.app.PictureInPictureParams
+import android.app.RemoteAction
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Icon
 import android.Manifest
 import android.os.Build
 import android.os.Bundle
@@ -41,6 +47,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -135,6 +142,8 @@ private sealed interface Start {
     class Failed(val message: String) : Start
 }
 
+private const val PIP_TOGGLE = "dev.Scharkenberg.TB.PIP_TOGGLE"
+
 class MainActivity : ComponentActivity() {
     private val pendingChat = mutableStateOf<String?>(null)
     private val pendingShare = mutableStateOf<String?>(null)
@@ -151,8 +160,18 @@ class MainActivity : ComponentActivity() {
     /** The video that may go picture-in-picture, and whether it is in PiP now. */
     private val pip = PipState()
 
+    /** Play and pause from the picture-in-picture window. */
+    private val pipToggle = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            pip.player?.let { if (it.isPlaying) it.pause() else it.play() }
+        }
+    }
+
     @RequiresApi(26)
     private fun pipParams() = PictureInPictureParams.Builder().setAspectRatio(pip.aspect).apply {
+        val label = if (pip.playing) "Pause" else "Play"
+        val toggle = PendingIntent.getBroadcast(this@MainActivity, 0, Intent(PIP_TOGGLE).setPackage(packageName), PendingIntent.FLAG_IMMUTABLE)
+        setActions(listOf(RemoteAction(Icon.createWithResource(this@MainActivity, if (pip.playing) R.drawable.ic_pause else R.drawable.ic_play), label, label, toggle)))
         // From Android 12 the system shrinks a playing video by itself when the user leaves, with a smooth resize.
         if (Build.VERSION.SDK_INT >= 31) setAutoEnterEnabled(pip.playing).setSeamlessResizeEnabled(true)
     }.build()
@@ -201,7 +220,9 @@ class MainActivity : ComponentActivity() {
         // A restored or recents-launched activity must not replay its launch intent.
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) consume(intent)
         val clear: (String) -> Unit = { tag -> clearNotification(this, tag) }
-        if (Build.VERSION.SDK_INT >= 31 && canPip) lifecycleScope.launch {
+        ContextCompat.registerReceiver(this, pipToggle, IntentFilter(PIP_TOGGLE), ContextCompat.RECEIVER_NOT_EXPORTED)
+        // The window's play/pause and aspect follow the video (and from 12, whether it may enter by itself).
+        if (canPip) lifecycleScope.launch {
             snapshotFlow { pip.playing to pip.aspect }.collect { setPictureInPictureParams(pipParams()) }
         }
         setContent {
@@ -211,6 +232,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onDestroy() {
+        unregisterReceiver(pipToggle)
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -436,7 +462,8 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     // Positions already learned this session first (no request); the member's own location popin otherwise.
     val distanceOf: suspend (String) -> String? = { uid ->
         site.map.distances()[uid]?.let(::distanceLabel) ?: run {
-            val me = site.map.center()
+            // Only with the own location known already: a search just for a chip is not worth it.
+            val me = site.map.knownCenter() ?: return@run null
             val at = site.profiles.location(uid)
             if (me != null && at != null) distanceLabel(distanceKm(me.first, me.second, at.first, at.second)) else null
         }
@@ -541,8 +568,8 @@ private fun NavBar(selected: Tab, unreadCount: () -> Int, onSelect: (Tab) -> Uni
     Row(Modifier.fillMaxWidth().bar(hairlineTop = true, hairlineBottom = false).navigationBarsPadding().height(IntrinsicSize.Min).heightIn(min = NavHeight)) {
         Tab.entries.forEach { t ->
             val on = selected == t
-            val tint by animateColorAsState(if (on) p.accent else p.textSecondary, tween(150), label = "tint")
-            val pill by animateColorAsState(if (on) p.accentSoft else p.accentSoft.copy(alpha = 0f), tween(150), label = "pill")
+            val tint by animateColorAsState(if (on) p.accent else p.textSecondary, tween(100), label = "tint")
+            val pill by animateColorAsState(if (on) p.accentSoft else p.accentSoft.copy(alpha = 0f), tween(100), label = "pill")
             Column(
                 Modifier
                     .weight(1f)

@@ -59,9 +59,10 @@ class AppLock(context: Context) {
     enum class When(val label: String) { Launch("At launch"), Leave("Every time you leave the app") }
 
     private val prefs = context.getSharedPreferences("app_lock", Context.MODE_PRIVATE)
-    var method by mutableStateOf(Method.valueOf(prefs.getString("method", Method.Off.name)!!))
+    // Unknown stored names (an enum renamed in an update) fall back instead of crashing at start.
+    var method by mutableStateOf(prefs.getString("method", null).let { s -> Method.entries.firstOrNull { it.name == s } ?: Method.Off })
         private set
-    var whenLocked by mutableStateOf(When.valueOf(prefs.getString("when", When.Leave.name)!!))
+    var whenLocked by mutableStateOf(prefs.getString("when", null).let { s -> When.entries.firstOrNull { it.name == s } ?: When.Leave })
         private set
     var biometric by mutableStateOf(prefs.getBoolean("biometric", false))
         private set
@@ -277,6 +278,14 @@ private fun LockScreen(lock: AppLock) {
                 }
             }
         }
-        if (System.currentTimeMillis() < waitUntil) Text("Too many tries: wait half a minute", Modifier.padding(top = Space.md), color = p.error, style = MaterialTheme.typography.bodySmall)
+        // The line goes when the wait is over, not at the next tap.
+        LaunchedEffect(waitUntil) {
+            val left = waitUntil - System.currentTimeMillis()
+            if (left > 0) {
+                delay(left)
+                waitUntil = 0L
+            }
+        }
+        if (waitUntil > 0L) Text("Too many tries: wait half a minute", Modifier.padding(top = Space.md), color = p.error, style = MaterialTheme.typography.bodySmall)
     }
 }

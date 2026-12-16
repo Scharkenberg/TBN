@@ -18,7 +18,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
@@ -26,16 +25,17 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.WindowCompat
 import androidx.compose.ui.window.SecureFlagPolicy
-import androidx.lifecycle.Lifecycle
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.Lifecycle
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -44,13 +44,14 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.ui.compose.modifiers.resizeWithContentScale
 import androidx.media3.ui.compose.PlayerSurface
+import androidx.media3.ui.compose.state.rememberPresentationState
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
-import androidx.media3.ui.compose.modifiers.resizeWithContentScale
-import androidx.media3.ui.compose.state.rememberPresentationState
 import coil3.compose.AsyncImage
 import coil3.request.CachePolicy
+import coil3.request.crossfade
 import coil3.request.ImageRequest
 import kotlinx.coroutines.delay
 import tbn.core.friendly
@@ -245,7 +246,7 @@ fun MediaViewer(
             }
         }
         Box(Modifier.fillMaxSize().background(p.media).safeDrawingPadding()) {
-            HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoomed, beyondViewportPageCount = 1) { i ->
+            HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoomed, beyondViewportPageCount = 0) { i ->
                 val page = pages[i]
                 val label = if (pages.size > 1) "${if (page.video) "Video" else "Photo"} ${i + 1} of ${pages.size}" else null
                 if (page.video) {
@@ -330,7 +331,7 @@ private fun ZoomableImage(url: String, preview: String, cache: Boolean, label: S
         if (preview.isNotEmpty() && state != 1) AsyncImage(preview, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         // Twice the viewport covers the 2.5× double-tap zoom on screen; never the original size.
         if (box != IntSize.Zero) AsyncImage(
-            ImageRequest.Builder(LocalContext.current).data(url).size(box.width * 2, box.height * 2).apply {
+            ImageRequest.Builder(LocalContext.current).data(url).size(box.width * 2, box.height * 2).crossfade(150).apply {
                 if (!cache) diskCachePolicy(CachePolicy.DISABLED).memoryCachePolicy(CachePolicy.DISABLED)
             }.build(),
             label ?: "Photo",

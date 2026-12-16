@@ -46,7 +46,9 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -245,6 +247,8 @@ fun rememberShown(context: Context) {
 /** The user opened what [tag] is about. Visits are then read on the site too, so new ones count from zero. */
 fun clearNotification(context: Context, tag: String) {
     NotificationManagerCompat.from(context).cancel(tag, 0)
+    // A conversation's shortcut goes with its notification: read or deleted, it is not pushed any more.
+    ShortcutManagerCompat.removeDynamicShortcuts(context, listOf(tag))
     updateSummary(context)
     if (tag == NotificationTag.VISITS) context.getSharedPreferences(SYNC_PREFS, Context.MODE_PRIVATE).edit().putInt(tag, 0).apply()
 }
@@ -479,13 +483,13 @@ class LiveService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     /** The ongoing notification: its state from the socket and one action that turns Live off. */
-    private fun status(connected: Boolean): Notification {
+    private fun status(connected: Boolean, paused: Boolean): Notification {
         val off = PendingIntent.getBroadcast(this, LIVE_ID, Intent(this, ChatActionReceiver::class.java).setAction(LIVE_OFF), PendingIntent.FLAG_IMMUTABLE)
         return base(this, CH_LIVE, "Live messages", null)
             .setAutoCancel(false)
             .setOngoing(true)
             .setContentTitle("Live messages")
-            .setContentText(if (connected) "Connected" else "Reconnecting")
+            .setContentText(if (paused) "Paused: battery saver" else if (connected) "Connected" else "Reconnecting")
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setContentIntent(PendingIntent.getActivity(this, LIVE_ID, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
             .addAction(NotificationCompat.Action.Builder(IconCompat.createWithResource(this, R.drawable.ic_close), "Turn off", off).build())
@@ -502,15 +506,18 @@ class LiveService : Service() {
         }
         val connected = app.site.socket.connected
         try {
-            ServiceCompat.startForeground(this, LIVE_ID, status(connected.value), if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING else 0)
+            ServiceCompat.startForeground(this, LIVE_ID, status(connected.value, app.thrifty.value), if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING else 0)
         } catch (e: IllegalStateException) {
             // A background restart may not start a foreground service (API 31+).
             stopSelf()
             return
         }
         app.serviceRunning = true
-        // Re-posted only when the connection state changes.
-        scope.launch { connected.drop(1).collect { NotificationManagerCompat.from(this@LiveService).notify(LIVE_ID, status(it)) } }
+        // Re-posted only when the connection or the power-saving state changes.
+        scope.launch {
+            combine(connected, app.thrifty) { c, t -> c to t }.drop(1).distinctUntilChanged()
+                .collect { (c, t) -> NotificationManagerCompat.from(this@LiveService).notify(LIVE_ID, status(c, t)) }
+        }
         val events = setOf(Event.MESSAGE, Event.FLASH, Event.VISIT, Event.COMMENT, Event.VIDEO_COMMENT)
         scope.launch {
             // Socket events, and every reconnect so nothing sent during a gap is missed.

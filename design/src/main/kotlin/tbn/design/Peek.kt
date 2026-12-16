@@ -7,6 +7,9 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -69,19 +73,25 @@ fun Modifier.peek(onClick: () -> Unit = {}, preview: @Composable () -> Unit): Mo
     val haptic = LocalHapticFeedback.current
     val click by rememberUpdatedState(onClick)
     val shown by rememberUpdatedState(preview)
-    return pointerInput(Unit) {
+    // A ripple like every row and tile: the press is reported to the indication by hand.
+    val interaction = remember { MutableInteractionSource() }
+    return indication(interaction, ripple()).pointerInput(Unit) {
         detectTapGestures(
             onTap = { click() },
             onLongPress = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 host.value = { shown() }
             },
-            onPress = {
+            onPress = { at ->
+                val press = PressInteraction.Press(at)
+                interaction.emit(press)
                 // Also when the item goes mid-press (the list scrolled it away): the preview never stays behind.
+                var released = false
                 try {
-                    tryAwaitRelease()
+                    released = tryAwaitRelease()
                 } finally {
                     host.value = null
+                    interaction.tryEmit(if (released) PressInteraction.Release(press) else PressInteraction.Cancel(press))
                 }
             },
         )

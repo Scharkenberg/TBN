@@ -225,7 +225,7 @@ Emulators: API 36 x86_64 (pixel_10a, release build unless noted) and API 24 x86_
 |---|---|---|---|
 | Cold start, release, API 36 | 422–785 ms | 505–547 ms (round 4, quiet host) | Round 6 re-measure not usable: host CPU at 90 %, the system Settings app itself took 2.3–17 s |
 | Cold start, debug, API 24 | 1919 ms | not re-measured | same host load |
-| Idle API requests per minute | 9, then 8 (earlier rounds) | 0 on every tab | socket events only; one `update_status` when an event asks for it; images and tiles excluded |
+| Idle API requests per minute | 9, then 8 (earlier rounds) | 0 on Chats, Videos and Settings; Members 1.5 (status of the shown members, 3 every 2 min); Map 1 (the shown area each minute) | socket events otherwise; one `update_status` when an event asks for it; images and tiles excluded |
 | Idle frames in 30 s, per tab | – | 0 on all five tabs | gfxinfo, release |
 | PSS after the 300-member scroll | – | 140 MB, 95 MB after trim | round 3, not re-measured |
 | Janky frames, members fling | 25.6 % | 19.4 % | the emulator's own Settings app: 32.3 % |

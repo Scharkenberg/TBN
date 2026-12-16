@@ -52,7 +52,8 @@ data class MemberFilter(
 interface Members {
     /** The matching uids as ranked groups: Active gives online now, then active earlier today; every other mode one group. */
     suspend fun search(filter: MemberFilter): List<List<String>>
-    suspend fun cards(uids: List<String>): List<Member>
+    /** [keep] false: a status refresh, not kept as the first page. */
+    suspend fun cards(uids: List<String>, keep: Boolean = true): List<Member>
     /** First page of the last default search, from disk. */
     suspend fun cached(filter: MemberFilter): List<Member>
     suspend fun photos(uid: String): List<Photo>

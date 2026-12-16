@@ -1,8 +1,11 @@
 package tbn.site
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
 import tbn.core.Comment
 import tbn.core.Event
 import tbn.core.Photo
@@ -11,15 +14,16 @@ import tbn.core.Profiles
 import tbn.core.SiteError
 
 class SiteProfiles(private val s: Session, private val socket: Socket) : Profiles {
-    override suspend fun profile(uid: String): Profile {
+    override suspend fun profile(uid: String): Profile = coroutineScope {
+        val photos = async { memberPhotos(s, uid) }
         val card = Jsoup.parseBodyFragment(s.get("version5/user_profil.php?overlay&uid=$uid&v=1")).selectFirst(".u_card").need("Profile")
         val comments = parseComments(card)
         // The heading carries the total ("12 testimonies"): more exist exactly when it exceeds those shown.
         val total = card.selectFirst(".uc_comments_title")?.ownText()?.let { Regex("\\d+").find(it)?.value?.toIntOrNull() } ?: 0
-        return Profile(
+        Profile(
             member = parseMember(card).copy(uid = uid),
             serology = card.select(".uc_pref.serologie").text(),
-            photos = memberPhotos(s, uid),
+            photos = photos.await(),
             comments = comments,
             moreComments = total > comments.size,
             self = card.hasClass("self"),
@@ -46,13 +50,21 @@ class SiteProfiles(private val s: Session, private val socket: Socket) : Profile
     /** The photo list names the avatar "profile"; the popin lists it first under its file uid. */
     override suspend fun largePhotos(uid: String) = largePhotos(s, "uid=$uid").let { m -> m.values.firstOrNull()?.let { m + ("profile" to it) } ?: m }
 
-    private suspend fun flashForm(uid: String) = Jsoup.parse(s.get("version5/popins/confirm_flash.php?uid=$uid"))
+    /** The flash popin read for the texts, kept for the send that follows (its one-time values are still unused). */
+    private val flashForms = HashMap<String, Pair<Long, Document>>()
 
-    override suspend fun flashTexts(uid: String) = flashForm(uid).select("[data-value]").map { it.attr("data-value") to it.text().trim() }
+    private suspend fun flashForm(uid: String, keep: Boolean): Document {
+        val kept = synchronized(flashForms) { flashForms.remove(uid) }
+        val form = kept?.takeIf { System.currentTimeMillis() - it.first < 60_000 }?.second ?: Jsoup.parse(s.get("version5/popins/confirm_flash.php?uid=$uid"))
+        if (keep) synchronized(flashForms) { flashForms[uid] = System.currentTimeMillis() to form }
+        return form
+    }
+
+    override suspend fun flashTexts(uid: String) = flashForm(uid, keep = true).select("[data-value]").map { it.attr("data-value") to it.text().trim() }
 
     /** tako/toka are one-time values in the popin's script. */
     override suspend fun flash(uid: String, textId: String) {
-        val js = flashForm(uid).select("script").joinToString("\n") { it.data() }
+        val js = flashForm(uid, keep = false).select("script").joinToString("\n") { it.data() }
         val tako = Regex("datas\\.tako\\s*=\\s*\"?(\\w+)").need(js, "Flash")
         val toka = Regex("datas\\.toka\\s*=\\s*\"(\\w+)\"").need(js, "Flash")
         val me = Regex("user_pseudo\\s*=\\s*\"([^\"]*)\"").need(js, "Flash")

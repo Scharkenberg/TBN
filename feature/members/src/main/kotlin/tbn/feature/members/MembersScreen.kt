@@ -7,7 +7,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material.icons.Icons
@@ -59,6 +58,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import tbn.core.distanceLabel
 import tbn.core.Member
 import tbn.core.MemberFilter
@@ -90,7 +90,9 @@ class MembersViewModel(private val members: Members, private val stored: UiPrefs
         var far = distances.value
         // The near rings first (quick); the first pages are exact within them. The rest of the map follows in the
         // background, and only the part of the list not loaded yet is sorted again: nothing shown moves.
-        attempt({}) { far = distanceSource(refresh, all, true) }
+        // At most 1.5 s for the first page (a cold start without saved positions); past that the site's order, which the
+        // background placing re-sorts for the pages not shown yet.
+        attempt({}) { withTimeoutOrNull(1_500) { distanceSource(refresh, all, true) }?.let { far = it } }
         distances.value = far
         if (f.mode == MemberMode.New) return all
         val group = HashMap<String, Int>().apply { groups.forEachIndexed { i, g -> g.forEach { put(it, i) } } }
@@ -148,13 +150,13 @@ class MembersViewModel(private val members: Members, private val stored: UiPrefs
     }
     /**
      * Presence and last seen of the members loaded (the first 120), from the site's cards, merged in place: nothing
-     * moves, only dots and times change. Called each minute while the list is on screen.
+     * moves, only dots and times change. Called every two minutes while the list is on screen.
      */
     suspend fun refreshPresence() {
         val shown = pager.items.value?.take(120) ?: return
         if (pager.loading.value || shown.isEmpty()) return
         val fresh = HashMap<String, Member>()
-        attempt({}) { shown.map { it.uid }.chunked(40).forEach { c -> members.cards(c).forEach { fresh[it.uid] = it } } }
+        attempt({}) { shown.map { it.uid }.chunked(40).forEach { c -> members.cards(c, keep = false).forEach { fresh[it.uid] = it } } }
         if (fresh.isEmpty()) return
         pager.items.value = pager.items.value?.map { m ->
             fresh[m.uid]?.let { f -> m.copy(presence = f.presence, lastSeen = f.lastSeen, lastSeenShort = f.lastSeenShort, seenAt = f.seenAt, availableNow = f.availableNow) } ?: m
@@ -244,12 +246,12 @@ fun MembersScreen(
     // Scrolling closes the card: it belongs to a spot on screen.
     LaunchedEffect(grid.isScrollInProgress) { if (grid.isScrollInProgress) opened = null }
     OnNearEnd(grid, 12, vm.pager::more)
-    // While the list is on screen (tab shown, app in front): status each minute, in place.
+    // While the list is on screen (tab shown, app in front): status every two minutes, in place.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(vm) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                delay(60_000)
+                delay(120_000)
                 vm.refreshPresence()
             }
         }
@@ -268,7 +270,7 @@ fun MembersScreen(
         if (l != null && e != null) ErrorState(e, vm.pager::retry)
         // One spinner: the pull indicator over a list, the page spinner when there is none.
         // The indicator also shows while a new search loads over the shown grid.
-        PullToRefreshBox(loading && !l.isNullOrEmpty(), {
+        PullToRefreshBox(loading && l != null, {
             pulled = true
             vm.pull()
         }, Modifier.fillMaxSize()) {
@@ -362,11 +364,7 @@ private fun Header(filter: MemberFilter, onApply: (MemberFilter) -> Unit, visitC
 @Composable
 private fun Badge(m: Member, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
-    if (m.availableNow || m.isNew) Text(
-        if (m.availableNow) "Now" else "New",
-        modifier.background(if (m.availableNow) p.online else p.accent, RoundedCornerShape(Radius.xs)).padding(horizontal = Space.xs),
-        style = MaterialTheme.typography.labelSmall, color = p.onAccent,
-    )
+    if (m.availableNow || m.isNew) Chip(if (m.availableNow) "Now" else "New", modifier, compact = true, fill = if (m.availableNow) p.online else p.accent)
 }
 
 @Composable

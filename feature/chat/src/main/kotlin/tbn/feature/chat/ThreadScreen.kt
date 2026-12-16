@@ -784,6 +784,11 @@ private fun AudioClip(url: String, sources: MediaSource.Factory) {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     playing = isPlaying
                 }
+
+                // Played to the end: back to the play button, and the player (with its buffers) is released.
+                override fun onPlaybackStateChanged(state: Int) {
+                    if (state == Player.STATE_ENDED) started = false
+                }
             }
             player.addListener(l)
             onDispose { player.removeListener(l) }

@@ -1,11 +1,13 @@
 package tbn.site
 
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.Serializable
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -31,7 +33,10 @@ class SiteAlbums(private val s: Session) : Albums {
     override suspend fun videoUrl(item: AlbumItem) = videoSource(s, item.videoUuid)
 
     /** The own album as the album page opens it: public and private separately. */
-    override suspend fun largePhotos() = largePhotos(s, "uid=self&type=public") + largePhotos(s, "uid=self&type=private")
+    override suspend fun largePhotos() = coroutineScope {
+        val public = async { largePhotos(s, "uid=self&type=public") }
+        largePhotos(s, "uid=self&type=private") + public.await()
+    }
 
     private suspend fun fileAction(action: String, uid: String) {
         s.post("actions.php", "action" to action, "file_uid" to uid).done()

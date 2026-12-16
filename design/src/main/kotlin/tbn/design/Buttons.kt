@@ -100,8 +100,10 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T?, onSelect: (T) ->
         options.forEachIndexed { i, (value, label) ->
             if (i > 0) Box(Modifier.width(Hairline).heightIn(min = 36.dp).background(p.border))
             val on = value == selected
+            // Eased like the pills, not snapped.
+            val fill by animateColorAsState(if (on) p.accentSoft else p.accentSoft.copy(alpha = 0f), motion(), label = "segment")
             Box(
-                Modifier.weight(1f).heightIn(min = 36.dp).background(if (on) p.accentSoft else Color.Transparent)
+                Modifier.weight(1f).heightIn(min = 36.dp).background(fill)
                     .selectable(on, role = Role.RadioButton) { onSelect(value) }.padding(horizontal = Space.sm),
                 contentAlignment = Alignment.Center,
             ) {

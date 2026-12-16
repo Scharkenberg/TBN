@@ -154,17 +154,18 @@ fun AgeBadge(age: String) {
  * fill matches the page; [emphasis] (the age) takes the accent's tint and rim. Text is the theme's text colour.
  */
 @Composable
-fun Chip(text: String, modifier: Modifier = Modifier, emphasis: Boolean = false, compact: Boolean = false) {
+fun Chip(text: String, modifier: Modifier = Modifier, emphasis: Boolean = false, compact: Boolean = false, fill: Color? = null) {
     val p = LocalPalette.current
     val shape = RoundedCornerShape(if (compact) Radius.xs else Radius.sm)
     Text(
         text,
         modifier
-            .background(if (emphasis) p.accentSoft else p.surface3, shape)
-            .border(Hairline, if (emphasis) p.accent.copy(alpha = 0.45f) else p.border, shape)
+            .background(fill ?: if (emphasis) p.accentSoft else p.surface3, shape)
+            .border(Hairline, if (fill != null) fill else if (emphasis) p.accent.copy(alpha = 0.45f) else p.border, shape)
             .padding(horizontal = if (compact) 5.dp else 7.dp, vertical = if (compact) 1.dp else 3.dp),
         style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
-        color = p.text,
+        // [fill]: a solid marker (Now, New), its text in the accent's contrast colour.
+        color = if (fill != null) p.onAccent else p.text,
         maxLines = 1,
     )
 }

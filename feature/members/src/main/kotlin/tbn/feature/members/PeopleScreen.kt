@@ -67,7 +67,7 @@ fun PeopleScreen(people: People, kind: ListKind, onBack: () -> Unit, onOpen: (St
             l == null -> LoadingState()
             l.isEmpty() -> EmptyState(if (kind == ListKind.Blocked) "No blocked members" else "No visits", Modifier.fillMaxSize())
             else -> LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(top = Space.xs, bottom = Space.xs + LocalBottomInset.current)) {
-                items(l, key = { "${it.id}/${it.uid}" }) { m -> Box(Modifier.animateItem()) { PersonRow(m, kind, { onOpen(m.uid) }) { confirm = m } } }
+                items(l, key = { "${it.id}/${it.uid}" }) { m -> Box(Modifier.animateItem()) { ListedRow(m, kind, { onOpen(m.uid) }) { confirm = m } } }
                 if (e != null) item { ErrorState(e, vm.pager::retry) }
             }
         }
@@ -82,7 +82,7 @@ fun PeopleScreen(people: People, kind: ListKind, onBack: () -> Unit, onOpen: (St
 }
 
 @Composable
-private fun PersonRow(m: Listed, kind: ListKind, onOpen: () -> Unit, onRemove: () -> Unit) {
+private fun ListedRow(m: Listed, kind: ListKind, onOpen: () -> Unit, onRemove: () -> Unit) {
     val p = LocalPalette.current
     PersonRow(
         m.avatar, m.presence, m.name, m.age, m.uid,
