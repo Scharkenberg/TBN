@@ -77,20 +77,13 @@ class MembersViewModel(private val members: Members, private val stored: UiPrefs
     private var freshPositions = false
     val filter = MutableStateFlow(memberFilterOf(stored.value))
 
-    /**
-     * One rule for every mode: nearest first, then the members without a known position in the site's order. Active keeps
-     * its two groups (online now, then earlier today), each nearest first; New stays newest first. The positions come after
-     * the search, which gives them the own location (cached for the session after the first time).
-     */
+    /** Nearest first, then the members without a position in the site's order; Active keeps its two groups, New its order. */
     private suspend fun ranked(f: MemberFilter): List<String> {
         val groups = members.search(f)
         val all = groups.flatten()
         val refresh = freshPositions.also { freshPositions = false }
         var far = distances.value
-        // The near rings first (quick); the first pages are exact within them. The rest of the map follows in the
-        // background, and only the part of the list not loaded yet is sorted again: nothing shown moves.
-        // At most 1.5 s for the first page (a cold start without saved positions); past that the site's order, which the
-        // background placing re-sorts for the pages not shown yet.
+        // The near rings first, at most 1.5 s; the rest of the map follows and re-sorts only the pages not loaded yet.
         attempt({}) { withTimeoutOrNull(1_500) { distanceSource(refresh, all, true) }?.let { far = it } }
         distances.value = far
         if (f.mode == MemberMode.New) return all
@@ -152,15 +145,13 @@ class MembersViewModel(private val members: Members, private val stored: UiPrefs
         }
         pager.refresh()
     }
-    /**
-     * Presence and last seen of the members loaded (the first 120), from the site's cards, merged in place: nothing
-     * moves, only dots and times change. Called every two minutes while the list is on screen.
-     */
-    suspend fun refreshPresence() {
-        val shown = pager.items.value?.take(120) ?: return
+
+    /** Presence and last seen of the 40 members around [first], the first one on screen, merged in place: nothing moves. */
+    suspend fun refreshPresence(first: Int) {
+        val shown = pager.items.value?.drop((first - 8).coerceAtLeast(0))?.take(40) ?: return
         if (pager.loading.value || shown.isEmpty()) return
         val fresh = HashMap<String, Member>()
-        attempt({}) { shown.map { it.uid }.chunked(40).forEach { c -> members.cards(c, keep = false).forEach { fresh[it.uid] = it } } }
+        attempt({}) { members.cards(shown.map { it.uid }, keep = false).forEach { fresh[it.uid] = it } }
         if (fresh.isEmpty()) return
         pager.items.value = pager.items.value?.map { m ->
             fresh[m.uid]?.let { f -> m.copy(presence = f.presence, seenAt = f.seenAt, seenHours = f.seenHours, availableNow = f.availableNow) } ?: m
@@ -184,27 +175,20 @@ class MembersViewModel(private val members: Members, private val stored: UiPrefs
     }
 }
 
-/**
- * [showFavorites] changes when another screen asks for the Favorites mode. [visits] counts unseen visits; [onVisits]
- * opens their list. Videos among a member's photos preview through [videoUrl] and [mediaSources].
- */
+/** [visits] counts unseen visits; [onVisits] opens their list. Videos among a member's photos preview through [videoUrl]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MembersScreen(
-    members: Members,
-    distances: suspend (Boolean, Collection<String>, Boolean) -> Map<String, Double>,
+    vm: MembersViewModel,
     videoUrl: suspend (Photo) -> String,
     mediaSources: (Boolean) -> MediaSource.Factory,
     onMessage: (String) -> Unit,
     toggleFavorite: suspend (String) -> Boolean,
     /** A member's long-press menu: (member, open, dismiss, favorite changed, blocked). */
     memberMenu: @Composable (Member, Boolean, () -> Unit, (Boolean) -> Unit, () -> Unit) -> Unit,
-    showFavorites: Int,
     visits: () -> Int,
     onVisits: () -> Unit,
 ) {
-    val stored = LocalUiPrefs.current.memberFilter
-    val vm = viewModel { MembersViewModel(members, stored, distances) }
     val far by vm.distances.collectAsStateWithLifecycle()
     val items by vm.pager.items.collectAsStateWithLifecycle()
     val loading by vm.pager.loading.collectAsStateWithLifecycle()
@@ -218,35 +202,15 @@ fun MembersScreen(
     var menuFor by remember { mutableStateOf<String?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     var sheet by rememberSaveable { mutableStateOf(false) }
-    var pulled by remember { mutableStateOf(false) }
     val grid = rememberLazyGridState()
     OnTabReselect {
         opened = null
         grid.animateScrollToItem(0)
     }
-    val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
-    fun apply(f: MemberFilter) {
-        vm.apply(f)
-        opened = null
-        scope.launch { grid.scrollToItem(0) }
-    }
-    var seenFavorites by rememberSaveable { mutableStateOf(showFavorites) }
-    LaunchedEffect(showFavorites) {
-        if (showFavorites != seenFavorites) {
-            seenFavorites = showFavorites
-            apply(vm.filter.value.copy(mode = MemberMode.Favorites))
-        }
-    }
-    LaunchedEffect(loading) { if (!loading) pulled = false }
-    // A new search starts at the top, also when it comes from elsewhere (a hashtag on a profile); coming back to the tab does not.
-    var searched by rememberSaveable { mutableIntStateOf(filter.hashCode()) }
-    LaunchedEffect(filter) {
-        if (filter.hashCode() != searched) {
-            searched = filter.hashCode()
-            grid.scrollToItem(0)
-        }
-    }
+    val apply = vm::apply
+    // A new search, from here or elsewhere (a hashtag, Favorites in Settings), closes the card; the pager's reset scrolls up.
+    OnChange(filter) { opened = null }
     // Scrolling closes the card: it belongs to a spot on screen.
     LaunchedEffect(grid.isScrollInProgress) { if (grid.isScrollInProgress) opened = null }
     OnNearEnd(grid, 12, vm.pager::more)
@@ -256,7 +220,7 @@ fun MembersScreen(
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 delay(120_000)
-                vm.refreshPresence()
+                vm.refreshPresence(grid.firstVisibleItemIndex)
             }
         }
     }
@@ -268,16 +232,13 @@ fun MembersScreen(
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val open = LocalOpenProfile.current
     Column(Modifier.fillMaxSize()) {
-        Header(filter, ::apply, visits, onVisits) { sheet = true }
+        Header(filter, apply, visits, onVisits) { sheet = true }
         val l = items
         val e = error
         if (l != null && e != null) ErrorState(e, vm.pager::retry)
         // One spinner: the pull indicator over a list, the page spinner when there is none.
         // The indicator also shows while a new search loads over the shown grid.
-        PullToRefreshBox(loading && l != null, {
-            pulled = true
-            vm.pull()
-        }, Modifier.fillMaxSize()) {
+        PullToRefreshBox(loading && l != null, vm::pull, Modifier.fillMaxSize()) {
             when {
                 l == null && e != null -> ErrorState(e, vm.pager::retry, Modifier.align(Alignment.Center))
                 l == null -> LoadingState()
@@ -296,15 +257,15 @@ fun MembersScreen(
                         }
                         val isOpen = opened?.first?.uid == m.uid
                         // Long press: the profile page's actions in a menu at the tile, without opening the profile.
-                val long = {
-                    menuFor = m.uid
-                    menuOpen = true
-                }
-                Box(Modifier.animateItem()) {
-                    if (asList) MemberRow(m, far[m.uid]?.let(::distanceLabel), isOpen, long, toggle) else MemberTile(m, far[m.uid]?.let(::distanceLabel), isOpen, long, toggle)
-                    // Composed only for the last pressed member (its dialogs outlive the menu): a menu per tile cost every tile.
-                    if (menuFor == m.uid) memberMenu(m, menuOpen, { menuOpen = false }, { on -> vm.setFavorite(m.uid, on) }) { vm.pager.remove(m) }
-                }
+                        val long = {
+                            menuFor = m.uid
+                            menuOpen = true
+                        }
+                        Box(Modifier.animateItem()) {
+                            if (asList) MemberRow(m, far[m.uid]?.let(::distanceLabel), isOpen, long, toggle) else MemberTile(m, far[m.uid]?.let(::distanceLabel), isOpen, long, toggle)
+                            // Composed only for the last pressed member (its dialogs outlive the menu).
+                            if (menuFor == m.uid) memberMenu(m, menuOpen, { menuOpen = false }, { on -> vm.setFavorite(m.uid, on) }) { vm.pager.remove(m) }
+                        }
                     }
                 }
             }
@@ -334,6 +295,7 @@ fun MembersScreen(
         focus.clearFocus()
     }
 }
+
 @Composable
 private fun Header(filter: MemberFilter, onApply: (MemberFilter) -> Unit, visitCount: () -> Int, onVisits: () -> Unit, onFilters: () -> Unit) {
     val visits = visitCount()
@@ -436,55 +398,55 @@ private fun MemberRow(m: Member, distance: String?, open: Boolean, onLongPress: 
     val p = LocalPalette.current
     val at = remember { arrayOfNulls<LayoutCoordinates>(1) }
     Column {
-    Row(
-        Modifier
-            .onPlaced { at[0] = it }
-            .fillMaxWidth()
-            .chosen(open, RectangleShape)
-            .combinedClickable(onLongClickLabel = "More", onLongClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onLongPress()
-            }) { at[0]?.let { onClick(it.boundsInRoot()) } }
-            .padding(start = Space.lg, top = Space.sm, bottom = Space.sm)
-            .clearAndSetSemantics {
-                contentDescription = m.description()
-                stateDescription = if (open) "expanded" else "collapsed"
-            },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Avatar(m.avatar, m.presence, AvatarSize.lg)
-        Column(Modifier.weight(1f).padding(horizontal = Space.lg)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    NameAge(m.name, m.age, Modifier.weight(1f, false), uid = m.uid)
-                    // The same marks as the tile and the card.
-                    Marks(m, Modifier.padding(start = Space.xs))
+        Row(
+            Modifier
+                .onPlaced { at[0] = it }
+                .fillMaxWidth()
+                .chosen(open, RectangleShape)
+                .combinedClickable(onLongClickLabel = "More", onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongPress()
+                }) { at[0]?.let { onClick(it.boundsInRoot()) } }
+                .padding(start = Space.lg, top = Space.sm, bottom = Space.sm)
+                .clearAndSetSemantics {
+                    contentDescription = m.description()
+                    stateDescription = if (open) "expanded" else "collapsed"
+                },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Avatar(m.avatar, m.presence, AvatarSize.lg)
+            Column(Modifier.weight(1f).padding(horizontal = Space.lg)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                        NameAge(m.name, m.age, Modifier.weight(1f, false), uid = m.uid)
+                        // The same marks as the tile and the card.
+                        Marks(m, Modifier.padding(start = Space.xs))
+                    }
+                    Text(
+                        seenLabel(m, short = true), Modifier.padding(start = Space.md), style = MaterialTheme.typography.labelMedium,
+                        color = if (m.presence == Presence.Online) p.online else p.textSecondary, maxLines = 1,
+                    )
                 }
-                Text(
-                    seenLabel(m, short = true), Modifier.padding(start = Space.md), style = MaterialTheme.typography.labelMedium,
-                    color = if (m.presence == Presence.Online) p.online else p.textSecondary, maxLines = 1,
-                )
-            }
-            // Everything else on one line; the bio is the card's.
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    listOfNotNull(distance, m.city, m.pumping, m.mobility).filter { it.isNotEmpty() }.joinToString(" · "), Modifier.weight(1f, false),
-                    style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                Badge(m, Modifier.padding(start = Space.sm))
-                UnreadMark(LocalChatHints.current.unread[m.uid] ?: 0, Modifier.padding(start = Space.sm))
+                // Everything else on one line; the bio is the card's.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        listOfNotNull(distance, m.city, m.pumping, m.mobility).filter { it.isNotEmpty() }.joinToString(" · "), Modifier.weight(1f, false),
+                        style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Badge(m, Modifier.padding(start = Space.sm))
+                    UnreadMark(LocalChatHints.current.unread[m.uid] ?: 0, Modifier.padding(start = Space.sm))
+                }
             }
         }
-    }
-    Divider(76.dp)
+        Divider(76.dp)
     }
 }
 
 private val lookingFor = listOf("pump" to "Blower", "pumped" to "Blowee", "both" to "Blower / Blowee")
 private val mobilities = listOf("move" to "Visits", "recieve" to "Hosts")
 
-@Composable
 /** [showLayout] adds the grid/list switch, which only the Members screen has. */
+@Composable
 fun MemberFilterSheet(filter: MemberFilter, onApply: (MemberFilter) -> Unit, showLayout: Boolean = false, onDismiss: () -> Unit) {
     val p = LocalPalette.current
     var f by remember { mutableStateOf(filter) }

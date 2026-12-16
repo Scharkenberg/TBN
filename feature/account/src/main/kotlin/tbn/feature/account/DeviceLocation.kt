@@ -55,15 +55,7 @@ suspend fun syncDeviceLocation(context: Context, account: Account, force: Boolea
     if (prefs.display == "ghost") return false
     // On demand (Update now, location switched on) a fix at most 30 s old: an older one is what the user wants replaced.
     val l = deviceLocation(context, if (force) 30_000 else FIX_MAX_AGE_MS) ?: return false
-    for (wait in longArrayOf(2_000, 6_000, 0)) {
-        try {
-            prefs.city = account.updateGeoloc(l.latitude, l.longitude, l.accuracy)
-            prefs.updated = System.currentTimeMillis()
-            return true
-        } catch (e: java.io.IOException) {
-            if (wait == 0L) throw e
-            kotlinx.coroutines.delay(wait)
-        }
-    }
-    return false
+    prefs.city = account.updateGeoloc(l.latitude, l.longitude, l.accuracy)
+    prefs.updated = System.currentTimeMillis()
+    return true
 }

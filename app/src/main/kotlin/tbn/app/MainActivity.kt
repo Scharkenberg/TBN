@@ -71,6 +71,7 @@ import tbn.core.distanceLabel
 import tbn.core.Event
 import tbn.core.friendly
 import tbn.core.ListKind
+import tbn.core.MemberMode
 import tbn.design.*
 import tbn.design.AppLock
 import tbn.design.ChatHints
@@ -90,6 +91,7 @@ import tbn.feature.account.syncDeviceLocation
 import tbn.feature.chat.ChatDb
 import tbn.feature.chat.ChatScreen
 import tbn.feature.chat.ChatWith
+import tbn.feature.chat.MemberPrompt
 import tbn.feature.chat.OpenChat
 import tbn.feature.map.MapFocus
 import tbn.feature.map.MapScreen
@@ -97,7 +99,10 @@ import tbn.feature.members.MemberFilterSheet
 import tbn.feature.members.MembersScreen
 import tbn.feature.members.MembersViewModel
 import tbn.feature.members.PeopleScreen
+import tbn.feature.profile.MemberActions
+import tbn.feature.profile.MemberAsk
 import tbn.feature.profile.MemberMenu
+import tbn.feature.profile.MemberPrompts
 import tbn.feature.profile.ProfileScreen
 import tbn.feature.videos.VideosScreen
 
@@ -382,7 +387,6 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     val visits = remember { mutableIntStateOf(0) }
     var chatWith by remember { mutableStateOf<OpenChat?>(null) }
 
-    var showFavorites by remember { mutableIntStateOf(0) }
     var showMine by remember { mutableIntStateOf(0) }
     val tabState = rememberSaveableStateHolder()
     var mapFocus by remember { mutableStateOf<MapFocus?>(null) }
@@ -403,6 +407,13 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
         }
     }
     var mapFilters by remember { mutableStateOf(false) }
+    // The thread's block and report: the member actions of the profile module, results in the notice bar.
+    val memberPrompt: MemberPrompt = { uid, name, report, onDone, onBlocked ->
+        val notify = LocalNotify.current
+        val scope = rememberCoroutineScope()
+        val actions = remember(uid) { MemberActions(site.profiles, uid, { block -> scope.launch { attempt(notify) { block() } } }, notify) }
+        MemberPrompts(actions, name, if (report) MemberAsk.Report else MemberAsk.Block, null, onDone, onBlocked)
+    }
     val openProfile = { uid: String -> if ((pages.lastOrNull() as? ProfilePage)?.uid != uid) nav.push { ProfilePage(it, uid) } }
     // A chat opened from anywhere but the chat list is a page over that place.
     val openChat = { user: String ->
@@ -516,7 +527,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                         tabState.SaveableStateProvider(t.name) {
                             CompositionLocalProvider(LocalTabReselect provides (nav.reselects[t] ?: 0)) {
                                 when (t) {
-                                    Tab.Members -> MembersScreen(site.members, site.map::distances, site.profiles::videoUrl, app::mediaSources, openChat, site.profiles::toggleFavorite,
+                                    Tab.Members -> MembersScreen(membersVm, site.profiles::videoUrl, app::mediaSources, openChat, site.profiles::toggleFavorite,
                                         { m, open, dismiss, onFavorite, onBlocked ->
                                             MemberMenu(
                                                 site.profiles, m, open, dismiss, { openProfile(m.uid) }, { openChat(m.uid) }, onFavorite,
@@ -526,13 +537,13 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                                                 }, onBlocked,
                                             )
                                         },
-                                        showFavorites, visits::intValue,
+                                        visits::intValue,
                                     ) {
                                         // The site counts the visits as seen once the list opens.
                                         visits.intValue = 0
                                         nav.push { ListPage(it, ListKind.Visits) }
                                     }
-                                    Tab.Chats -> ChatScreen(site.chat, site.albums, site.profiles, app::mediaSources, chatWith, { chatWith = null }, pendingShare.value, { pendingShare.value = null }, openProfile)
+                                    Tab.Chats -> ChatScreen(site.chat, site.albums, site.profiles, app::mediaSources, chatWith, { chatWith = null }, pendingShare.value, { pendingShare.value = null }, openProfile, memberPrompt)
                                     Tab.Settings -> SettingsScreen(
                                         site, site.albums, app::mediaSources, app, BuildConfig.VERSION_NAME, live,
                                         onLive = {
@@ -544,7 +555,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                                         onList = { kind -> nav.push { ListPage(it, kind) } },
                                         lock = app.lock,
                                         onFavorites = {
-                                            showFavorites++
+                                            membersVm.apply(membersVm.filter.value.copy(mode = MemberMode.Favorites))
                                             nav.jump(Tab.Members)
                                         },
                                     )
@@ -567,7 +578,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                     nav.pageStates.SaveableStateProvider(page.id) {
                         when (page) {
                             is ListPage -> PeopleScreen(site.people, page.kind, onBack = nav::pop, onOpen = openProfile)
-                            is ChatPage -> ChatWith(site.chat, site.albums, site.profiles, app::mediaSources, page.user, openProfile, nav::pop)
+                            is ChatPage -> ChatWith(site.chat, site.albums, site.profiles, app::mediaSources, page.user, openProfile, memberPrompt, nav::pop)
                             is ProfilePage -> ProfileScreen(site.profiles, page.uid, app::mediaSources, distanceOf, onBack = nav::pop, onMessage = openChat, onShowOnMap = { lat, lng ->
                                 mapFocus = MapFocus(lat, lng)
                                 nav.jump(Tab.Map)

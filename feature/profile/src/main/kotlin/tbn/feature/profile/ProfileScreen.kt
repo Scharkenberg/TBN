@@ -41,36 +41,31 @@ import tbn.core.Profiles
 import tbn.core.SiteError
 import tbn.design.*
 
-/** The last profiles seen, for the app's life: one opened again shows at once and is updated in place. */
-private val seenProfiles = object : LinkedHashMap<String, Profile>(32, 0.75f, true) {
-    override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Profile>) = size > 24
-}
-
 class ProfileViewModel(private val profiles: Profiles, private val uid: String) : ViewModel() {
-    val profile = MutableStateFlow(synchronized(seenProfiles) { seenProfiles[uid] })
+    val profile = MutableStateFlow(profiles.seen[uid])
     val error = MutableStateFlow<String?>(null)
     val notice = MutableStateFlow<String?>(null)
     val busy = MutableStateFlow(false)
     /** null while asking the site. */
     val canComment = MutableStateFlow<Boolean?>(null)
-    val flashTexts = MutableStateFlow<List<Pair<String, String>>?>(null)
     val large = MutableStateFlow<Map<String, String>?>(null)
-    val map = MutableStateFlow<Pair<Double, Double>?>(null)
 
     init {
         load()
         // Every change (a load, a favorite, more testimonials) is what shows next time.
-        viewModelScope.launch { profile.collect { p -> if (p != null) synchronized(seenProfiles) { seenProfiles[uid] = p } } }
+        viewModelScope.launch { profile.collect { p -> if (p != null) profiles.seen[uid] = p } }
     }
 
     fun load() = guarded(error) { profile.value = profiles.profile(uid) }
 
     /** One action at a time; [busy] covers it. */
-    private val actions = task(error, busy)
+    private val work = task(error, busy)
 
     private fun action(block: suspend () -> Unit) {
-        actions.run(block = block)
+        work.run(block = block)
     }
+
+    val member = MemberActions(profiles, uid, ::action) { notice.value = it }
 
     fun more() = action {
         val (list, more) = profiles.moreComments(uid, profile.value!!.comments.size)
@@ -93,21 +88,10 @@ class ProfileViewModel(private val profiles: Profiles, private val uid: String) 
         profile.value = profiles.profile(uid)
     }
 
-    fun loadFlashTexts() = guarded(error) { flashTexts.value = profiles.flashTexts(uid) }
-
-    fun flash(textId: String) = action {
-        profiles.flash(uid, textId)
-        notice.value = "Flash sent"
-    }
-
-    fun block(onDone: () -> Unit) = action {
-        profiles.block(uid)
-        onDone()
-    }
-
-    fun report(type: String, message: String, mine: Boolean?) = action {
-        profiles.report(uid, type, message, mine)
-        notice.value = "Report sent"
+    /** An old error would close the picker as it opens. */
+    fun loadFlashTexts() {
+        error.value = null
+        member.loadFlashTexts()
     }
 
     fun deleteComment(c: Comment) = action {
@@ -115,18 +99,12 @@ class ProfileViewModel(private val profiles: Profiles, private val uid: String) 
         profile.update { it!!.copy(comments = it.comments - c) }
     }
 
-    fun showOnMap() = action {
-        val at = profiles.location(uid)
-        if (at == null) notice.value = "Location hidden" else map.value = at
-    }
-
     suspend fun shareLink() = profiles.shareLink()
 
     suspend fun videoUrl(photo: Photo) = profiles.videoUrl(photo)
 
     /** What Save downloads: the MP4, or the gallery's full-size photo, never the shown fallback. */
-    suspend fun fullUrl(photo: Photo): String = if (photo.video) profiles.videoUrl(photo)
-    else (large.value ?: profiles.largePhotos(uid).also { large.value = it })[photo.uid] ?: throw SiteError("Not available")
+    suspend fun fullUrl(photo: Photo) = fullSizeUrl(photo.uid, photo.video, { profiles.videoUrl(photo) }, large.value) { profiles.largePhotos(uid).also { large.value = it } }
 
     fun loadLarge() {
         if (large.value == null) guarded(error) { large.value = profiles.largePhotos(uid) }
@@ -134,9 +112,7 @@ class ProfileViewModel(private val profiles: Profiles, private val uid: String) 
 }
 
 private sealed interface Prompt {
-    data object Flash : Prompt
-    data object Block : Prompt
-    data object Report : Prompt
+    class Member(val ask: MemberAsk) : Prompt
     data object Write : Prompt
     class DeleteComment(val c: Comment) : Prompt
 }
@@ -158,19 +134,12 @@ fun ProfileScreen(
     val profile by vm.profile.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val notice by vm.notice.collectAsStateWithLifecycle()
-    val map by vm.map.collectAsStateWithLifecycle()
     val p = LocalPalette.current
     var prompt by remember { mutableStateOf<Prompt?>(null) }
     var viewing by rememberSaveable { mutableStateOf<Int?>(null) }
-    LaunchedEffect(map) {
-        map?.let { (lat, lng) ->
-            vm.map.value = null
-            onShowOnMap(lat, lng)
-        }
-    }
     Column(Modifier.fillMaxSize().background(p.background)) {
         val pr = profile
-        ProfileTopBar(vm, pr, onBack, onMessage) { prompt = it }
+        ProfileTopBar(vm, pr, onBack, onMessage, onShowOnMap) { prompt = it }
         Notice(notice) { vm.notice.value = null }
         val e = error
         when {
@@ -191,25 +160,23 @@ fun ProfileScreen(
 }
 
 @Composable
-private fun ProfileTopBar(vm: ProfileViewModel, pr: Profile?, onBack: () -> Unit, onMessage: (String) -> Unit, onPrompt: (Prompt) -> Unit) {
+private fun ProfileTopBar(
+    vm: ProfileViewModel, pr: Profile?, onBack: () -> Unit, onMessage: (String) -> Unit, onShowOnMap: (Double, Double) -> Unit, onPrompt: (Prompt) -> Unit,
+) {
     val p = LocalPalette.current
     val context = LocalContext.current
     val busy by vm.busy.collectAsStateWithLifecycle()
     var menu by remember { mutableStateOf(false) }
-    var sharing by remember { mutableStateOf(false) }
-    if (sharing) LaunchedEffect(Unit) {
-        try {
-            attempt({ vm.error.value = it }) {
-                context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, vm.shareLink()), null))
-            }
-        } finally {
-            sharing = false
+    val sharing = rememberTask(single = true)
+    fun share() = sharing.run {
+        attempt({ vm.error.value = it }) {
+            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, vm.shareLink()), null))
         }
     }
     fun pick(action: () -> Unit) = closing({ menu = false }, action)
     TopBar(pr?.member?.name.orEmpty(), onBack, loading = busy) {
         if (pr == null) return@TopBar
-        if (pr.self) IconAction(Icons.Rounded.Share, "Share", { sharing = true }, enabled = !sharing)
+        if (pr.self) IconAction(Icons.Rounded.Share, "Share", { share() }, enabled = !sharing.busy)
         else {
             val fav = pr.member.favorite
             IconAction(
@@ -222,11 +189,11 @@ private fun ProfileTopBar(vm: ProfileViewModel, pr: Profile?, onBack: () -> Unit
                 CompactMenu(menu, { menu = false }) {
                     MenuItem("Send a flash", null, pick {
                         vm.loadFlashTexts()
-                        onPrompt(Prompt.Flash)
+                        onPrompt(Prompt.Member(MemberAsk.Flash))
                     })
-                    MenuItem("Show on map", null, pick(vm::showOnMap))
-                    MenuItem("Block", null, pick { onPrompt(Prompt.Block) }, destructive = true)
-                    MenuItem("Report", null, pick { onPrompt(Prompt.Report) })
+                    MenuItem("Show on map", null, pick { vm.member.showOnMap(onShowOnMap) })
+                    MenuItem("Block", null, pick { onPrompt(Prompt.Member(MemberAsk.Block)) }, destructive = true)
+                    MenuItem("Report", null, pick { onPrompt(Prompt.Member(MemberAsk.Report)) })
                 }
             }
         }
@@ -310,7 +277,7 @@ private fun Details(pr: Profile, distance: String?, onHashtag: (String) -> Unit)
         FlowRow(Modifier.padding(top = Space.xxs), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             // Always there on someone else's profile: the distance, or that the member shares no position.
             if (!pr.self) Chip(distance ?: "Distance hidden", emphasis = distance != null)
-            listOf(m.pumping, m.mobility, pr.serology.substringAfter(": ")).filter { it.isNotEmpty() }.forEach {
+            listOf(m.pumping, m.mobility, pr.serology).filter { it.isNotEmpty() }.forEach {
                 Chip(it)
             }
         }
@@ -318,16 +285,13 @@ private fun Details(pr: Profile, distance: String?, onHashtag: (String) -> Unit)
     }
 }
 
-/**
- * Opens at once on the thumbnails, each showing until its full size is in. One window throughout: a loading dialog
- * first, then the viewer, flickered the bars and the screen.
- */
+/** Opens at once on the thumbnails, each replaced by its full size once in: one window, no loading dialog before it. */
 @Composable
 private fun Viewer(vm: ProfileViewModel, pr: Profile, start: Int, mediaSources: (Boolean) -> MediaSource.Factory, onDismiss: () -> Unit) {
     val large by vm.large.collectAsStateWithLifecycle()
     val l = large
     MediaViewer(
-        pr.photos.map { MediaPage(l?.get(it.uid) ?: it.url, it.video, preview = it.url) }, start, mediaSources, onDismiss,
+        pr.photos.map { galleryPage(l, it.uid, it.url, it.video) }, start, mediaSources, onDismiss,
         resolveVideo = { vm.videoUrl(pr.photos[it]) }, saveUrl = { vm.fullUrl(pr.photos[it]) },
     )
 }
@@ -335,19 +299,9 @@ private fun Viewer(vm: ProfileViewModel, pr: Profile, start: Int, mediaSources: 
 @Composable
 private fun ProfilePrompts(vm: ProfileViewModel, pr: Profile?, prompt: Prompt?, onBack: () -> Unit, onDone: () -> Unit) {
     when (prompt) {
-        Prompt.Flash -> {
-            val texts by vm.flashTexts.collectAsStateWithLifecycle()
+        is Prompt.Member -> {
             val error by vm.error.collectAsStateWithLifecycle()
-            LaunchedEffect(error) { if (error != null && texts == null) onDone() }
-            FlashDialog(texts, onDone, vm::flash)
-        }
-        Prompt.Block -> TbnDialog("Block ${pr?.member?.name.orEmpty()}?", onDone, confirm = "Block", destructive = true, onConfirm = {
-            onDone()
-            vm.block(onBack)
-        })
-        Prompt.Report -> ReportDialog(onDone) { type, message, mine ->
-            vm.report(type, message, mine)
-            onDone()
+            MemberPrompts(vm.member, pr?.member?.name.orEmpty(), prompt.ask, error, onDone, onBack)
         }
         Prompt.Write -> WriteDialog(vm, onDone)
         is Prompt.DeleteComment -> TbnDialog("Delete testimonial?", onDone, confirm = "Delete", destructive = true, onConfirm = {

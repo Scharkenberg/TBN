@@ -103,6 +103,7 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point
 import tbn.core.distanceKm
 import tbn.core.distanceLabel
+import tbn.core.MapStatus
 import tbn.core.MapUser
 import tbn.core.Member
 import tbn.core.MemberFilter
@@ -115,7 +116,7 @@ import tbn.design.*
 class MapFocus(val lat: Double, val lng: Double)
 
 class MapViewModel(private val map: MemberMap) : ViewModel() {
-    /** null until asked; the inner value is null when the account has no location. */
+    /** The own location: null until loaded ([centerLoaded]) and when the account has none. */
     val center = MutableStateFlow<Pair<Double, Double>?>(null)
     val centerLoaded = MutableStateFlow(false)
     val users = MutableStateFlow<List<MapUser>>(emptyList())
@@ -164,11 +165,6 @@ class MapViewModel(private val map: MemberMap) : ViewModel() {
     /** Whether the last answer was cut at the site's cap (about 570 an area): zooming in then shows members it left out. */
     private var capped = false
 
-    /**
-     * Requests 1.5× the visible area. A pan or zoom that stays inside it asks for nothing; zooming in asks again only
-     * when the last answer was capped. Answers are merged, not swapped: markers outside the new area stay, so nothing
-     * blinks out and back while panning.
-     */
     /** When the shown area was last asked for. */
     private var loadedAt = 0L
 
@@ -178,6 +174,10 @@ class MapViewModel(private val map: MemberMap) : ViewModel() {
         if (System.currentTimeMillis() - loadedAt >= age) load(b, regionZoom.toDouble(), again = true)
     }
 
+    /**
+     * Requests 1.5× the visible area. A pan or zoom that stays inside it asks for nothing; zooming in asks again only
+     * when the last answer was capped. Answers are merged, so markers outside the new area stay.
+     */
     fun load(b: LatLngBounds, zoom: Double, force: Boolean = false, again: Boolean = false) {
         bounds = b
         val r = region
@@ -228,11 +228,11 @@ private val FRANCE = 46.6 to 2.4
 private fun features(users: List<MapUser>, held: Set<String>, first: Set<String>) = FeatureCollection.fromFeatures(users.map {
     Feature.fromGeometry(Point.fromLngLat(it.lng, it.lat)).apply {
         addStringProperty("uid", it.uid)
-        addStringProperty("icon", it.icon)
+        addNumberProperty("status", it.status.ordinal)
         addNumberProperty("rank", when {
             it.uid in first -> -1
-            it.icon == "onlineIcon" || it.icon == "boostedIcon" -> 0
-            it.icon == "offline24Icon" -> 1
+            it.status == MapStatus.Online -> 0
+            it.status == MapStatus.Today -> 1
             else -> 2
         })
         imageId(it).let { id -> if (id in held) addStringProperty("img", id) }
@@ -260,7 +260,7 @@ private class Cells(private val users: List<MapUser>) {
 }
 
 /** The style image of a member's avatar: uid and status, as the status ring is part of the picture. */
-private fun imageId(u: MapUser) = u.uid + "|" + u.icon
+private fun imageId(u: MapUser) = u.uid + "|" + u.status
 
 private fun ringed(src: Bitmap, px: Int, ring: Int): Bitmap {
     val out = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
@@ -279,8 +279,6 @@ private fun ringed(src: Bitmap, px: Int, ring: Int): Bitmap {
     c.drawCircle(px / 2f, px / 2f, inner, paint)
     return out
 }
-
-private val priority = match(get("icon"), literal(2f), stop(literal("onlineIcon"), literal(0f)), stop(literal("boostedIcon"), literal(0f)), stop(literal("offline24Icon"), literal(1f)))
 
 /** [trimmed] changes when the app is asked to free memory; the map drops its avatar bitmaps. */
 @Composable
@@ -308,25 +306,6 @@ fun MapScreen(
         }
         return
     }
-    MapContent(memberMap, canPlace, visible, onOpen, onPlace, focus, trimmed, filter, favoritesFirst, onFilter, card, moved, onFilters)
-}
-
-@Composable
-private fun MapContent(
-    memberMap: MemberMap,
-    canPlace: Boolean,
-    visible: Boolean,
-    onOpen: (String) -> Unit,
-    onPlace: suspend (Double, Double) -> String,
-    focus: MapFocus?,
-    trimmed: Int,
-    filter: MemberFilter,
-    favoritesFirst: Boolean,
-    onFilter: (MemberFilter) -> Unit,
-    card: MemberCardSource,
-    moved: Int,
-    onFilters: () -> Unit,
-) {
     // Where the tapped marker sat, in root coordinates: the member card grows out of it.
     var anchor by remember { mutableStateOf(Rect.Zero) }
     val origin = remember { floatArrayOf(0f, 0f) }
@@ -342,7 +321,6 @@ private fun MapContent(
     LaunchedEffect(filter) { vm.filter(filter) }
     LaunchedEffect(favoritesFirst) { if (favoritesFirst) vm.loadFavorites() }
     val palette = LocalPalette.current
-    val context = LocalContext.current
     val density = LocalDensity.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
@@ -384,11 +362,11 @@ private fun MapContent(
             try {
                 val bitmap = gate.withPermit {
                     val r = context.imageLoader.execute(ImageRequest.Builder(context).data(u.avatar).size(photoPx).allowHardware(false).build())
-                    val ring = when (u.icon) {
-                        "onlineIcon", "boostedIcon" -> p.online
-                        "offline24Icon" -> p.recent
-                        "selfIcon" -> p.accent
-                        else -> p.surface3
+                    val ring = when (u.status) {
+                        MapStatus.Online -> p.online
+                        MapStatus.Today -> p.recent
+                        MapStatus.Self -> p.accent
+                        MapStatus.Offline -> p.surface3
                     }
                     val src = (r as? SuccessResult)?.image?.toBitmap() ?: return@withPermit null
                     withContext(Dispatchers.Default) { ringed(src, photoPx, ring.toArgb()) }
@@ -513,50 +491,49 @@ private fun MapContent(
             vm.load(map.projection.visibleRegion.latLngBounds, map.cameraPosition.zoom, force = true)
         } } }
     }
+    /** The markers to MapLibre; the JSON is made off the main thread (handed the collection, MapLibre serialises it on main). */
+    suspend fun publish(src: GeoJsonSource, list: List<MapUser>) {
+        val held = images.keys.toSet()
+        val ranked = currentFirst
+        src.setGeoJson(withContext(Dispatchers.Default) { features(list, held, ranked).toJson() })
+    }
     LaunchedEffect(source, users, first) {
         val src = source ?: return@LaunchedEffect
-        val held = images.keys.toSet()
-        // The JSON text is made off the main thread; handing MapLibre the collection would serialise it there.
-        src.setGeoJson(withContext(Dispatchers.Default) { features(users, held, first).toJson() })
+        publish(src, users)
         // A new list arrives after the camera went idle; load its visible avatars now.
         loadVisible()
     }
-    // MapLibre does not redraw a symbol whose image arrives later, so a feature names its image only once the style has it;
-    // a batch of loaded avatars costs one refresh.
+    // A feature names its image only once the style has it (MapLibre does not redraw a symbol for a late image); one refresh per batch.
     LaunchedEffect(source) {
         val src = source ?: return@LaunchedEffect
         snapshotFlow { imagesVersion }.collect {
             if (it == 0) return@collect
-            // Avatars that arrive during the wait ride along; the next refresh is at least 600 ms later, so a pan costs one or two.
+            // Avatars arriving during the wait ride along: a pan costs one or two refreshes.
             delay(600)
             val list = byUid.values.toList()
-            // Over the cap, the oldest images not on screen and not of a current status go; the features stop naming
-            // them first, then the style lets them go, so no marker is ever left without its picture.
+            // Over the cap, old-status images go first, then the oldest off screen: features drop them before the style does.
             val wanted = list.mapTo(HashSet(), ::imageId)
             val bounds = mapRef?.projection?.visibleRegion?.latLngBounds
             val onScreen = if (bounds == null) emptySet() else cells.within(bounds).mapTo(HashSet(), ::imageId)
-            // Images of an old status or of members no longer held go first; then, oldest first, those off screen.
             val dropped = images.keys.filterTo(LinkedHashSet()) { it !in wanted }
             for (k in images.keys) {
                 if (images.size - dropped.size <= MAX_IMAGES) break
                 if (k !in onScreen) dropped += k
             }
             dropped.forEach(images::remove)
-            val held = images.keys.toSet()
-            val ranked = currentFirst
-            src.setGeoJson(withContext(Dispatchers.Default) { features(list, held, ranked).toJson() })
+            publish(src, list)
             mapStyle?.let { st -> dropped.forEach(st::removeImage) }
         }
     }
     // Low memory drops the avatars and the renderer's caches; discreet mode drops the avatars, so only dots remain.
-    LaunchedEffect(trimmed, discreet) {
+    OnChange(trimmed to discreet) {
         mapStyle?.let { st -> images.keys.forEach(st::removeImage) }
         images.clear()
         imagesVersion++
-        if (!discreet) mapView.onLowMemory()
         // The faces on screen come back at once, not at the next pan or zoom.
         loadVisible()
     }
+    OnChange(trimmed) { mapView.onLowMemory() }
 
     Box(Modifier.fillMaxSize()) {
         // Gone while another tab shows: the GL surface is released, camera, style and sources stay.
@@ -585,7 +562,7 @@ private fun MapContent(
         val lift = Space.md + LocalBottomInset.current
         IconAction(
             Icons.Rounded.MyLocation, "My location", {
-                val me = users.firstOrNull { it.icon == "selfIcon" }?.let { LatLng(it.lat, it.lng) } ?: center?.let { LatLng(it.first, it.second) }
+                val me = users.firstOrNull { it.status == MapStatus.Self }?.let { LatLng(it.lat, it.lng) } ?: center?.let { LatLng(it.first, it.second) }
                 if (me != null) mapView.getMapAsync { it.animateCamera(CameraUpdateFactory.newLatLngZoom(me, 14.0)) }
             },
             Modifier.align(Alignment.BottomEnd).padding(end = Space.md, bottom = lift), filled = true,
@@ -603,7 +580,7 @@ private fun MapContent(
         val thumb = gridTile(LocalConfiguration.current.screenWidthDp.dp)
         DetailsOverlay(selected?.let { it to anchor }, { vm.select(null) }) { m ->
             // The distance from the own position, as on the members' cards.
-            val u = users.firstOrNull { it.uid == m.uid }
+            val u = byUid[m.uid]
             val c = center
             val far = if (u != null && c != null) distanceLabel(distanceKm(c.first, c.second, u.lat, u.lng)) else null
             // Every action closes the card first: left open under a profile or another tab, it would take the next back.
@@ -635,7 +612,8 @@ private fun merged(old: List<MapUser>, fresh: List<MapUser>, area: DoubleArray):
     val cLng = (area[1] + area[3]) / 2
     return fresh + outside.sortedBy { (it.lat - cLat) * (it.lat - cLat) + (it.lng - cLng) * (it.lng - cLng) }.take(HELD_MAX - fresh.size)
 }
-private fun addLayers(style: Style, palette: tbn.design.Palette, onReady: (GeoJsonSource) -> Unit) {
+
+private fun addLayers(style: Style, palette: Palette, onReady: (GeoJsonSource) -> Unit) {
     val src = GeoJsonSource("users", GeoJsonOptions().withCluster(true).withClusterRadius(44).withClusterMaxZoom(10))
     style.addSource(src)
     style.addLayer(
@@ -661,18 +639,17 @@ private fun addLayers(style: Style, palette: tbn.design.Palette, onReady: (GeoJs
     style.addLayer(
         CircleLayer("users", "users").withFilter(not(has("point_count"))).withProperties(
             circleRadius(interpolate(linear(), zoom(), stop(8, 2f), stop(12, 3f), stop(16, 4.5f))),
-            circleSortKey(subtract(literal(2f), priority)),
+            circleSortKey(subtract(literal(2f), get("rank"))),
             circleColor(
                 match(
-                    get("icon"), color(palette.offline.toArgb()),
-                    stop(literal("onlineIcon"), color(palette.online.toArgb())),
-                    stop(literal("offline24Icon"), color(palette.recent.toArgb())),
-                    stop(literal("boostedIcon"), color(palette.online.toArgb())),
-                    stop(literal("selfIcon"), color(palette.accent.toArgb())),
+                    get("status"), color(palette.offline.toArgb()),
+                    stop(literal(MapStatus.Online.ordinal), color(palette.online.toArgb())),
+                    stop(literal(MapStatus.Today.ordinal), color(palette.recent.toArgb())),
+                    stop(literal(MapStatus.Self.ordinal), color(palette.accent.toArgb())),
                 )
             ),
-            circleStrokeWidth(match(get("icon"), literal(1f), stop(literal("selfIcon"), literal(3f)))),
-            circleStrokeColor(match(get("icon"), color(palette.background.toArgb()), stop(literal("selfIcon"), color(palette.onAccent.toArgb())))),
+            circleStrokeWidth(match(get("status"), literal(1f), stop(literal(MapStatus.Self.ordinal), literal(3f)))),
+            circleStrokeColor(match(get("status"), color(palette.background.toArgb()), stop(literal(MapStatus.Self.ordinal), color(palette.onAccent.toArgb())))),
         )
     )
     style.addLayer(

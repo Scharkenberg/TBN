@@ -4,6 +4,7 @@ import java.io.File
 import java.util.Date
 import kotlinx.coroutines.flow.first
 import tbn.core.ListKind
+import tbn.core.MapStatus
 import tbn.core.MemberFilter
 import tbn.core.MemberMode
 import tbn.core.VideoFilter
@@ -69,12 +70,12 @@ private suspend fun run(site: Site, cmd: String, rest: List<String>, dir: File) 
         }
         "map" -> {
             val users = site.map.users(50.95, 13.6, 51.15, 13.9, MemberFilter())
-            println("${users.size} users: " + users.groupingBy { it.icon }.eachCount() + " center: ${site.map.center()}")
+            println("${users.size} users: " + users.groupingBy { it.status }.eachCount() + " center: ${site.map.center()}")
             val list = site.members.search(MemberFilter()).flatten()
             val t0 = System.currentTimeMillis()
             site.map.distances(false, list, true).let { d -> println("quick: ${d.size} known, ${list.count { it in d }} placed in ${System.currentTimeMillis() - t0} ms") }
             site.map.distances(false, list).let { d -> println("distances: ${d.size} known, ${list.count { it in d }}/${list.size} of the list placed in ${System.currentTimeMillis() - t0} ms; farthest placed ${list.mapNotNull { d[it] }.maxOrNull()?.let { tbn.core.distanceLabel(it) }}") }
-            users.filter { it.icon == "offline24Icon" || it.icon == "offlineIcon" }.take(3).forEach { u -> site.map.info(u.uid).let { println("info ${it.name} ${it.presence} seen=${it.seenAt}/${it.seenHours}h premium=${it.premium} bio=${it.presentation.isNotEmpty()}") } }
+            users.filter { it.status == MapStatus.Today || it.status == MapStatus.Offline }.take(3).forEach { u -> site.map.info(u.uid).let { println("info ${it.name} ${it.presence} seen=${it.seenAt}/${it.seenHours}h premium=${it.premium} bio=${it.presentation.isNotEmpty()}") } }
         }
         "videos" -> {
             val uids = site.videos.search(VideoFilter())

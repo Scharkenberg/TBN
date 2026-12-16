@@ -62,6 +62,7 @@ fun ChatScreen(
     draft: String?,
     onDraftUsed: () -> Unit,
     onOpenProfile: (String) -> Unit,
+    memberPrompt: MemberPrompt,
 ) {
     val dao = ChatDb.get(LocalContext.current).dao()
     val appContext = LocalContext.current.applicationContext
@@ -90,7 +91,7 @@ fun ChatScreen(
         open = it
     }
     Pushed(open, ::close) { current ->
-        ThreadScreen(chat, albums, profiles, mediaSources, dao, current, initialText, onOpenProfile, ::close)
+        ThreadScreen(chat, albums, profiles, mediaSources, dao, current, initialText, onOpenProfile, memberPrompt, ::close)
     }
 }
 
@@ -106,6 +107,7 @@ fun ChatWith(
     mediaSources: (cached: Boolean) -> MediaSource.Factory,
     userUid: String,
     onOpenProfile: (String) -> Unit,
+    memberPrompt: MemberPrompt,
     onBack: () -> Unit,
 ) {
     val dao = ChatDb.get(LocalContext.current).dao()
@@ -117,7 +119,7 @@ fun ChatWith(
         if (conversation == null) attempt({ error = it }) { conversation = resolveConversation(chat, dao, userUid) }
     }
     val c = conversation
-    if (c != null) ThreadScreen(chat, albums, profiles, mediaSources, dao, c, "", onOpenProfile, onBack)
+    if (c != null) ThreadScreen(chat, albums, profiles, mediaSources, dao, c, "", onOpenProfile, memberPrompt, onBack)
     else Column(Modifier.fillMaxSize().background(LocalPalette.current.background)) {
         TopBar("", onBack)
         error?.let { ErrorState(it, { tries++ }, Modifier.fillMaxSize()) } ?: LoadingState()

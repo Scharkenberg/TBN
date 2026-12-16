@@ -19,7 +19,6 @@ fun LocationScreen(account: Account, onBack: () -> Unit) {
     val p = LocalPalette.current
     val context = LocalContext.current
     val prefs = remember { LocationPrefs(context) }
-    val scope = rememberCoroutineScope()
     var system by remember { mutableStateOf(prefs.system) }
     var display by remember { mutableStateOf<String?>(null) }
     var city by remember { mutableStateOf(prefs.city) }

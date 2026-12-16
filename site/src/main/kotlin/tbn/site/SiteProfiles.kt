@@ -17,6 +17,10 @@ private val popinLat = Regex("this\\.lat\\s*=\\s*(-?[\\d.]+)")
 private val popinLng = Regex("this\\.lng\\s*=\\s*(-?[\\d.]+)")
 
 class SiteProfiles(private val s: Session, private val socket: Socket) : Profiles {
+    override val seen = object : LinkedHashMap<String, Profile>(32, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Profile>) = size > 24
+    }
+
     override suspend fun profile(uid: String): Profile = coroutineScope {
         val photos = async { memberPhotos(s, uid) }
         val card = Jsoup.parseBodyFragment(s.get("version5/user_profil.php?overlay&uid=$uid&v=1")).selectFirst(".u_card").need("Profile")
@@ -25,7 +29,8 @@ class SiteProfiles(private val s: Session, private val socket: Socket) : Profile
         val total = card.selectFirst(".uc_comments_title")?.ownText()?.let { Regex("\\d+").find(it)?.value?.toIntOrNull() } ?: 0
         Profile(
             member = parseMember(card).copy(uid = uid),
-            serology = card.select(".uc_pref.serologie").text(),
+            // The value without the site's label ("Serology: …").
+            serology = card.select(".uc_pref.serologie").text().substringAfter(": "),
             photos = photos.await(),
             comments = comments,
             moreComments = total > comments.size,

@@ -357,16 +357,6 @@ class ThreadViewModel(
         onDone()
     }
 
-    fun block(onDone: () -> Unit) = guarded(error) {
-        profiles.block(userUid())
-        onDone()
-    }
-
-    fun report(type: String, message: String, mine: Boolean?) = guarded(error) {
-        profiles.report(userUid(), type, message, mine)
-        notice.value = "Report sent"
-    }
-
     suspend fun media() = dao.media(uid)
 
     fun toggleFavorite() = guarded(error) {

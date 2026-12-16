@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import org.jsoup.Jsoup
 import tbn.core.distanceKm
+import tbn.core.MapStatus
 import tbn.core.MapUser
 import tbn.core.Member
 import tbn.core.MemberFilter
@@ -64,9 +65,9 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
             "online" to online, "minAge" to filter.minAge, "maxAge" to filter.maxAge,
             "pumping" to if (filter.pumpingNarrowed) filter.pumping.sorted().joinToString("/") else "",
             "mobility" to (filter.mobility.singleOrNull() ?: "both"),
-        ).getValue("users_list").decode<List<User>>().map { MapUser(it.uid, it.icon, it.lat, it.lng, it.avatar) }
+        ).getValue("users_list").decode<List<User>>().map { MapUser(it.uid, statusOf(it.icon), it.lat, it.lng, it.avatar) }
             // Active: everyone but the plainly offline (online now, boosted, active in the last 24 h, self).
-            .let { all -> if (filter.mode == MemberMode.Active) all.filter { it.icon != "offlineIcon" } else all }
+            .let { all -> if (filter.mode == MemberMode.Active) all.filter { it.status != MapStatus.Offline } else all }
     }
 
     /** Positions found so far; [covered]: half-size in degrees of the square around the own location known completely. */
@@ -194,4 +195,11 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
         val card = s.post("api/map/user_infos", "action" to "map_user_infos", "uid" to uid).str("card")
         return parseMember(Jsoup.parseBodyFragment(card).selectFirst(".map_card").need("Member"))
     }
+}
+
+private fun statusOf(icon: String) = when (icon) {
+    "onlineIcon", "boostedIcon" -> MapStatus.Online
+    "offline24Icon" -> MapStatus.Today
+    "selfIcon" -> MapStatus.Self
+    else -> MapStatus.Offline
 }

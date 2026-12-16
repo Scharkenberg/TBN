@@ -69,7 +69,6 @@ fun SettingsScreen(
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
     val prefs = LocalUiPrefs.current
     val p = LocalPalette.current
-    val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var available by remember { mutableStateOf<Boolean?>(null) }
     var invisible by remember { mutableStateOf<Boolean?>(null) }
@@ -225,7 +224,6 @@ private fun ThemeScreen(onBack: () -> Unit) {
 @Composable
 private fun DeleteAccountScreen(account: Account, onBack: () -> Unit, onDeleted: () -> Unit) {
     val p = LocalPalette.current
-    val scope = rememberCoroutineScope()
     var reason by rememberSaveable { mutableStateOf("") }
     var typed by rememberSaveable { mutableStateOf("") }
     val task = rememberTask(single = true)
@@ -261,11 +259,12 @@ private fun DeleteAccountScreen(account: Account, onBack: () -> Unit, onDeleted:
 private fun StorageScreen(storage: Storage, onBack: () -> Unit) {
     val p = LocalPalette.current
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val task = rememberTask()
     var items by remember { mutableStateOf<List<StorageItem>?>(null) }
     LaunchedEffect(Unit) { items = storage.usage() }
     Column(Modifier.fillMaxSize().background(p.background)) {
         TopBar("Storage", onBack, loading = items == null)
+        Notice(task.error, error = true) { task.error = null }
         Body {
             SectionHeader("On this device")
             Group {
@@ -274,7 +273,7 @@ private fun StorageScreen(storage: Storage, onBack: () -> Unit) {
                     val clear = s.clear
                     ListRow(s.name, null, value = Formatter.formatShortFileSize(context, s.bytes), trailing = {
                         if (clear != null) TbnTextButton({
-                            scope.launch {
+                            task.run {
                                 clear()
                                 items = storage.usage()
                             }
@@ -286,7 +285,7 @@ private fun StorageScreen(storage: Storage, onBack: () -> Unit) {
     }
 }
 
-/** The app lock's settings: method, when it locks, biometrics with the PIN, and locking now. */
+/** The app lock's settings: method, when it locks, biometrics with the PIN. */
 @Composable
 private fun AppLockScreen(lock: AppLock, onBack: () -> Unit) {
     val p = LocalPalette.current
@@ -320,7 +319,6 @@ private fun AppLockScreen(lock: AppLock, onBack: () -> Unit) {
                         ListRow("Change PIN", { setting = true })
                         Divider()
                     }
-                    ListRow("Lock now", lock::lock)
                 }
             }
         }

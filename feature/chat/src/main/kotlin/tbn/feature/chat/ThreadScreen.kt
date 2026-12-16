@@ -101,6 +101,9 @@ import tbn.design.CloseOnLoadError
 private val Tile = Grid.media
 private const val FIX_MAX_AGE_MS = 120_000L
 
+/** The member's block or report dialog ([report] false: block), provided by the app; [onBlocked] after a block. */
+typealias MemberPrompt = @Composable (uid: String, name: String, report: Boolean, onDone: () -> Unit, onBlocked: () -> Unit) -> Unit
+
 private sealed interface Prompt {
     data object Block : Prompt
     data object Report : Prompt
@@ -120,6 +123,7 @@ fun ThreadScreen(
     uid: String,
     initialText: String,
     onOpenProfile: (String) -> Unit,
+    memberPrompt: MemberPrompt,
     onBack: () -> Unit,
 ) {
     val vm = viewModel { ThreadViewModel(chat, albums, profiles, dao, uid) }
@@ -157,7 +161,7 @@ fun ThreadScreen(
         MessageList(vm, mediaSources, Modifier.weight(1f), ::open, { replyTo = it }) { prompt = Prompt.DeleteMessage(it) }
         Composer(vm, initialText, replyTo) { replyTo = null }
     }
-    ThreadPrompts(vm, prompt, onBack) { prompt = null }
+    ThreadPrompts(vm, prompt, memberPrompt, onBack) { prompt = null }
     if (showMedia) MediaList(vm, { showMedia = false }) {
         showMedia = false
         open(it)
@@ -215,17 +219,10 @@ private fun ThreadTopBar(vm: ThreadViewModel, onBack: () -> Unit, onOpenProfile:
 }
 
 @Composable
-private fun ThreadPrompts(vm: ThreadViewModel, prompt: Prompt?, onBack: () -> Unit, onDone: () -> Unit) {
+private fun ThreadPrompts(vm: ThreadViewModel, prompt: Prompt?, memberPrompt: MemberPrompt, onBack: () -> Unit, onDone: () -> Unit) {
     val c by vm.conversation.collectAsStateWithLifecycle()
     when (prompt) {
-        Prompt.Block -> TbnDialog("Block ${c!!.name}?", onDone, confirm = "Block", destructive = true, onConfirm = {
-            onDone()
-            vm.block(onBack)
-        })
-        Prompt.Report -> ReportDialog(onDone) { type, message, mine ->
-            onDone()
-            vm.report(type, message, mine)
-        }
+        Prompt.Block, Prompt.Report -> memberPrompt(c!!.userUid, c!!.name, prompt == Prompt.Report, onDone, onBack)
         Prompt.Archive -> TbnDialog("Delete discussion?", onDone, confirm = "Delete", destructive = true, onConfirm = {
             onDone()
             vm.archive(onBack)

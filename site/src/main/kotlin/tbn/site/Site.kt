@@ -98,6 +98,8 @@ class Site(private val dir: File, cacheDir: File) : Account {
         members.reset()
         videos.reset()
         map.reset()
+        people.shown.clear()
+        profiles.seen.clear()
         bodyClasses = null
         uidFile.delete()
         Unit

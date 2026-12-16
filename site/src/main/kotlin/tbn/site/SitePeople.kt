@@ -6,6 +6,8 @@ import tbn.core.Listed
 import tbn.core.People
 
 class SitePeople(private val s: Session) : People {
+    override val shown = HashMap<ListKind, List<Listed>>()
+
     override suspend fun ids(kind: ListKind): List<String> = when (kind) {
         ListKind.Visits -> s.post("api/notify/get_list", "action" to "notify_get_list", "type" to "visits", "only_online" to 0).getValue("items_list").decode()
         ListKind.Blocked -> s.listIds("blacklist", "to", "")

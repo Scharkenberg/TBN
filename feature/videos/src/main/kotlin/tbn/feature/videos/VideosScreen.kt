@@ -96,6 +96,7 @@ class VideosViewModel(private val videos: Videos, private val stored: UiPrefs.Li
         details.value = null
         fromUploader.value = null
         notice.value = null
+        error.value = null
         if (v == null) return
         play = guarded(playerError) {
             source.value = videos.source(v.uuid)
@@ -112,17 +113,16 @@ class VideosViewModel(private val videos: Videos, private val stored: UiPrefs.Li
         notice.value = "Report sent"
     }
 
-    fun rate(note: Int, comment: String, onDone: () -> Unit) = guarded(error) {
+    fun rate(note: Int, comment: String) = guarded(error) {
         val v = playing.value!!
         videos.rate(v, note, comment)
-        onDone()
         details.value = videos.details(v.uid)
     }
 }
 
-@Composable
 /** [showMine] changes when a notification asks for the own videos. */
 @OptIn(ExperimentalMaterial3Api::class)
+@Composable
 fun VideosScreen(videos: Videos, mediaSources: (Boolean) -> MediaSource.Factory, onOpenProfile: (String) -> Unit, showMine: Int) {
     val stored = LocalUiPrefs.current.videoFilter
     val vm = viewModel { VideosViewModel(videos, stored) }
@@ -192,6 +192,7 @@ private fun VideoPeek(v: Video, sources: MediaSource.Factory, source: suspend ()
         }
     }
 }
+
 @Composable
 private fun VideoTile(v: Video, sources: MediaSource.Factory, source: suspend () -> String, onOpen: () -> Unit) {
     val p = LocalPalette.current
@@ -362,7 +363,7 @@ private fun RateForm(vm: VideosViewModel, mine: Int, myComment: String) {
             }
             Spacer(Modifier.weight(1f))
             IconAction(Icons.AutoMirrored.Rounded.Send, "Rate", {
-                vm.rate(note, text.trim()) {}
+                vm.rate(note, text.trim())
             }, tint = p.accent, enabled = note > 0)
         }
         CompactField(text, { text = it.take(150) }, "Comment", Modifier.fillMaxWidth().padding(Space.xs))

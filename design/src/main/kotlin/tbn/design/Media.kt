@@ -55,6 +55,7 @@ import coil3.request.crossfade
 import coil3.request.ImageRequest
 import kotlinx.coroutines.delay
 import tbn.core.friendly
+import tbn.core.SiteError
 
 /**
  * Pauses in the background and takes audio focus; video players keep the screen on while playing.
@@ -211,6 +212,13 @@ fun VideoView(player: ExoPlayer, modifier: Modifier = Modifier, fullscreen: Bool
 
 /** [preview]: a smaller copy already at hand (the thumbnail), shown until [url] has loaded. */
 class MediaPage(val url: String, val video: Boolean, val preview: String = "")
+
+/** A gallery page: the full size from [large] once known, the thumbnail until then. */
+fun galleryPage(large: Map<String, String>?, uid: String, thumb: String, video: Boolean) = MediaPage(large?.get(uid) ?: thumb, video, preview = thumb)
+
+/** What Save downloads: the video's file, or the full-size photo ([fetch] when [large] is not in yet), never the shown fallback. */
+suspend fun fullSizeUrl(uid: String, video: Boolean, videoUrl: suspend () -> String, large: Map<String, String>?, fetch: suspend () -> Map<String, String>): String =
+    if (video) videoUrl() else (large ?: fetch())[uid] ?: throw SiteError("Not available")
 
 /**
  * [cache] false keeps view-once media out of every cache and off screenshots; [onShown] fires once a page is visible.

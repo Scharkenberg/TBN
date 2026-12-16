@@ -26,6 +26,9 @@ data class Profile(
 )
 
 interface Profiles {
+    /** The last profiles seen this session: one opened again shows at once and is updated in place. */
+    val seen: MutableMap<String, Profile>
+
     suspend fun profile(uid: String): Profile
     suspend fun moreComments(uid: String, start: Int): Pair<List<Comment>, Boolean>
     suspend fun toggleFavorite(uid: String): Boolean

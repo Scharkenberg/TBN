@@ -15,6 +15,9 @@ data class Listed(
 )
 
 interface People {
+    /** The last list of each kind this session: shown at once when the list opens again. */
+    val shown: MutableMap<ListKind, List<Listed>>
+
     suspend fun ids(kind: ListKind): List<String>
     suspend fun cards(kind: ListKind, ids: List<String>): List<Listed>
     suspend fun remove(kind: ListKind, item: Listed)

@@ -36,7 +36,6 @@ import tbn.design.*
 fun AlbumsScreen(albums: Albums, mediaSources: (Boolean) -> MediaSource.Factory, onBack: () -> Unit) {
     val p = LocalPalette.current
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var data by remember { mutableStateOf<AlbumData?>(null) }
     val task = rememberTask(single = true)
     var error by task::error
@@ -51,8 +50,7 @@ fun AlbumsScreen(albums: Albums, mediaSources: (Boolean) -> MediaSource.Factory,
     var large by remember { mutableStateOf<Map<String, String>?>(null) }
     // The site rotates in place under the same thumbnail URL; a fragment gives the image cache a new key.
     var rotated by remember { mutableStateOf(emptyMap<String, Long>()) }
-    /** false when another action is still running (then nothing starts). */
-    fun run(block: suspend () -> Unit): Boolean = null != task.run {
+    fun run(block: suspend () -> Unit) = task.run {
         try {
             block()
             data = albums.albums()
@@ -64,11 +62,11 @@ fun AlbumsScreen(albums: Albums, mediaSources: (Boolean) -> MediaSource.Factory,
 
     LaunchedEffect(tries) { attempt({ error = it }) { data = albums.albums() } }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) if (!run {
+        if (uri != null) run {
             progress = 0f
             val file = withContext(Dispatchers.IO) { context.uploadOf(uri) }
-            albums.upload(file, uploadPrivate) { f -> scope.launch { progress = f } }
-        }) error = "Wait for the current action to finish"
+            albums.upload(file, uploadPrivate) { progress = it }
+        }
     }
     fun thumb(item: AlbumItem) = item.thumb + (rotated[item.uid]?.let { "#r$it" } ?: "")
     Column(Modifier.fillMaxSize().background(p.background)) {
@@ -143,11 +141,11 @@ fun AlbumsScreen(albums: Albums, mediaSources: (Boolean) -> MediaSource.Factory,
         val l = large
         val section = data?.items.orEmpty().filter { it.private == item.private }
         MediaViewer(
-            section.map { MediaPage(l?.get(it.uid) ?: thumb(it), it.video, preview = thumb(it)) }, section.indexOf(item).coerceAtLeast(0), mediaSources, { viewingUid = null },
+            section.map { galleryPage(l, it.uid, thumb(it), it.video) }, section.indexOf(item).coerceAtLeast(0), mediaSources, { viewingUid = null },
             resolveVideo = { albums.videoUrl(section[it]) },
             saveUrl = { i ->
                 val it = section[i]
-                if (it.video) albums.videoUrl(it) else (large ?: albums.largePhotos().also { m -> large = m })[it.uid] ?: throw SiteError("Not available")
+                fullSizeUrl(it.uid, it.video, { albums.videoUrl(it) }, large) { albums.largePhotos().also { m -> large = m } }
             },
         )
     }

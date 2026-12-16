@@ -22,16 +22,13 @@ import tbn.core.ListKind
 import tbn.core.People
 import tbn.design.*
 
-/** The last list of each kind, for the app's life: shown at once when the list opens again, then updated in place. */
-private val shownLists = HashMap<ListKind, List<Listed>>()
-
 class PeopleViewModel(private val people: People, val kind: ListKind) : ViewModel() {
     val pager = Pager(viewModelScope, 20, { "${it.id}/${it.uid}" }, { people.ids(kind) }, { people.cards(kind, it) })
     val error = MutableStateFlow<String?>(null)
 
     init {
-        pager.items.value = shownLists[kind]
-        viewModelScope.launch { pager.items.collect { if (it != null) shownLists[kind] = it } }
+        pager.items.value = people.shown[kind]
+        viewModelScope.launch { pager.items.collect { if (it != null) people.shown[kind] = it } }
         pager.refresh()
         // Seen once the first page is in, as the site's "read all": this visit still shows which were new.
         viewModelScope.launch {
