@@ -134,7 +134,7 @@ suspend fun restoreAfterUpdate(app: App) {
     if (known == installed) return
     prefs.edit().putLong(INSTALLED, installed).apply()
     if (known == 0L || !NotificationManagerCompat.from(app).areNotificationsEnabled()) return
-    if (app.site.session.myUid.isEmpty() && !app.site.cachedUid()) return
+    if (app.site.session.uid.value.isEmpty() && !app.site.cachedUid()) return
     attempt({}) {
         checkAndNotify(app, notify = true, restore = true)
     }
@@ -154,7 +154,7 @@ fun scheduleSync(app: App) {
     val prefs = app.getSharedPreferences(WORK_PREFS, Context.MODE_PRIVATE)
     val now = System.currentTimeMillis()
     val wanted = when {
-        app.site.session.myUid.isEmpty() && !app.site.cachedUid() -> ""
+        app.site.session.uid.value.isEmpty() && !app.site.cachedUid() -> ""
         !NotificationManagerCompat.from(app).areNotificationsEnabled() -> ""
         now - prefs.getLong(LAST_OPEN, now) > IDLE_AFTER_MS -> SYNC_IDLE
         else -> SYNC_FAST
@@ -186,7 +186,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val periodic = inputData.getBoolean(PERIODIC, false)
         if (periodic) ChatDb.get(app).dao().pruneMessages(System.currentTimeMillis() - PRUNE_AFTER_MS)
         val runs = NotificationManagerCompat.from(app).areNotificationsEnabled() && !app.foreground.value &&
-            !(app.serviceRunning && app.site.socket.connected.value) && (app.site.session.myUid.isNotEmpty() || app.site.cachedUid())
+            !(app.serviceRunning && app.site.socket.connected.value) && (app.site.session.uid.value.isNotEmpty() || app.site.cachedUid())
         if (runs) {
             attempt({}) {
                 checkAndNotify(app, notify = true)
@@ -252,7 +252,7 @@ suspend fun reactionNews(app: App, e: ChatEvent): Pair<ConversationEntity, Strin
     val dao = ChatDb.get(app).dao()
     dao.setReacts(e.postId, e.reacts.takeIf { it != "0,0" }.orEmpty())
     val m = dao.message(e.postId) ?: return null
-    if (m.senderUid != app.site.session.myUid) return null
+    if (m.senderUid != app.site.session.uid.value) return null
     // "sender,receiver": on the user's own message, the other member's reaction is the second.
     val emoji = reactions.firstOrNull { it.first == e.reacts.split(',').getOrNull(1)?.toIntOrNull() }?.second ?: return null
     val c = dao.conversation(m.conversationUid) ?: return null
@@ -487,8 +487,8 @@ class ReplyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
             return Result.failure()
         }
         return try {
-            if (site.session.myUid.isEmpty() && !(site.cachedUid() && site.resume(active = false))) return notSent()
-            val incoming = site.chat.base(conversation).messages.filter { it.senderUid != site.session.myUid }
+            if (site.session.uid.value.isEmpty() && !(site.cachedUid() && site.resume(active = false))) return notSent()
+            val incoming = site.chat.base(conversation).messages.filter { it.senderUid != site.session.uid.value }
             if (incoming.isNotEmpty()) site.chat.markRead(user, incoming.maxOf { it.id })
             if (text != null) site.chat.send(conversation, user, text, null)
             NotificationManagerCompat.from(app).cancel(conversation, 0)

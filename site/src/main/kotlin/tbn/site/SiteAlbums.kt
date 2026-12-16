@@ -77,7 +77,7 @@ class SiteAlbums(private val s: Session) : Albums {
                     .addFormDataPart("upload_uid", id)
                     .addFormDataPart("file", "blob", buffer.toRequestBody(file.mime.toMediaType(), 0, n))
                     .build()
-                val reply = json.parseToJsonElement(s.postBody("version5/_js/plupload/upload.php", body)).jsonObject
+                val reply = json.parseToJsonElement(s.send("version5/_js/plupload/upload.php", body)).jsonObject
                 clean = reply.str("cleanFileName").ifEmpty { clean }
                 onProgress((i + 1f) / chunks)
             }

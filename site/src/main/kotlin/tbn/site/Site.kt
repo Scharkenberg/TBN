@@ -20,6 +20,8 @@ private const val EDIT_PAGE = "en/edit-profile"
 private const val COOKIES = "cookies.txt"
 private const val UID = "uid"
 
+private val bodyClass = Regex("<body[^>]*class=\"([^\"]*)\"")
+
 private suspend fun readForm(html: String, selector: String): List<Field> = withContext(Dispatchers.Default) {
     Jsoup.parse(html).select("$selector input[name], $selector textarea[name], $selector select[name]")
         .filter { it.attr("type") !in setOf("submit", "checkbox", "radio") }
@@ -56,26 +58,26 @@ class Site(private val dir: File, cacheDir: File) : Account {
     /** Lets the UI paint from cache first. */
     fun cachedUid(): Boolean {
         if (!uidFile.exists() || !cookieFile.exists()) return false
-        session.myUid = uidFile.readText()
-        return session.myUid.isNotEmpty()
+        session.uid.value = uidFile.readText()
+        return session.uid.value.isNotEmpty()
     }
 
     override suspend fun resume(active: Boolean): Boolean = withContext(Dispatchers.IO) {
         try {
             session.refreshTokens()
-            session.myUid = session.status(first = active, active = active).str("user_uid")
+            session.uid.value = session.status(first = active, active = active).str("user_uid")
         } catch (e: SessionExpired) {
-            session.myUid = ""
+            session.uid.value = ""
         } catch (e: SiteError) {
             // {"error":1} = not signed in.
             if (e.code != "1") throw e
-            session.myUid = ""
+            session.uid.value = ""
         } catch (e: IOException) {
             // Offline: last known uid.
-            session.myUid = if (uidFile.exists()) uidFile.readText() else throw e
+            session.uid.value = if (uidFile.exists()) uidFile.readText() else throw e
         }
-        if (session.myUid.isEmpty()) uidFile.delete() else uidFile.writeText(session.myUid)
-        session.myUid.isNotEmpty()
+        if (session.uid.value.isEmpty()) uidFile.delete() else uidFile.writeText(session.uid.value)
+        session.uid.value.isNotEmpty()
     }
 
     /** t is one-time, from the confirm_delete2 popin. */
@@ -106,7 +108,18 @@ class Site(private val dir: File, cacheDir: File) : Account {
         if (!resume()) throw SiteError("Sign-in failed")
     }
 
-    override suspend fun profileForm() = readForm(session.get(EDIT_PAGE, network = true), "#inscription_form")
+    /** Read fresh; the age flag on the same page is kept for [ageShown]. */
+    override suspend fun profileForm(): List<Field> {
+        val page = session.get(EDIT_PAGE, network = true)
+        ageFlag = System.currentTimeMillis() to ageOf(page)
+        return readForm(page, "#inscription_form")
+    }
+
+    private var ageFlag: Pair<Long, Boolean>? = null
+
+    private suspend fun ageOf(page: String) = withContext(Dispatchers.Default) {
+        Jsoup.parse(page).selectFirst("#inscription_form .line.birthyear").need("Age").hasClass("show_age")
+    }
 
     override suspend fun saveProfile(values: Map<String, String>) {
         val keys = listOf(
@@ -114,15 +127,16 @@ class Site(private val dir: File, cacheDir: File) : Account {
             "twitter_name", "snapchat_name", "instagram_name",
         )
         val password = values.getValue("new_abango")
+        // As the site's own save: phone always empty, the mobile fields only when the form has them.
+        val mobile = values["mobile"]?.let { listOf("mobile" to it, "mobile_indicatif" to values["mobile_indicatif"].orEmpty()) } ?: listOf("mobile" to "")
         session.post(
             "api/users/update",
-            listOf<Pair<String, Any>>("action" to "user_informations_update", "new_abango" to password, "new_abango_confirm" to password, "phone" to "", "mobile" to "") +
-                keys.map { it to values.getValue(it) } + session.proof(),
+            listOf<Pair<String, Any>>("action" to "user_informations_update", "new_abango" to password, "new_abango_confirm" to password, "phone" to "") +
+                mobile + keys.map { it to values.getValue(it) } + session.proof(),
         ).done()
     }
 
-    /** The site's settings form, from the network (a cached page showed values from before a save), without the browser's
-     * push switch, which the site's save never sends. */
+    /** Read fresh; without the browser push switch, which the site's save never sends. */
     override suspend fun settingsForm(): List<Field> {
         val page = session.get(SETTINGS_PAGE, network = true)
         bodyLock.withLock { bodyClasses = System.currentTimeMillis() to parseBodyClasses(page) }
@@ -131,6 +145,7 @@ class Site(private val dir: File, cacheDir: File) : Account {
 
     override suspend fun saveSettings(values: Map<String, String>) {
         val keys = listOf("notify", "show_premium", "can_relance", "daltonien", "lang_id", "chat_sound", "third_party_cookies")
+        // can_mail 0: the site's own settings save always sends it so (the form has no such field).
         session.post("actions.php", listOf<Pair<String, Any>>("action" to "user_reglages_update", "can_mail" to 0) + keys.mapNotNull { k -> values[k]?.let { k to it } })
             .done()
     }
@@ -141,14 +156,12 @@ class Site(private val dir: File, cacheDir: File) : Account {
     private var bodyClasses: Pair<Long, Set<String>>? = null
     private val bodyLock = Mutex()
 
-    private suspend fun parseBodyClasses(page: String) = withContext(Dispatchers.Default) {
-        Regex("<body[^>]*class=\"([^\"]*)\"").need(page, "Settings").split(' ').toSet()
-    }
+    private fun parseBodyClasses(page: String) = bodyClass.need(page, "Settings").split(' ').toSet()
 
     private suspend fun currentBodyClasses(): Set<String> = bodyLock.withLock {
         bodyClasses?.let { (at, v) -> if (System.currentTimeMillis() - at < 300_000) return@withLock v }
-        // From the network: a cached copy of the page carried an old discreet or invisible state, and set it back.
-        parseBodyClasses(session.get(SETTINGS_PAGE, network = true)).also { bodyClasses = System.currentTimeMillis() to it }
+        // Fresh, and only up to the <body> tag: the classes are all that is read.
+        parseBodyClasses(session.get(SETTINGS_PAGE, network = true, until = "<body")).also { bodyClasses = System.currentTimeMillis() to it }
     }
 
     private suspend fun setBodyClass(name: String, on: Boolean) = bodyLock.withLock {
@@ -164,10 +177,7 @@ class Site(private val dir: File, cacheDir: File) : Account {
 
     override suspend fun discreet(): Boolean = "discretMode" in currentBodyClasses()
 
-    /**
-     * The site applies the change a moment later (its own page reloads after a second): this returns once the site
-     * reads back the new state, so the pictures fetched next are the right kind, plain or censored.
-     */
+    /** Returns once the site reads back the new state (it applies it a moment later), so pictures fetched next match. */
     override suspend fun setDiscreet(on: Boolean) {
         session.post("actions.php", "action" to "setDiscretMode", "dstatus" to if (on) 1 else 0).done()
         repeat(4) {
@@ -180,14 +190,15 @@ class Site(private val dir: File, cacheDir: File) : Account {
 
     override suspend fun premium(): Boolean = "user_is_premium" in currentBodyClasses()
 
-    override suspend fun ageShown(): Boolean = withContext(Dispatchers.Default) {
-        Jsoup.parse(session.get(EDIT_PAGE)).selectFirst("#inscription_form .line.birthyear").need("Age").hasClass("show_age")
-    }
+    override suspend fun ageShown(): Boolean = ageFlag?.takeIf { System.currentTimeMillis() - it.first < 300_000 }?.second ?: fresh()
 
-    /** The site only flips the setting, so the current state is read first and the answer checked. */
+    private suspend fun fresh() = ageOf(session.get(EDIT_PAGE, network = true)).also { ageFlag = System.currentTimeMillis() to it }
+
+    /** The site only flips the setting: the state is read fresh first and the answer checked. */
     override suspend fun setAgeShown(show: Boolean) {
-        if (ageShown() == show) return
+        if (fresh() == show) return
         val shown = session.post("actions.php", "action" to "switch_hideAge").done().str("show_age") == "1"
+        ageFlag = System.currentTimeMillis() to shown
         if (shown != show) throw SiteError("Not accepted")
     }
 

@@ -39,6 +39,6 @@ class SitePeople(private val s: Session) : People {
     }
 
     override suspend fun markSeen(kind: ListKind) {
-        if (kind == ListKind.Visits) s.post("actions.php", "action" to "notify_read_all", "type" to "visits")
+        if (kind == ListKind.Visits) s.post("actions.php", "action" to "notify_read_all", "type" to "visits").done()
     }
 }

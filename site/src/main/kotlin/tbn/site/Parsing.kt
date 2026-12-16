@@ -18,10 +18,10 @@ const val DAY_MS = 86_400_000L
 
 private val paris = TimeZone.getTimeZone("Europe/Paris")
 
-/** Server dates are Paris local time; 0 when missing. */
 /** One Calendar per thread for [serverTime], which runs per message and per card. */
 private val parisCalendar = ThreadLocal.withInitial { Calendar.getInstance(paris) }
 
+/** Server dates are Paris local time; 0 when missing. */
 fun serverTime(s: String): Long {
     if (s.length < 19) return 0
     return parisCalendar.get()!!.run {
@@ -82,7 +82,6 @@ fun parseMember(e: Element): Member {
         presentation = e.select(".uc_presentation .pTxt").text(),
         availableNow = e.hasClass("dispo_now"),
         isNew = e.hasClass("is_new"),
-        distance = e.select(".uc_loc .distance").text(),
         seenAt = seen.first,
         seenHours = seen.second,
     )

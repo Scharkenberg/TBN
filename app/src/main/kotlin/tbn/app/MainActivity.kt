@@ -419,7 +419,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
             }
             NotificationTag.COMMENTS -> {
                 clearPages()
-                openProfile(site.session.myUid)
+                openProfile(site.session.uid.value)
             }
             NotificationTag.VIDEO_COMMENTS -> {
                 clearPages()
@@ -548,7 +548,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                                             if (it) askNotificationsOnce(force = true)
                                             app.setLive(it)
                                         },
-                                        onProfile = { openProfile(site.session.myUid) },
+                                        onProfile = { openProfile(site.session.uid.value) },
                                         onSignOut = onSignOut,
                                         onList = { kind -> push { ListPage(it, kind) } },
                                         lock = app.lock,

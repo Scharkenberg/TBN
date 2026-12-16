@@ -6,8 +6,10 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import org.jsoup.Jsoup
 import tbn.core.Event
+import tbn.core.key
 import tbn.core.Video
 import tbn.core.VideoDetails
 import tbn.core.VideoFilter
@@ -19,6 +21,7 @@ class SiteVideos(private val s: Session, private val socket: Socket, private val
     /** The last search, so its first page of cards can be kept for the next start. */
     @Volatile
     private var last: Pair<VideoFilter, String>? = null
+
     @Serializable
     private class Card(val uid: String, val html: String)
 
@@ -33,10 +36,10 @@ class SiteVideos(private val s: Session, private val socket: Socket, private val
     override suspend fun cached(filter: VideoFilter): List<Video> = withContext(Dispatchers.IO) {
         if (!cache.exists()) return@withContext emptyList()
         val (key, body) = cache.readText().split('\n', limit = 2).takeIf { it.size == 2 } ?: return@withContext emptyList()
-        if (key != filter.toString()) return@withContext emptyList()
+        if (key != filter.key()) return@withContext emptyList()
         try {
             json.decodeFromString<List<Card>>(body).toVideos()
-        } catch (e: kotlinx.serialization.SerializationException) {
+        } catch (e: SerializationException) {
             emptyList()
         }
     }
@@ -46,7 +49,7 @@ class SiteVideos(private val s: Session, private val socket: Socket, private val
         val cards = s.post("api/videos/get_cards", "action" to "user_videos_getCards", "uids" to uids, "week_uid" to "").getValue("cards").decode<List<Card>>()
         // The first page of a search is kept, so the grid shows at once on the next start and updates in place.
         last?.let { (filter, first) ->
-            if (uids.firstOrNull() == first) withContext(Dispatchers.IO) { cache.writeText(filter.toString() + "\n" + json.encodeToString(cards)) }
+            if (uids.firstOrNull() == first) withContext(Dispatchers.IO) { cache.writeText(filter.key() + "\n" + json.encodeToString(cards)) }
         }
         return cards.toVideos()
     }

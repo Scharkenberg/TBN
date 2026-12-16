@@ -99,7 +99,16 @@ class FileCookieJar(private val file: File) : CookieJar {
 }
 
 /** Cancelling the coroutine cancels the request. */
-private suspend fun Call.text(): String = suspendCancellableCoroutine { c ->
+private fun headOf(source: okio.BufferedSource, until: String) = buildString {
+    while (true) {
+        val line = source.readUtf8Line() ?: break
+        append(line).append('\n')
+        if (until in line) break
+    }
+}
+
+/** The body as text; with [until], only up to the first line containing it (the rest is not downloaded). */
+private suspend fun Call.text(until: String? = null): String = suspendCancellableCoroutine { c ->
     c.invokeOnCancellation { cancel() }
     enqueue(object : Callback {
         override fun onFailure(call: Call, e: IOException) = c.resumeWithException(e)
@@ -107,7 +116,7 @@ private suspend fun Call.text(): String = suspendCancellableCoroutine { c ->
         override fun onResponse(call: Call, response: Response) = response.use {
             if (!it.isSuccessful) c.resumeWithException(IOException("${call.request().method} ${call.request().url.encodedPath} → ${it.code}"))
             else try {
-                c.resume(it.body!!.string())
+                c.resume(if (until == null) it.body!!.string() else headOf(it.body!!.source(), until))
             } catch (e: IOException) {
                 c.resumeWithException(e)
             }
@@ -125,13 +134,8 @@ class Session(cookieFile: File, cacheDir: File) {
     private var tokensAt = 0L
     private val tokenLock = Mutex()
 
-    /** Empty when signed out. */
+    /** The signed-in member's uid; empty when signed out. */
     val uid = MutableStateFlow("")
-    var myUid: String
-        get() = uid.value
-        set(v) {
-            uid.value = v
-        }
 
     /** Set in debug builds. */
     @Volatile var log: ((String) -> Unit)? = null
@@ -145,40 +149,40 @@ class Session(cookieFile: File, cacheDir: File) {
     /** Built on first use, off the main thread (the app warms it on a background thread at start). */
     val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
-        .cookieJar(cookies)
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
-        .writeTimeout(30, TimeUnit.SECONDS)
-        // A send must never be repeated by the client.
-        .retryOnConnectionFailure(false)
-        // Server cache headers only.
-        .cache(Cache(File(cacheDir, "http"), 8L shl 20))
-        .addInterceptor(BrotliInterceptor)
-        .addInterceptor { chain ->
-            val req = chain.request()
-            val b = req.newBuilder().header("User-Agent", USER_AGENT)
-            if (req.url.host == BASE.host) {
-                b.header("Origin", ORIGIN).header("Referer", "$ORIGIN/")
-                if (req.method == "POST" || req.url.encodedPath.startsWith("/version5/popins/")) b.header("X-Requested-With", "XMLHttpRequest")
-                if (csrf.isNotEmpty()) b.header("X-CSRF-TOKEN", csrf)
+            .cookieJar(cookies)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            // A send must never be repeated by the client.
+            .retryOnConnectionFailure(false)
+            // Server cache headers only.
+            .cache(Cache(File(cacheDir, "http"), 8L shl 20))
+            .addInterceptor(BrotliInterceptor)
+            .addInterceptor { chain ->
+                val req = chain.request()
+                val b = req.newBuilder().header("User-Agent", USER_AGENT)
+                if (req.url.host == BASE.host) {
+                    b.header("Origin", ORIGIN).header("Referer", "$ORIGIN/")
+                    if (req.method == "POST" || req.url.encodedPath.startsWith("/version5/popins/")) b.header("X-Requested-With", "XMLHttpRequest")
+                    if (csrf.isNotEmpty()) b.header("X-CSRF-TOKEN", csrf)
+                }
+                val res = chain.proceed(b.build())
+                log?.let { log ->
+                    val encoding = res.networkResponse?.header("Content-Encoding") ?: if (res.networkResponse == null) "cache" else "identity"
+                    log("HTTP ${req.method} ${req.url.host}${req.url.encodedPath} ${res.code} $encoding")
+                }
+                res
             }
-            val res = chain.proceed(b.build())
-            log?.let { log ->
-                val encoding = res.networkResponse?.header("Content-Encoding") ?: if (res.networkResponse == null) "cache" else "identity"
-                log("HTTP ${req.method} ${req.url.host}${req.url.encodedPath} ${res.code} $encoding")
-            }
-            res
-        }
-        .build()
+            .build()
     }
 
     /** Calls are created off the main thread, so the lazy client is never built there. */
     private suspend fun newCall(req: Request) = withContext(Dispatchers.IO) { client.newCall(req) }
 
-    suspend fun get(path: String, network: Boolean = false): String {
+    suspend fun get(path: String, network: Boolean = false, until: String? = null): String {
         val req = Request.Builder().url(BASE.resolve(path)!!)
         if (network) req.cacheControl(CacheControl.FORCE_NETWORK)
-        return newCall(req.build()).text()
+        return newCall(req.build()).text(until)
     }
 
     suspend fun post(path: String, vararg fields: Pair<String, Any>): JsonObject = post(path, fields.toList())
@@ -188,9 +192,6 @@ class Session(cookieFile: File, cacheDir: File) {
     /** The audio upload sends the file as the body. */
     suspend fun postFile(path: String, file: File, mime: String): JsonObject = call(path, file.asRequestBody(mime.toMediaType()))
 
-    /** Multipart upload chunks; the raw reply. */
-    suspend fun postBody(path: String, body: RequestBody): String = send(path, body)
-
     /** For the command-line runner: the raw reply. */
     suspend fun postRaw(path: String, fields: List<Pair<String, Any>>): String = send(path, form(fields))
 
@@ -198,7 +199,8 @@ class Session(cookieFile: File, cacheDir: File) {
         fields.forEach { (k, v) -> if (v is List<*>) v.forEach { add("$k[]", it.toString()) } else add(k, v.toString()) }
     }.build()
 
-    private suspend fun send(path: String, body: RequestBody) =
+    /** The raw reply to a POST of [body] (upload chunks, the runner). */
+    suspend fun send(path: String, body: RequestBody) =
         newCall(Request.Builder().url(BASE.resolve(path)!!).post(body).build()).text()
 
     private suspend fun call(path: String, body: RequestBody): JsonObject {
@@ -229,7 +231,7 @@ class Session(cookieFile: File, cacheDir: File) {
 
     /** One status post for every caller; also keeps [dispoNow]. */
     suspend fun status(first: Boolean, active: Boolean): JsonObject {
-        val r = post("api/users/update_status", "action" to "u_up3", "date" to 0, "first" to first, "user_uid" to myUid, "get_al" to "", "inactif" to if (active) 0 else 1)
+        val r = post("api/users/update_status", "action" to "u_up3", "date" to 0, "first" to first, "user_uid" to uid.value, "get_al" to "", "inactif" to if (active) 0 else 1)
         if ("dispo_now" in r) dispoNow = r.str("dispo_now") == "1"
         return r
     }
@@ -292,7 +294,7 @@ class Session(cookieFile: File, cacheDir: File) {
     fun reset() {
         cookies.clear()
         csrf = ""
-        myUid = ""
+        uid.value = ""
         dispoNow = null
         expired.value = false
         client.cache?.evictAll()

@@ -13,6 +13,9 @@ import tbn.core.Profile
 import tbn.core.Profiles
 import tbn.core.SiteError
 
+private val popinLat = Regex("this\\.lat\\s*=\\s*(-?[\\d.]+)")
+private val popinLng = Regex("this\\.lng\\s*=\\s*(-?[\\d.]+)")
+
 class SiteProfiles(private val s: Session, private val socket: Socket) : Profiles {
     override suspend fun profile(uid: String): Profile = coroutineScope {
         val photos = async { memberPhotos(s, uid) }
@@ -36,7 +39,7 @@ class SiteProfiles(private val s: Session, private val socket: Socket) : Profile
     }
 
     override suspend fun toggleFavorite(uid: String): Boolean =
-        s.post("actions.php", "action" to "send_favorite", "to_uid" to uid).str("status") == "1"
+        s.post("actions.php", "action" to "send_favorite", "to_uid" to uid).done().str("status") == "1"
 
     override suspend fun canComment(uid: String): Boolean =
         s.post("api/users/get_comments_form", "action" to "ucard_loadCommentsForm", "user_uid" to uid).str("can_comment") == "1"
@@ -70,7 +73,7 @@ class SiteProfiles(private val s: Session, private val socket: Socket) : Profile
         val me = Regex("user_pseudo\\s*=\\s*\"([^\"]*)\"").need(js, "Flash")
         val r = s.post("api/chat/send_flash", "action" to "send_flash", "text_id" to textId, "uid" to uid, "tako" to tako, "toka" to toka, "fp" to s.fingerprint())
             .done()
-        socket.notify(uid, Event.FLASH, JsonObject(r + mapOf("user_pseudo" to JsonPrimitive(me), "user_uid" to JsonPrimitive(s.myUid))))
+        socket.notify(uid, Event.FLASH, JsonObject(r + mapOf("user_pseudo" to JsonPrimitive(me), "user_uid" to JsonPrimitive(s.uid.value))))
     }
 
     override suspend fun block(uid: String) {
@@ -86,8 +89,8 @@ class SiteProfiles(private val s: Session, private val socket: Socket) : Profile
     /** No coordinates when hidden or premium-only. */
     override suspend fun location(uid: String): Pair<Double, Double>? {
         val js = s.get("version5/popins/user_position.php?uid=$uid")
-        val lat = Regex("this\\.lat\\s*=\\s*(-?[\\d.]+)").find(js)?.groupValues?.get(1)?.toDoubleOrNull() ?: return null
-        val lng = Regex("this\\.lng\\s*=\\s*(-?[\\d.]+)").find(js)?.groupValues?.get(1)?.toDoubleOrNull() ?: return null
+        val lat = popinLat.find(js)?.groupValues?.get(1)?.toDoubleOrNull() ?: return null
+        val lng = popinLng.find(js)?.groupValues?.get(1)?.toDoubleOrNull() ?: return null
         return lat to lng
     }
 

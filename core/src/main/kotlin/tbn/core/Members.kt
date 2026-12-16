@@ -17,17 +17,14 @@ data class Member(
     val presentation: String,
     val availableNow: Boolean,
     val isNew: Boolean,
-    /** The site's distance from the own location ("3 km"), empty when it has none. */
-    val distance: String,
     /** Last online, exact (the site counts seconds or minutes), else 0. */
     val seenAt: Long = 0,
     /** Last online, whole hours ago (the site counts hours or days), else -1. */
     val seenHours: Int = -1,
 )
 
-/** value: the search's `online` parameter; Favorites uses the favorites list instead. */
+/** [value]: the search's `online` parameter; null where the app builds the list (Active) or asks elsewhere (Favorites). */
 enum class MemberMode(val value: Int?, val label: String) {
-    /** value: the site's list; null where the app builds it (Active: online now, then active earlier today) or asks elsewhere. */
     Suggested(0, "Suggested"), Online(1, "Online"), Active(null, "Active"), New(4, "New"), All(2, "All"), Favorites(null, "Favorites"),
 }
 

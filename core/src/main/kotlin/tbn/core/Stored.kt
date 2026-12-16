@@ -40,3 +40,8 @@ fun videoFilterOf(s: String): VideoFilter {
         maxAge = f["maxAge"]?.toIntOrNull() ?: d.maxAge,
     )
 }
+
+/** One line for a cache key: the stored form plus the keyword. */
+fun MemberFilter.key() = stored().replace('\n', '&') + "&keyword=$keyword"
+
+fun VideoFilter.key() = stored().replace('\n', '&') + "&keyword=$keyword"

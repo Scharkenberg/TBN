@@ -207,7 +207,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
                 // Rewrite the unread baseline, so what was read here is not counted as new later.
                 scope.launch {
                     attempt({}) {
-                        if (site.session.myUid.isNotEmpty()) checkAndNotify(this@App, notify = false)
+                        if (site.session.uid.value.isNotEmpty()) checkAndNotify(this@App, notify = false)
                     }
                 }
                 if (!serviceRunning) scheduleBurst(this@App)

@@ -30,8 +30,11 @@ private val lineBreak = Regex("<br\\s*/?>")
 
 private val quoteLabel = Regex("^(respond(ing)? to|repl(y|ying) to|answer(ing)? to|répon\\w* à|antwort auf)\\s*:\\s*", RegexOption.IGNORE_CASE)
 
+private val videoKinds = setOf("video", "shortVideo")
+private val onceKinds = setOf("short", "shortVideo")
+
 class SiteChat(private val s: Session, private val socket: Socket) : Chat {
-    override val myUid get() = s.myUid
+    override val myUid get() = s.uid.value
     override val events get() = socket.events
     override val connected get() = socket.connected
 
@@ -64,13 +67,18 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
 
     override suspend fun heads(): List<ConversationHead> =
         s.post("api/chat/get_conversations", "action" to "get_conversations", "order" to "date", "keyword" to "").getValue("conversations").decode<List<Head>>()
-            .map { ConversationHead(it.uid, it.other_user_uid, it.lastMessageUid, it.lastMessageSenderUid, serverTime(it.lastMessageDate), it.notifications, it.is_online == 1,
-                if (it.last_connection.isEmpty()) 0 else serverTime(it.last_connection)) }
+            .map {
+                ConversationHead(
+                    it.uid, it.other_user_uid, it.lastMessageUid, it.lastMessageSenderUid, serverTime(it.lastMessageDate), it.notifications,
+                    it.is_online == 1, if (it.last_connection.isEmpty()) 0 else serverTime(it.last_connection),
+                )
+            }
 
     // Batches fetched side by side (each its own request); results keep the heads' order.
-    override suspend fun cards(heads: List<ConversationHead>): List<Conversation> = coroutineScope { heads.chunked(CARD_BATCH).map { batch -> async { cardsOf(batch) } }.awaitAll().flatten() }
+    override suspend fun cards(heads: List<ConversationHead>): List<Conversation> =
+        coroutineScope { heads.chunked(CARD_BATCH).map { batch -> async { cardsOf(batch) } }.awaitAll().flatten() }
 
-    private suspend fun cardsOf(batch: List<ConversationHead>): List<Conversation> = run {
+    private suspend fun cardsOf(batch: List<ConversationHead>): List<Conversation> {
         val byUid = batch.associateBy { it.uid }
         val cards = s.post(
             "api/chat/get_conversations_cards",
@@ -81,7 +89,7 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
             "notifications" to batch.map { it.unread },
             "sender_uids" to batch.map { it.lastSenderUid },
         ).getValue("cards").decode<List<Card>>()
-        withContext(Dispatchers.Default) {
+        return withContext(Dispatchers.Default) {
             cards.mapNotNull { card ->
                 val h = byUid[card.uid] ?: return@mapNotNull null
                 val e = Jsoup.parseBodyFragment(card.html).selectFirst(".di_card") ?: return@mapNotNull null
@@ -97,7 +105,7 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
                     lastDate = h.lastDate,
                     unread = h.unread,
                     online = h.online,
-                    lastFromMe = h.lastSenderUid == s.myUid,
+                    lastFromMe = h.lastSenderUid == s.uid.value,
                     lastRead = receipt.isNotEmpty() && !receipt.hasClass("not_read"),
                     flash = e.select(".dic_message .m_type_flash").isNotEmpty(),
                     lastSeen = h.lastSeen,
@@ -118,8 +126,8 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
         return Message(
             id, conversationUid, user_uid, serverTime(date), body.wholeText().trim(), type, read == 1, post_id, photo_url, quote, deleted == 1,
             mediaRef = media?.let { "${it.groupValues[2]}|${it.groupValues[3]}" }.orEmpty(),
-            video = kind in setOf("video", "shortVideo"),
-            expiring = kind in setOf("short", "shortVideo"),
+            video = kind in videoKinds,
+            expiring = kind in onceKinds,
             viewed = status == "read",
             audio = audioMarkup.find(message)?.let { "$ORIGIN/files/chat_audio_messages/${it.groupValues[1]}.mp3" }.orEmpty(),
             reacts = reacts.takeIf { it != "0,0" }.orEmpty(),
@@ -167,7 +175,7 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
             id.startsWith("mdm55555mdm") -> id.substringAfterLast('_')
             else -> id
         }
-        val self = if (message.senderUid == s.myUid) 1 else 0
+        val self = if (message.senderUid == s.uid.value) 1 else 0
         val html = s.get(
             "version5/popins/user_galerie.php?conversation_uid=$conversationUid&file_id=${message.postId}&files_uids=$fileUid" +
                 "&shorts=${if (message.expiring) 1 else 0}&ids=${message.postId}&self=$self"
@@ -204,7 +212,7 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
             put("react_id", reactId)
             put("conv_uid", conversationUid)
             put("newReacts", reacts)
-            put("destination", if (message.senderUid == s.myUid) "self" else "other")
+            put("destination", if (message.senderUid == s.uid.value) "self" else "other")
             put("type", "message")
         })
         return reacts

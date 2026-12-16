@@ -51,7 +51,7 @@ class Socket(private val s: Session) {
             buildJsonObject {
                 put("channelID", "$SITE_NAME|U|$channelUid")
                 extra.forEach { (k, v) -> put(k, v) }
-                put("memberUID", s.myUid)
+                put("memberUID", s.uid.value)
                 put("site_name", SITE_NAME)
                 put("token", token)
                 put("expiration", expiration)
@@ -91,7 +91,7 @@ class Socket(private val s: Session) {
                         startWatchdog(webSocket, window)
                         webSocket.send("40")
                     }
-                    text.startsWith("40") -> scope.launch { if (!tryEmit("subscribeChannel", s.myUid)) dropped(webSocket) }
+                    text.startsWith("40") -> scope.launch { if (!tryEmit("subscribeChannel", s.uid.value)) dropped(webSocket) }
                     text.startsWith("42") -> onEvent(text)
                 }
             }

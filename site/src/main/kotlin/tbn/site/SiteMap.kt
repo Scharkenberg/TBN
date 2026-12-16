@@ -2,6 +2,7 @@ package tbn.site
 
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.cos
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -21,17 +22,13 @@ import tbn.core.MemberFilter
 import tbn.core.MemberMap
 import tbn.core.MemberMode
 
-/** The site's answer per map area stops near 570 members: an answer this large is taken as cut short. */
+// Positions are learned in rings around the own location, doubling from ±0.5° to ±2°; an area answered at the site's
+// cap is split in four. A first page gets 8 map requests, the background 32; the last few members are asked one by one.
 private const val CAP = 540
-/** The widest ring, in degrees each way (about 220 km); members beyond it are placed one by one, up to [ONE_BY_ONE]. */
 private const val MAX_HALF = 2.0
-/** The ring learned before a first page is shown (about 55 km, complete); the rest follows in the background. */
 private const val QUICK_HALF = 0.5
-/** How long learned positions are kept between sessions: members move, but not that much in half a day. */
 private const val KEEP_MS = 12 * 3_600_000L
-/** At most this many members are placed one by one, after the rings. */
 private const val ONE_BY_ONE = 24
-/** Map requests per call: a first page gets [QUICK_BOXES], the background placing [BOXES]; saved positions make later calls cheap. */
 private const val QUICK_BOXES = 8
 private const val BOXES = 32
 
@@ -72,21 +69,15 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
             .let { all -> if (filter.mode == MemberMode.Active) all.filter { it.icon != "offlineIcon" } else all }
     }
 
-    /** Every member's position found so far this session, and the half-size in degrees of the square around the own
-     * location that is known completely. */
+    /** Positions found so far; [covered]: half-size in degrees of the square around the own location known completely. */
     private val positions = HashMap<String, Pair<Double, Double>>()
     private var covered = 0.0
-    /** Asked one by one and found hidden: not asked again this session. */
+    /** Asked one by one and found hidden: not asked again. */
     private val unplaced = HashSet<String>()
     private var coveredAround: Pair<Double, Double>? = null
     private val positionsLock = Mutex()
 
-    /**
-     * Distances by uid, from positions on the site's map. The area around the own location is learned in rings
-     * (±0.5°, ±1°, ±2°, ±4°), each only while some of [wanted] is still unplaced; an area the site answers at its cap
-     * (about 570) is split in four until every member in it is seen, so the coverage is complete and the order the same
-     * every time. Kept for the session (moving on resets it); [refresh] starts over.
-     */
+    /** Distances by uid; rings are learned while members of [wanted] are unplaced, kept until the own location moves 5 km. */
     override suspend fun distances(refresh: Boolean, wanted: Collection<String>, quick: Boolean): Map<String, Double> = positionsLock.withLock {
         val (lat, lng) = center() ?: return@withLock emptyMap()
         if (coveredAround == null && !refresh) restore(lat, lng)
@@ -101,7 +92,7 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
         val stretch = 1 / cos(Math.toRadians(lat)).coerceAtLeast(0.2)
         // Rings while many are unplaced; the last few are asked one by one (their own location), cheaper than a wide ring.
         val reach = if (quick) QUICK_HALF else MAX_HALF
-        val budget = java.util.concurrent.atomic.AtomicInteger(if (quick) QUICK_BOXES else BOXES)
+        val budget = AtomicInteger(if (quick) QUICK_BOXES else BOXES)
         while (covered < reach && budget.get() > 0 && (covered == 0.0 || wanted.count { it !in positions } > ONE_BY_ONE)) {
             val inner = covered
             val outer = if (covered == 0.0) 0.5 else covered * 2
@@ -123,16 +114,25 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
         if (missing.isNotEmpty()) {
             val gate = Semaphore(8)
             coroutineScope {
-                missing.map { uid -> async { gate.withPermit { uid to runCatching { profiles.location(uid) }.getOrNull() } } }.awaitAll()
+                missing.map { uid -> async { gate.withPermit { uid to locationOf(uid) } } }.awaitAll()
             }.forEach { (uid, at) -> if (at != null) positions[uid] = at else unplaced += uid }
         }
         if (!quick) save(lat, lng)
         // The user is at the own location: 0, whatever the map shows (an approximate position is set off on purpose).
-        positions.mapValues { (uid, at) -> if (uid == s.myUid) 0.0 else distanceKm(lat, lng, at.first, at.second) } + (s.myUid to 0.0)
+        positions.mapValues { (uid, at) -> if (uid == s.uid.value) 0.0 else distanceKm(lat, lng, at.first, at.second) } + (s.uid.value to 0.0)
+    }
+
+    // user_position.php only shows a small map (its script makes no request): asking it leaves no trace with the member.
+    private suspend fun locationOf(uid: String) = try {
+        profiles.location(uid)
+    } catch (e: IOException) {
+        null
+    } catch (e: IllegalStateException) {
+        null
     }
 
     /** Signed out: nothing of this account's map stays. */
-    fun reset() {
+    suspend fun reset() = positionsLock.withLock {
         positions.clear()
         unplaced.clear()
         covered = 0.0
@@ -144,29 +144,36 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
     private val saved = File(cacheDir, "positions.txt")
 
     private suspend fun save(lat: Double, lng: Double) = withContext(Dispatchers.IO) {
-        saved.writeText(buildString {
+        // Written beside and renamed: a cut-short file never replaces a whole one.
+        val part = File(cacheDir, "positions.part")
+        part.writeText(buildString {
             append(System.currentTimeMillis()).append(' ').append(lat).append(' ').append(lng).append(' ').append(covered).append('\n')
             unplaced.forEach { append(it).append(' ') }
             append('\n')
             positions.forEach { (uid, at) -> append(uid).append(' ').append(at.first).append(' ').append(at.second).append('\n') }
         })
+        part.renameTo(saved)
     }
 
-    /** What the last session learned, when recent and around the same place; otherwise nothing. */
+    /** What the last session learned, when recent and around the same place; a file that does not parse is dropped. */
     private suspend fun restore(lat: Double, lng: Double) = withContext(Dispatchers.IO) {
         if (!saved.exists()) return@withContext
-        val lines = saved.readLines()
-        val head = lines.firstOrNull()?.split(' ')?.takeIf { it.size == 4 } ?: return@withContext
-        val at = head[0].toLongOrNull() ?: return@withContext
-        if (System.currentTimeMillis() - at > KEEP_MS || distanceKm(head[1].toDouble(), head[2].toDouble(), lat, lng) > 5) return@withContext
-        lines.getOrNull(1)?.split(' ')?.filterTo(unplaced) { it.isNotEmpty() }
-        lines.drop(2).forEach { l -> l.split(' ').takeIf { it.size == 3 }?.let { positions[it[0]] = it[1].toDouble() to it[2].toDouble() } }
-        covered = head[3].toDouble()
-        coveredAround = lat to lng
+        try {
+            val lines = saved.readLines()
+            val head = lines.first().split(' ')
+            if (System.currentTimeMillis() - head[0].toLong() > KEEP_MS || distanceKm(head[1].toDouble(), head[2].toDouble(), lat, lng) > 5) return@withContext
+            val found = lines.drop(2).filter { it.isNotEmpty() }.associate { l -> l.split(' ').let { it[0] to (it[1].toDouble() to it[2].toDouble()) } }
+            positions += found
+            lines.getOrNull(1)?.split(' ')?.filterTo(unplaced) { it.isNotEmpty() }
+            covered = head[3].toDouble()
+            coveredAround = lat to lng
+        } catch (e: RuntimeException) {
+            saved.delete()
+        }
     }
 
     /** Every member in the box: split in four while the site's answer is at its cap. */
-    private suspend fun complete(b: DoubleArray, depth: Int, budget: java.util.concurrent.atomic.AtomicInteger): Map<String, Pair<Double, Double>> {
+    private suspend fun complete(b: DoubleArray, depth: Int, budget: AtomicInteger): Map<String, Pair<Double, Double>> {
         if (budget.getAndDecrement() <= 0) return emptyMap()
         val found = users(b[0], b[1], b[2], b[3], MemberFilter(mode = MemberMode.All)).associate { it.uid to (it.lat to it.lng) }
         if (found.size < CAP || depth >= 3 || budget.get() < 4) return found
@@ -180,7 +187,11 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
 
     override suspend fun favorites(of: Boolean) = s.listIds("favoris", if (of) "from" else "to", "").toSet()
 
-    /** The member card the Members list shows (same fields: last seen, bio, badges); the map's thinner card if that fails. */
-    override suspend fun info(uid: String): Member =
-        members.cards(listOf(uid), keep = false).firstOrNull() ?: parseMember(Jsoup.parseBodyFragment(s.post("api/map/user_infos", "action" to "map_user_infos", "uid" to uid).str("card")).selectFirst(".map_card").need("Member"))
+    /** The Members card (last seen, bio, badges); the map's own card, which lacks them, only if that comes back empty. */
+    override suspend fun info(uid: String): Member = members.cards(listOf(uid), keep = false).firstOrNull() ?: mapCard(uid)
+
+    private suspend fun mapCard(uid: String): Member {
+        val card = s.post("api/map/user_infos", "action" to "map_user_infos", "uid" to uid).str("card")
+        return parseMember(Jsoup.parseBodyFragment(card).selectFirst(".map_card").need("Member"))
+    }
 }

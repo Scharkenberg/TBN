@@ -20,7 +20,7 @@ suspend fun main(args: Array<String>) {
     if (cmd == "login") {
         val props = File("local.properties").readLines().filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }
         site.login(props.getValue("tbn.email"), props.getValue("tbn.password"))
-        println("logged in as ${s.myUid}")
+        println("logged in as ${s.uid.value}")
         return
     }
     // presence and ping send no status of their own: they are how the own presence is measured.
@@ -46,7 +46,7 @@ private suspend fun run(site: Site, cmd: String, rest: List<String>, dir: File) 
             val t = site.chat.base(rest[0])
             println("more=${t.hasMore}")
             t.messages.forEach {
-                println("${it.id} self=${it.senderUid == s.myUid} ${it.type} media=${it.mediaRef.isNotEmpty()} video=${it.video} expiring=${it.expiring} viewed=${it.viewed} | ${it.text.take(30)}")
+                println("${it.id} self=${it.senderUid == s.uid.value} ${it.type} media=${it.mediaRef.isNotEmpty()} video=${it.video} expiring=${it.expiring} viewed=${it.viewed} | ${it.text.take(30)}")
             }
             if (t.hasMore) site.chat.previous(rest[0], t.messages.last()).messages.forEach { println("old ${it.id} ${it.text.take(40)}") }
         }
@@ -65,7 +65,7 @@ private suspend fun run(site: Site, cmd: String, rest: List<String>, dir: File) 
                 println("$mode ${list.size}: " + list.chunked(100).map { c -> site.members.cards(c.take(8)).joinToString("") { it.presence.ordinal.toString() } }.joinToString(" "))
             }
             println("${uids.size} uids")
-            site.members.cards(uids.take(40)).forEach { println("${it.uid} ${it.name} ${it.age} ${it.city} [${it.distance}] ${it.presence} ${it.pumping} | ${it.seenAt} ${it.seenHours}") }
+            site.members.cards(uids.take(40)).forEach { println("${it.uid} ${it.name} ${it.age} ${it.city} ${it.presence} ${it.pumping} | ${it.seenAt} ${it.seenHours}") }
         }
         "map" -> {
             val users = site.map.users(50.95, 13.6, 51.15, 13.9, MemberFilter())
@@ -84,13 +84,13 @@ private suspend fun run(site: Site, cmd: String, rest: List<String>, dir: File) 
             println(site.videos.source(cards.first().uuid).substringAfterLast('_'))
             site.videos.details(cards.first().uid).let { d -> println("${d.summary} | ${d.commentsTitle} | " + d.comments.joinToString { "${it.rating}* ${it.ago}" }) }
         }
-        "presence" -> site.map.info(s.myUid).let { println("${java.time.LocalTime.now()} ${it.presence} | ${it.seenAt} ${it.seenHours}") }
+        "presence" -> site.map.info(s.uid.value).let { println("${java.time.LocalTime.now()} ${it.presence} | ${it.seenAt} ${it.seenHours}") }
         "live" -> {
             // The socket alone, as Live mode holds it in the background: does it show the user online?
             site.socket.start()
             kotlinx.coroutines.delay(20_000)
             println("socket connected=${site.socket.connected.value}")
-            site.map.info(s.myUid).let { println("${java.time.LocalTime.now()} ${it.presence}") }
+            site.map.info(s.uid.value).let { println("${java.time.LocalTime.now()} ${it.presence}") }
             site.socket.stop()
         }
         "ping" -> println("status inactif=1: " + s.status(first = false, active = false).keys)
@@ -110,9 +110,9 @@ private suspend fun run(site: Site, cmd: String, rest: List<String>, dir: File) 
             }
         }
         "profile" -> {
-            val p = site.profiles.profile(s.myUid)
+            val p = site.profiles.profile(s.uid.value)
             println("${p.member.name} ${p.member.age} ${p.member.city} self=${p.self} ${p.serology} photos=${p.photos.size} comments=${p.comments.size} more=${p.moreComments}")
-            println("flash texts: " + site.profiles.flashTexts(s.myUid))
+            println("flash texts: " + site.profiles.flashTexts(s.uid.value))
         }
         "people" -> ListKind.entries.forEach { k ->
             val ids = site.people.ids(k)
@@ -133,8 +133,8 @@ private suspend fun run(site: Site, cmd: String, rest: List<String>, dir: File) 
             val large = site.albums.largePhotos()
             items.forEach { println("${it.uid} private=${it.private} video=${it.video} uuid=${it.videoUuid} large=${large[it.uid]?.substringBefore('?')?.substringAfterLast('/') ?: "-"}") }
             println("large entries: ${large.size}")
-            val profileLarge = site.profiles.largePhotos(s.myUid)
-            site.profiles.profile(s.myUid).photos.forEach { println("profile ${it.uid} video=${it.video} large=${profileLarge[it.uid]?.substringBefore('?')?.substringAfterLast('/') ?: "-"} thumb=${it.url.substringBefore('?').substringAfterLast('/')}") }
+            val profileLarge = site.profiles.largePhotos(s.uid.value)
+            site.profiles.profile(s.uid.value).photos.forEach { println("profile ${it.uid} video=${it.video} large=${profileLarge[it.uid]?.substringBefore('?')?.substringAfterLast('/') ?: "-"} thumb=${it.url.substringBefore('?').substringAfterLast('/')}") }
             println("profile large keys: ${profileLarge.keys.take(3)}")
         }
         "post" -> {

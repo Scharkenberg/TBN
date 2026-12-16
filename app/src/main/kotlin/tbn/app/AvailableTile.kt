@@ -15,7 +15,7 @@ class AvailableTile : TileService() {
     private val site get() = (application as App).site
 
     /** Opening the shade must not count as activity on the site. */
-    private suspend fun ready() = site.session.myUid.isNotEmpty() || (site.cachedUid() && site.resume(active = false))
+    private suspend fun ready() = site.session.uid.value.isNotEmpty() || (site.cachedUid() && site.resume(active = false))
 
     private fun show(state: Int) {
         qsTile.state = state
