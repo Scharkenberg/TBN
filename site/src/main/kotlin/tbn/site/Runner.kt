@@ -70,7 +70,10 @@ private suspend fun run(site: Site, cmd: String, rest: List<String>, dir: File) 
         "map" -> {
             val users = site.map.users(50.95, 13.6, 51.15, 13.9, MemberFilter())
             println("${users.size} users: " + users.groupingBy { it.icon }.eachCount() + " center: ${site.map.center()}")
-            site.map.distances().let { d -> println("distances: ${d.size}, e.g. " + d.entries.take(5).joinToString { "${it.key}=${tbn.core.distanceLabel(it.value)}" }) }
+            val list = site.members.search(MemberFilter()).flatten()
+            val t0 = System.currentTimeMillis()
+            site.map.distances(false, list, true).let { d -> println("quick: ${d.size} known, ${list.count { it in d }} placed in ${System.currentTimeMillis() - t0} ms") }
+            site.map.distances(false, list).let { d -> println("distances: ${d.size} known, ${list.count { it in d }}/${list.size} of the list placed in ${System.currentTimeMillis() - t0} ms; farthest placed ${list.mapNotNull { d[it] }.maxOrNull()?.let { tbn.core.distanceLabel(it) }}") }
             site.map.info(users.first().uid).let { println("${it.uid} ${it.name} ${it.age} ${it.city} ${it.presence}") }
         }
         "videos" -> {

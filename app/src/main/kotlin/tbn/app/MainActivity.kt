@@ -62,6 +62,7 @@ import tbn.design.LocalPip
 import tbn.design.LockGate
 import tbn.design.MemberCardHost
 import tbn.design.MemberCardSource
+import tbn.design.NoticeHost
 import tbn.design.PipState
 import tbn.feature.account.LocationPrefs
 import tbn.feature.account.LoginScreen
@@ -272,8 +273,10 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     val site = app.site
     val context = LocalContext.current
     var tab by rememberSaveable { mutableStateOf(Tab.Members) }
-    var unread by remember { mutableIntStateOf(0) }
-    var visits by remember { mutableIntStateOf(0) }
+    // Counts held as state objects and read only where shown (nav bar, visits button): a new message must not
+    // recompose the whole app.
+    val unread = remember { mutableIntStateOf(0) }
+    val visits = remember { mutableIntStateOf(0) }
     var chatWith by remember { mutableStateOf<OpenChat?>(null) }
     // Pages over the tabs, any depth: small records, of which only the top one is composed; scroll and fields kept per page.
     val pages = rememberSaveable(saver = pagesSaver) { mutableStateListOf() }
@@ -398,8 +401,8 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
             suspend fun refreshUnread() {
                 try {
                     val u = site.chat.unread(active = true)
-                    unread = u.chat
-                    visits = u.visits
+                    unread.intValue = u.chat
+                    visits.intValue = u.visits
                 } catch (e: IOException) {
                 } catch (e: IllegalStateException) {
                     // SiteError or SessionExpired: the badge keeps its value.
@@ -423,19 +426,24 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     val sysNav = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
     val showNav = navHidden.intValue == 0
     // The member card, from the map's markers and from profile pictures anywhere: one source for both.
-    val cardSource = MemberCardSource(site.members::photos, site.profiles::videoUrl, app::mediaSources, site.profiles::toggleFavorite, openChat) { word ->
-        membersVm.apply(memberFilter.copy(keyword = word))
-        jump(Tab.Members)
+    val cardSource = remember {
+        MemberCardSource(site.members::photos, site.profiles::videoUrl, app::mediaSources, site.profiles::toggleFavorite, openChat) { word ->
+            membersVm.apply(memberFilter.copy(keyword = word))
+            jump(Tab.Members)
+        }
     }
     // From the member's own position when it has one, so any member, however far, gets a distance.
+    // Positions already learned this session first (no request); the member's own location popin otherwise.
     val distanceOf: suspend (String) -> String? = { uid ->
-        val me = site.map.center()
-        val at = site.profiles.location(uid)
-        if (me != null && at != null) distanceLabel(distanceKm(me.first, me.second, at.first, at.second)) else site.map.distances()[uid]?.let(::distanceLabel)
+        site.map.distances()[uid]?.let(::distanceLabel) ?: run {
+            val me = site.map.center()
+            val at = site.profiles.location(uid)
+            if (me != null && at != null) distanceLabel(distanceKm(me.first, me.second, at.first, at.second)) else null
+        }
     }
     CompositionLocalProvider(LocalNavHidden provides navHidden, LocalBottomInset provides NavHeight + sysNav, LocalOpenProfile provides openProfile) {
         PeekHost {
-          MemberCardHost(cardSource, site.map::info, distanceOf, openProfile) {
+          NoticeHost { MemberCardHost(cardSource, site.map::info, distanceOf, openProfile) {
             Box(Modifier.fillMaxSize().background(LocalPalette.current.background).windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal))) {
                 // The map stays composed underneath so camera and style survive.
                 if (mapVisited) {
@@ -464,10 +472,10 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                                                 }, onBlocked,
                                             )
                                         },
-                                        showFavorites, visits,
+                                        showFavorites, visits::intValue,
                                     ) {
                                         // The site counts the visits as seen once the list opens.
-                                        visits = 0
+                                        visits.intValue = 0
                                         push { ListPage(it, ListKind.Visits) }
                                     }
                                     Tab.Chats -> ChatScreen(site.chat, site.albums, site.profiles, app::mediaSources, chatWith, { chatWith = null }, pendingShare.value, { pendingShare.value = null }, openProfile)
@@ -518,16 +526,17 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                     }
                 }
                 AnimatedVisibility(showNav, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it }, exit = slideOutVertically { it }) {
-                    NavBar(tab, unread, ::select)
+                    NavBar(tab, unread::intValue, ::select)
                 }
             }
-          }
+          } }
         }
     }
 }
 
 @Composable
-private fun NavBar(selected: Tab, unread: Int, onSelect: (Tab) -> Unit) {
+private fun NavBar(selected: Tab, unreadCount: () -> Int, onSelect: (Tab) -> Unit) {
+    val unread = unreadCount()
     val p = LocalPalette.current
     Row(Modifier.fillMaxWidth().bar(hairlineTop = true, hairlineBottom = false).navigationBarsPadding().height(IntrinsicSize.Min).heightIn(min = NavHeight)) {
         Tab.entries.forEach { t ->

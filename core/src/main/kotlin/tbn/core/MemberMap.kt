@@ -12,9 +12,10 @@ interface MemberMap {
     suspend fun favorites(of: Boolean = false): Set<String>
     /**
      * Distances in km by uid, worked out here from the own location and the members' map positions (the site's cards carry
-     * none). The map gives positions nearest first, about 570 at most, so farther members have none. The positions are kept
-     * for the session; [refresh] fetches them again.
+     * none). The map is learned outward from the own location until [wanted] are placed (within a few hundred km); kept
+     * for the session, [refresh] starts over. [quick]: only the nearest ring (complete within about 55 km), for a first page.
+     * Not sorted by the site nearest first: every member within the rings learned is placed.
      */
-    suspend fun distances(refresh: Boolean = false): Map<String, Double>
+    suspend fun distances(refresh: Boolean = false, wanted: Collection<String> = emptyList(), quick: Boolean = false): Map<String, Double>
     suspend fun info(uid: String): Member
 }

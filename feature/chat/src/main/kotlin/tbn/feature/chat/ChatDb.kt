@@ -61,6 +61,19 @@ data class MessageEntity(
     val location: String,
 )
 
+/** What a message is when it is not plain text: one wording for the thread, the notifications and the peek; "" for text. */
+fun MessageEntity.kind() = when {
+    deleted -> "Message deleted"
+    audio.isNotEmpty() -> "Voice message"
+    location.isNotEmpty() -> "Location"
+    expiring -> "View once"
+    mediaRef.isNotEmpty() -> if (video) "Video" else "Photo"
+    else -> ""
+}
+
+/** The message in one line: its kind, or its text. */
+fun MessageEntity.summary() = kind().ifEmpty { text }
+
 fun Conversation.toEntity() = ConversationEntity(uid, userUid, name, age, avatar, preview, lastMessageUid, lastDate, unread, online, lastFromMe, lastRead, flash, lastSeen)
 fun Message.toEntity() = MessageEntity(postId, id, conversationUid, senderUid, date, text, type, read, photoUrl, quote, deleted, mediaRef, video, expiring, viewed, audio, reacts, location)
 fun MessageEntity.toMessage() = Message(id, conversationUid, senderUid, date, text, type, read, postId, photoUrl, quote, deleted, mediaRef, video, expiring, viewed, audio, reacts, location)

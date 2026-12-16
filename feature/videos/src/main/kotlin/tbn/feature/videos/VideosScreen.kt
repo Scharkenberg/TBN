@@ -12,15 +12,15 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -31,7 +31,6 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -123,6 +122,7 @@ class VideosViewModel(private val videos: Videos, private val stored: UiPrefs.Te
 
 @Composable
 /** [showMine] changes when a notification asks for the own videos. */
+@OptIn(ExperimentalMaterial3Api::class)
 fun VideosScreen(videos: Videos, mediaSources: (Boolean) -> MediaSource.Factory, onOpenProfile: (String) -> Unit, showMine: Int) {
     val stored = LocalUiPrefs.current.videoFilter
     val vm = viewModel { VideosViewModel(videos, stored) }
@@ -151,8 +151,8 @@ fun VideosScreen(videos: Videos, mediaSources: (Boolean) -> MediaSource.Factory,
         val e = error
         if (l != null && e != null) ErrorState(e, vm.pager::retry)
         val loading by vm.pager.loading.collectAsStateWithLifecycle()
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (loading && l != null) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp).zIndex(1f), color = LocalPalette.current.accent, trackColor = Color.Transparent)
+        // Pull to refresh, as on Members and Chats; its indicator also shows while a filter change loads over the grid.
+        PullToRefreshBox(loading && l != null, vm.pager::refresh, Modifier.weight(1f).fillMaxWidth()) {
             when {
                 l == null && e != null -> ErrorState(e, vm.pager::retry, Modifier.align(Alignment.Center))
                 l == null -> LoadingState()

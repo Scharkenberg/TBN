@@ -27,7 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -53,7 +52,7 @@ fun PeekHost(content: @Composable () -> Unit) {
         Box(Modifier.fillMaxSize()) {
             content()
             AnimatedVisibility(peek.value != null, enter = fadeIn(motion(160)), exit = fadeOut(motion(140))) {
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxSize().background(LocalPalette.current.scrim.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
                     AnimatedVisibility(peek.value != null, enter = scaleIn(motion(), 0.88f), exit = scaleOut(motion(140), 0.94f)) {
                         Box(Modifier.padding(Space.xl).widthIn(max = ReadableWidth)) { last[0]?.invoke() }
                     }
@@ -78,8 +77,12 @@ fun Modifier.peek(onClick: () -> Unit = {}, preview: @Composable () -> Unit): Mo
                 host.value = { shown() }
             },
             onPress = {
-                tryAwaitRelease()
-                host.value = null
+                // Also when the item goes mid-press (the list scrolled it away): the preview never stays behind.
+                try {
+                    tryAwaitRelease()
+                } finally {
+                    host.value = null
+                }
             },
         )
     }

@@ -114,6 +114,8 @@ private suspend fun Call.text(): String = suspendCancellableCoroutine { c ->
     })
 }
 
+private val tokenPair = Regex("\"(\\w+)\":\"([^\"]*)\"")
+
 class Session(cookieFile: File, cacheDir: File) {
     val cookies = FileCookieJar(cookieFile)
 
@@ -232,7 +234,7 @@ class Session(cookieFile: File, cacheDir: File) {
     }
 
     private suspend fun tokens(): Map<String, String> =
-        Regex("\"(\\w+)\":\"([^\"]*)\"").findAll(get("runtime_tokens?v=3", network = true)).associate { it.groupValues[1] to it.groupValues[2] }
+        tokenPair.findAll(get("runtime_tokens?v=3", network = true)).associate { it.groupValues[1] to it.groupValues[2] }
 
     /** Concurrent callers share one fetch. */
     suspend fun refreshTokens() = tokenLock.withLock {

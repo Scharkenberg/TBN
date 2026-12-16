@@ -213,7 +213,7 @@ private fun LockScreen(lock: AppLock) {
     // Back while locked leaves the app instead of revealing it.
     BackHandler { (context as? Activity)?.moveTaskToBack(true) }
     // The system check comes up by itself: the phone's lock, or biometrics with the PIN as fallback.
-    LaunchedEffect(Unit) { if (byPhone || bio) auth(!byPhone) }
+    LaunchedEffect(Unit) { if ((byPhone && context.hasPhoneLock()) || bio) auth(!byPhone) }
     LaunchedEffect(wrong) {
         if (wrong) {
             delay(600)
@@ -242,6 +242,12 @@ private fun LockScreen(lock: AppLock) {
         Spacer(Modifier.height(Space.md))
         Text("TwoBalloons is locked", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(Space.xl))
+        // The phone's screen lock was removed since: nothing can check it, and the phone is open anyway. The lock goes off.
+        if (byPhone && !context.hasPhoneLock()) {
+            Text("The phone has no screen lock any more", color = p.textSecondary, style = MaterialTheme.typography.bodySmall)
+            TbnTextButton(lock::off) { Text("Unlock and turn the app lock off", style = MaterialTheme.typography.labelLarge, color = p.accent) }
+            return@Column
+        }
         if (byPhone) {
             TbnTextButton({ auth(false) }) { Text("Unlock", style = MaterialTheme.typography.labelLarge, color = p.accent) }
             return@Column

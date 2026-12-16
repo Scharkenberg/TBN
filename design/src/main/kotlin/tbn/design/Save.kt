@@ -3,7 +3,10 @@ package tbn.design
 import android.Manifest
 import android.os.Build
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.launch
 
@@ -24,16 +27,20 @@ fun rememberSaveMedia(onResult: (String) -> Unit): (kind: MediaKind, url: suspen
     val saver = LocalSaveMedia.current
     val scope = rememberCoroutineScope()
     val storage = rememberPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) { onResult("Storage access needed") }
-    return { kind, url ->
+    val result by rememberUpdatedState(onResult)
+    // One instance for the screen's life (a new one per call recomposed every bubble it was passed to).
+    return remember {
+        { kind, url ->
         val run = {
             scope.launch {
-                attempt(onResult) {
+                attempt(result) {
                     saver(url(), kind)
-                    onResult("Saved to gallery")
+                    result("Saved to gallery")
                 }
             }
             Unit
         }
         if (Build.VERSION.SDK_INT < 29) storage(run) else run()
+        }
     }
 }

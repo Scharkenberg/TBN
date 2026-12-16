@@ -229,7 +229,7 @@ class UiPrefs(context: Context) {
         }
     }
 
-    var choice by mutableStateOf(ThemeChoice.valueOf(prefs.getString(THEME, ThemeChoice.System.name)!!))
+    var choice by mutableStateOf(prefs.getString(THEME, null).let { s -> ThemeChoice.entries.firstOrNull { it.name == s } ?: ThemeChoice.System })
         private set
 
     fun choose(c: ThemeChoice) {
@@ -253,8 +253,13 @@ class UiPrefs(context: Context) {
     val unreadOnly = Flag("chats_unread_only", false)
     /** Chats pinned on this phone only (conversation uids): they head the list, newest first among them. */
     private val pinnedChats = Text("pinned_chats")
-    val pinned: Set<String> get() = pinnedChats.value.split(',').filterTo(HashSet()) { it.isNotEmpty() }
-    fun pin(uid: String, on: Boolean) = pinnedChats.set((if (on) pinned + uid else pinned - uid).joinToString(","))
+    // Parsed once per change, not per read: read in composition and keyed on.
+    var pinned: Set<String> by mutableStateOf(pinnedChats.value.split(',').filterTo(HashSet()) { it.isNotEmpty() })
+        private set
+    fun pin(uid: String, on: Boolean) {
+        pinned = if (on) pinned + uid else pinned - uid
+        pinnedChats.set(pinned.joinToString(","))
+    }
     /** The notification permission was asked for once. */
     val askedNotifications = Flag("asked_notifications", false)
 }

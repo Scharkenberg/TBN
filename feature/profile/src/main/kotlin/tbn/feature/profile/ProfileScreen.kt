@@ -332,13 +332,7 @@ private fun ProfilePrompts(vm: ProfileViewModel, pr: Profile?, prompt: Prompt?, 
             val texts by vm.flashTexts.collectAsStateWithLifecycle()
             val error by vm.error.collectAsStateWithLifecycle()
             LaunchedEffect(error) { if (error != null && texts == null) onDone() }
-            var chosen by remember { mutableStateOf<String?>(null) }
-            TbnDialog("Send a flash", onDone, confirm = "Send", confirmEnabled = chosen != null, onConfirm = {
-                vm.flash(chosen!!)
-                onDone()
-            }) {
-                texts?.let { ChoiceList(it, chosen, { id -> chosen = id }) } ?: LoadingState(Modifier.height(120.dp))
-            }
+            FlashDialog(texts, onDone, vm::flash)
         }
         Prompt.Block -> TbnDialog("Block ${pr?.member?.name.orEmpty()}?", onDone, confirm = "Block", destructive = true, onConfirm = {
             onDone()

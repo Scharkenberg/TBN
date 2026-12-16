@@ -46,9 +46,9 @@ class Site(private val dir: File, cacheDir: File) : Account {
     val socket = Socket(session)
     val members = SiteMembers(session, File(cacheDir, "members.html"))
     val chat = SiteChat(session, socket)
-    val map = SiteMap(session, cacheDir, members)
     val videos = SiteVideos(session, socket, File(cacheDir, "videos.json"))
     val profiles = SiteProfiles(session, socket)
+    val map = SiteMap(session, cacheDir, members, profiles)
     val people = SitePeople(session)
     val albums = SiteAlbums(session)
 

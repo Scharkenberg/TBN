@@ -28,7 +28,7 @@ import tbn.design.*
 private val shownLists = HashMap<ListKind, List<Listed>>()
 
 class PeopleViewModel(private val people: People, val kind: ListKind) : ViewModel() {
-    val pager = Pager(viewModelScope, 20, { "${it.id}/${it.uid}" }, { people.ids(kind) }) { people.cards(kind, it) }
+    val pager = Pager(viewModelScope, 20, { "${it.id}/${it.uid}" }, { people.ids(kind) }, { people.cards(kind, it) })
     val error = MutableStateFlow<String?>(null)
 
     init {

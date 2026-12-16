@@ -152,7 +152,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
                 images.memoryCache?.clear()
             },
             StorageItem("Videos", File(cacheDir, "video").size()) { withContext(Dispatchers.IO) { videoCache.keys.toList().forEach(videoCache::removeResource) } },
-            StorageItem("Map", filesDir.listFiles { f -> f.name.startsWith("mbgl-offline") }!!.sumOf { it.length() }) {
+            StorageItem("Map", filesDir.listFiles { f -> f.name.startsWith("mbgl-offline") }.orEmpty().sumOf { it.length() }) {
                 withContext(Dispatchers.Main) {
                     mapReady
                     OfflineManager.getInstance(this@App).clearAmbientCache(null)
@@ -161,7 +161,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
             StorageItem("Pages", File(cacheDir, "http").size()) { withContext(Dispatchers.IO) { site.session.client.cache?.evictAll() } },
             // The rest of the cache folder: the members page kept for a quick start, the map style, view-once copies.
             StorageItem("Other", otherCache().sumOf { it.size() }) { withContext(Dispatchers.IO) { otherCache().forEach { it.deleteRecursively() } } },
-            StorageItem("Chats", getDatabasePath(ChatDb.NAME).parentFile!!.listFiles { f -> f.name.startsWith(ChatDb.NAME) }!!.sumOf { it.length() }, null),
+            StorageItem("Chats", getDatabasePath(ChatDb.NAME).parentFile?.listFiles { f -> f.name.startsWith(ChatDb.NAME) }.orEmpty().sumOf { it.length() }, null),
         )
     }
 
@@ -285,7 +285,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
             if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
             val body = r.body!!
             val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(body.contentType()?.let { "${it.type}/${it.subtype}" }) ?: "bin"
-            val file = File(File(cacheDir, ONCE_DIR).apply { mkdirs() }, "${System.currentTimeMillis()}.$ext")
+            val file = File(File(cacheDir, ONCE_DIR).apply { mkdirs() }, "${java.util.UUID.randomUUID()}.$ext")
             file.outputStream().use { body.byteStream().copyTo(it) }
             Uri.fromFile(file).toString()
         }

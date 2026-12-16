@@ -55,6 +55,7 @@ import androidx.media3.exoplayer.source.MediaSource
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import tbn.core.distanceLabel
 import tbn.core.Member
@@ -68,7 +69,7 @@ import tbn.core.stored
 import tbn.design.*
 
 /** [stored] keeps the filter (not the keyword) over restarts; the map follows the same filter. */
-class MembersViewModel(private val members: Members, private val stored: UiPrefs.Text, private val distanceSource: suspend (Boolean) -> Map<String, Double>) : ViewModel() {
+class MembersViewModel(private val members: Members, private val stored: UiPrefs.Text, private val distanceSource: suspend (Boolean, Collection<String>, Boolean) -> Map<String, Double>) : ViewModel() {
     /** Distances in km by uid; empty until known. */
     val distances = MutableStateFlow<Map<String, Double>>(emptyMap())
     /** Set by a pull to refresh: the positions are fetched again with the list. */
@@ -82,12 +83,28 @@ class MembersViewModel(private val members: Members, private val stored: UiPrefs
      */
     private suspend fun ranked(f: MemberFilter): List<String> {
         val groups = members.search(f)
+        val all = groups.flatten()
         val refresh = freshPositions.also { freshPositions = false }
         var far = distances.value
-        attempt({}) { far = distanceSource(refresh) }
+        // The near rings first (quick); the first pages are exact within them. The rest of the map follows in the
+        // background, and only the part of the list not loaded yet is sorted again: nothing shown moves.
+        attempt({}) { far = distanceSource(refresh, all, true) }
         distances.value = far
-        return if (f.mode == MemberMode.New) groups.flatten() else groups.flatMap { g -> g.sortedBy { far[it] ?: Double.MAX_VALUE } }
+        if (f.mode == MemberMode.New) return all
+        val group = HashMap<String, Int>().apply { groups.forEachIndexed { i, g -> g.forEach { put(it, i) } } }
+        fun order(ids: List<String>, d: Map<String, Double>) = ids.sortedWith(compareBy({ group[it] ?: 0 }, { d[it] ?: Double.MAX_VALUE }))
+        rest?.cancel()
+        rest = viewModelScope.launch {
+            attempt({}) {
+                val full = distanceSource(false, all, false)
+                distances.value = full
+                if (filter.value == f) pager.reorderPending { order(it, full) }
+            }
+        }
+        return order(all, far)
     }
+
+    private var rest: Job? = null
 
     // Online means online now; Active adds members active earlier today. Cards decide, as the site's lists can lag.
     val pager = Pager(viewModelScope, 40, Member::uid, { ranked(filter.value) }, { uids ->
@@ -98,7 +115,7 @@ class MembersViewModel(private val members: Members, private val stored: UiPrefs
                 else -> c
             }
         }
-    })
+    }, beforeMore = { rest?.join() })
     val photos = MutableStateFlow<Map<String, List<Photo>>>(emptyMap())
 
     init {
@@ -148,7 +165,7 @@ class MembersViewModel(private val members: Members, private val stored: UiPrefs
 @Composable
 fun MembersScreen(
     members: Members,
-    distances: suspend (Boolean) -> Map<String, Double>,
+    distances: suspend (Boolean, Collection<String>, Boolean) -> Map<String, Double>,
     videoUrl: suspend (Photo) -> String,
     mediaSources: (Boolean) -> MediaSource.Factory,
     onMessage: (String) -> Unit,
@@ -156,7 +173,7 @@ fun MembersScreen(
     /** A member's long-press menu: (member, open, dismiss, favorite changed, blocked). */
     memberMenu: @Composable (Member, Boolean, () -> Unit, (Boolean) -> Unit, () -> Unit) -> Unit,
     showFavorites: Int,
-    visits: Int,
+    visits: () -> Int,
     onVisits: () -> Unit,
 ) {
     val stored = LocalUiPrefs.current.memberFilter
@@ -273,7 +290,8 @@ fun MembersScreen(
     }
 }
 @Composable
-private fun Header(filter: MemberFilter, onApply: (MemberFilter) -> Unit, visits: Int, onVisits: () -> Unit, onFilters: () -> Unit) {
+private fun Header(filter: MemberFilter, onApply: (MemberFilter) -> Unit, visitCount: () -> Int, onVisits: () -> Unit, onFilters: () -> Unit) {
+    val visits = visitCount()
     val p = LocalPalette.current
     var keyword by remember(filter) { mutableStateOf(filter.keyword) }
     Column(Modifier.fillMaxWidth().bar().windowInsetsPadding(WindowInsets.statusBars)) {

@@ -62,7 +62,7 @@ import tbn.design.launchAccent
 import tbn.design.NotificationTag
 import tbn.feature.chat.ChatDb
 import tbn.feature.chat.ConversationEntity
-import tbn.feature.chat.MessageEntity
+import tbn.feature.chat.summary
 import tbn.feature.chat.toEntity
 
 private const val CH_MESSAGES = "messages_private"
@@ -323,7 +323,7 @@ private suspend fun showMessage(context: Context, c: ConversationEntity, count: 
     val shown = if (count > 1 && cached.size == count && cached.first().date >= c.lastDate - 60_000) cached.asReversed() else emptyList()
     val style = NotificationCompat.MessagingStyle(Person.Builder().setName("You").build())
     if (shown.isEmpty()) style.addMessage(c.preview, c.lastDate, sender)
-    else shown.forEach { m -> style.addMessage(m.notificationText(), m.date, sender) }
+    else shown.forEach { m -> style.addMessage(m.summary(), m.date, sender) }
     val n = base(context, if (c.flash) CH_FLASHES else CH_MESSAGES, kind, c.lastDate, count, quiet)
         .setStyle(style)
         .apply { if (shown.isNotEmpty()) setNumber(count) }
@@ -391,14 +391,7 @@ fun updateSummary(context: Context) {
 private fun quickReplies(last: String): Array<CharSequence> =
     if (last.trimEnd().endsWith('?')) arrayOf("Yes", "No", "Later") else arrayOf("\uD83D\uDC4D", "OK", "Talk later")
 
-/** A cached message as one notification line: its text, or what kind of media it is. */
-private fun MessageEntity.notificationText() = when {
-    deleted -> "Message deleted"
-    audio.isNotEmpty() -> "Voice message"
-    location.isNotEmpty() -> "Location"
-    mediaRef.isNotEmpty() -> if (video) "Video" else "Photo"
-    else -> text
-}
+
 /** One per kind, replaced on change; opens the place it is about. */
 private fun showCount(context: Context, tag: String, n: Int, title: String, quiet: Boolean) {
     val (channel, kind) = when (tag) {
@@ -525,7 +518,8 @@ class LiveService : Service() {
                 .debounce(1500)
                 .collect {
                     try {
-                        checkAndNotify(app, notify = true)
+                        // In front, the app shows it itself; leaving it rewrites the baseline.
+                        if (!app.foreground.value) checkAndNotify(app, notify = true)
                     } catch (e: IOException) {
                     } catch (e: IllegalStateException) {
                         // SiteError or SessionExpired: the next event tries again.

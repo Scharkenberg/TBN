@@ -2,11 +2,15 @@ package tbn.site
 
 import java.io.File
 import java.io.IOException
+import kotlin.math.cos
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import org.jsoup.Jsoup
@@ -17,7 +21,16 @@ import tbn.core.MemberFilter
 import tbn.core.MemberMap
 import tbn.core.MemberMode
 
-class SiteMap(private val s: Session, private val cacheDir: File, private val members: SiteMembers) : MemberMap {
+/** The site's answer per map area stops near 570 members: an answer this large is taken as cut short. */
+private const val CAP = 540
+/** The widest ring, in degrees each way (about 220 km); members beyond it are placed one by one, up to [ONE_BY_ONE]. */
+private const val MAX_HALF = 2.0
+/** The ring learned before a first page is shown (about 55 km, complete); the rest follows in the background. */
+private const val QUICK_HALF = 0.5
+/** At most this many members are placed one by one, after the rings. */
+private const val ONE_BY_ONE = 80
+
+class SiteMap(private val s: Session, private val cacheDir: File, private val members: SiteMembers, private val profiles: SiteProfiles) : MemberMap {
     override suspend fun style(dark: Boolean): String {
         val file = File(cacheDir, if (dark) "map_dark.json" else "map_light.json")
         val fresh = withContext(Dispatchers.IO) { file.exists() && System.currentTimeMillis() - file.lastModified() < DAY_MS }
@@ -52,23 +65,68 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
             .let { all -> if (filter.mode == MemberMode.Active) all.filter { it.icon != "offlineIcon" } else all }
     }
 
-    private var positions: Map<String, Pair<Double, Double>>? = null
+    /** Every member's position found so far this session, and the half-size in degrees of the square around the own
+     * location that is known completely. */
+    private val positions = HashMap<String, Pair<Double, Double>>()
+    private var covered = 0.0
+    /** Asked one by one and found hidden: not asked again this session. */
+    private val unplaced = HashSet<String>()
+    private var coveredAround: Pair<Double, Double>? = null
     private val positionsLock = Mutex()
 
     /**
-     * Positions from two map areas around the own location, near (±0.5°) and wide (±2°, the site refuses much larger
-     * ones): each answer is capped at about 570 members and not nearest-first, so the near one keeps the close members.
-     * Then plain arithmetic per member.
+     * Distances by uid, from positions on the site's map. The area around the own location is learned in rings
+     * (±0.5°, ±1°, ±2°, ±4°), each only while some of [wanted] is still unplaced; an area the site answers at its cap
+     * (about 570) is split in four until every member in it is seen, so the coverage is complete and the order the same
+     * every time. Kept for the session (moving on resets it); [refresh] starts over.
      */
-    override suspend fun distances(refresh: Boolean): Map<String, Double> = positionsLock.withLock {
+    override suspend fun distances(refresh: Boolean, wanted: Collection<String>, quick: Boolean): Map<String, Double> = positionsLock.withLock {
         val (lat, lng) = center() ?: return@withLock emptyMap()
-        val known = positions.takeUnless { refresh } ?: coroutineScope {
-            val all = MemberFilter(mode = MemberMode.All)
-            val wide = async { users(lat - 2, lng - 3.2, lat + 2, lng + 3.2, all) }
-            val near = users(lat - 0.5, lng - 0.8, lat + 0.5, lng + 0.8, all)
-            (wide.await() + near).associate { it.uid to (it.lat to it.lng) }
-        }.also { positions = it }
-        known.mapValues { (_, at) -> distanceKm(lat, lng, at.first, at.second) }
+        val moved = coveredAround?.let { (a, b) -> distanceKm(a, b, lat, lng) > 5 } ?: false
+        if (refresh || moved) {
+            positions.clear()
+            unplaced.clear()
+            covered = 0.0
+        }
+        coveredAround = lat to lng
+        // Longitude degrees shrink towards the poles: the same ground distance east-west as north-south.
+        val stretch = 1 / cos(Math.toRadians(lat)).coerceAtLeast(0.2)
+        // Rings while many are unplaced; the last few are asked one by one (their own location), cheaper than a wide ring.
+        val reach = if (quick) QUICK_HALF else MAX_HALF
+        while (covered < reach && (covered == 0.0 || wanted.count { it !in positions } > ONE_BY_ONE)) {
+            val inner = covered
+            val outer = if (covered == 0.0) 0.5 else covered * 2
+            val (s, n) = lat - outer to lat + outer
+            val (w, e) = lng - outer * stretch to lng + outer * stretch
+            val boxes = if (inner == 0.0) listOf(doubleArrayOf(s, w, n, e)) else {
+                val (si, ni) = lat - inner to lat + inner
+                val (wi, ei) = lng - inner * stretch to lng + inner * stretch
+                // The ring as four strips: below, above, and the two sides between them.
+                listOf(doubleArrayOf(s, w, si, e), doubleArrayOf(ni, w, n, e), doubleArrayOf(si, w, ni, wi), doubleArrayOf(si, ei, ni, e))
+            }
+            coroutineScope { boxes.map { async { complete(it, 0) } }.awaitAll() }.forEach { positions += it }
+            covered = outer
+        }
+        val missing = if (quick) emptyList() else wanted.filter { it !in positions && it !in unplaced }.take(ONE_BY_ONE)
+        if (missing.isNotEmpty()) {
+            val gate = Semaphore(8)
+            coroutineScope {
+                missing.map { uid -> async { gate.withPermit { uid to runCatching { profiles.location(uid) }.getOrNull() } } }.awaitAll()
+            }.forEach { (uid, at) -> if (at != null) positions[uid] = at else unplaced += uid }
+        }
+        positions.mapValues { (_, at) -> distanceKm(lat, lng, at.first, at.second) }
+    }
+
+    /** Every member in the box: split in four while the site's answer is at its cap. */
+    private suspend fun complete(b: DoubleArray, depth: Int): Map<String, Pair<Double, Double>> {
+        val found = users(b[0], b[1], b[2], b[3], MemberFilter(mode = MemberMode.All)).associate { it.uid to (it.lat to it.lng) }
+        if (found.size < CAP || depth >= 3) return found
+        val (mLat, mLng) = (b[0] + b[2]) / 2 to (b[1] + b[3]) / 2
+        val quarters = listOf(
+            doubleArrayOf(b[0], b[1], mLat, mLng), doubleArrayOf(b[0], mLng, mLat, b[3]),
+            doubleArrayOf(mLat, b[1], b[2], mLng), doubleArrayOf(mLat, mLng, b[2], b[3]),
+        )
+        return found + coroutineScope { quarters.map { async { complete(it, depth + 1) } }.awaitAll() }.fold(emptyMap()) { a, m -> a + m }
     }
 
     override suspend fun favorites(of: Boolean) = s.listIds("favoris", if (of) "from" else "to", "").toSet()

@@ -88,7 +88,7 @@ private fun rows(messages: List<MessageEntity>, me: String): List<ChatRow> {
 
 @OptIn(FlowPreview::class)
 /** A conversation with its list time formatted once, off the main thread. */
-class ChatItem(val c: ConversationEntity, val time: String)
+data class ChatItem(val c: ConversationEntity, val time: String)
 
 private val listEvents = setOf(Event.MESSAGE, Event.FLASH, Event.DELETED)
 
@@ -118,8 +118,16 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, t
 
     init {
         refresh()
-        viewModelScope.launch { chat.events.filter { it.type in listEvents }.debounce(400).collect { refresh() } }
-        viewModelScope.launch { chat.connected.drop(1).filter { it }.collect { refresh() } }
+    }
+
+    /**
+     * Keeps the list current from socket events and reconnects, only while the chat list is on screen (it runs in the
+     * screen's lifecycle): the view model outlives the tab, and the list's two requests per event were spent unseen.
+     */
+    suspend fun live() = coroutineScope {
+        refreshIfStale()
+        launch { chat.events.filter { it.type in listEvents }.debounce(400).collect { refresh() } }
+        launch { chat.connected.drop(1).filter { it }.collect { refresh() } }
     }
 
     /** The latest cached messages of one conversation, for its press-and-hold preview. */

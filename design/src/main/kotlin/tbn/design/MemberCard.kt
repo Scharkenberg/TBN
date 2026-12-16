@@ -196,7 +196,7 @@ fun DetailsOverlay(opened: Pair<Member, Rect>?, onDismiss: () -> Unit, content: 
         Modifier
             .fillMaxSize()
             .graphicsLayer { alpha = progress.value.coerceIn(0f, 1f) }
-            .background(Color.Black.copy(alpha = 0.32f))
+            .background(LocalPalette.current.scrim.copy(alpha = 0.32f))
             .pointerInput(Unit) { detectTapGestures { onDismiss() } },
     )
     Layout({

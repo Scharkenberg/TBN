@@ -75,7 +75,15 @@ class SiteVideos(private val s: Session, private val socket: Socket, private val
         cache.delete()
     }
 
-    override suspend fun source(uuid: String): String = videoSource(s, uuid)
+    /** Video links by uuid for ten minutes: a preview and the play that follows ask once, not twice. */
+    private val sources = object : LinkedHashMap<String, Pair<Long, String>>(32, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Pair<Long, String>>) = size > 32
+    }
+
+    override suspend fun source(uuid: String): String {
+        synchronized(sources) { sources[uuid] }?.let { (at, url) -> if (System.currentTimeMillis() - at < 600_000) return url }
+        return videoSource(s, uuid).also { synchronized(sources) { sources[uuid] = System.currentTimeMillis() to it } }
+    }
 
     /** The comments, and the own grade from the video's popin (its rating form starts at the grade given), fetched together. */
     override suspend fun details(uid: String): VideoDetails = coroutineScope {

@@ -35,8 +35,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.exoplayer.source.MediaSource
 import kotlinx.coroutines.flow.Flow
@@ -65,7 +66,8 @@ fun ChatScreen(
     val dao = ChatDb.get(LocalContext.current).dao()
     val appContext = LocalContext.current.applicationContext
     val list = viewModel { ConversationsViewModel(chat, dao, appContext::listTime) }
-    LifecycleEventEffect(Lifecycle.Event.ON_START) { list.refreshIfStale() }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(list) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { list.live() } }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     var initialText by remember { mutableStateOf("") }
     LaunchedEffect(openWith) {
@@ -304,17 +306,11 @@ private fun ConversationPeek(c: ConversationEntity, recent: () -> Flow<List<Mess
         if (messages.isEmpty()) Text(c.preview, style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
         messages.asReversed().forEach { m ->
             val self = m.senderUid != c.userUid
-            val text = when {
-                m.deleted -> "Message deleted"
-                m.audio.isNotEmpty() -> "Voice message"
-                m.location.isNotEmpty() -> "Location"
-                m.mediaRef.isNotEmpty() -> if (m.video) "Video" else "Photo"
-                else -> m.text
-            }
+            val text = m.summary()
             Text(
                 text,
                 Modifier.align(if (self) Alignment.End else Alignment.Start).widthIn(max = 260.dp)
-                    .background(if (self) p.bubbleSelf else p.incoming(), RoundedCornerShape(Radius.md)).padding(horizontal = 10.dp, vertical = 6.dp),
+                    .background(if (self) p.bubbleSelf else p.bubbleOther, RoundedCornerShape(Radius.md)).padding(horizontal = 10.dp, vertical = 6.dp),
                 style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis,
             )
         }

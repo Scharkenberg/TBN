@@ -471,8 +471,8 @@ private fun MapContent(
     LaunchedEffect(source, users, first) {
         val src = source ?: return@LaunchedEffect
         val held = images.keys.toSet()
-        val fc = withContext(Dispatchers.Default) { features(users, held, first) }
-        src.setGeoJson(fc)
+        // The JSON text is made off the main thread; handing MapLibre the collection would serialise it there.
+        src.setGeoJson(withContext(Dispatchers.Default) { features(users, held, first).toJson() })
         // A new list arrives after the camera went idle; load its visible avatars now.
         loadVisible()
     }
@@ -499,7 +499,7 @@ private fun MapContent(
             dropped.forEach(images::remove)
             val held = images.keys.toSet()
             val ranked = currentFirst
-            src.setGeoJson(withContext(Dispatchers.Default) { features(list, held, ranked) })
+            src.setGeoJson(withContext(Dispatchers.Default) { features(list, held, ranked).toJson() })
             mapStyle?.let { st -> dropped.forEach(st::removeImage) }
         }
     }

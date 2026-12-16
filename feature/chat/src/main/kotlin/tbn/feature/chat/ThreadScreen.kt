@@ -12,7 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.animation.*
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -37,6 +37,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -89,6 +90,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import tbn.core.Albums
 import tbn.core.Chat
@@ -291,7 +293,7 @@ private fun MessageList(
         }
         if (typing) item(key = "typing") {
             Box(Modifier.listItem(this).padding(top = Space.sm)) {
-                Box(Modifier.bubble(CardShape, p.incoming()).padding(horizontal = Space.lg, vertical = 10.dp)) { TypingDots() }
+                Box(Modifier.bubble(CardShape, p.bubbleOther).padding(horizontal = Space.lg, vertical = 10.dp)) { TypingDots() }
             }
         }
         items(
@@ -307,8 +309,6 @@ private fun MessageList(
 }
 
 /** Incoming bubbles: a step above the background, so they stand out on AMOLED black too. */
-/** The other side's bubble colour; the chat list's preview uses it too. */
-internal fun Palette.incoming() = bubbleOther
 
 /** One material for every bubble: fill, a soft sheen at the top and a rim that catches the light. */
 @Composable
@@ -338,14 +338,7 @@ private val ticksContent = mapOf(
     "sent" to InlineTextContent(Placeholder(14.sp, 12.sp, PlaceholderVerticalAlign.TextCenter)) { Ticks(false, Modifier.fillMaxSize().padding(start = 4.dp)) },
 )
 
-private fun MessageEntity.kind() = when {
-    deleted -> "deleted"
-    audio.isNotEmpty() -> "Voice message"
-    location.isNotEmpty() -> "Location"
-    expiring -> "View once"
-    mediaRef.isNotEmpty() -> if (video) "Video" else "Photo"
-    else -> ""
-}
+
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -375,7 +368,8 @@ private fun Bubble(
     else RoundedCornerShape(joinTop, Radius.bubble, Radius.bubble, joinBottom)
     // Swipe to reply: leftward on theirs, rightward on own, from anywhere in the 75 % of the row on the message's side.
     // The bubble follows the finger up to a stop; past the mark a tick of haptics, and letting go replies.
-    val shift = remember { Animatable(0f) }
+    // The finger moves a plain value (no coroutine per move); one animation brings the bubble back.
+    var shift by remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val mark = with(density) { 56.dp.toPx() }
@@ -396,13 +390,13 @@ private fun Bubble(
                     var armed = false
                     horizontalDrag(start.id) { change ->
                         x = (x + change.positionChange().x * dir).coerceIn(0f, stop)
-                        scope.launch { shift.snapTo(x * dir) }
+                        shift = x * dir
                         if (!armed && x >= mark) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         armed = x >= mark
                         change.consume()
                     }
                     if (armed) reply()
-                    scope.launch { shift.animateTo(0f, motion()) }
+                    scope.launch { animate(shift, 0f, animationSpec = motion()) { v, _ -> shift = v } }
                 }
             },
         horizontalAlignment = if (r.self) Alignment.End else Alignment.Start,
@@ -413,14 +407,14 @@ private fun Bubble(
                 Icons.AutoMirrored.Rounded.Reply, null,
                 Modifier.align(if (r.self) Alignment.CenterStart else Alignment.CenterEnd)
                     .offset(x = if (r.self) (-36).dp else 36.dp).size(IconSize.md)
-                    .graphicsLayer { val f = (shift.value * dir / mark).coerceIn(0f, 1f); alpha = f; scaleX = 0.6f + 0.4f * f; scaleY = scaleX },
+                    .graphicsLayer { val f = (shift * dir / mark).coerceIn(0f, 1f); alpha = f; scaleX = 0.6f + 0.4f * f; scaleY = scaleX },
                 tint = p.accent,
             )
             Column(
                 Modifier
-                    .graphicsLayer { translationX = shift.value }
+                    .graphicsLayer { translationX = shift }
                     .widthIn(max = 290.dp)
-                    .bubble(shape, if (flash) p.accentSoft else if (r.self) p.bubbleSelf else p.incoming(), if (flash) p.accent.copy(alpha = 0.5f) else null, clip = media)
+                    .bubble(shape, if (flash) p.accentSoft else if (r.self) p.bubbleSelf else p.bubbleOther, if (flash) p.accent.copy(alpha = 0.5f) else null, clip = media)
                     .semantics(mergeDescendants = true) {
                         contentDescription = listOf(
                             if (r.self) "You" else name, if (flash) "flash" else "", m.kind(), if (m.deleted) "" else m.text,
@@ -442,7 +436,7 @@ private fun Bubble(
         }
         if (r.reacted.isNotEmpty() && !m.deleted) Text(
             r.reacted.joinToString(" "),
-            Modifier.padding(horizontal = Space.sm).bubble(CircleShape, LocalPalette.current.incoming()).padding(horizontal = Space.sm, vertical = 1.dp).clearAndSetSemantics {},
+            Modifier.padding(horizontal = Space.sm).bubble(CircleShape, LocalPalette.current.bubbleOther).padding(horizontal = Space.sm, vertical = 1.dp).clearAndSetSemantics {},
             style = MaterialTheme.typography.bodySmall,
         )
     }
@@ -655,19 +649,6 @@ private fun Composer(vm: ThreadViewModel, initialText: String, replyTo: MessageE
     }
 }
 
-/** Loading, empty line or [content] inside the shared dialog frame; the thread's pickers. */
-@Composable
-private fun <T> PickerDialog(
-    title: String, items: List<T>?, empty: String, onDismiss: () -> Unit,
-    confirm: String? = null, confirmEnabled: Boolean = true, onConfirm: () -> Unit = {}, content: @Composable (List<T>) -> Unit,
-) = TbnDialog(title, onDismiss, confirm, onConfirm, confirmEnabled = confirmEnabled, dismiss = "Close") {
-    when {
-        items == null -> LoadingState(Modifier.height(120.dp))
-        items.isEmpty() -> Text(empty, color = LocalPalette.current.textSecondary)
-        else -> content(items)
-    }
-}
-
 @Composable
 private fun <T> TileGrid(items: List<T>, key: (T) -> String, tile: @Composable BoxScope.(T) -> Unit) =
     LazyVerticalGrid(GridCells.Adaptive(Tile), Modifier.height(360.dp), horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
@@ -739,8 +720,9 @@ private fun Recorder(vm: ThreadViewModel, onDismiss: () -> Unit) {
     val disposed = remember { AtomicBoolean(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { onDismiss() }
     LaunchedEffect(Unit) {
-        val r = withContext(Dispatchers.IO) { Mp3Recorder(file) }
-        if (r.started) recorder = r else failed = true
+        // Made whole even if the dialog closes meanwhile, then let go at once: the microphone is never left recording.
+        val r = withContext(NonCancellable + Dispatchers.IO) { Mp3Recorder(file) }
+        if (disposed.get()) Thread(r::cancel).start() else if (r.started) recorder = r else failed = true
     }
     DisposableEffect(Unit) {
         onDispose {

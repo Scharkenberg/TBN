@@ -9,6 +9,7 @@ import tbn.design.deviceLocation
 
 private const val FIX_MAX_AGE_MS = 10 * 60_000L
 private const val SYNC_EVERY_MS = 15 * 60_000L
+private const val DISPLAY_EVERY_MS = 60 * 60_000L
 
 /** The location preferences file; the app clears it on sign-out. */
 const val LOCATION_PREFS = "location"
@@ -29,21 +30,39 @@ class LocationPrefs(context: Context) {
     var display: String
         get() = prefs.getString("display", "")!!
         set(v) = prefs.edit().putString("display", v).apply()
+    /** When [display] was last read from the site. */
+    var displayRead: Long
+        get() = prefs.getLong("display_read", 0)
+        set(v) = prefs.edit().putLong("display_read", v).apply()
 }
 
 fun hasLocationPermission(context: Context) =
     ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-/** null when the network provider is off. */
-/** Sends the device location at most every 15 min unless [force]; true when sent. */
+/**
+ * Sends the device location, at most every 15 min unless [force]; true when sent. Not while the map shows the user as
+ * hidden ("ghost"), a mode read again from the site at most hourly (it can change in a browser). A network failure is
+ * retried twice (2 s, then 6 s); the next call tries again otherwise.
+ */
 suspend fun syncDeviceLocation(context: Context, account: Account, force: Boolean = false): Boolean {
     val prefs = LocationPrefs(context)
     if (!prefs.system || !hasLocationPermission(context)) return false
     if (!force && System.currentTimeMillis() - prefs.updated < SYNC_EVERY_MS) return false
-    if (prefs.display.isEmpty()) prefs.display = account.locationDisplay()
+    if (prefs.display.isEmpty() || System.currentTimeMillis() - prefs.displayRead > DISPLAY_EVERY_MS) {
+        prefs.display = account.locationDisplay()
+        prefs.displayRead = System.currentTimeMillis()
+    }
     if (prefs.display == "ghost") return false
     val l = deviceLocation(context, FIX_MAX_AGE_MS) ?: return false
-    prefs.city = account.updateGeoloc(l.latitude, l.longitude, l.accuracy)
-    prefs.updated = System.currentTimeMillis()
-    return true
+    for (wait in longArrayOf(2_000, 6_000, 0)) {
+        try {
+            prefs.city = account.updateGeoloc(l.latitude, l.longitude, l.accuracy)
+            prefs.updated = System.currentTimeMillis()
+            return true
+        } catch (e: java.io.IOException) {
+            if (wait == 0L) throw e
+            kotlinx.coroutines.delay(wait)
+        }
+    }
+    return false
 }

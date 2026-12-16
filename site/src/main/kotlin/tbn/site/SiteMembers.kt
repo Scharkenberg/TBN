@@ -36,8 +36,16 @@ class SiteMembers(private val s: Session, private val cache: File) : Members {
         if (!cache.exists()) emptyList() else Jsoup.parseBodyFragment(cache.readText()).select(".u_card[data-user-uid]").map(::parseMember)
     }
 
+    /** Searches running now: [center] waits for one rather than racing it, and asks itself when none runs. */
+    private val running = java.util.concurrent.atomic.AtomicInteger()
+
     override suspend fun search(filter: MemberFilter): List<List<String>> {
-        val result = query(filter)
+        running.incrementAndGet()
+        val result = try {
+            query(filter)
+        } finally {
+            running.decrementAndGet()
+        }
         last = filter to result
         searched.complete(Unit)
         return if (result.split < 0) listOf(result.uids) else listOf(result.uids.take(result.split), result.uids.drop(result.split))
@@ -81,11 +89,11 @@ class SiteMembers(private val s: Session, private val cache: File) : Members {
     override suspend fun photos(uid: String): List<Photo> = memberPhotos(s, uid)
 
     /**
-     * Own location from the last search. At start it waits for the members list's first search: a search of its own at the
-     * same time would race it. One default search (not kept) only when none comes.
+     * Own location from the last search. While a search runs it waits for that one (a search of its own at the same time
+     * would race it); with none running, one default search (not kept) at once.
      */
     suspend fun center(): Pair<Double, Double>? {
-        withTimeoutOrNull(15_000) { searched.await() }
+        if (last?.second?.lat == null && running.get() > 0) withTimeoutOrNull(15_000) { searched.await() }
         val r = last?.second?.takeIf { it.lat != null } ?: query(MemberFilter())
         return (r.lat ?: return null) to (r.lng ?: return null)
     }

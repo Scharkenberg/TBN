@@ -45,6 +45,8 @@ class Pager<T>(
     private val key: (T) -> String,
     private val ids: suspend () -> List<String>,
     private val cards: suspend (List<String>) -> List<T>,
+    /** Runs before each further page: lets a running reorder of the rest finish first. */
+    private val beforeMore: suspend () -> Unit = {},
 ) {
     /** null until the first page arrives. */
     val items = MutableStateFlow<List<T>?>(null)
@@ -73,6 +75,11 @@ class Pager<T>(
         if (uids.isEmpty()) refresh() else more()
     }
 
+    /** Reorders the ids not loaded yet: what is shown never moves. */
+    fun reorderPending(order: (List<String>) -> List<String>) {
+        if (next < uids.size) uids = uids.take(next) + order(uids.drop(next))
+    }
+
     fun remove(item: T) {
         items.update { list -> list?.filter { key(it) != key(item) } }
     }
@@ -85,7 +92,7 @@ class Pager<T>(
                 if (reset) {
                     uids = ids()
                     next = 0
-                }
+                } else beforeMore()
                 val slice = uids.subList(next, minOf(next + batch, uids.size))
                 val page = if (slice.isEmpty()) emptyList() else cards(slice)
                 // A page the caller's filter empties ends the list: the rest of the uids would be filtered away too.
@@ -125,11 +132,14 @@ fun rememberPermission(permission: String, onDenied: () -> Unit): (onGranted: ()
         if (granted) pending[0]?.invoke() else onDenied()
         pending[0] = null
     }
-    return { onGranted ->
-        if (context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) onGranted()
-        else {
-            pending[0] = onGranted
-            ask.launch(permission)
+    // One instance for the screen's life: a new lambda per call recomposed everything it was passed to.
+    return remember(permission) {
+        { onGranted ->
+            if (context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) onGranted()
+            else {
+                pending[0] = onGranted
+                ask.launch(permission)
+            }
         }
     }
 }

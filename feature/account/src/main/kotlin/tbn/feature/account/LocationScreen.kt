@@ -44,12 +44,23 @@ fun LocationScreen(account: Account, onBack: () -> Unit) {
     }) {
         system = true
         prefs.system = true
-        if (!syncDeviceLocation(context, account, force = true)) error = "No location yet"
+        when {
+            !context.locationOn() -> error = "Location is off on the phone"
+            prefs.display == "ghost" -> error = "Hidden on the map: not sent"
+            !syncDeviceLocation(context, account, force = true) -> error = "No fix yet: try again outdoors or in a moment"
+        }
         city = prefs.city
     }
     val coarse = rememberPermission(Manifest.permission.ACCESS_COARSE_LOCATION) { error = "Location access needed" }
     fun pickDevice() = coarse { useDevice() }
-    LaunchedEffect(Unit) { run { display = account.locationDisplay().also { prefs.display = it } } }
+    LaunchedEffect(Unit) {
+        run {
+            display = account.locationDisplay().also {
+                prefs.display = it
+                prefs.displayRead = System.currentTimeMillis()
+            }
+        }
+    }
     Column(Modifier.fillMaxSize().background(p.background)) {
         TopBar("Location", onBack, loading = busy)
         Notice(error, error = true)
