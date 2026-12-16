@@ -158,6 +158,14 @@ fun DayLabel(t: Long) = Text(
 @Composable
 private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, onCancelShare: (() -> Unit)?, onOpen: (String) -> Unit) {
     val items by remember(shown) { if (shown) vm.conversations else emptyFlow() }.collectAsStateWithLifecycle(vm.conversations.value)
+    // Each partner's city (else distance): what is kept at once, then what may have changed since.
+    val placesOf = LocalPlaces.current
+    val places by produceState(emptyMap<String, String>(), items) {
+        val now = System.currentTimeMillis()
+        val active = items?.associate { it.c.userUid to if (it.c.online) now else it.c.lastSeen } ?: return@produceState
+        value = placesOf(active, false)
+        value = placesOf(active, true)
+    }
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val p = LocalPalette.current
@@ -202,7 +210,7 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, onCance
                 }
                 else -> LazyColumn(Modifier.fillMaxSize(), rows, contentPadding = PaddingValues(bottom = Space.md + LocalBottomInset.current)) {
                     if (error != null) item(key = "error") { ErrorState(error!!, { vm.refresh(pull = true) }) }
-                    items(list.orEmpty(), key = { it.c.uid }, contentType = { 0 }) { row -> Box(Modifier.animateItem()) { ConversationRow(row.c, row.time, row.c.uid in pinned, { vm.recent(row.c.uid) }, { onOpen(row.c.uid) }, { prefs.pin(row.c.uid, row.c.uid !in pinned) }) { archiving = row.c } } }
+                    items(list.orEmpty(), key = { it.c.uid }, contentType = { 0 }) { row -> Box(Modifier.animateItem()) { ConversationRow(row.c, row.time, places[row.c.userUid], row.c.uid in pinned, { vm.recent(row.c.uid) }, { onOpen(row.c.uid) }, { prefs.pin(row.c.uid, row.c.uid !in pinned) }) { archiving = row.c } } }
                 }
             }
         }
@@ -219,7 +227,7 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, onCance
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ConversationRow(
-    c: ConversationEntity, time: String, pinned: Boolean, recent: () -> Flow<List<MessageEntity>>, onOpen: () -> Unit, onPin: () -> Unit, onArchive: () -> Unit,
+    c: ConversationEntity, time: String, place: String?, pinned: Boolean, recent: () -> Flow<List<MessageEntity>>, onOpen: () -> Unit, onPin: () -> Unit, onArchive: () -> Unit,
 ) {
     val p = LocalPalette.current
     val scope = rememberCoroutineScope()
@@ -276,6 +284,7 @@ private fun ConversationRow(
             Column(Modifier.weight(1f).padding(start = 11.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     NameAge(c.name, c.age, Modifier.weight(1f), uid = c.userUid)
+                    if (place != null) Chip(place, Modifier.padding(start = Space.sm).widthIn(max = 120.dp), compact = true)
                     if (pinned) Icon(Icons.Rounded.PushPin, "Pinned", Modifier.padding(start = Space.sm).size(14.dp).rotate(45f), tint = p.textSecondary)
                     Text(
                         time, Modifier.padding(start = Space.sm),

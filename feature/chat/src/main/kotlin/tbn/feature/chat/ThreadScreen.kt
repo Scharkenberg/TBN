@@ -182,6 +182,12 @@ private fun ThreadTopBar(vm: ThreadViewModel, onBack: () -> Unit, onOpenProfile:
     val favorite by vm.favorite.collectAsStateWithLifecycle()
     var menu by remember { mutableStateOf(false) }
     val conversation = c
+    // Where the other member is: their city, else how far, as on the chat list.
+    val placesOf = LocalPlaces.current
+    val place by produceState<String?>(null, conversation?.userUid, presence) {
+        val c = conversation ?: return@produceState
+        value = placesOf(mapOf(c.userUid to if (presence == Presence.Online) System.currentTimeMillis() else c.lastSeen), true)[c.userUid]
+    }
     fun pick(action: () -> Unit) = closing({ menu = false }, action)
     TopBar(
         title = conversation?.name.orEmpty(),
@@ -191,7 +197,7 @@ private fun ThreadTopBar(vm: ThreadViewModel, onBack: () -> Unit, onOpenProfile:
             typing -> null
             presence != Presence.Online && (conversation?.lastSeen ?: 0) > 0 -> "Seen " + seenTime(conversation!!.lastSeen)
             else -> presence.label()
-        },
+        }?.let { s -> listOfNotNull(s.ifEmpty { null }, place).joinToString(" · ") },
         leading = { if (conversation != null) Avatar(conversation.avatar, presence, AvatarSize.sm, uid = conversation.userUid) },
         onTitleClick = { if (conversation != null) onOpenProfile(conversation.userUid) },
     ) {

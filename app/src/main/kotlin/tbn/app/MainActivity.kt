@@ -77,6 +77,7 @@ import tbn.design.*
 import tbn.design.AppLock
 import tbn.design.ChatHints
 import tbn.design.LocalChatHints
+import tbn.design.LocalPlaces
 import tbn.design.LocalMyUid
 import tbn.design.LocalNotify
 import tbn.design.LocalPip
@@ -90,6 +91,7 @@ import tbn.feature.account.LocationPrefs
 import tbn.feature.account.LoginScreen
 import tbn.feature.account.SettingsScreen
 import tbn.feature.chat.ChatDb
+import tbn.feature.chat.PlaceEntity
 import tbn.feature.chat.ChatScreen
 import tbn.feature.chat.ChatWith
 import tbn.feature.chat.MemberPrompt
@@ -505,6 +507,30 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
             if (at != null) distanceLabel(distanceKm(me.first, me.second, at.first, at.second)) else null
         }
     }
+    // Chat partners' cities, for the chat rows and the thread's header: kept in the chat cache, and with [ask] read again from
+    // the members' cards (40 a request) when a partner was active since (a move comes with activity; at most every 15 min),
+    // else daily. Without a city, the distance where already known. [active]: each partner's last activity, now if online.
+    val places: suspend (Map<String, Long>, Boolean) -> Map<String, String> = remember {
+        { active, ask ->
+            val dao = ChatDb.get(context).dao()
+            var known = dao.places().associateBy { it.userUid }
+            val now = System.currentTimeMillis()
+            val due = if (!ask) emptyList() else active.filter { (uid, seen) ->
+                val at = known[uid]?.at ?: 0
+                now - at > 86_400_000L || (seen > at && now - at > 900_000L)
+            }.keys.toList()
+            val uids = active.keys
+            due.chunked(40).forEach { batch ->
+                attempt({}) {
+                    val found = site.members.cards(batch, keep = false).associate { it.uid to it.city }
+                    dao.upsertPlaces(batch.map { PlaceEntity(it, found[it].orEmpty(), now) })
+                }
+            }
+            if (due.isNotEmpty()) known = dao.places().associateBy { it.userUid }
+            val far = site.map.knownCenter()?.let { site.map.distances() }.orEmpty()
+            uids.associateWith { known[it]?.city.orEmpty().ifEmpty { far[it]?.let(::distanceLabel).orEmpty() } }.filterValues { it.isNotEmpty() }
+        }
+    }
     // From the chat cache: each partner's exact last connection and unread count, for cards, rows and tiles.
     // A State, read only where shown: a chat write recomposes those marks, not this screen.
     val hints = remember {
@@ -518,7 +544,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     val myUid by site.session.uid.collectAsState()
     CompositionLocalProvider(
         LocalNavHidden provides navHidden, LocalBottomInset provides NavHeight + sysNav, LocalOpenProfile provides openProfile, LocalChatHints provides hints,
-        LocalMyUid provides myUid,
+        LocalMyUid provides myUid, LocalPlaces provides places,
     ) {
         PeekHost {
             NoticeHost {

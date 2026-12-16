@@ -197,6 +197,13 @@ fun NameAge(name: String, age: String, modifier: Modifier = Modifier, style: Tex
 /** Opens a member's profile on the app's page stack; the app provides it. */
 val LocalOpenProfile = staticCompositionLocalOf<((String) -> Unit)?> { null }
 
+/**
+ * Where members are, for chat rows and headers, provided by the app: by uid (given with its last activity, now if online),
+ * their city, else how far they are where already known. Without ask, only what is kept; with it, the site is asked for
+ * what may have changed.
+ */
+val LocalPlaces = staticCompositionLocalOf<suspend (Map<String, Long>, Boolean) -> Map<String, String>> { { _, _ -> emptyMap() } }
+
 /** The signed-in member's uid: cards and menus offer no message, favorite, flash, block or report to oneself. */
 val LocalMyUid = staticCompositionLocalOf { "" }
 

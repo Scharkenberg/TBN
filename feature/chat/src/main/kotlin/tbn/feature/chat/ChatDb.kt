@@ -1,8 +1,7 @@
 package tbn.feature.chat
 
-import tbn.design.smileysAsText
-
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -18,6 +17,7 @@ import kotlinx.coroutines.flow.Flow
 import tbn.core.Conversation
 import tbn.core.ConversationHead
 import tbn.core.Message
+import tbn.design.smileysAsText
 
 @Entity
 data class ConversationEntity(
@@ -36,6 +36,10 @@ data class ConversationEntity(
     val flash: Boolean,
     val lastSeen: Long = 0,
 )
+
+/** A chat partner's city from their member card ("" without one), and when it was read. Apart, like [OpenedEntity]. */
+@Entity
+data class PlaceEntity(@PrimaryKey val userUid: String, val city: String, val at: Long)
 
 /** Kept apart so server upserts of the conversation row do not reset it. */
 @Entity
@@ -76,7 +80,6 @@ fun MessageEntity.kind() = when {
 
 const val VOICE_MESSAGE = "Voice message"
 
-/** The message in one line: its kind, or its text. */
 /** One line for notifications and descriptions: what the message is, or its text with smileys as emoji. */
 fun MessageEntity.summary() = kind().ifEmpty { text.smileysAsText() }
 
@@ -92,7 +95,8 @@ interface ChatDao {
     @Query("SELECT * FROM ConversationEntity WHERE uid = :uid")
     fun conversationFlow(uid: String): Flow<ConversationEntity?>
 
-    @Query("SELECT uid, lastMessageUid FROM ConversationEntity")
+    // A row without a preview counts as changed, so its card is read again (a smiley-only message once read as blank).
+    @Query("SELECT uid, CASE WHEN preview = '' THEN '' ELSE lastMessageUid END AS lastMessageUid FROM ConversationEntity")
     suspend fun lastMessageUids(): Map<@MapColumn("uid") String, @MapColumn("lastMessageUid") String>
 
     @Query("SELECT * FROM ConversationEntity WHERE uid = :uid")
@@ -143,6 +147,12 @@ interface ChatDao {
 
     @Upsert
     suspend fun opened(o: OpenedEntity)
+
+    @Query("SELECT * FROM PlaceEntity")
+    suspend fun places(): List<PlaceEntity>
+
+    @Upsert
+    suspend fun upsertPlaces(p: List<PlaceEntity>)
 
     /** Drops cached messages of threads not opened since [before]; the conversation list stays. */
     @Query("DELETE FROM MessageEntity WHERE conversationUid NOT IN (SELECT uid FROM OpenedEntity WHERE at >= :before)")
@@ -202,7 +212,10 @@ interface ChatDao {
  * each new version declares how it migrates (an `AutoMigration`, or a `Migration` where columns are renamed), so an
  * update keeps the cache. Versions before 9 had no exported schema: they alone are dropped, once.
  */
-@Database(entities = [ConversationEntity::class, MessageEntity::class, OpenedEntity::class], version = 9, exportSchema = true)
+@Database(
+    entities = [ConversationEntity::class, MessageEntity::class, OpenedEntity::class, PlaceEntity::class], version = 10, exportSchema = true,
+    autoMigrations = [AutoMigration(from = 9, to = 10)],
+)
 abstract class ChatDb : RoomDatabase() {
     abstract fun dao(): ChatDao
 
