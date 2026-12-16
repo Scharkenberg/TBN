@@ -174,7 +174,7 @@ fun Chip(text: String, modifier: Modifier = Modifier, emphasis: Boolean = false,
         style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
         // [fill]: a solid marker (Now, New), its text in the accent's contrast colour.
         color = if (fill != null) p.onAccent else p.text,
-        maxLines = 1,
+        maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
 }
 

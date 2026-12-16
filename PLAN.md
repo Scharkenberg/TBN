@@ -193,7 +193,7 @@ Based on the site's dark look, corrected for accessibility.
 ## Glossary (UI text)
 
 Taken from the site's English pages. Sentence case, no trailing full stops, no emoji.
-Favorites, Add to favorites / Remove from favorites, testimonials, Blocklist, Visits, Discreet mode, Invisible, Delete discussion, Sign in / Sign out, location (never "position"), Voice message, email, Media, Quick replies. Presence: Online, Active today, Offline. Errors: the site's message, "No connection", "Signed out", "Failed". Theme names: Light (plain), Light (colorful), Light (solarized), Dark (solarized), Dark (colorful), Dark (AMOLED), System.
+Favorites, Add to favorites / Remove from favorites, testimonials, Blocklist, Visits, Discreet mode, Invisible, Delete discussion, Sign in / Sign out, location (never "position"), Voice message, email, Media, Quick replies. Presence: Online, Active today, Offline. Errors: the site's message, "No connection", "Signed out", "Failed". Smileys (the site's [e:1]–[e:10]): the site's figures in bubbles, quotes and chat previews; one emoji where only text fits (notifications, descriptions, the press-and-hold preview), by decision. Theme names: Light (plain), Light (colorful), Light (solarized), Dark (solarized), Dark (colorful), Dark (AMOLED), System.
 
 ## 8. Risks
 
@@ -203,7 +203,7 @@ Favorites, Add to favorites / Remove from favorites, testimonials, Blocklist, Vi
 
 ## 9. Identity, version, login matching
 
-- Application id `dev.Scharkenberg.TB` (the Kotlin namespace stays `tbn.*`), label "TwoBalloons" (the site never sees it: requests carry the Edge user agent), versionName 0.5.5, versionCode 505 (written 000505). Settings shows the version in its footer.
+- Application id `dev.Scharkenberg.TB` (the Kotlin namespace stays `tbn.*`), label "TwoBalloons" (the site never sees it: requests carry the Edge user agent), versionName 0.5.6, versionCode 506 (written 000506). Settings shows the version in its footer.
 - Icons: one family of vector drawables built from the site's favicon colours (white on `#B70300`) and the name, with two balloons as the motif ("Two Balloons"). It covers the adaptive launcher icon (foreground, background, monochrome), the round badge for API 24–25 (`icon` and `roundIcon`), the notification small icon, and the Quick Settings tile. Conversation shortcuts fall back to the launcher icon.
 - Times are 24-hour HH:mm everywhere (bubbles, list, menus, accessibility text, notification sub-text); dates keep the locale format.
 - Site domains (checked 2026-12-14 with read-only GETs). There is one account base on `www.theblowers.com`:

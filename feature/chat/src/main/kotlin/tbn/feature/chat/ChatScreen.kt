@@ -158,12 +158,12 @@ fun DayLabel(t: Long) = Text(
 @Composable
 private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, onCancelShare: (() -> Unit)?, onOpen: (String) -> Unit) {
     val items by remember(shown) { if (shown) vm.conversations else emptyFlow() }.collectAsStateWithLifecycle(vm.conversations.value)
-    // Each partner's city (else distance): what is kept at once, then what may have changed since.
+    // Each partner's city (else distance): on the first pass what is kept, at once; then what may have changed since.
     val placesOf = LocalPlaces.current
     val places by produceState(emptyMap<String, String>(), items) {
         val now = System.currentTimeMillis()
         val active = items?.associate { it.c.userUid to if (it.c.online) now else it.c.lastSeen } ?: return@produceState
-        value = placesOf(active, false)
+        if (value.isEmpty()) value = placesOf(active, false)
         value = placesOf(active, true)
     }
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()

@@ -64,6 +64,8 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.launch
@@ -518,13 +520,12 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
             val due = if (!ask) emptyList() else active.filter { (uid, seen) ->
                 val at = known[uid]?.at ?: 0
                 now - at > 86_400_000L || (seen > at && now - at > 900_000L)
-            }.keys.toList()
+            }.keys.take(40)
             val uids = active.keys
-            due.chunked(40).forEach { batch ->
-                attempt({}) {
-                    val found = site.members.cards(batch, keep = false).associate { it.uid to it.city }
-                    dao.upsertPlaces(batch.map { PlaceEntity(it, found[it].orEmpty(), now) })
-                }
+            // One request a pass: a first open with many partners catches up over the list's next refreshes, not in a burst.
+            if (due.isNotEmpty()) attempt({}) {
+                val found = site.members.cards(due, keep = false).associate { it.uid to it.city }
+                dao.upsertPlaces(due.map { PlaceEntity(it, found[it].orEmpty(), now) })
             }
             if (due.isNotEmpty()) known = dao.places().associateBy { it.userUid }
             val far = site.map.knownCenter()?.let { site.map.distances() }.orEmpty()
@@ -539,7 +540,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                 list.filter { it.lastSeen > 0 }.associate { it.userUid to it.lastSeen },
                 list.filter { it.unread > 0 }.associate { it.userUid to it.unread },
             )
-        }
+        }.flowOn(Dispatchers.Default)
     }.collectAsStateWithLifecycle(ChatHints())
     val myUid by site.session.uid.collectAsState()
     CompositionLocalProvider(

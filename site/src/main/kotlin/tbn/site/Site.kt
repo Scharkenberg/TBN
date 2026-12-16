@@ -10,6 +10,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.jsoup.Jsoup
 import tbn.core.Account
+import tbn.core.distanceKm
 import tbn.core.Field
 import tbn.core.locationModes
 import tbn.core.SessionExpired
@@ -220,9 +221,12 @@ class Site(private val dir: File, cacheDir: File) : Account {
         moves.value++
     }
 
-    override suspend fun updateGeoloc(lat: Double, lng: Double, accuracy: Float): String =
-        session.post("api/users/update_geoloc", "action" to "updateGeoloc", "lat" to lat, "lng" to lng, "accuracy" to accuracy, "set_use_geoloc" to 1)
-            .done().str("displayCity").also { moved() }
+    /** Sent always (the site learns the fix is fresh); lists and the map search again only when it is 200 m or more from the last search's centre. */
+    override suspend fun updateGeoloc(lat: Double, lng: Double, accuracy: Float): String {
+        val from = map.knownCenter()
+        return session.post("api/users/update_geoloc", "action" to "updateGeoloc", "lat" to lat, "lng" to lng, "accuracy" to accuracy, "set_use_geoloc" to 1)
+            .done().str("displayCity").also { if (from == null || distanceKm(from.first, from.second, lat, lng) >= 0.2) moved() }
+    }
 
     override suspend fun disableGeoloc() {
         session.post("actions.php", "action" to "disableGeoloc").done()

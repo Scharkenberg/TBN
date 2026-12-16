@@ -152,22 +152,26 @@ fun EmptyState(text: String, modifier: Modifier = Modifier) {
 }
 
 
-/** Status line pinned under a top bar. With [onDone], a notice clears itself after 3 s; an error stays until tapped. */
+/**
+ * Status line pinned under a top bar. With [onDone], a notice clears itself after 3 s. An error stays until tapped, on
+ * every screen: hidden here until its text changes, and [onDone] told where given.
+ */
 @Composable
 fun Notice(text: String?, error: Boolean = false, onDone: (() -> Unit)? = null) {
     if (text != null && !error && onDone != null) LaunchedEffect(text) {
         delay(3_000)
         onDone()
     }
+    var hidden by remember(text) { mutableStateOf(false) }
     val p = LocalPalette.current
     // Unfolds in and folds away, keeping its last text while it leaves.
     val last = remember { arrayOf(text) }
     if (text != null) last[0] = text
     // Written out: inside a Row or Column the scoped AnimatedVisibility would be picked (also in Rows.kt, Badges.kt).
-    androidx.compose.animation.AnimatedVisibility(text != null, enter = expandVertically(motion()) + fadeIn(motion()), exit = shrinkVertically(motion()) + fadeOut(motion())) {
+    androidx.compose.animation.AnimatedVisibility(text != null && !hidden, enter = expandVertically(motion()) + fadeIn(motion()), exit = shrinkVertically(motion()) + fadeOut(motion())) {
         Text(
             last[0].orEmpty(),
-            Modifier.fillMaxWidth().then(if (error && onDone != null) Modifier.clickable(onClickLabel = "Dismiss", onClick = onDone) else Modifier)
+            Modifier.fillMaxWidth().then(if (error) Modifier.clickable(onClickLabel = "Dismiss") { hidden = true; onDone?.invoke() } else Modifier)
                 .padding(horizontal = Space.xl, vertical = Space.xs).semantics { liveRegion = LiveRegionMode.Polite },
             color = if (error) p.error else p.text,
             style = MaterialTheme.typography.bodySmall,

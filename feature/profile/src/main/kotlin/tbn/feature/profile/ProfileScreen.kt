@@ -366,7 +366,7 @@ private fun TestimonialCard(c: Comment, modifier: Modifier, onDelete: () -> Unit
                 Text(c.ago, style = MaterialTheme.typography.labelSmall, color = p.textSecondary)
             }
             if (c.rating > 0) Row(Modifier.padding(start = Space.sm).clearAndSetSemantics { contentDescription = "${c.rating} of 5" }) {
-                repeat(5) { i -> Icon(Icons.Rounded.Star, null, Modifier.size(14.dp), tint = if (i < c.rating) p.accent else p.border) }
+                repeat(5) { i -> Icon(Icons.Rounded.Star, null, Modifier.size(14.dp), tint = if (i < c.rating) p.recent else p.border) }
             }
             if (c.deletable) IconAction(Icons.Rounded.Delete, "Delete testimonial", onDelete, tint = p.textSecondary)
         }
