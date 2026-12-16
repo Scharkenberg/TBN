@@ -418,13 +418,15 @@ private fun MemberTile(m: Member, distance: String?, open: Boolean, onLongPress:
             Text(m.name, Modifier.weight(1f, false), style = MaterialTheme.typography.labelLarge, color = p.onMedia, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.width(Space.xs))
             Text(m.age, style = MaterialTheme.typography.labelMedium, color = p.onMedia.copy(alpha = 0.75f))
+            UnreadMark(LocalChatHints.current.unread[m.uid] ?: 0, Modifier.padding(start = Space.xs), onMedia = true)
         }
-        Column(Modifier.align(Alignment.TopStart).padding(Space.xs), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Badge(m)
+        // One line along the top: distance and Now/New on the left, the marks on the right.
+        Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(Space.xs), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
             if (distance != null) MediaChip(distance)
-            UnreadMark(LocalChatHints.current.unread[m.uid] ?: 0, onMedia = true)
+            Badge(m)
+            Spacer(Modifier.weight(1f))
+            Marks(m)
         }
-        Marks(m, Modifier.align(Alignment.TopEnd).padding(Space.xs))
     }
 }
 
@@ -443,7 +445,7 @@ private fun MemberRow(m: Member, distance: String?, open: Boolean, onLongPress: 
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onLongPress()
             }) { at[0]?.let { onClick(it.boundsInRoot()) } }
-            .padding(start = Space.lg, top = 7.dp, bottom = 7.dp)
+            .padding(start = Space.lg, top = Space.sm, bottom = Space.sm)
             .clearAndSetSemantics {
                 contentDescription = m.description()
                 stateDescription = if (open) "expanded" else "collapsed"
@@ -457,19 +459,21 @@ private fun MemberRow(m: Member, distance: String?, open: Boolean, onLongPress: 
                     NameAge(m.name, m.age, Modifier.weight(1f, false), uid = m.uid)
                     // The same marks as the tile and the card.
                     Marks(m, Modifier.padding(start = Space.xs))
-                    Badge(m, Modifier.padding(start = Space.sm))
-                    UnreadMark(LocalChatHints.current.unread[m.uid] ?: 0, Modifier.padding(start = Space.sm))
                 }
                 Text(
                     seenLabel(m, short = true), Modifier.padding(start = Space.md), style = MaterialTheme.typography.labelMedium,
                     color = if (m.presence == Presence.Online) p.online else p.textSecondary, maxLines = 1,
                 )
             }
+            // Everything else on one line; the bio is the card's.
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (distance != null) Chip(distance, Modifier.padding(end = Space.xs), compact = true)
-                Text(listOf(m.city, m.pumping, m.mobility).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    listOfNotNull(distance, m.city, m.pumping, m.mobility).filter { it.isNotEmpty() }.joinToString(" · "), Modifier.weight(1f, false),
+                    style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Badge(m, Modifier.padding(start = Space.sm))
+                UnreadMark(LocalChatHints.current.unread[m.uid] ?: 0, Modifier.padding(start = Space.sm))
             }
-            if (m.presentation.isNotEmpty()) Text(m.presentation, style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
     Divider(76.dp)

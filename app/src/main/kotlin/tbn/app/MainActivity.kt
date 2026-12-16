@@ -100,11 +100,12 @@ const val CHAT_WITH = "chat_with"
 /** A count notification's place: a [NotificationTag] value. */
 const val OPEN = "open"
 
+/** In the nav bar's order: Members in the middle, Map and Chats beside it, Videos and Settings at the ends. */
 private enum class Tab(val label: String, val icon: ImageVector) {
-    Members("Members", Icons.Rounded.People),
-    Map("Map", Icons.Rounded.Map),
-    Chats("Chats", Icons.AutoMirrored.Rounded.Chat),
     Videos("Videos", Icons.Rounded.PlayCircle),
+    Map("Map", Icons.Rounded.Map),
+    Members("Members", Icons.Rounded.People),
+    Chats("Chats", Icons.AutoMirrored.Rounded.Chat),
     Settings("Settings", Icons.Rounded.Settings),
 }
 

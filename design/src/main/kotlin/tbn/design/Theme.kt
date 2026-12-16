@@ -63,58 +63,62 @@ enum class ThemeChoice(val label: String) {
 
 private val LightPlain = Palette(
     dark = false,
-    background = Color(0xFFF4F4F5), surface1 = Color(0xFFFFFFFF), surface2 = Color(0xFFFAFAFA), surface3 = Color(0xFFFFFFFF),
-    border = Color(0xFFD6D6DB), text = Color(0xFF18181B), textSecondary = Color(0xFF52525B),
-    accent = Color(0xFF27272A), onAccent = Color.White, accentSoft = Color(0xFFE4E4E7),
-    online = Color(0xFF15803D), recent = Color(0xFFF59E0B), offline = Color(0xFF71717A), error = Color(0xFFB91C1C),
-    bubbleSelf = Color(0xFFDCDCE2), bubbleOther = Color(0xFFFFFFFF), shadow = 4.dp,
+    // Greys with more bite on white: secondary text 9.6:1, borders and the offline grey a step darker.
+    background = Color(0xFFF1F1F3), surface1 = Color(0xFFFFFFFF), surface2 = Color(0xFFF8F8FA), surface3 = Color(0xFFFFFFFF),
+    border = Color(0xFFC6C6CE), text = Color(0xFF111114), textSecondary = Color(0xFF45454D),
+    accent = Color(0xFF27272A), onAccent = Color.White, accentSoft = Color(0xFFDDDDE3),
+    online = Color(0xFF11743A), recent = Color(0xFFD97706), offline = Color(0xFF62626A), error = Color(0xFFA51B1B),
+    bubbleSelf = Color(0xFFD5D5DD), bubbleOther = Color(0xFFFFFFFF), shadow = 4.dp,
 )
 
 private val LightColorful = Palette(
     dark = false,
-    // Rose-tinted neutrals and a deeper crimson: more hue and contrast, the same look (text 15:1, secondary 7.5:1).
-    background = Color(0xFFF7F1F4), surface1 = Color(0xFFFFFFFF), surface2 = Color(0xFFFCF7FA), surface3 = Color(0xFFFFFFFF),
-    border = Color(0xFFDDCDD6), text = Color(0xFF1A1117), textSecondary = Color(0xFF594753),
-    accent = Color(0xFFC8103A), onAccent = Color.White, accentSoft = Color(0xFFFBD8E2),
-    online = Color(0xFF0E8F47), recent = Color(0xFFE08600), offline = Color(0xFF857682), error = Color(0xFFB0152B),
-    bubbleSelf = Color(0xFFF6C6D4), bubbleOther = Color(0xFFFFFFFF), shadow = 4.dp,
+    // Rose through the surfaces and borders too, not only the page: the same look, more colour (text 15:1, secondary 7.6:1).
+    background = Color(0xFFF6ECF1), surface1 = Color(0xFFFFFAFC), surface2 = Color(0xFFFBF2F6), surface3 = Color(0xFFFFF8FB),
+    border = Color(0xFFD9BFCB), text = Color(0xFF1A1117), textSecondary = Color(0xFF574351),
+    accent = Color(0xFFC8103A), onAccent = Color.White, accentSoft = Color(0xFFFAD3DF),
+    online = Color(0xFF0E8F47), recent = Color(0xFFE08600), offline = Color(0xFF837380), error = Color(0xFFB0152B),
+    bubbleSelf = Color(0xFFF5C2D1), bubbleOther = Color(0xFFFFFAFC), shadow = 4.dp,
 )
 
 private val LightSolarized = Palette(
     dark = false,
-    background = Color(0xFFEEE8D5), surface1 = Color(0xFFFDF6E3), surface2 = Color(0xFFF7F0DC), surface3 = Color(0xFFFDF6E3),
-    border = Color(0xFFD3C9AE), text = Color(0xFF073642), textSecondary = Color(0xFF4F6369),
-    accent = Color(0xFFB42825), onAccent = Color(0xFFFDF6E3), accentSoft = Color(0xFFF5DDD0),
-    online = Color(0xFF5F6E00), recent = Color(0xFFD9A400), offline = Color(0xFF66736F), error = Color(0xFFB42825),
-    bubbleSelf = Color(0xFFEDD5A8), bubbleOther = Color(0xFFFDF6E3), shadow = 3.dp,
+    // Solarized base3/base2 with darker inks for contrast: secondary 6.3:1, status colours readable on the cream.
+    background = Color(0xFFEEE8D5), surface1 = Color(0xFFFDF6E3), surface2 = Color(0xFFF6EFD9), surface3 = Color(0xFFFDF6E3),
+    border = Color(0xFFC8BB97), text = Color(0xFF073642), textSecondary = Color(0xFF45575C),
+    accent = Color(0xFFB42825), onAccent = Color(0xFFFDF6E3), accentSoft = Color(0xFFF1D7C9),
+    online = Color(0xFF5A6900), recent = Color(0xFF8C6A00), offline = Color(0xFF5F6C68), error = Color(0xFFA82421),
+    bubbleSelf = Color(0xFFE8CE9C), bubbleOther = Color(0xFFFDF6E3), shadow = 3.dp,
 )
 
 private val DarkSolarized = Palette(
     dark = true,
-    background = Color(0xFF002B36), surface1 = Color(0xFF073642), surface2 = Color(0xFF0B3D4A), surface3 = Color(0xFF114552),
-    border = Color(0xFF235664), text = Color(0xFFEEE8D5), textSecondary = Color(0xFFADB9B9),
-    accent = Color(0xFFEF6A65), onAccent = Color(0xFF002B36), accentSoft = Color(0xFF3B2A2C),
-    online = Color(0xFF859900), recent = Color(0xFFB58900), offline = Color(0xFF839496), error = Color(0xFFFF8F8A),
-    bubbleSelf = Color(0xFF235A6A), bubbleOther = Color(0xFF0C404D), shadow = 0.dp,
+    // Solarized base03/base02 with clearer steps between surfaces and borders; the accent's soft tint warmer.
+    background = Color(0xFF002B36), surface1 = Color(0xFF073642), surface2 = Color(0xFF0A3C49), surface3 = Color(0xFF104653),
+    border = Color(0xFF2A6070), text = Color(0xFFEEE8D5), textSecondary = Color(0xFFB4C0C0),
+    accent = Color(0xFFEF6A65), onAccent = Color(0xFF002B36), accentSoft = Color(0xFF4A2F33),
+    online = Color(0xFF9AB000), recent = Color(0xFFCB9B00), offline = Color(0xFF93A3A5), error = Color(0xFFFF8F8A),
+    bubbleSelf = Color(0xFF1F5866), bubbleOther = Color(0xFF0A3D4A), shadow = 0.dp,
 )
 
 private val DarkColorful = Palette(
     dark = true,
-    // Plum-black neutrals and a livelier rose: more hue and contrast, the same look (text 17:1, secondary 8:1).
-    background = Color(0xFF0E0A10), surface1 = Color(0xFF17121A), surface2 = Color(0xFF1E1822), surface3 = Color(0xFF28202C),
-    border = Color(0xFF3B3041), text = Color(0xFFF7F2F7), textSecondary = Color(0xFFB6AAB7),
-    accent = Color(0xFFE5184E), onAccent = Color.White, accentSoft = Color(0xFF461627),
-    online = Color(0xFF3DDC97), recent = Color(0xFFFFC23D), offline = Color(0xFF938895), error = Color(0xFFFF7A7A),
-    bubbleSelf = Color(0xFF5A1C35), bubbleOther = Color(0xFF2B2331), shadow = 0.dp,
+    // Plum through the surfaces and borders: more colour, the same look (text 17:1, secondary 8:1).
+    background = Color(0xFF0E0A10), surface1 = Color(0xFF1A131D), surface2 = Color(0xFF221A27), surface3 = Color(0xFF2D2232),
+    border = Color(0xFF4A3851), text = Color(0xFFF7F2F7), textSecondary = Color(0xFFB8ABBA),
+    accent = Color(0xFFE5184E), onAccent = Color.White, accentSoft = Color(0xFF4A1729),
+    online = Color(0xFF3DDC97), recent = Color(0xFFFFC23D), offline = Color(0xFF968A99), error = Color(0xFFFF7A7A),
+    bubbleSelf = Color(0xFF5E1D38), bubbleOther = Color(0xFF2E2534), shadow = 0.dp,
 )
 
 private val DarkAmoled = Palette(
     dark = true,
-    background = Color(0xFF000000), surface1 = Color(0xFF000000), surface2 = Color(0xFF111113), surface3 = Color(0xFF18181B),
-    border = Color(0xFF303036), text = Color(0xFFFAFAFA), textSecondary = Color(0xFFA1A1AA),
-    accent = Color(0xFFE11D48), onAccent = Color.White, accentSoft = Color(0xFF2A0D16),
-    online = Color(0xFF34D399), recent = Color(0xFFFBBF24), offline = Color(0xFF8B8B94), error = Color(0xFFF87171),
-    bubbleSelf = Color(0xFF3E1322), bubbleOther = Color(0xFF1B1B1F), shadow = 0.dp,
+    // Greys with more light on black: secondary text 10:1, borders and the offline grey a step brighter.
+    background = Color(0xFF000000), surface1 = Color(0xFF000000), surface2 = Color(0xFF141417), surface3 = Color(0xFF1C1C20),
+    border = Color(0xFF3B3B43), text = Color(0xFFFAFAFA), textSecondary = Color(0xFFB4B4BC),
+    accent = Color(0xFFE11D48), onAccent = Color.White, accentSoft = Color(0xFF33101C),
+    online = Color(0xFF34D399), recent = Color(0xFFFBBF24), offline = Color(0xFF9A9AA3), error = Color(0xFFF87171),
+    bubbleSelf = Color(0xFF451526), bubbleOther = Color(0xFF1E1E23), shadow = 0.dp,
 )
 
 private const val UI_PREFS = "ui"
