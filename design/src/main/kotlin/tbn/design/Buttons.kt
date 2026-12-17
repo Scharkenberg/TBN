@@ -172,7 +172,9 @@ fun PillButton(
             .clip(CircleShape)
             .background(if (filled && enabled) p.accent else if (filled) p.surface3 else Color.Transparent)
             .border(Hairline, if (filled) p.accent else p.border, CircleShape)
-            .clickable(interaction, ripple(), enabled = enabled, role = Role.Button, onClick = onClick),
+            .clickable(interaction, ripple(), enabled = enabled, role = Role.Button, onClick = onClick)
+            // Room inside the rim when the pill is as wide as its content (Write, More testimonials).
+            .padding(horizontal = Space.md),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {

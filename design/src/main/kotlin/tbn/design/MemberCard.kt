@@ -202,6 +202,9 @@ fun DetailsOverlay(opened: Pair<Member, Rect>?, onDismiss: () -> Unit, content: 
             Modifier
                 .graphicsLayer {
                     val t = progress.value
+                    // Faded in over the first fifth and out over the last: at the tile's size the bare card surface
+                    // would stand over the photo for a frame, a dark flash.
+                    alpha = (t / 0.2f).coerceIn(0f, 1f)
                     transformOrigin = TransformOrigin(0f, 0f)
                     scaleX = lerp(from[2] / frame[2], 1f, t)
                     scaleY = lerp(from[3] / frame[3], 1f, t)

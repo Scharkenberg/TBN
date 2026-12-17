@@ -615,7 +615,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                     membersVm.apply(it)
                     mapFilters = false
                 }) { mapFilters = false }
-                Pushed(pages.lastOrNull(), nav::pop, depth = { it.id }) { page ->
+                PageStack(pages.toList(), nav::pop, key = { it.id }) { page ->
                     nav.pageStates.SaveableStateProvider(page.id) {
                         when (page) {
                             is ListPage -> PeopleScreen(site.people, page.kind, onBack = nav::pop, onOpen = openProfile)

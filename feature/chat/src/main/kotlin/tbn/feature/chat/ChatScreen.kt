@@ -216,7 +216,7 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, onCance
         }
     }
     archiving?.let { c ->
-        TbnDialog("Delete discussion?", { archiving = null }, confirm = "Delete", destructive = true, onConfirm = {
+        TbnDialog("Delete chat?", { archiving = null }, confirm = "Delete", destructive = true, onConfirm = {
             clear(c.uid)
             vm.archive(c.uid)
             archiving = null
@@ -273,7 +273,7 @@ private fun ConversationRow(
                     onClick("Open") { onOpen(); true }
                     customActions = listOf(
                         CustomAccessibilityAction(if (pinned) "Unpin" else "Pin") { onPin(); true },
-                        CustomAccessibilityAction("Delete discussion") { onArchive(); true },
+                        CustomAccessibilityAction("Delete chat") { onArchive(); true },
                         // The avatar's card is cleared with the rest of the row's semantics: its profile, as an action.
                         CustomAccessibilityAction("Profile") { openProfile?.invoke(c.userUid); openProfile != null },
                     )

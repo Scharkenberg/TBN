@@ -2,6 +2,7 @@ package tbn.design
 
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.*
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -19,73 +20,89 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 val MotionEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 const val MOTION_MS = 220
 
 fun <T> motion(ms: Int = MOTION_MS) = tween<T>(ms, easing = MotionEasing)
 
-/** A screen over the current one. */
+/** A screen over the current one: a [PageStack] of one. */
 @Composable
-fun <T : Any> Pushed(value: T?, onBack: () -> Unit, fullWidth: Boolean = false, depth: (T) -> Int = { 0 }, content: @Composable (T) -> Unit) {
+fun <T : Any> Pushed(value: T?, onBack: () -> Unit, fullWidth: Boolean = false, content: @Composable (T) -> Unit) =
+    PageStack(listOfNotNull(value), onBack, fullWidth, content = content)
+
+/** One page of a [PageStack]: how far it is slid out (0 in place, 1 gone), and whether it is on its way out. */
+private class Layer<T>(val page: T, val key: Any, slid: Float) {
+    val offset = Animatable(slid)
+    var leaving by mutableStateOf(false)
+}
+
+/**
+ * Screens over the current one, [stack] from the bottom up. A new page slides in from the edge over the one beneath, a
+ * popped one slides all the way out, and back's swipe moves the top page with the finger, the page beneath already in place
+ * under it. The top page and the one beneath stay composed (each with its own view models); deeper ones come back from
+ * their saved state when uncovered.
+ */
+@Composable
+fun <T : Any> PageStack(stack: List<T>, onBack: () -> Unit, fullWidth: Boolean = false, key: (T) -> Any = { it }, content: @Composable (T) -> Unit) {
     val effects = LocalEffects.current
-    val last = remember { arrayOfNulls<Any>(1) }
-    if (value != null) last[0] = value
-    var progress by remember { mutableFloatStateOf(0f) }
-    // The page a released gesture let go of, and how far it had moved.
-    val leaving = remember { arrayOfNulls<Any>(1) }
-    var leftAt by remember { mutableFloatStateOf(0f) }
-    // The same object shown again (a video reopened) starts at rest: it kept the offset it was swiped away at, and
-    // came back shifted, a ghost over the page.
-    if (value != null && value === leaving[0]) {
-        leaving[0] = null
-        leftAt = 0f
+    val layers = remember { mutableStateListOf<Layer<T>>() }
+    val scope = rememberCoroutineScope()
+    val keys = stack.map(key)
+    // Animations run on the screen's scope: a change of the stack mid-slide does not cut them short.
+    LaunchedEffect(keys) {
+        stack.forEach { page ->
+            val k = key(page)
+            val layer = layers.find { it.key == k }
+            when {
+                layer == null -> Layer(page, k, if (effects) 1f else 0f).also { l ->
+                    layers += l
+                    scope.launch { l.offset.animateTo(0f, motion()) }
+                }
+                // Shown again while on its way out (a video reopened): back into place, from where it was.
+                layer.leaving -> {
+                    layer.leaving = false
+                    scope.launch { layer.offset.animateTo(0f, motion()) }
+                }
+            }
+        }
+        layers.filter { it.key !in keys && !it.leaving }.forEach { l ->
+            l.leaving = true
+            scope.launch {
+                if (effects) l.offset.animateTo(1f, motion()) else l.offset.snapTo(1f)
+                if (l.leaving) layers.remove(l)
+            }
+        }
     }
+    val top = layers.lastOrNull { !it.leaving }
     // Registered anew with each page, so it comes before back handlers left enabled by the screens underneath.
-    key(value) {
-        PredictiveBackHandler(enabled = value != null) { events ->
+    key(top?.key) {
+        PredictiveBackHandler(enabled = top != null) { events ->
             try {
-                events.collect { progress = it.progress }
-                leaving[0] = value
-                leftAt = progress
-                progress = 0f
+                events.collect { top!!.offset.snapTo(it.progress) }
                 onBack()
             } catch (e: CancellationException) {
-                progress = 0f
+                scope.launch { top!!.offset.animateTo(0f, motion()) }
                 throw e
             }
         }
     }
-    AnimatedVisibility(
-        value != null,
-        enter = if (effects) slideInHorizontally(motion()) { it } else EnterTransition.None,
-        exit = if (effects) slideOutHorizontally(motion()) { it } else ExitTransition.None,
-    ) {
-        Box(Modifier.fillMaxSize().pointerInput(Unit) {}.semantics { traversalIndex = -1f }, contentAlignment = Alignment.TopCenter) {
-            Box(if (fullWidth) Modifier.fillMaxSize() else Modifier.widthIn(max = ReadableWidth).fillMaxSize()) {
-                @Suppress("UNCHECKED_CAST")
-                val current = last[0] as T?
-                HideNav()
-                val inset = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
-                // One page over another (a profile opened from a profile): forward, the new one slides in over the old,
-                // which stays until covered; back ([depth] lower), the top one slides away over the one beneath.
-                if (current != null) AnimatedContent(
-                    current, label = "page",
-                    transitionSpec = {
-                        when {
-                            !effects -> EnterTransition.None togetherWith ExitTransition.None
-                            depth(targetState) >= depth(initialState) -> slideInHorizontally(motion()) { it } togetherWith ExitTransition.KeepUntilTransitionsFinished
-                            else -> (EnterTransition.None togetherWith slideOutHorizontally(motion()) { it }).apply { targetContentZIndex = -1f }
-                        }
-                    },
-                ) { page ->
-                    // Focus goes to the page itself: a field left focused underneath gives up the keyboard, and none on the page takes it.
-                    Box(
-                        Modifier.fillMaxSize()
-                            .graphicsLayer { translationX = size.width * 0.5f * if (page === leaving[0]) leftAt else if (page === value) progress else 0f }
-                            .background(LocalPalette.current.background).holdFocus(),
-                    ) { WithOwnStore { CompositionLocalProvider(LocalBottomInset provides inset) { content(page) } } }
-                }
+    if (layers.isEmpty()) return
+    HideNav()
+    val inset = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
+    val live = layers.indexOf(top)
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        layers.forEachIndexed { i, l ->
+            // The top page, the one beneath it (what back reveals), and any on their way out above them.
+            if (i >= live - 1) key(l.key) {
+                Box(
+                    (if (fullWidth) Modifier.fillMaxSize() else Modifier.widthIn(max = ReadableWidth).fillMaxSize())
+                        .graphicsLayer { translationX = size.width * l.offset.value }
+                        .pointerInput(Unit) {}.semantics { traversalIndex = -1f }
+                        // Focus goes to the page itself: a field left focused underneath gives up the keyboard, and none on the page takes it.
+                        .background(LocalPalette.current.background).holdFocus(),
+                ) { WithOwnStore { CompositionLocalProvider(LocalBottomInset provides inset) { content(l.page) } } }
             }
         }
     }

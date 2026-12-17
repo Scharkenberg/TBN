@@ -218,7 +218,7 @@ private fun ThreadTopBar(vm: ThreadViewModel, onBack: () -> Unit, onOpenProfile:
                 MenuItem(if (favorite == true) "Remove from favorites" else "Add to favorites", null, pick(vm::toggleFavorite))
                 MenuItem("Block", null, pick { onPrompt(Prompt.Block) }, destructive = true)
                 MenuItem("Report", null, pick { onPrompt(Prompt.Report) })
-                MenuItem("Delete discussion", null, pick { onPrompt(Prompt.Archive) }, destructive = true)
+                MenuItem("Delete chat", null, pick { onPrompt(Prompt.Archive) }, destructive = true)
             }
         }
     }
@@ -229,7 +229,7 @@ private fun ThreadPrompts(vm: ThreadViewModel, prompt: Prompt?, memberPrompt: Me
     val c by vm.conversation.collectAsStateWithLifecycle()
     when (prompt) {
         Prompt.Block, Prompt.Report -> memberPrompt(c!!.userUid, c!!.name, prompt == Prompt.Report, onDone, onBack)
-        Prompt.Archive -> TbnDialog("Delete discussion?", onDone, confirm = "Delete", destructive = true, onConfirm = {
+        Prompt.Archive -> TbnDialog("Delete chat?", onDone, confirm = "Delete", destructive = true, onConfirm = {
             onDone()
             vm.archive(onBack)
         })

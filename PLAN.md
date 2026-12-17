@@ -193,7 +193,7 @@ Based on the site's dark look, corrected for accessibility.
 ## Glossary (UI text)
 
 Taken from the site's English pages. Sentence case, no trailing full stops, no emoji.
-Favorites, Add to favorites / Remove from favorites, testimonials, Blocklist, Visits, Discreet mode, Invisible, Delete discussion, Sign in / Sign out, location (never "position"), Voice message, email, Media, Quick replies. Presence: Online, Active today, Offline. Errors: the site's message, "No connection", "Signed out", "Failed". Smileys (the site's [e:1]–[e:10]): the site's figures in bubbles, quotes and chat previews; one emoji where only text fits (notifications, descriptions, the press-and-hold preview), by decision. Theme names: Light (plain), Light (colorful), Light (solarized), Dark (solarized), Dark (colorful), Dark (AMOLED), System.
+Favorites, Add to favorites / Remove from favorites, testimonials, Blocklist, Visits, Discreet mode, Invisible, Delete chat, Sign in / Sign out, location (never "position"), Voice message, email, Media, Quick replies. Presence: Online, Active today, Offline. Errors: the site's message, "No connection", "Signed out", "Failed". Smileys (the site's [e:1]–[e:10]): the site's figures in bubbles, quotes and chat previews; one emoji where only text fits (notifications, descriptions, the press-and-hold preview), by decision. Theme names: Light (plain), Light (colorful), Light (solarized), Dark (solarized), Dark (colorful), Dark (AMOLED), System.
 
 ## 8. Risks
 
@@ -246,7 +246,7 @@ An ordered checklist. Steps 1–12 and 17–29 are write paths built from the si
 7. **Testimonial** on B (after chatting), **rate and comment** one of B's videos.
 8. **Block** B, check B disappears and cannot write; **unblock** from Settings → Blocklist.
 9. **Report** B with type "other" and a test message (consider telling the site's team first).
-10. **Delete discussion** with B: list entry gone, history gone on reopen.
+10. **Delete chat** with B: list entry gone, history gone on reopen.
 11. **Profile save** (presentation), **password change** on the throwaway account only, **site settings** save (sound), **Available now** and **Invisible** toggles, **location display** precise/approximate/ghost, **fixed position** by long-press.
 12. **Album actions**: set profile photo, move public ↔ private, remove.
 13. **Notifications**: with the app closed, B writes; MessagingStyle notification, inline Reply, Mark read; a visit by B produces the visits summary.
@@ -294,7 +294,7 @@ Legend: ✓ done · ✗ missing · – deliberately out (backlog)
 | Profile | Testimonials: read, more, write | ✓ |
 | Profile | Share link (`get_share_link`) | ✓ (own profile, share sheet) |
 | Chat list | Conversations, unread, ticks, search | ✓ |
-| Chat list | Archive (= "Delete discussion") | ✓ |
+| Chat list | Archive (= "Delete chat") | ✓ |
 | Chat list | Unread-only filter | ✓ (round 2) |
 | Thread | Text, reply/quote, delete, copy | ✓ |
 | Thread | Photos/videos from album or device, view once | ✓ |
@@ -305,7 +305,7 @@ Legend: ✓ done · ✗ missing · – deliberately out (backlog)
 | Thread | Predefined messages (`getPredefMessages`, `usePredefMessage`) | built; the site refuses the list for this account (`connection_needed` with `error_fields: uid` for every uid tried), so the picker says so |
 | Thread | Send position (`api/chat/send_position`) | ✓ (last known device position) |
 | Thread | Photos/videos exchanged | ✓ (from the loaded conversation) |
-| Thread | Menu: report, block, add to favourites, delete discussion | ✓ (round 2; writes not executed) |
+| Thread | Menu: report, block, add to favourites, delete chat | ✓ (round 2; writes not executed) |
 | Thread | Typing, read receipts, presence | ✓ |
 | Thread | Webcam | – |
 | Map | Clusters, members, info card, fixed position | ✓ |

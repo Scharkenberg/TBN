@@ -165,7 +165,7 @@ fun AgeBadge(age: String) {
 fun Chip(text: String, modifier: Modifier = Modifier, emphasis: Boolean = false, compact: Boolean = false, fill: Color? = null) {
     val p = LocalPalette.current
     val shape = RoundedCornerShape(if (compact) Radius.xs else Radius.sm)
-    Text(
+    FitText(
         text,
         modifier
             .background(fill ?: if (emphasis) p.accentSoft else p.surface3, shape)
@@ -174,7 +174,7 @@ fun Chip(text: String, modifier: Modifier = Modifier, emphasis: Boolean = false,
         style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
         // [fill]: a solid marker (Now, New), its text in the accent's contrast colour.
         color = if (fill != null) p.onAccent else p.text,
-        maxLines = 1, overflow = TextOverflow.Ellipsis,
+        hold = true,
     )
 }
 
@@ -187,7 +187,7 @@ fun NameAge(name: String, age: String, modifier: Modifier = Modifier, style: Tex
     // The link covers the name and the age chip only, not the space the row is given around them.
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f, false).then(link), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(name, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
+            FitText(name, Modifier.weight(1f, false), style)
             AgeBadge(age)
         }
     }
@@ -236,11 +236,11 @@ fun peopleImage(url: String): Any {
 @Composable
 fun MediaChip(text: String, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
-    Text(
+    FitText(
         text,
         modifier.background(p.scrim, RoundedCornerShape(Radius.xs)).border(Hairline, p.onMedia.copy(alpha = 0.35f), RoundedCornerShape(Radius.xs))
             .padding(horizontal = Space.xs),
-        style = MaterialTheme.typography.labelSmall, color = p.onMedia, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        style = MaterialTheme.typography.labelSmall, color = p.onMedia, hold = true,
     )
 }
 
