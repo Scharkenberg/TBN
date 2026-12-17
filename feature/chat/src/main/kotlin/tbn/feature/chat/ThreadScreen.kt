@@ -104,6 +104,11 @@ private const val FIX_MAX_AGE_MS = 120_000L
 /** The member's block or report dialog ([report] false: block), provided by the app; [onBlocked] after a block. */
 typealias MemberPrompt = @Composable (uid: String, name: String, report: Boolean, onDone: () -> Unit, onBlocked: () -> Unit) -> Unit
 
+/** What the window around a thread offers: [bubble] opens the chat as one (null: not here), [toApp] leaves a bubble for the app. */
+class ChatWindow(val bubble: ((conversation: String) -> Unit)? = null, val toApp: (() -> Unit)? = null)
+
+val LocalChatWindow = staticCompositionLocalOf { ChatWindow() }
+
 private sealed interface Prompt {
     data object Block : Prompt
     data object Report : Prompt
@@ -189,9 +194,11 @@ private fun ThreadTopBar(vm: ThreadViewModel, onBack: () -> Unit, onOpenProfile:
         value = placesOf(mapOf(c.userUid to if (presence == Presence.Online) System.currentTimeMillis() else c.lastSeen), true)[c.userUid]
     }
     fun pick(action: () -> Unit) = closing({ menu = false }, action)
+    val window = LocalChatWindow.current
     TopBar(
         title = conversation?.name.orEmpty(),
-        onBack = onBack,
+        // A bubble has no page behind it; it offers the app instead.
+        onBack = onBack.takeIf { window.toApp == null },
         // Exact where the chat list told it: "Seen yesterday 23:10" rather than "Active today".
         subtitle = when {
             typing -> null
@@ -211,10 +218,12 @@ private fun ThreadTopBar(vm: ThreadViewModel, onBack: () -> Unit, onOpenProfile:
                 Modifier.rotate(45f), tint = if (pinned) p.accent else p.text,
             )
         }
+        window.toApp?.let { IconAction(Icons.Rounded.OpenInFull, "Open in app", it) }
         if (conversation != null) Box {
             IconAction(Icons.Rounded.MoreVert, "More", { menu = true })
             CompactMenu(menu, { menu = false }) {
                 MenuItem("Media", null, pick(onMedia))
+                window.bubble?.let { open -> MenuItem("Open as bubble", null, pick { open(conversation.uid) }) }
                 MenuItem(if (favorite == true) "Remove from favorites" else "Add to favorites", null, pick(vm::toggleFavorite))
                 MenuItem("Block", null, pick { onPrompt(Prompt.Block) }, destructive = true)
                 MenuItem("Report", null, pick { onPrompt(Prompt.Report) })
@@ -227,11 +236,19 @@ private fun ThreadTopBar(vm: ThreadViewModel, onBack: () -> Unit, onOpenProfile:
 @Composable
 private fun ThreadPrompts(vm: ThreadViewModel, prompt: Prompt?, memberPrompt: MemberPrompt, onBack: () -> Unit, onDone: () -> Unit) {
     val c by vm.conversation.collectAsStateWithLifecycle()
+    val forget = LocalForgetChat.current
     when (prompt) {
-        Prompt.Block, Prompt.Report -> memberPrompt(c!!.userUid, c!!.name, prompt == Prompt.Report, onDone, onBack)
+        Prompt.Block, Prompt.Report -> memberPrompt(c!!.userUid, c!!.name, prompt == Prompt.Report, onDone) {
+            c?.let { forget(it.uid) }
+            onBack()
+        }
         Prompt.Archive -> TbnDialog("Delete chat?", onDone, confirm = "Delete", destructive = true, onConfirm = {
             onDone()
-            vm.archive(onBack)
+            val uid = c!!.uid
+            vm.archive {
+                forget(uid)
+                onBack()
+            }
         })
         is Prompt.DeleteMessage -> TbnDialog("Delete message?", onDone, confirm = "Delete", destructive = true, onConfirm = {
             onDone()

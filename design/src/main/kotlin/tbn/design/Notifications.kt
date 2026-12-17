@@ -1,8 +1,8 @@
 package tbn.design
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.lifecycle.compose.LifecycleStartEffect
 
 /** Tags of the count notifications; a message notification's tag is its conversation uid. */
 object NotificationTag {
@@ -16,9 +16,15 @@ object NotificationTag {
 /** Cancels the app's notification with a tag; the app provides it. */
 val LocalClearNotification = staticCompositionLocalOf<(String) -> Unit> { {} }
 
-/** Opening the place a notification is about clears it. */
+/** A chat deleted or blocked: its notification and bubble go; the app provides it. */
+val LocalForgetChat = staticCompositionLocalOf<(String) -> Unit> { {} }
+
+/** Opening the place a notification is about clears it, and so does coming back to it. */
 @Composable
 fun ClearNotification(tag: String) {
     val clear = LocalClearNotification.current
-    LaunchedEffect(tag) { clear(tag) }
+    LifecycleStartEffect(tag) {
+        clear(tag)
+        onStopOrDispose {}
+    }
 }

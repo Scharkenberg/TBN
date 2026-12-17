@@ -173,7 +173,7 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, onCance
     val prefs = LocalUiPrefs.current
     val unreadOnly = prefs.unreadOnly.on
     var archiving by remember { mutableStateOf<ConversationEntity?>(null) }
-    val clear = LocalClearNotification.current
+    val forget = LocalForgetChat.current
     val rows = rememberLazyListState()
     OnTabReselect { rows.animateScrollToItem(0) }
     // Avatars and previews come as censored or plain files: every card is fetched again.
@@ -217,7 +217,7 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, onCance
     }
     archiving?.let { c ->
         TbnDialog("Delete chat?", { archiving = null }, confirm = "Delete", destructive = true, onConfirm = {
-            clear(c.uid)
+            forget(c.uid)
             vm.archive(c.uid)
             archiving = null
         })

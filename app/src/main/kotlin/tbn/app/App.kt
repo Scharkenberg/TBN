@@ -18,6 +18,7 @@ import android.os.PowerManager
 import android.provider.MediaStore
 import android.util.Log
 import android.webkit.MimeTypeMap
+import androidx.compose.runtime.snapshotFlow
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.pm.ShortcutManagerCompat
@@ -42,6 +43,7 @@ import coil3.SingletonImageLoader
 import java.io.File
 import java.io.InputStream
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.UUID
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -98,6 +100,16 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
     lateinit var site: Site
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val foreground = MutableStateFlow(false)
+    /** The app's own window is on screen; [foreground] also counts a chat's bubble. */
+    val mainFront = MutableStateFlow(false)
+    /** Conversations open in a bubble on screen. */
+    val bubblesOpen: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** A window went: with the last one the lock closes, when set to every time. */
+    fun lockIfLeft() {
+        if (!mainFront.value && bubblesOpen.isEmpty()) lock.onLeave()
+    }
+
     /** The UI preferences; one instance for the theme, Live and prompts. */
     val uiPrefs by lazy { UiPrefs(this) }
 
@@ -238,6 +250,9 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
                 network.value = false
             }
         })
+        watchEvents(this)
+        // Discreet mode shows no names: bubbles go, and none comes while it is on.
+        scope.launch { snapshotFlow { uiPrefs.discreet.on }.filter { it }.collect { popBubbles(this@App) } }
         val session = site.session
         readThrift()
         ContextCompat.registerReceiver(
@@ -389,7 +404,10 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
             it.diskCache?.clear()
         }
         NotificationManagerCompat.from(this).cancelAll()
-        ShortcutManagerCompat.removeAllDynamicShortcuts(this)
+        // Also those the system keeps for bubbled or prioritized chats.
+        ShortcutManagerCompat.removeLongLivedShortcuts(
+            this, ShortcutManagerCompat.getShortcuts(this, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED).map { it.id },
+        )
         WorkManager.getInstance(this).cancelUniqueWork(BURST)
         scheduleSync(this)
         scope.launch { restoreAfterUpdate(this@App) }

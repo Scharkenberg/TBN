@@ -46,6 +46,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
@@ -73,8 +74,8 @@ import tbn.feature.chat.ConversationEntity
 import tbn.feature.chat.summary
 import tbn.feature.chat.toEntity
 
-private const val CH_MESSAGES = "messages_private"
-private const val CH_FLASHES = "flashes"
+const val CH_MESSAGES = "messages_private"
+const val CH_FLASHES = "flashes"
 private const val CH_VISITS = "visits_min"
 private const val CH_COMMENTS = "comments"
 private const val CH_LIVE = "live"
@@ -194,7 +195,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             ChatDb.get(app).dao().pruneMessages(System.currentTimeMillis() - PRUNE_AFTER_MS)
             prefs.edit().putInt(PRUNED, today).apply()
         }
-        val runs = NotificationManagerCompat.from(app).areNotificationsEnabled() && !app.foreground.value &&
+        val runs = NotificationManagerCompat.from(app).areNotificationsEnabled() && !app.mainFront.value &&
             !(app.serviceRunning && app.site.socket.connected.value) && (app.site.session.uid.value.isNotEmpty() || app.site.cachedUid())
         if (runs) {
             attempt({}) {
@@ -222,7 +223,8 @@ suspend fun checkAndNotify(app: App, notify: Boolean, restore: Boolean = false) 
     val fresh = when {
         first -> emptyMap()
         restore -> unread.byConversation.filter { (uid, n) -> n > 0 && uid in before && uid !in shown }
-        else -> unread.byConversation.filter { (uid, n) -> n > prefs.getInt(uid, 0) }
+        // A chat open in its bubble is being read.
+        else -> unread.byConversation.filter { (uid, n) -> n > prefs.getInt(uid, 0) && uid !in app.bubblesOpen }
     }
     if (notify && fresh.isNotEmpty()) {
         val cards = site.chat.cards(site.chat.heads().filter { it.uid in fresh })
@@ -283,10 +285,13 @@ fun showReaction(context: Context, c: ConversationEntity, text: String) {
 
 /** The user opened what [tag] is about. Visits are then read on the site too, so new ones count from zero. */
 fun clearNotification(context: Context, tag: String) {
-    NotificationManagerCompat.from(context).cancel(tag, 0)
     NotificationManagerCompat.from(context).cancel(REACT_TAG + tag, 0)
-    // A conversation's shortcut goes with its notification: read or deleted, it is not pushed any more.
-    ShortcutManagerCompat.removeDynamicShortcuts(context, listOf(tag))
+    // A bubble lives only as long as its notification: that one is hidden instead.
+    if (!hideBehindBubble(context, tag)) {
+        NotificationManagerCompat.from(context).cancel(tag, 0)
+        // A conversation's shortcut goes with its notification: read, it is not pushed any more.
+        ShortcutManagerCompat.removeDynamicShortcuts(context, listOf(tag))
+    }
     updateSummary(context)
     if (tag == NotificationTag.VISITS) context.getSharedPreferences(SYNC_PREFS, Context.MODE_PRIVATE).edit().putInt(tag, 0).apply()
 }
@@ -322,7 +327,7 @@ private fun showCount(context: Context, tag: String, n: Int, title: String, quie
     )
 }
 
-private fun openChat(context: Context, userUid: String) =
+fun openChat(context: Context, userUid: String) =
     Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW).putExtra(CHAT_WITH, userUid).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
 
 /**
@@ -344,25 +349,30 @@ private fun base(context: Context, channel: String, kind: String, time: Long?, c
         .setPublicVersion(NotificationCompat.Builder(context, channel).setSmallIcon(R.drawable.ic_notification).setColor(accent).setContentTitle(kind).build())
 }
 
-private suspend fun showMessage(context: Context, c: ConversationEntity, count: Int, quiet: Boolean) {
+/** The chat as Android knows it. Its [icon] shows on the notification and floats as the bubble: the picture, or for a chat that bubbles its initial. */
+fun pushShortcut(context: Context, c: ConversationEntity, sender: Person, icon: IconCompat?) = ShortcutManagerCompat.pushDynamicShortcut(
+    context,
+    ShortcutInfoCompat.Builder(context, c.uid)
+        .setShortLabel(c.name.ifEmpty { "?" }).setPerson(sender).setLongLived(true).setIcon(icon ?: IconCompat.createWithResource(context, R.mipmap.ic_launcher))
+        .setLocusId(LocusIdCompat(c.uid)).setCategories(setOf("android.shortcut.conversation"))
+        .setIntent(openChat(context, c.userUid))
+        .build(),
+)
+
+/** [expand]: asked for by the user from the chat itself, as an open bubble; nothing is new then. */
+suspend fun showMessage(context: Context, c: ConversationEntity, count: Int, quiet: Boolean, expand: Boolean = false) {
     val id = c.uid.hashCode()
     val kind = if (c.flash) "New flash" else "New message"
     val open = PendingIntent.getActivity(context, id, openChat(context, c.userUid), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-    val n = base(context, if (c.flash) CH_FLASHES else CH_MESSAGES, kind, c.lastDate, count, quiet)
-        .setCategory(NotificationCompat.CATEGORY_MESSAGE).setContentIntent(open).setGroup(GROUP_CHATS).addExtras(bundleOf(COUNT to count))
+    val n = base(context, bubbleChannel(context, c.uid) ?: if (c.flash) CH_FLASHES else CH_MESSAGES, kind, c.lastDate, count, quiet)
+        .setCategory(NotificationCompat.CATEGORY_MESSAGE).setContentIntent(open).setGroup(if (expand) null else GROUP_CHATS).addExtras(bundleOf(COUNT to count))
     // Discreet mode: only what kind it is; no name, picture, text, shortcut or actions.
     if ((context.applicationContext as App).uiPrefs.discreet.on) n.setContentTitle(if (count > 1) "$count new ${if (c.flash) "flashes" else "messages"}" else kind)
     else {
         val icon = avatar(context, c.avatar)
         val sender = Person.Builder().setName(c.name).setKey(c.userUid).setIcon(icon).build()
-        ShortcutManagerCompat.pushDynamicShortcut(
-            context,
-            ShortcutInfoCompat.Builder(context, c.uid)
-                .setShortLabel(c.name).setPerson(sender).setLongLived(true).setIcon(icon ?: IconCompat.createWithResource(context, R.mipmap.ic_launcher))
-                .setLocusId(LocusIdCompat(c.uid)).setCategories(setOf("android.shortcut.conversation"))
-                .setIntent(openChat(context, c.userUid))
-                .build(),
-        )
+        val initial = if (bubblesSupported(context)) bubbleIcon(context, c) else null
+        pushShortcut(context, c, sender, initial?.takeIf { expand || mayBubble(context, c.uid) } ?: icon)
         fun broadcast(action: String, mutable: Boolean) = PendingIntent.getBroadcast(
             context, id + action.hashCode(),
             Intent(context, ChatActionReceiver::class.java).setAction(action).putExtra("conversation", c.uid).putExtra("user", c.userUid),
@@ -372,8 +382,9 @@ private suspend fun showMessage(context: Context, c: ConversationEntity, count: 
         val cached = ChatDb.get(context).dao().messages(c.uid, count).first().takeWhile { it.senderUid == c.userUid }
         val shown = if (count > 1 && cached.size == count && cached.first().date >= c.lastDate - 60_000) cached.asReversed() else emptyList()
         val style = NotificationCompat.MessagingStyle(Person.Builder().setName("You").build())
-        if (shown.isEmpty()) style.addMessage(c.preview.smileysAsText(), c.lastDate, sender)
+        if (shown.isEmpty()) style.addMessage(c.preview.smileysAsText(), c.lastDate, if (c.lastFromMe) null else sender)
         else shown.forEach { m -> style.addMessage(m.summary(), m.date, sender) }
+        if (initial != null) n.setBubbleMetadata(bubble(context, c, initial, expand))
         n.setStyle(style)
             .apply { if (shown.isNotEmpty()) setNumber(count) }
             .setShortcutId(c.uid)
@@ -397,10 +408,19 @@ private suspend fun showMessage(context: Context, c: ConversationEntity, count: 
 /** The silent summary the chat notifications fold under ("12 new messages in 5 chats"); gone with the last of them. */
 fun updateSummary(context: Context) {
     val manager = NotificationManagerCompat.from(context)
-    val chats = context.getSystemService(NotificationManager::class.java).activeNotifications
+    fun members() = context.getSystemService(NotificationManager::class.java).activeNotifications
         .filter { it.notification.group == GROUP_CHATS && it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 }
+    val chats = members()
     if (chats.isEmpty()) {
-        manager.cancel(SUMMARY, 0)
+        // Android closes the bubbles of a group whose summary goes, even those that left the group since. With bubbles about,
+        // the summary leaves it as well before it goes; each step needs a moment to land.
+        if (!hasBubbles(context)) manager.cancel(SUMMARY, 0)
+        else (context.applicationContext as App).scope.launch {
+            delay(1_000)
+            if (members().isEmpty()) repost(context, SUMMARY) { setGroup(SUMMARY) }
+            delay(1_000)
+            if (members().isEmpty()) manager.cancel(SUMMARY, 0)
+        }
         return
     }
     val messages = chats.sumOf { it.notification.extras.getInt(COUNT, 1) }
@@ -428,7 +448,7 @@ fun updateSummary(context: Context) {
 }
 
 /** The shown notification of a conversation, rebuilt with [change] and posted silently; nothing when it is gone. */
-private fun repost(context: Context, conversation: String, change: Notification.Builder.() -> Unit) {
+fun repost(context: Context, conversation: String, change: Notification.Builder.() -> Unit) {
     val manager = context.getSystemService(NotificationManager::class.java)
     val shown = manager.activeNotifications.firstOrNull { it.tag == conversation && it.id == 0 } ?: return
     manager.notify(conversation, 0, Notification.Builder.recoverBuilder(context, shown.notification).setOnlyAlertOnce(true).apply(change).build())
@@ -442,6 +462,7 @@ class ChatActionReceiver : BroadcastReceiver() {
             return
         }
         val conversation = intent.getStringExtra("conversation")!!
+        if (intent.action == BUBBLE_CLOSED) return bubbleClosed(context, conversation)
         val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(KEY_REPLY)?.toString()
         // The shade shows the reply at once instead of a spinner until the send finishes.
         if (text != null) repost(context, conversation) { setRemoteInputHistory(arrayOf(text)) }
@@ -474,8 +495,7 @@ class ReplyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
             val incoming = site.chat.base(conversation).messages.filter { it.senderUid != site.session.uid.value }
             if (incoming.isNotEmpty()) site.chat.markRead(user, incoming.maxOf { it.id })
             if (text != null) site.chat.send(conversation, user, text, null)
-            NotificationManagerCompat.from(app).cancel(conversation, 0)
-            updateSummary(app)
+            clearNotification(app, conversation)
             checkAndNotify(app, notify = false)
             Result.success()
         } catch (e: IOException) {
@@ -487,6 +507,28 @@ class ReplyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
     }
 
     override suspend fun getForegroundInfo() = ForegroundInfo(LIVE_ID + 1, base(applicationContext, CH_LIVE, "Sending", null).setContentTitle("Sending").build())
+}
+
+/**
+ * What the socket hears becomes notifications while the app's own window is not in front: with Live in the background, or
+ * with only a chat's bubble open. The chat in that bubble stays out of them.
+ */
+@OptIn(FlowPreview::class)
+fun watchEvents(app: App) {
+    fun behind() = !app.mainFront.value && NotificationManagerCompat.from(app).areNotificationsEnabled()
+    // Reactions change no count, so only the socket hears them. In front the app takes it (one write, a line in its notice bar).
+    app.scope.launch {
+        app.site.chat.events.filter { it.type == Event.REACT && behind() }.collect { e ->
+            attempt({}) { reactionNews(app, e)?.let { (c, text) -> if (c.uid !in app.bubblesOpen) showReaction(app, c, text) } }
+        }
+    }
+    val events = setOf(Event.MESSAGE, Event.FLASH, Event.VISIT, Event.COMMENT, Event.VIDEO_COMMENT)
+    app.scope.launch {
+        // Socket events, and every reconnect so nothing sent during a gap is missed. Leaving the app rewrites the baseline.
+        merge(app.site.chat.events.filter { it.type in events }.map { }, app.site.socket.connected.drop(1).filter { it }.map { })
+            .debounce(1500)
+            .collect { if (behind()) attempt({}) { checkAndNotify(app, notify = true) } }
+    }
 }
 
 class LiveService : Service() {
@@ -508,7 +550,6 @@ class LiveService : Service() {
             .build()
     }
 
-    @OptIn(FlowPreview::class)
     override fun onCreate() {
         super.onCreate()
         val app = application as App
@@ -530,29 +571,12 @@ class LiveService : Service() {
             combine(connected, app.thrifty) { c, t -> c to t }.drop(1).distinctUntilChanged()
                 .collect { (c, t) -> NotificationManagerCompat.from(this@LiveService).notify(LIVE_ID, status(c, t)) }
         }
-        // Reactions change no count, so only the socket hears them: notified here while the app is in the background.
-        scope.launch {
-            // In front the app takes it (one write, a line in its notice bar).
-            app.site.chat.events.filter { it.type == Event.REACT && !app.foreground.value }.collect { e ->
-                attempt({}) { reactionNews(app, e)?.let { (c, text) -> showReaction(this@LiveService, c, text) } }
-            }
-        }
-        val events = setOf(Event.MESSAGE, Event.FLASH, Event.VISIT, Event.COMMENT, Event.VIDEO_COMMENT)
-        scope.launch {
-            // Socket events, and every reconnect so nothing sent during a gap is missed.
-            merge(app.site.chat.events.filter { it.type in events }.map { }, connected.drop(1).filter { it }.map { })
-                .debounce(1500)
-                .collect {
-                    attempt({}) {
-                        // In front, the app shows it itself; leaving it rewrites the baseline.
-                        if (!app.foreground.value) checkAndNotify(app, notify = true)
-                    }
-                }
-        }
     }
 
     /** Swiped from recents: the app quits, Live with it; Live starts again when the app is next opened (it stays on). */
     override fun onTaskRemoved(rootIntent: Intent?) {
+        // A closed bubble is a task too: only the app's own window ends it all.
+        if (rootIntent?.component?.className == BubbleActivity::class.java.name) return
         // Stopped first, so Android does not restart it as a sticky service.
         stopSelf()
         Process.killProcess(Process.myPid())

@@ -55,7 +55,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -64,39 +63,22 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.launch
-import tbn.core.distanceKm
-import tbn.core.distanceLabel
 import tbn.core.Event
-import tbn.core.friendly
 import tbn.core.ListKind
 import tbn.core.MemberMode
 import tbn.design.*
 import tbn.design.AppLock
-import tbn.design.ChatHints
-import tbn.design.LocalChatHints
-import tbn.design.LocalPlaces
-import tbn.design.LocalMyUid
 import tbn.design.LocalNotify
-import tbn.design.LocalPip
 import tbn.design.locationOn
-import tbn.design.LockGate
-import tbn.design.MemberCardHost
-import tbn.design.MemberCardSource
-import tbn.design.NoticeHost
 import tbn.design.PipState
 import tbn.feature.account.LocationPrefs
-import tbn.feature.account.LoginScreen
 import tbn.feature.account.SettingsScreen
-import tbn.feature.chat.ChatDb
-import tbn.feature.chat.PlaceEntity
 import tbn.feature.chat.ChatScreen
+import tbn.feature.chat.ChatWindow
 import tbn.feature.chat.ChatWith
-import tbn.feature.chat.MemberPrompt
+import tbn.feature.chat.LocalChatWindow
 import tbn.feature.chat.OpenChat
 import tbn.feature.map.MapFocus
 import tbn.feature.map.MapScreen
@@ -104,15 +86,12 @@ import tbn.feature.members.MemberFilterSheet
 import tbn.feature.members.MembersScreen
 import tbn.feature.members.MembersViewModel
 import tbn.feature.members.PeopleScreen
-import tbn.feature.profile.MemberActions
-import tbn.feature.profile.MemberAsk
 import tbn.feature.profile.MemberMenu
-import tbn.feature.profile.MemberPrompts
 import tbn.feature.profile.ProfileScreen
 import tbn.feature.videos.VideosScreen
 
 const val CHAT_WITH = "chat_with"
-/** A count notification's place: a [NotificationTag] value. */
+/** What to open: a [NotificationTag] value for a count notification's place, else a member's uid for their profile. */
 const val OPEN = "open"
 
 /** In the nav bar's order: Members in the middle, Map and Chats beside it, Videos and Settings at the ends. */
@@ -220,13 +199,6 @@ private fun rememberNav(): Nav {
     return remember { Nav(tab, pages, mapVisited, pageStates, focus) }
 }
 
-private sealed interface Start {
-    data object Loading : Start
-    data object Login : Start
-    data object Ready : Start
-    class Failed(val message: String) : Start
-}
-
 class MainActivity : ComponentActivity() {
     private val pendingChat = mutableStateOf<String?>(null)
     private val pendingShare = mutableStateOf<String?>(null)
@@ -274,13 +246,9 @@ class MainActivity : ComponentActivity() {
         pip.inPip = isInPictureInPictureMode
     }
 
-    private fun launchStyle() = when (launchTheme(app.uiPrefs, this)) {
-        ThemeChoice.System, ThemeChoice.LightColorful -> R.style.Theme_TBN_LightColorful
-        ThemeChoice.LightPlain -> R.style.Theme_TBN_LightPlain
-        ThemeChoice.LightSolarized -> R.style.Theme_TBN_LightSolarized
-        ThemeChoice.DarkSolarized -> R.style.Theme_TBN_DarkSolarized
-        ThemeChoice.DarkColorful -> R.style.Theme_TBN_DarkColorful
-        ThemeChoice.DarkAmoled -> R.style.Theme_TBN_DarkAmoled
+    override fun onStart() {
+        super.onStart()
+        app.mainFront.value = true
     }
 
     override fun onPause() {
@@ -294,30 +262,28 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         // Left (not turned or put in picture-in-picture): the lock closes, when set to every time.
-        if (!isChangingConfigurations) app.lock.onLeave()
+        if (!isChangingConfigurations) {
+            app.mainFront.value = false
+            app.lockIfLeft()
+        }
         // Android 13+ reuses this theme for the next splash.
-        if (Build.VERSION.SDK_INT >= 33) splashScreen.setSplashScreenTheme(launchStyle())
+        if (Build.VERSION.SDK_INT >= 33) splashScreen.setSplashScreenTheme(app.launchStyle())
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        setTheme(launchStyle())
+        setTheme(app.launchStyle())
         super.onCreate(savedInstanceState)
         window.setBackgroundDrawable(ColorDrawable(windowBackground(app.uiPrefs, this)))
         enableEdgeToEdge()
         // A restored or recents-launched activity must not replay its launch intent.
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) consume(intent)
-        val clear: (String) -> Unit = { tag -> clearNotification(this, tag) }
         ContextCompat.registerReceiver(this, pipToggle, IntentFilter(pipAction), ContextCompat.RECEIVER_NOT_EXPORTED)
         // The window's play/pause and aspect follow the video (and from 12, whether it may enter by itself).
         if (canPip) lifecycleScope.launch {
             snapshotFlow { pip.playing to pip.aspect }.collect { setPictureInPictureParams(pipParams()) }
         }
         setContent {
-            TbnTheme(app.uiPrefs) {
-                CompositionLocalProvider(LocalSaveMedia provides app::saveMedia, LocalFetchOnce provides app::fetchOnce, LocalClearNotification provides clear, LocalPip provides pip) {
-                    LockGate(app.lock) { Root(app, pendingChat, pendingShare, pendingOpen) }
-                }
-            }
+            AppWindow(app, { clearNotification(this, it) }, pip) { onSignOut -> Main(app, pendingChat, pendingShare, pendingOpen, onSignOut) }
         }
     }
 
@@ -329,52 +295,6 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         consume(intent)
-    }
-}
-
-@Composable
-private fun Root(app: App, pendingChat: MutableState<String?>, pendingShare: MutableState<String?>, pendingOpen: MutableState<String?>) {
-    var start by remember { mutableStateOf<Start>(Start.Loading) }
-    var attempt by remember { mutableIntStateOf(0) }
-    val expired by app.site.session.expired.collectAsState()
-    val scope = rememberCoroutineScope()
-    val activity = LocalContext.current as ComponentActivity
-    fun signedOut() {
-        start = Start.Login
-        scope.launch {
-            app.wipe()
-            activity.viewModelStore.clear()
-        }
-    }
-    LaunchedEffect(attempt) {
-        // Stored session: show cached screens, verify behind them.
-        if (attempt == 0 && app.site.cachedUid()) {
-            start = Start.Ready
-            attempt({}) {
-                if (!app.site.resume()) signedOut()
-            }
-            return@LaunchedEffect
-        }
-        start = Start.Loading
-        start = try {
-            if (app.site.resume()) Start.Ready else Start.Login
-        } catch (e: Exception) {
-            Start.Failed(e.friendly())
-        }
-    }
-    LaunchedEffect(expired) { if (expired && start == Start.Ready) signedOut() }
-    val p = LocalPalette.current
-    val online by app.online.collectAsState()
-    CompositionLocalProvider(LocalOnline provides online) {
-        when (val s = start) {
-            Start.Loading -> Box(Modifier.fillMaxSize().background(p.background), contentAlignment = Alignment.Center) { Progress() }
-            Start.Login -> LoginScreen(app.site) {
-                start = Start.Ready
-                scheduleSync(app)
-            }
-            is Start.Failed -> Box(Modifier.fillMaxSize().background(p.background), contentAlignment = Alignment.Center) { ErrorState(s.message, { attempt++ }) }
-            Start.Ready -> Main(app, pendingChat, pendingShare, pendingOpen, ::signedOut)
-        }
     }
 }
 
@@ -412,13 +332,6 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
         }
     }
     var mapFilters by remember { mutableStateOf(false) }
-    // The thread's block and report: the member actions of the profile module, results in the notice bar.
-    val memberPrompt: MemberPrompt = { uid, name, report, onDone, onBlocked ->
-        val notify = LocalNotify.current
-        val scope = rememberCoroutineScope()
-        val actions = remember(uid) { MemberActions(site.profiles, uid, { block -> scope.launch { attempt(notify) { block() } } }, notify) }
-        MemberPrompts(actions, name, if (report) MemberAsk.Report else MemberAsk.Block, null, onDone, onBlocked)
-    }
     val openProfile = { uid: String -> if ((pages.lastOrNull() as? ProfilePage)?.uid != uid) nav.push { ProfilePage(it, uid) } }
     // A chat opened from anywhere but the chat list is a page over that place.
     val openChat = { user: String ->
@@ -480,6 +393,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                 if (tab != Tab.Chats) tabState.removeState(Tab.Chats.name)
                 nav.select(Tab.Chats)
             }
+            else -> openProfile(pendingOpen.value!!)
         }
         pendingOpen.value = null
     }
@@ -492,64 +406,11 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     ForegroundSync(app, { tab }, unread, visits)
     val sysNav = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
     val showNav = navHidden.intValue == 0
-    // The member card, from the map's markers and from profile pictures anywhere: one source for both.
-    val cardSource = remember {
-        MemberCardSource(site.members::photos, site.profiles::videoUrl, app::mediaSources, site.profiles::toggleFavorite, openChat) { word ->
-            membersVm.apply(membersVm.filter.value.copy(keyword = word))
-            nav.jump(Tab.Members)
-        }
-    }
-    // From the member's own position when it has one, so any member, however far, gets a distance.
-    // Positions already learned this session first (no request); the member's own location popin otherwise.
-    val distanceOf: suspend (String) -> String? = { uid ->
-        site.map.distances()[uid]?.let(::distanceLabel) ?: run {
-            // Only with the own location known already: a search just for a chip is not worth it.
-            val me = site.map.knownCenter() ?: return@run null
-            val at = site.profiles.location(uid)
-            if (at != null) distanceLabel(distanceKm(me.first, me.second, at.first, at.second)) else null
-        }
-    }
-    // Chat partners' cities, for the chat rows and the thread's header: kept in the chat cache, and with [ask] read again from
-    // the members' cards (40 a request) when a partner was active since (a move comes with activity; at most every 15 min),
-    // else daily. Without a city, the distance where already known. [active]: each partner's last activity, now if online.
-    val places: suspend (Map<String, Long>, Boolean) -> Map<String, String> = remember {
-        { active, ask ->
-            val dao = ChatDb.get(context).dao()
-            var known = dao.places().associateBy { it.userUid }
-            val now = System.currentTimeMillis()
-            val due = if (!ask) emptyList() else active.filter { (uid, seen) ->
-                val at = known[uid]?.at ?: 0
-                now - at > 86_400_000L || (seen > at && now - at > 900_000L)
-            }.keys.take(40)
-            val uids = active.keys
-            // One request a pass: a first open with many partners catches up over the list's next refreshes, not in a burst.
-            if (due.isNotEmpty()) attempt({}) {
-                val found = site.members.cards(due, keep = false).associate { it.uid to it.city }
-                dao.upsertPlaces(due.map { PlaceEntity(it, found[it].orEmpty(), now) })
-            }
-            if (due.isNotEmpty()) known = dao.places().associateBy { it.userUid }
-            val far = site.map.knownCenter()?.let { site.map.distances() }.orEmpty()
-            uids.associateWith { known[it]?.city.orEmpty().ifEmpty { far[it]?.let(::distanceLabel).orEmpty() } }.filterValues { it.isNotEmpty() }
-        }
-    }
-    // From the chat cache: each partner's exact last connection and unread count, for cards, rows and tiles.
-    // A State, read only where shown: a chat write recomposes those marks, not this screen.
-    val hints = remember {
-        ChatDb.get(context).dao().conversations().map { list ->
-            ChatHints(
-                list.filter { it.lastSeen > 0 }.associate { it.userUid to it.lastSeen },
-                list.filter { it.unread > 0 }.associate { it.userUid to it.unread },
-            )
-        }.flowOn(Dispatchers.Default)
-    }.collectAsStateWithLifecycle(ChatHints())
-    val myUid by site.session.uid.collectAsState()
-    CompositionLocalProvider(
-        LocalNavHidden provides navHidden, LocalBottomInset provides NavHeight + sysNav, LocalOpenProfile provides openProfile, LocalChatHints provides hints,
-        LocalMyUid provides myUid, LocalPlaces provides places,
-    ) {
-        PeekHost {
-            NoticeHost {
-            MemberCardHost(cardSource, site.map::info, distanceOf, openProfile) {
+    Shell(app, navHidden, NavHeight + sysNav, openProfile, openChat, { word ->
+        membersVm.apply(membersVm.filter.value.copy(keyword = word))
+        nav.jump(Tab.Members)
+    }) { cardSource, distanceOf, memberPrompt ->
+        CompositionLocalProvider(LocalChatWindow provides ChatWindow(bubble = rememberBubbleOpener(app))) {
             Box(Modifier.fillMaxSize().background(LocalPalette.current.background).windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal))) {
                 ReactionNotices(app)
                 // The map stays composed underneath so camera and style survive.
@@ -635,8 +496,6 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                     NavBar(tab, unread::intValue, nav::select)
                 }
             }
-            }
-            }
         }
     }
 }
@@ -688,8 +547,8 @@ private fun ForegroundSync(app: App, tab: () -> Tab, unread: MutableIntState, vi
 private fun ReactionNotices(app: App) {
     val notify = LocalNotify.current
     LaunchedEffect(Unit) {
-        // Behind, Live's service takes it: one write per reaction.
-        app.site.chat.events.filter { it.type == Event.REACT && app.foreground.value }.collect { e ->
+        // Behind, [watchEvents] takes it: one write per reaction.
+        app.site.chat.events.filter { it.type == Event.REACT && app.mainFront.value }.collect { e ->
             attempt({}) { reactionNews(app, e)?.let { (_, text) -> notify(text) } }
         }
     }

@@ -39,6 +39,16 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+        <!-- One chat in its bubble: a bubble must be resizable and embeddable. -->
+        <activity
+            android:name=".BubbleActivity"
+            android:exported="false"
+            android:allowEmbedded="true"
+            android:resizeableActivity="true"
+            android:documentLaunchMode="always"
+            android:excludeFromRecents="true"
+            android:windowSoftInputMode="adjustResize|stateHidden"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode" />
         <!-- App half of the app-site credential link; the site half is the operator's. -->
         <meta-data android:name="asset_statements" android:resource="@string/asset_statements" />
         <receiver android:name=".ChatActionReceiver" android:exported="false" />
