@@ -6,8 +6,10 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
+import android.location.LocationRequest
 import android.os.Build
 import android.os.CancellationSignal
+import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -15,8 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
-import kotlin.coroutines.resume
-import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Whether the phone's location is switched on at all. */
@@ -50,9 +51,10 @@ fun rememberLocationPermission(onDenied: () -> Unit): (onGranted: () -> Unit) ->
 }
 
 /**
- * The device's position: a fix younger than [maxAgeMs] from any enabled provider (fused, network, and GPS before Android 12
- * with precise access); else a fresh one, each provider given 20 s; else the newest known fix, however old. null when
- * location is off or the phone knows none. Callers hold a location permission.
+ * The device's position. A fix younger than [maxAgeMs] that the phone already holds, else a fresh one: every enabled
+ * provider (fused, GPS with precise access, network) asked at once at high accuracy, as some phones' fused provider stays
+ * silent. The first fix within 50 m wins, else the best one after 8 s, or the first after that, all within 30 s. Never an older fix: null
+ * when none comes, or when location is off. Callers hold a location permission.
  */
 @SuppressLint("MissingPermission")
 suspend fun deviceLocation(context: Context, maxAgeMs: Long): Location? {
@@ -60,19 +62,41 @@ suspend fun deviceLocation(context: Context, maxAgeMs: Long): Location? {
     if (!context.locationOn()) return null
     val providers = buildList {
         if (Build.VERSION.SDK_INT >= 31) add(LocationManager.FUSED_PROVIDER)
+        if (context.preciseLocation()) add(LocationManager.GPS_PROVIDER)
         add(LocationManager.NETWORK_PROVIDER)
-        if (Build.VERSION.SDK_INT < 31 && context.preciseLocation()) add(LocationManager.GPS_PROVIDER)
     }.filter { lm.allProviders.contains(it) && lm.isProviderEnabled(it) }
-    val known = providers.mapNotNull { lm.getLastKnownLocation(it) }.maxByOrNull { it.time }
-    if (known != null && System.currentTimeMillis() - known.time < maxAgeMs) return known
-    for (provider in providers) {
-        withTimeoutOrNull(20_000) {
-            suspendCancellableCoroutine<Location?> { cont ->
-                val signal = CancellationSignal()
-                cont.invokeOnCancellation { signal.cancel() }
-                LocationManagerCompat.getCurrentLocation(lm, provider, signal, ContextCompat.getMainExecutor(context)) { cont.resume(it) }
-            }
-        }?.let { return it }
+    fun ageMs(l: Location) = (SystemClock.elapsedRealtimeNanos() - l.elapsedRealtimeNanos) / 1_000_000
+    providers.mapNotNull { lm.getLastKnownLocation(it) }.filter { ageMs(it) < maxAgeMs }.minByOrNull { it.accuracy }?.let { return it }
+    if (providers.isEmpty()) return null
+    // One answer per provider: a fix, or null when it has none.
+    val answers = Channel<Location?>(Channel.UNLIMITED)
+    val signals = providers.map { provider ->
+        CancellationSignal().also { signal ->
+            val executor = ContextCompat.getMainExecutor(context)
+            if (Build.VERSION.SDK_INT >= 31) lm.getCurrentLocation(
+                provider, LocationRequest.Builder(0).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY).setDurationMillis(30_000).build(),
+                signal, executor,
+            ) { answers.trySend(it) }
+            else LocationManagerCompat.getCurrentLocation(lm, provider, signal, executor) { answers.trySend(it) }
+        }
     }
-    return known
+    try {
+        var best: Location? = null
+        var left = providers.size
+        val start = SystemClock.elapsedRealtime()
+        withTimeoutOrNull(30_000) {
+            while (left > 0) {
+                val waitMs = if (best == null) Long.MAX_VALUE else 8_000 - (SystemClock.elapsedRealtime() - start)
+                if (waitMs <= 0) break
+                // Wrapped: a provider's null answer must not read as the wait running out.
+                val l = (withTimeoutOrNull(waitMs) { listOf(answers.receive()) } ?: break).single()
+                left--
+                if (l != null && (best == null || l.accuracy < best!!.accuracy)) best = l
+                if ((best?.accuracy ?: Float.MAX_VALUE) <= 50f) break
+            }
+        }
+        return best
+    } finally {
+        signals.forEach { it.cancel() }
+    }
 }

@@ -308,11 +308,16 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
         } else if (level >= TRIM_MEMORY_UI_HIDDEN) cache.trimToSize(cache.size / 2)
     }
 
-    private var locating: Deferred<Location?>? = null
+    private var locating: Pair<Boolean, Deferred<Location?>>? = null
 
-    /** The device position sent now ([force]: a fresh fix, no 15-min wait); callers at the same time share one attempt. */
-    suspend fun locate(force: Boolean = true): Location? =
-        (locating?.takeIf { it.isActive } ?: scope.async { runCatching { syncDeviceLocation(this@App, site, force) }.getOrNull() }.also { locating = it }).await()
+    /**
+     * The device position sent now ([force]: a fresh fix, no 15-min wait). Callers at the same time share one attempt, but
+     * an asked-for one never rides on a routine one, which may send nothing.
+     */
+    suspend fun locate(force: Boolean = true): Location? {
+        val running = locating?.takeIf { (forced, job) -> job.isActive && (forced || !force) }?.second
+        return (running ?: scope.async { runCatching { syncDeviceLocation(this@App, site, force) }.getOrNull() }.also { locating = force to it }).await()
+    }
 
     fun setLive(on: Boolean) {
         live.value = on

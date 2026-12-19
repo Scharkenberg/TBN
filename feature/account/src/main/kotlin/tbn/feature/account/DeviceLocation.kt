@@ -55,6 +55,7 @@ suspend fun syncDeviceLocation(context: Context, account: Account, force: Boolea
     }
     if (prefs.display == "ghost") return null
     // On demand (Update now, a pull, My location, app start) a fix at most 30 s old: an older one is what the user wants replaced.
+    // No fix: nothing is sent, and the site keeps the last position rather than getting an old one again.
     val l = deviceLocation(context, if (force) 30_000 else FIX_MAX_AGE_MS) ?: return null
     prefs.city = account.updateGeoloc(l.latitude, l.longitude, l.accuracy)
     prefs.updated = System.currentTimeMillis()
