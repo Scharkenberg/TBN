@@ -71,9 +71,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.exoplayer.source.MediaSource
 import coil3.compose.AsyncImage
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import tbn.core.favoriteChanged
 import tbn.core.Member
 import tbn.core.Photo
 import tbn.core.Presence
@@ -105,22 +110,29 @@ fun MemberCardHost(
     var far by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val notify = LocalNotify.current
-    // One lookup at a time; a failure shows in the notice bar.
-    val lookup = rememberTask(single = true)
-    LaunchedEffect(lookup.error) { lookup.error?.let(notify) }
+    // The last tap wins: one while another member is still being looked up replaces that lookup. A failure shows in the notice bar.
+    val lookup = remember { arrayOfNulls<Job>(1) }
     val open = remember {
         { uid: String, at: Rect ->
-            lookup.run {
-                val m = info(uid)
-                photos = emptyList()
-                far = null
-                opened = m to at
-                scope.launch { attempt({}) { photos = source.photos(uid) } }
-                scope.launch { attempt({}) { far = distance(uid) } }
+            lookup[0]?.cancel()
+            lookup[0] = scope.launch {
+                attempt(notify) {
+                    val m = info(uid)
+                    photos = emptyList()
+                    far = null
+                    opened = m to at
+                    launch { attempt({}) { photos = source.photos(uid) } }
+                    launch { attempt({}) { far = distance(uid) } }
+                }
             }
             Unit
         }
     }
+    // A fresher copy of the open member (its refresh, a favorite toggled anywhere) replaces the one shown.
+    fun update(m: Member) {
+        opened = opened?.let { (o, at) -> if (o.uid == m.uid) m to at else o to at }
+    }
+    LaunchedEffect(Unit) { favoriteChanged.collect { (uid, on) -> opened?.first?.takeIf { it.uid == uid }?.let { update(it.copy(favorite = on)) } } }
     CompositionLocalProvider(LocalOpenCard provides open) {
         Box(Modifier.fillMaxSize()) {
             content()
@@ -130,7 +142,7 @@ fun MemberCardHost(
                     MemberDetails(
                         m, far, photos, thumb, source.videoUrl, source.mediaSources(true),
                         { opened = null; onProfile(m.uid) }, { opened = null; source.onHashtag(it) }, { opened = null; source.onMessage(m.uid) },
-                        source.toggleFavorite,
+                        source.toggleFavorite, { update(info(m.uid)) }, fresh = true,
                     )
                 }
             }
@@ -172,7 +184,8 @@ fun DetailsOverlay(opened: Pair<Member, Rect>?, onDismiss: () -> Unit, content: 
     if (opened != null) last[0] = opened
     val progress = remember { Animatable(0f) }
     val effects = LocalEffects.current
-    LaunchedEffect(opened) {
+    // Keyed on the member: a fresher copy of the one open updates the card in place instead of growing it again.
+    LaunchedEffect(opened?.first?.uid) {
         if (opened != null) {
             progress.snapTo(0f)
             // No overshoot: a spring past 1 made the card swell beyond its place and shimmer back.
@@ -257,8 +270,23 @@ fun MemberDetails(
     onMessage: () -> Unit,
     /** Toggles the favorite; answers whether it now is one. */
     onFavorite: suspend (String) -> Boolean,
+    /** Fetches the member again into what [m] comes from. */
+    refresh: suspend () -> Unit,
+    /** [m] was fetched just now: the first refresh waits its turn. */
+    fresh: Boolean = false,
 ) {
     val p = LocalPalette.current
+    // While open and in sight: the member as the site has it now (status, last seen, favorite), and again every minute.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(m.uid) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            if (fresh) delay(CARD_REFRESH_MS)
+            while (true) {
+                attempt({}) { refresh() }
+                delay(CARD_REFRESH_MS)
+            }
+        }
+    }
     Column(Modifier.padding(vertical = Space.md), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
         Row(Modifier.padding(horizontal = Space.md)) {
             // The name side takes all the free width, so the last-seen label ends exactly at the card's edge (a spacer
@@ -334,6 +362,8 @@ fun MemberDetails(
         }
     }
 }
+
+private const val CARD_REFRESH_MS = 60_000L
 
 /** Takes whatever scroll and fling its children leave over, so nothing reaches the scrollables around. */
 private object Swallow : NestedScrollConnection {

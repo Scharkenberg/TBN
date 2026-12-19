@@ -52,6 +52,7 @@
         <!-- App half of the app-site credential link; the site half is the operator's. -->
         <meta-data android:name="asset_statements" android:resource="@string/asset_statements" />
         <receiver android:name=".ChatActionReceiver" android:exported="false" />
+        <receiver android:name=".PausedCheck" android:exported="false" />
         <service android:name=".LiveService" android:exported="false" android:foregroundServiceType="remoteMessaging" />
         <service
             android:name=".AvailableTile"

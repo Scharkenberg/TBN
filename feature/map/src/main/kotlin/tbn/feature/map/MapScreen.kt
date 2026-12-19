@@ -39,6 +39,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.imageLoader
@@ -106,6 +107,7 @@ import tbn.core.distanceKm
 import tbn.core.distanceLabel
 import tbn.core.MapStatus
 import tbn.core.MapUser
+import tbn.core.favoriteChanged
 import tbn.core.Member
 import tbn.core.MemberFilter
 import tbn.core.MemberMap
@@ -125,6 +127,10 @@ class MapViewModel(private val map: MemberMap) : ViewModel() {
     val error = MutableStateFlow<String?>(null)
     private var loadJob: Job? = null
     private var selectJob: Job? = null
+
+    init {
+        viewModelScope.launch { favoriteChanged.collect { (uid, on) -> selected.value?.takeIf { it.uid == uid }?.let { selected.value = it.copy(favorite = on) } } }
+    }
     /** south, west, north, east of the last request, and its whole zoom level. */
     private var region: DoubleArray? = null
     private var regionZoom = -1
@@ -202,9 +208,9 @@ class MapViewModel(private val map: MemberMap) : ViewModel() {
     }
 
     /** The open card's member again (status, last seen), when it is still the one open. */
-    fun refreshSelected() {
+    suspend fun refreshSelected() {
         val uid = selected.value?.uid ?: return
-        guarded(error) { map.info(uid).let { m -> if (selected.value?.uid == uid) selected.value = m } }
+        map.info(uid).let { m -> if (selected.value?.uid == uid) selected.value = m }
     }
 
     fun select(uid: String?) {
@@ -427,7 +433,6 @@ fun MapScreen(
         while (true) {
             delay(REFRESH_MS)
             vm.reloadArea()
-            vm.refreshSelected()
         }
     }
 
@@ -605,7 +610,7 @@ fun MapScreen(
             // Every action closes the card first: left open under a profile or another tab, it would take the next back.
             MemberDetails(
                 m, far, cardPhotos, thumb, card.videoUrl, card.mediaSources(true),
-                { vm.select(null); onOpen(m.uid) }, { vm.select(null); card.onHashtag(it) }, { vm.select(null); card.onMessage(m.uid) }, card.toggleFavorite,
+                { vm.select(null); onOpen(m.uid) }, { vm.select(null); card.onHashtag(it) }, { vm.select(null); card.onMessage(m.uid) }, card.toggleFavorite, vm::refreshSelected, fresh = true,
             )
         }
         placing?.let { pos ->

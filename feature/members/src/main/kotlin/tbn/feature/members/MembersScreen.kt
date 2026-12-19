@@ -59,6 +59,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import tbn.core.distanceLabel
+import tbn.core.favoriteChanged
 import tbn.core.Member
 import tbn.core.MemberFilter
 import tbn.core.memberFilterOf
@@ -164,9 +165,17 @@ class MembersViewModel(private val members: Members, private val stored: UiPrefs
         }
     }
 
-    /** A favorite toggled from the card: the tile shows it at once. */
-    fun setFavorite(uid: String, on: Boolean) {
-        pager.items.value = pager.items.value?.map { if (it.uid == uid) it.copy(favorite = on) else it }
+    init {
+        // A favorite toggled anywhere (the card, a menu, a profile, a chat): the tile shows it at once.
+        viewModelScope.launch { favoriteChanged.collect { (uid, on) -> pager.items.value = pager.items.value?.map { if (it.uid == uid) it.copy(favorite = on) else it } } }
+    }
+
+    /** The open card's member as the site has it now; the list keeps the copy. */
+    suspend fun refreshMember(uid: String) {
+        val f = members.cards(listOf(uid), keep = false).firstOrNull() ?: return
+        pager.items.value = pager.items.value?.map { m ->
+            if (m.uid == uid) m.copy(presence = f.presence, seenAt = f.seenAt, seenHours = f.seenHours, availableNow = f.availableNow, favorite = f.favorite) else m
+        }
     }
 
     fun loadPhotos(uid: String) {
@@ -191,7 +200,7 @@ fun MembersScreen(
     onMessage: (String) -> Unit,
     toggleFavorite: suspend (String) -> Boolean,
     /** A member's long-press menu: (member, open, dismiss, favorite changed, blocked). */
-    memberMenu: @Composable (Member, Boolean, () -> Unit, (Boolean) -> Unit, () -> Unit) -> Unit,
+    memberMenu: @Composable (Member, Boolean, () -> Unit, () -> Unit) -> Unit,
     visits: () -> Int,
     onVisits: () -> Unit,
 ) {
@@ -274,7 +283,7 @@ fun MembersScreen(
                         Box(Modifier.animateItem()) {
                             if (asList) MemberRow(m, far[m.uid]?.let(::distanceLabel), isOpen, long, toggle) else MemberTile(m, far[m.uid]?.let(::distanceLabel), isOpen, long, toggle)
                             // Composed only for the last pressed member (its dialogs outlive the menu).
-                            if (menuFor == m.uid) memberMenu(m, menuOpen, { menuOpen = false }, { on -> vm.setFavorite(m.uid, on) }) { vm.pager.remove(m) }
+                            if (menuFor == m.uid) memberMenu(m, menuOpen, { menuOpen = false }) { vm.pager.remove(m) }
                         }
                     }
                 }
@@ -290,7 +299,7 @@ fun MembersScreen(
                         m, far[m.uid]?.let(::distanceLabel), photos[m.uid].orEmpty(), thumb, videoUrl, mediaSources(true),
                         // Every action closes the card first: left open under a profile or another tab, it would take the next back.
                         { opened = null; open?.invoke(m.uid) }, { word -> opened = null; apply(filter.copy(keyword = word)) }, { opened = null; onMessage(m.uid) },
-                        { uid -> toggleFavorite(uid).also { on -> vm.setFavorite(uid, on) } },
+                        toggleFavorite, { vm.refreshMember(m.uid) },
                     )
                 }
             }

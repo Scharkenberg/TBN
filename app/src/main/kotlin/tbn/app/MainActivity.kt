@@ -430,9 +430,9 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                             CompositionLocalProvider(LocalTabReselect provides (nav.reselects[t] ?: 0)) {
                                 when (t) {
                                     Tab.Members -> MembersScreen(membersVm, site.profiles::videoUrl, app::mediaSources, openChat, site.profiles::toggleFavorite,
-                                        { m, open, dismiss, onFavorite, onBlocked ->
+                                        { m, open, dismiss, onBlocked ->
                                             MemberMenu(
-                                                site.profiles, m, open, dismiss, { openProfile(m.uid) }, { openChat(m.uid) }, onFavorite,
+                                                site.profiles, m, open, dismiss, { openProfile(m.uid) }, { openChat(m.uid) },
                                                 { lat, lng ->
                                                     mapFocus = MapFocus(lat, lng)
                                                     nav.jump(Tab.Map)

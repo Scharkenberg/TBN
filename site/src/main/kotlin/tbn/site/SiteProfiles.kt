@@ -8,6 +8,7 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import tbn.core.Comment
 import tbn.core.Event
+import tbn.core.favoriteChanged
 import tbn.core.Photo
 import tbn.core.Profile
 import tbn.core.Profiles
@@ -45,7 +46,7 @@ class SiteProfiles(private val s: Session, private val socket: Socket) : Profile
     }
 
     override suspend fun toggleFavorite(uid: String): Boolean =
-        s.post("actions.php", "action" to "send_favorite", "to_uid" to uid).done().str("status") == "1"
+        (s.post("actions.php", "action" to "send_favorite", "to_uid" to uid).done().str("status") == "1").also { favoriteChanged.emit(uid to it) }
 
     override suspend fun canComment(uid: String): Boolean =
         s.post("api/users/get_comments_form", "action" to "ucard_loadCommentsForm", "user_uid" to uid).str("can_comment") == "1"

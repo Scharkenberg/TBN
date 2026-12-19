@@ -1,5 +1,10 @@
 package tbn.core
 
+import kotlinx.coroutines.flow.MutableSharedFlow
+
+/** Every favorite set or cleared, as (member uid, now a favorite), wherever it was toggled: lists and cards follow at once. */
+val favoriteChanged = MutableSharedFlow<Pair<String, Boolean>>(extraBufferCapacity = 16)
+
 data class Photo(val uid: String, val url: String, val video: Boolean)
 
 data class Comment(

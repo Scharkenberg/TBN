@@ -34,7 +34,6 @@ fun MemberMenu(
     onDismiss: () -> Unit,
     onProfile: () -> Unit,
     onMessage: () -> Unit,
-    onFavorite: (Boolean) -> Unit,
     onShowOnMap: (Double, Double) -> Unit,
     onBlocked: () -> Unit,
 ) {
@@ -54,7 +53,7 @@ fun MemberMenu(
             MenuItem("Message", Icons.AutoMirrored.Rounded.Chat, pick(onMessage))
             MenuItem(
                 if (m.favorite) "Remove from favorites" else "Add to favorites", if (m.favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                pick { act { onFavorite(profiles.toggleFavorite(m.uid)) } },
+                pick { act { profiles.toggleFavorite(m.uid) } },
             )
             MenuItem("Send a flash", Icons.Rounded.Bolt, pick {
                 ask = MemberAsk.Flash

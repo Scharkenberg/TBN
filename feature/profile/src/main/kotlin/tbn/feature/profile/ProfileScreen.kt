@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import tbn.core.Comment
+import tbn.core.favoriteChanged
 import tbn.core.Photo
 import tbn.core.Presence
 import tbn.core.Profile
@@ -54,6 +55,8 @@ class ProfileViewModel(private val profiles: Profiles, private val uid: String) 
         load()
         // Every change (a load, a favorite, more testimonials) is what shows next time.
         viewModelScope.launch { profile.collect { p -> if (p != null) profiles.seen[uid] = p } }
+        // Toggled here or anywhere else (a card, a chat): the heart follows.
+        viewModelScope.launch { favoriteChanged.collect { (who, on) -> if (who == uid) profile.update { it?.copy(member = it.member.copy(favorite = on)) } } }
     }
 
     fun load() = guarded(error) { profile.value = profiles.profile(uid) }
@@ -73,8 +76,7 @@ class ProfileViewModel(private val profiles: Profiles, private val uid: String) 
     }
 
     fun toggleFavorite() = action {
-        val on = profiles.toggleFavorite(uid)
-        profile.update { it!!.copy(member = it.member.copy(favorite = on)) }
+        profiles.toggleFavorite(uid)
     }
 
     fun openComment() {

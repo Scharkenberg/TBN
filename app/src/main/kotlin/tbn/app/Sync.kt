@@ -3,6 +3,7 @@ package tbn.app
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
@@ -11,6 +12,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Process
+import android.os.SystemClock
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -184,6 +186,36 @@ fun scheduleBurst(context: Context, restart: Boolean = true) {
     WorkManager.getInstance(context).beginUniqueWork(BURST, if (restart) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP, step(2)).then(step(4)).then(step(8)).enqueue()
 }
 
+/** A check is due: notifications on, the app's own window not in front, no live socket, an account. */
+fun mayCheck(app: App) = NotificationManagerCompat.from(app).areNotificationsEnabled() && !app.mainFront.value &&
+    !(app.serviceRunning && app.site.socket.connected.value) && (app.site.session.uid.value.isNotEmpty() || app.site.cachedUid())
+
+/**
+ * Live paused (battery saver, deep sleep): no socket, but a check at the wake-ups Android allows even in Doze, every 10 min,
+ * 2 min after news while a chat goes on (Doze stretches that to its own 9 or so), at once when the screen comes on. The
+ * running service keeps the network. null: none.
+ */
+fun schedulePausedCheck(context: Context, minutes: Long?) {
+    val due = PendingIntent.getBroadcast(context, LIVE_ID, Intent(context, PausedCheck::class.java), PendingIntent.FLAG_IMMUTABLE)
+    val alarms = context.getSystemService(AlarmManager::class.java)
+    if (minutes == null) alarms.cancel(due)
+    else alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + minutes * 60_000, due)
+}
+
+class PausedCheck : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val app = context.applicationContext as App
+        val done = goAsync()
+        app.scope.launch {
+            try {
+                app.checkWhilePaused()
+            } finally {
+                done.finish()
+            }
+        }
+    }
+}
+
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val app = applicationContext as App
@@ -195,9 +227,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             ChatDb.get(app).dao().pruneMessages(System.currentTimeMillis() - PRUNE_AFTER_MS)
             prefs.edit().putInt(PRUNED, today).apply()
         }
-        val runs = NotificationManagerCompat.from(app).areNotificationsEnabled() && !app.mainFront.value &&
-            !(app.serviceRunning && app.site.socket.connected.value) && (app.site.session.uid.value.isNotEmpty() || app.site.cachedUid())
-        if (runs) {
+        if (mayCheck(app)) {
             attempt({}) {
                 checkAndNotify(app, notify = true)
             }
@@ -243,6 +273,7 @@ suspend fun checkAndNotify(app: App, notify: Boolean, restore: Boolean = false) 
         .apply { unread.byConversation.forEach { (uid, n) -> putInt(uid, n) } }.apply()
     if (notify && fresh.isNotEmpty() && !app.serviceRunning) scheduleBurst(app, restart = false)
     rememberShown(app)
+    fresh.isNotEmpty()
 }
 
 private fun shownTags(context: Context) =
@@ -390,6 +421,8 @@ suspend fun showMessage(context: Context, c: ConversationEntity, count: Int, qui
             .setShortcutId(c.uid)
             .setLocusId(LocusIdCompat(c.uid))
             .setPriority(if (c.flash) NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_HIGH)
+        // Reply and Mark read act in the app without opening it: only while it is unlocked.
+        if (!(context.applicationContext as App).lock.locked) n
             .addAction(
                 NotificationCompat.Action.Builder(IconCompat.createWithResource(context, R.drawable.ic_reply), "Reply", broadcast(KEY_REPLY, true))
                     .addRemoteInput(RemoteInput.Builder(KEY_REPLY).setLabel("Reply").build())
@@ -454,6 +487,13 @@ fun repost(context: Context, conversation: String, change: Notification.Builder.
     manager.notify(conversation, 0, Notification.Builder.recoverBuilder(context, shown.notification).setOnlyAlertOnce(true).apply(change).build())
 }
 
+/** The app locked: Reply and Mark read leave the chats in the shade (those behind a bubble are not shown there). */
+fun dropChatActions(context: Context) {
+    context.getSystemService(NotificationManager::class.java).activeNotifications
+        .filter { it.id == 0 && !it.notification.actions.isNullOrEmpty() && it.notification.flags and Notification.FLAG_BUBBLE == 0 }
+        .forEach { repost(context, it.tag) { setActions() } }
+}
+
 /** Hands the action to a worker: a broadcast has seconds, a send may need longer and must survive failures. */
 class ChatActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -463,6 +503,12 @@ class ChatActionReceiver : BroadcastReceiver() {
         }
         val conversation = intent.getStringExtra("conversation")!!
         if (intent.action == BUBBLE_CLOSED) return bubbleClosed(context, conversation)
+        // Locked since the notification came (a new start locks too): nothing is done before the app is unlocked.
+        if ((context.applicationContext as App).lock.locked) return repost(context, conversation) {
+            setActions()
+            setRemoteInputHistory(null)
+            setSubText("Unlock the app first")
+        }
         val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(KEY_REPLY)?.toString()
         // The shade shows the reply at once instead of a spinner until the send finishes.
         if (text != null) repost(context, conversation) { setRemoteInputHistory(arrayOf(text)) }
@@ -543,7 +589,7 @@ class LiveService : Service() {
             .setAutoCancel(false)
             .setOngoing(true)
             .setContentTitle("Live messages")
-            .setContentText(if (paused != null) "Paused: $paused" else if (connected) "Connected" else "Reconnecting")
+            .setContentText(if (paused != null) "${paused.replaceFirstChar { it.uppercase() }}: checks every 10 min" else if (connected) "Connected" else "Reconnecting")
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setContentIntent(PendingIntent.getActivity(this, LIVE_ID, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
             .addAction(NotificationCompat.Action.Builder(IconCompat.createWithResource(this, R.drawable.ic_close), "Turn off", off).build())

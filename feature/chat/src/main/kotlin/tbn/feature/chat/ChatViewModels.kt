@@ -33,6 +33,7 @@ import tbn.core.Chat
 import tbn.core.ChatEvent
 import tbn.core.ConversationHead
 import tbn.core.Event
+import tbn.core.favoriteChanged
 import tbn.core.myReaction
 import tbn.core.Presence
 import tbn.core.Profiles
@@ -222,6 +223,8 @@ class ThreadViewModel(
             reload()
         }
         val user = userUid()
+        // Toggled here or anywhere else (the card, the profile): the menu says what it now is.
+        launch { favoriteChanged.collect { (who, on) -> if (who == user) favorite.value = on } }
         launch {
             for (x in trigger) attempt({ error.value = it }) { newer() }
         }
@@ -357,7 +360,6 @@ class ThreadViewModel(
 
     fun toggleFavorite() = guarded(error) {
         val on = profiles.toggleFavorite(userUid())
-        favorite.value = on
         notice.value = if (on) "Added to favorites" else "Removed from favorites"
     }
 

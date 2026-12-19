@@ -15,6 +15,7 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Environment
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Log
 import android.webkit.MimeTypeMap
@@ -251,6 +252,13 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
             }
         })
         watchEvents(this)
+        // Locked: Reply and Mark read leave the shade, also those left from before a new start.
+        scope.launch { snapshotFlow { lock.locked }.filter { it }.collect { dropChatActions(this@App) } }
+        // Live paused: checks at the wake-ups Android allows take the socket's place.
+        scope.launch {
+            combine(live, thrifty, foreground) { on, pause, front -> on && pause != null && !front }.distinctUntilChanged()
+                .collect { paused -> schedulePausedCheck(this@App, if (paused) 2 else null) }
+        }
         // Discreet mode shows no names: bubbles go, and none comes while it is on.
         scope.launch { snapshotFlow { uiPrefs.discreet.on }.filter { it }.collect { popBubbles(this@App) } }
         val session = site.session
@@ -258,7 +266,11 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
         ContextCompat.registerReceiver(
             this,
             object : BroadcastReceiver() {
-                override fun onReceive(c: Context, i: Intent) = readThrift()
+                override fun onReceive(c: Context, i: Intent) {
+                    readThrift()
+                    // Live paused: what came meanwhile is checked as the screen comes on, at most once a minute.
+                    if (i.action == Intent.ACTION_SCREEN_ON && SystemClock.elapsedRealtime() - pausedChecked > 60_000) scope.launch { checkWhilePaused() }
+                }
             },
             IntentFilter().apply {
                 addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
@@ -317,6 +329,18 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
     suspend fun locate(force: Boolean = true): Location? {
         val running = locating?.takeIf { (forced, job) -> job.isActive && (forced || !force) }?.second
         return (running ?: scope.async { runCatching { syncDeviceLocation(this@App, site, force) }.getOrNull() }.also { locating = force to it }).await()
+    }
+
+    private var pausedChecked = 0L
+
+    /** One check while Live is paused, and the next one planned: soon after news, else in 10 min. None once Live runs or is off. */
+    suspend fun checkWhilePaused() {
+        readThrift()
+        if (!live.value || thrifty.value == null || foreground.value) return schedulePausedCheck(this, null)
+        pausedChecked = SystemClock.elapsedRealtime()
+        var news = false
+        if (mayCheck(this)) attempt({}) { news = checkAndNotify(this, notify = true) }
+        schedulePausedCheck(this, if (news) 2 else 10)
     }
 
     fun setLive(on: Boolean) {
