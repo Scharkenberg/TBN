@@ -63,7 +63,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
@@ -490,7 +489,7 @@ private fun BubbleContent(r: ChatRow.Msg, name: String, media: Boolean, flash: B
     if (m.mediaRef.isNotEmpty() && !m.deleted) BubbleMedia(r)
     if (m.audio.isNotEmpty() && !m.deleted) AudioClip(m.audio, audioSources)
     if (m.location.isNotEmpty() && !m.deleted) Row(
-        Modifier.clip(RoundedCornerShape(Radius.sm)).clickable(role = Role.Button) {
+        Modifier.clip(RoundedCornerShape(Radius.sm)).tap {
             try {
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:${m.location}?q=${m.location}")))
             } catch (e: ActivityNotFoundException) {
@@ -557,7 +556,7 @@ private fun BubbleMenu(
                 Text(
                     emoji,
                     Modifier.clip(CircleShape).background(if (id == r.myReaction) p.accentSoft else Color.Transparent)
-                        .clickable(onClickLabel = "React", onClick = pick { vm.react(m, id, r.myReaction) }).padding(Space.xs),
+                        .tap(label = "React", onClick = pick { vm.react(m, id, r.myReaction) }).padding(Space.xs),
                     style = MaterialTheme.typography.titleLarge,
                 )
             }
@@ -612,7 +611,7 @@ private fun Composer(vm: ThreadViewModel, initialText: String, replyTo: Message?
                 Row {
                     row.forEach { id ->
                         Box(
-                            Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(Radius.sm)).clickable(onClickLabel = "Send smiley $id") {
+                            Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(Radius.sm)).tap(label = "Send smiley $id") {
                                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                 vm.send(smileyCode(id), replyTo)
                                 onReplyDone()
@@ -655,9 +654,9 @@ private fun Composer(vm: ThreadViewModel, initialText: String, replyTo: Message?
             }, "Message", Modifier.weight(1f).padding(vertical = Space.xs), singleLine = false, maxLines = 6)
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                 // Written out: the Box scope has no AnimatedVisibility of its own, but the RowScope around it does.
-                androidx.compose.animation.AnimatedVisibility(visible = text.isNotBlank(), enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
+                androidx.compose.animation.AnimatedVisibility(visible = text.isNotBlank(), enter = PopIn, exit = PopOut) {
                     Box(
-                        Modifier.size(36.dp).clip(CircleShape).background(p.accent).clickable(role = Role.Button) {
+                        Modifier.size(36.dp).clip(CircleShape).background(p.accent).tap {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                             vm.send(text.trim(), replyTo)
                             text = ""

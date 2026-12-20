@@ -39,7 +39,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -446,7 +445,7 @@ fun MemberFilterSheet(filter: MemberFilter, onApply: (MemberFilter) -> Unit, sho
                 Text("Filters", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 Text(
                     "Reset",
-                    Modifier.clip(CardShape).clickable(role = Role.Button) {
+                    Modifier.clip(CardShape).tap {
                         f = MemberFilter(keyword = filter.keyword, mode = filter.mode, favoritesOf = filter.favoritesOf)
                         ages = 18f..99f
                     }.padding(10.dp),

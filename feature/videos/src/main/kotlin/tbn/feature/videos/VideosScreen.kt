@@ -3,7 +3,6 @@ package tbn.feature.videos
 import androidx.compose.material.icons.rounded.VideoLibrary
 import android.app.Activity
 import android.content.pm.ActivityInfo
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -262,7 +261,7 @@ private fun PlayerScreen(vm: VideosViewModel, v: Video, sources: MediaSource.Fac
     }
     // Full screen, or the picture-in-picture window: the video alone.
     if ((full || LocalPip.current.inPip) && player != null) {
-        BackHandler(full) { full = false }
+        Back(full) { full = false }
         Box(Modifier.fillMaxSize().background(p.media)) { VideoView(player, Modifier.fillMaxSize(), fullscreen = true) { full = false } }
         return
     }
@@ -334,7 +333,7 @@ private fun FromUploader(vm: VideosViewModel, v: Video, sources: MediaSource.Fac
     val l = list
     when {
         l == null -> Text(
-            "More from ${v.userName}", Modifier.clip(RoundedCornerShape(Radius.sm)).clickable(onClick = vm::loadUploader).padding(vertical = Space.xs),
+            "More from ${v.userName}", Modifier.clip(RoundedCornerShape(Radius.sm)).tap(onClick = vm::loadUploader).padding(vertical = Space.xs),
             color = p.accent, style = MaterialTheme.typography.labelLarge,
         )
         l.isEmpty() -> Text("No other videos", style = MaterialTheme.typography.bodySmall, color = p.textSecondary)

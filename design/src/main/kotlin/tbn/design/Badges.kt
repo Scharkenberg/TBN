@@ -10,8 +10,6 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -212,8 +210,8 @@ val LocalMyUid = staticCompositionLocalOf { "" }
 @Composable
 fun CountBadge(n: Int, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
-    androidx.compose.animation.AnimatedVisibility(n > 0, modifier, enter = scaleIn(motion()) + fadeIn(motion()), exit = scaleOut(motion()) + fadeOut(motion())) {
-        AnimatedContent(countLabel(n.toLong()), label = "badge", transitionSpec = { (slideInVertically(tween(160, 60, MotionEasing)) { it / 2 } + fadeIn(tween(160, 60))) togetherWith fadeOut(tween(60)) }) { label ->
+    androidx.compose.animation.AnimatedVisibility(n > 0, modifier, enter = PopIn, exit = PopOut) {
+        AnimatedContent(countLabel(n.toLong()), label = "badge", transitionSpec = { (slideInVertically(pop()) { it / 2 } + fadeIn(motion(120))) togetherWith fadeOut(motion(60)) }) { label ->
             Text(
                 label, Modifier.background(p.accent, CircleShape).padding(horizontal = Space.xs), color = p.onAccent,
                 style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false,

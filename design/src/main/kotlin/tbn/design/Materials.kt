@@ -23,7 +23,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.material3.ripple
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
 enum class Level(val step: Int) { Card(1), Overlay(3) }
@@ -64,11 +66,18 @@ fun Modifier.bar(shape: Shape = RectangleShape, hairlineTop: Boolean = false, ha
         }
 }
 
+/** The one tap of a button-like thing: it gives a little under the finger and ripples. */
+@Composable
+fun Modifier.tap(enabled: Boolean = true, label: String? = null, role: Role? = Role.Button, onClick: () -> Unit): Modifier {
+    val interaction = remember { MutableInteractionSource() }
+    return pressScale(interaction).clickable(interaction, ripple(), enabled, label, role, onClick)
+}
+
 @Composable
 fun Modifier.pressScale(interaction: MutableInteractionSource): Modifier {
     if (!LocalEffects.current) return this
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, spring(stiffness = 900f), label = "press")
+    val scale by animateFloatAsState(if (pressed) 0.95f else 1f, if (pressed) spring(stiffness = 1500f) else pop(), label = "press")
     return graphicsLayer {
         scaleX = scale
         scaleY = scale

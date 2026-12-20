@@ -1,6 +1,5 @@
 package tbn.feature.account
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
@@ -60,7 +59,7 @@ fun FormScreen(title: String, load: suspend () -> List<Field>, save: suspend (Ma
             }
         }
     }
-    BackHandler(dirty) { discard = true }
+    Back(dirty) { discard = true }
     Column(Modifier.fillMaxSize().background(p.background)) {
         TopBar(title, { if (dirty) discard = true else onBack() }, loading = busy) {
             TbnTextButton(::submit, enabled = dirty && !busy, color = p.accent) { Text("Save") }

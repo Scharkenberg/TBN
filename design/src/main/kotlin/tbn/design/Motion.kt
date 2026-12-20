@@ -1,9 +1,11 @@
 package tbn.design
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -26,6 +28,27 @@ val MotionEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 const val MOTION_MS = 220
 
 fun <T> motion(ms: Int = MOTION_MS) = tween<T>(ms, easing = MotionEasing)
+
+/** A small, quick overshoot for things that pop in (badges, marks, buttons). */
+fun <T> pop() = spring<T>(dampingRatio = 0.6f, stiffness = 700f)
+
+/** The one way small things appear and go: popped in from a little smaller, eased out. */
+val PopIn = scaleIn(pop(), 0.6f) + fadeIn(motion(120))
+val PopOut = scaleOut(motion(120), 0.6f) + fadeOut(motion(120))
+
+/** The one way a strip (a notice, a revealed line) opens and closes. */
+val RevealIn = expandVertically(motion()) + fadeIn(motion())
+val RevealOut = shrinkVertically(motion()) + fadeOut(motion())
+
+/**
+ * True under a page or a tab that is not shown: back handlers there stand down, so back only ever acts on what is on top,
+ * one step at a time.
+ */
+val LocalCovered = compositionLocalOf { false }
+
+/** Back for what this screen shows on top ([enabled]), never while something covers it. */
+@Composable
+fun Back(enabled: Boolean = true, onBack: () -> Unit) = BackHandler(enabled && !LocalCovered.current, onBack)
 
 /** A screen over the current one: a [PageStack] of one. */
 @Composable
@@ -76,9 +99,10 @@ fun <T : Any> PageStack(stack: List<T>, onBack: () -> Unit, fullWidth: Boolean =
         }
     }
     val top = layers.lastOrNull { !it.leaving }
+    val covered = LocalCovered.current
     // Registered anew with each page, so it comes before back handlers left enabled by the screens underneath.
     key(top?.key) {
-        PredictiveBackHandler(enabled = top != null) { events ->
+        PredictiveBackHandler(enabled = top != null && !covered) { events ->
             try {
                 events.collect { top!!.offset.snapTo(it.progress) }
                 onBack()
@@ -103,7 +127,7 @@ fun <T : Any> PageStack(stack: List<T>, onBack: () -> Unit, fullWidth: Boolean =
                         .pointerInput(Unit) {}.semantics { traversalIndex = -1f }
                         // Focus goes to the page itself: a field left focused underneath gives up the keyboard, and none on the page takes it.
                         .background(LocalPalette.current.background).holdFocus(),
-                ) { WithOwnStore { CompositionLocalProvider(LocalBottomInset provides inset) { content(l.page) } } }
+                ) { WithOwnStore { CompositionLocalProvider(LocalBottomInset provides inset, LocalCovered provides (covered || l !== top)) { content(l.page) } } }
             }
         }
     }

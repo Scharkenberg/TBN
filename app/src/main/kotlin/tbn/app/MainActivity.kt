@@ -22,7 +22,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.*
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -161,15 +164,20 @@ private class Nav(tab: MutableState<Tab>, val pages: SnapshotStateList<Page>, ma
         pages.clear()
     }
 
-    /** From the nav bar: [t] afresh. A focused field would otherwise hand its focus, and the keyboard, to the new tab. */
+    /**
+     * From the nav bar. The shown tab again: back to its first view. Another tab: a step back can return to where the user
+     * was, as from a jump; each tab is in the history once, at its latest place. A focused field would otherwise hand its
+     * focus, and the keyboard, to the new tab.
+     */
     fun select(t: Tab) {
         focus.clearFocus()
-        if (t == Tab.Map) mapVisited = true
-        if (t == tab && pages.isEmpty()) reselects[t] = (reselects[t] ?: 0) + 1
-        clearPages()
-        history.forEach { (_, ps) -> ps.forEach { pageStates.removeState(it.id) } }
-        history.clear()
-        tab = t
+        if (t == tab) {
+            if (pages.isEmpty()) reselects[t] = (reselects[t] ?: 0) + 1
+            clearPages()
+            return
+        }
+        history.removeAll { (h, ps) -> (h == t).also { if (it) ps.forEach { p -> pageStates.removeState(p.id) } } }
+        jump(t)
     }
 
     /** To [t] from where the user is, kept for back: the pages stay saved, only hidden. */
@@ -432,7 +440,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                 // The map stays composed underneath so camera and style survive.
                 if (nav.mapVisited) {
                     remember { app.mapReady }
-                    CompositionLocalProvider(LocalTabReselect provides (nav.reselects[Tab.Map] ?: 0)) {
+                    CompositionLocalProvider(LocalTabReselect provides (nav.reselects[Tab.Map] ?: 0), LocalCovered provides (tab != Tab.Map || pages.isNotEmpty())) {
                         MapScreen(
                             site.map, !locationPrefs.system, tab == Tab.Map, openProfile, site::setFixedPosition, mapFocus, trimmed,
                             memberFilter, app.uiPrefs.mapFavoritesFirst.on, membersVm::apply,
@@ -443,7 +451,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                 val content: @Composable (Tab) -> Unit = { t ->
                     if (t != Tab.Map) Box(Modifier.fillMaxSize().background(LocalPalette.current.background)) {
                         tabState.SaveableStateProvider(t.name) {
-                            CompositionLocalProvider(LocalTabReselect provides (nav.reselects[t] ?: 0)) {
+                            CompositionLocalProvider(LocalTabReselect provides (nav.reselects[t] ?: 0), LocalCovered provides (t != tab || pages.isNotEmpty())) {
                                 when (t) {
                                     Tab.Members -> MembersScreen(membersVm, site.profiles::videoUrl, app::mediaSources, openChat, site.profiles::toggleFavorite,
                                         { m, open, dismiss, onBlocked ->
@@ -475,7 +483,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                 // One structure either way: switching Effects must not drop the tabs' state (scroll, open pages).
                 // Fade-through: the old tab goes, then the new one comes; never both at once, see-through over each other.
                 val effects = LocalEffects.current
-                AnimatedContent(tab, label = "tab", transitionSpec = { if (effects) fadeIn(tween(120, delayMillis = 60)) togetherWith fadeOut(tween(60)) else EnterTransition.None togetherWith ExitTransition.None }) { content(it) }
+                AnimatedContent(tab, label = "tab", transitionSpec = { if (effects) (fadeIn(motion(160)) + scaleIn(motion(200), 0.985f)) togetherWith fadeOut(motion(60)) else EnterTransition.None togetherWith ExitTransition.None }) { content(it) }
                 if (mapFilters) MemberFilterSheet(memberFilter, {
                     membersVm.apply(it)
                     mapFilters = false
@@ -490,9 +498,9 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                         }
                     }
                 }
-                if (landscape) AnimatedVisibility(showNav, Modifier.align(Alignment.CenterStart), enter = slideInHorizontally { -it }, exit = slideOutHorizontally { -it }) {
+                if (landscape) AnimatedVisibility(showNav, Modifier.align(Alignment.CenterStart), enter = slideInHorizontally(motion()) { -it }, exit = slideOutHorizontally(motion()) { -it }) {
                     NavRail(tab, unread::intValue, nav::select)
-                } else AnimatedVisibility(showNav, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it }, exit = slideOutVertically { it }) {
+                } else AnimatedVisibility(showNav, Modifier.align(Alignment.BottomCenter), enter = slideInVertically(motion()) { it }, exit = slideOutVertically(motion()) { it }) {
                     NavBar(tab, unread::intValue, nav::select)
                 }
             }
@@ -582,6 +590,8 @@ private fun NavItem(t: Tab, on: Boolean, unread: Int, onSelect: (Tab) -> Unit, m
     val p = LocalPalette.current
     val tint by animateColorAsState(if (on) p.accent else p.textSecondary, tween(100), label = "tint")
     val pill by animateColorAsState(if (on) p.accentSoft else p.accentSoft.copy(alpha = 0f), tween(100), label = "pill")
+    // The chosen tab's icon pops a little as it lights up.
+    val grow by animateFloatAsState(if (on) 1f else 0.9f, if (LocalEffects.current) pop() else snap(), label = "grow")
     Column(
         modifier
             .selectable(on, role = Role.Tab) { onSelect(t) }
@@ -590,7 +600,7 @@ private fun NavItem(t: Tab, on: Boolean, unread: Int, onSelect: (Tab) -> Unit, m
         verticalArrangement = Arrangement.Center,
     ) {
         Box {
-            Box(Modifier.background(pill, CircleShape).padding(horizontal = Space.row, vertical = 3.dp)) { Icon(t.icon, null, Modifier.size(IconSize.lg), tint = tint) }
+            Box(Modifier.background(pill, CircleShape).padding(horizontal = Space.row, vertical = 3.dp)) { Icon(t.icon, null, Modifier.size(IconSize.lg).graphicsLayer { scaleX = grow; scaleY = grow }, tint = tint) }
             if (t == Tab.Chats) CountBadge(unread, Modifier.align(Alignment.TopEnd))
         }
         // Cap at 1.3× so five tabs fit at 200 %.

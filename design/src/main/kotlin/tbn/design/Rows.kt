@@ -5,10 +5,6 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -200,7 +196,7 @@ private fun <T> Choices(options: List<Pair<T, String>>, isSelected: (T) -> Boole
         options.forEachIndexed { i, (v, label) ->
             if (i > 0) Divider()
             ListRow(label, { onClick(v) }, lines = lines, trailing = {
-                androidx.compose.animation.AnimatedVisibility(isSelected(v), enter = scaleIn(motion()) + fadeIn(motion()), exit = scaleOut(motion()) + fadeOut(motion())) {
+                androidx.compose.animation.AnimatedVisibility(isSelected(v), enter = PopIn, exit = PopOut) {
                     Icon(Icons.Rounded.Check, "Selected", Modifier.padding(start = Space.sm).size(IconSize.md), tint = p.accent)
                 }
             })

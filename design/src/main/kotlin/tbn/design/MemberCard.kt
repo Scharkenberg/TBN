@@ -1,6 +1,5 @@
 package tbn.design
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -196,7 +195,7 @@ fun DetailsOverlay(opened: Pair<Member, Rect>?, onDismiss: () -> Unit, content: 
     val shown by remember { derivedStateOf { progress.value > 0f } }
     val (member, anchor) = last[0] ?: return
     if (opened == null && !shown) return
-    BackHandler(opened != null, onDismiss)
+    Back(opened != null, onDismiss)
     // The card's place and the anchor, both in this overlay's coordinates; written at placement, read when drawing.
     val frame = remember { floatArrayOf(0f, 0f, 1f, 1f) }
     val from = remember { floatArrayOf(0f, 0f, 1f, 1f) }

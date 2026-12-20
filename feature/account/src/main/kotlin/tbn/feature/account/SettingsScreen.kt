@@ -29,10 +29,6 @@ import android.content.Intent
 import android.net.Uri
 import android.text.format.Formatter
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
@@ -195,7 +191,7 @@ fun SettingsScreen(
                     .padding(vertical = Space.xs),
                 style = MaterialTheme.typography.labelSmall, color = p.textSecondary, textAlign = TextAlign.Center,
             )
-            AnimatedVisibility(credits, enter = expandVertically(motion()) + fadeIn(motion()), exit = shrinkVertically(motion()) + fadeOut(motion())) {
+            AnimatedVisibility(credits, enter = RevealIn, exit = RevealOut) {
                 // LGPL notice for the bundled encoder; its licence ships in the APK (assets/licenses/LAME-COPYING.txt).
                 TbnTextButton({ context.open("https://lame.sourceforge.io") }, Modifier.fillMaxWidth(), color = p.textSecondary) {
                     Text("Voice messages: LAME 3.100, LGPL 2", style = MaterialTheme.typography.labelSmall)

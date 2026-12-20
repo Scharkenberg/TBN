@@ -48,7 +48,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.Role
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -314,13 +313,13 @@ private fun LockScreen(lock: AppLock) {
                 row.forEach { k ->
                     val m = Modifier.size(68.dp).clip(CircleShape)
                     when (k) {
-                        'b' -> if (bio) Box(m.clickable(role = Role.Button, onClickLabel = "Biometrics") { auth(true) }, contentAlignment = Alignment.Center) {
+                        'b' -> if (bio) Box(m.tap(label = "Biometrics") { auth(true) }, contentAlignment = Alignment.Center) {
                             Icon(Icons.Rounded.Fingerprint, "Unlock with biometrics", Modifier.size(28.dp), tint = p.accent)
                         } else Spacer(m)
-                        '<' -> Box(m.clickable(role = Role.Button) { entered = entered.dropLast(1) }, contentAlignment = Alignment.Center) {
+                        '<' -> Box(m.tap { entered = entered.dropLast(1) }, contentAlignment = Alignment.Center) {
                             Icon(Icons.AutoMirrored.Rounded.Backspace, "Delete", Modifier.size(24.dp), tint = p.textSecondary)
                         }
-                        else -> Box(m.background(p.surface3).clickable(role = Role.Button) { type(k) }, contentAlignment = Alignment.Center) {
+                        else -> Box(m.background(p.surface3).tap { type(k) }, contentAlignment = Alignment.Center) {
                             Text(k.toString(), style = MaterialTheme.typography.headlineSmall)
                         }
                     }

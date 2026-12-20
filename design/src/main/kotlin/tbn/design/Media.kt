@@ -173,7 +173,7 @@ fun VideoView(player: ExoPlayer, modifier: Modifier = Modifier, fullscreen: Bool
             player, Modifier.resizeWithContentScale(ContentScale.Fit, presentation.videoSizeDp),
             surfaceType = if (Build.VERSION.SDK_INT >= 26) SURFACE_TYPE_SURFACE_VIEW else SURFACE_TYPE_TEXTURE_VIEW,
         )
-        AnimatedVisibility(controls && !inPip, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
+        AnimatedVisibility(controls && !inPip, Modifier.fillMaxSize(), enter = fadeIn(motion(120)), exit = fadeOut(motion(120))) {
             Box(Modifier.fillMaxSize().background(p.scrim.copy(alpha = 0.35f))) {
                 Icon(
                     if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play",

@@ -18,10 +18,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -192,7 +188,7 @@ fun Notice(text: String?, error: Boolean = false, onDone: (() -> Unit)? = null) 
     val last = remember { arrayOf(text) }
     if (text != null) last[0] = text
     // Written out: inside a Row or Column the scoped AnimatedVisibility would be picked (also in Rows.kt, Badges.kt).
-    androidx.compose.animation.AnimatedVisibility(text != null && !hidden, enter = expandVertically(motion()) + fadeIn(motion()), exit = shrinkVertically(motion()) + fadeOut(motion())) {
+    androidx.compose.animation.AnimatedVisibility(text != null && !hidden, enter = RevealIn, exit = RevealOut) {
         Text(
             last[0].orEmpty(),
             Modifier.fillMaxWidth().then(if (error) Modifier.clickable(onClickLabel = "Dismiss") { hidden = true; onDone?.invoke() } else Modifier)
