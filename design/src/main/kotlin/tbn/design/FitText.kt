@@ -41,15 +41,18 @@ import kotlinx.coroutines.delay
 
 /**
  * One line that may not fit its room. When it does not, it glides to its end once, after a moment to start reading, easing
- * in and out at reading pace (32 dp a second), rests, glides back, and from then on ends in "…". With [hold], pressing and
+ * in and out at reading pace (32 dp a second), rests, glides back, and from then on ends in "…", once per session. With [hold], pressing and
  * holding shows the whole text in a small flyout above it, while the finger stays down.
  */
+/** Texts that have glided once this session: shown again (scrolled back, the tab revisited), they end in "…" at once. */
+private val glided = HashSet<String>()
+
 @Composable
 fun FitText(text: String, modifier: Modifier = Modifier, style: TextStyle = LocalTextStyle.current, color: Color = Color.Unspecified, hold: Boolean = false) {
     val offset = remember(text) { Animatable(0f) }
     // How much wider the text is than its room, in px; 0 when it fits.
     var over by remember(text) { mutableIntStateOf(0) }
-    var done by remember(text) { mutableStateOf(false) }
+    var done by remember(text) { mutableStateOf(text in glided) }
     var held by remember { mutableStateOf(false) }
     val density = LocalDensity.current
     val effects = LocalEffects.current
@@ -63,6 +66,7 @@ fun FitText(text: String, modifier: Modifier = Modifier, style: TextStyle = Loca
             delay(900)
             offset.animateTo(0f, tween(500, easing = FastOutSlowInEasing))
         }
+        glided += text
         done = true
     }
     Box(
@@ -90,7 +94,8 @@ fun FitText(text: String, modifier: Modifier = Modifier, style: TextStyle = Loca
                 val p = m.measure(c.copy(minWidth = 0, maxWidth = Constraints.Infinity))
                 val w = p.width.coerceIn(c.minWidth, c.maxWidth)
                 over = p.width - w
-                layout(w, p.height) { p.placeWithLayer(-offset.value.roundToInt(), 0) }
+                // A layer of its own only while it glides: a still name is drawn with its row, one render node fewer each.
+                layout(w, p.height) { if (offset.value == 0f) p.place(0, 0) else p.placeWithLayer(-offset.value.roundToInt(), 0) }
             },
             style = style, color = color, maxLines = 1, softWrap = false,
             overflow = if (done) TextOverflow.Ellipsis else TextOverflow.Clip,
