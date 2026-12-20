@@ -368,7 +368,8 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     BackHandler { leaving = true }
     if (leaving) TbnDialog("Leave ${stringResource(tbn.design.R.string.app_name)}?", { leaving = false }, confirm = "Leave", onConfirm = {
         leaving = false
-        (context as ComponentActivity).moveTaskToBack(true)
+        // Closed, not just sent to the background: the next start begins afresh, lists at their top and loaded anew.
+        (context as ComponentActivity).finish()
     })
     // Back with no page left: where the last jump came from.
     BackHandler(nav.history.isNotEmpty() && pages.isEmpty()) { nav.back() }
