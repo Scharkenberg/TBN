@@ -52,10 +52,10 @@ fun rememberLocationPermission(onDenied: () -> Unit): (onGranted: () -> Unit) ->
 
 /**
  * The device's position. A fix the phone already holds that is younger than [maxAgeMs], else a fresh one: every enabled
- * provider (fused, GPS, network) streams fixes at high accuracy. With precise access a fix older than 10 s is a provider
- * replaying its cache and is dropped; the first fix within 50 m wins, else the best one after 10 s, or the first one within
- * 30 s. With approximate access (Android blurs it and renews it every 10 min) the first fix wins. Null when none comes or
- * location is off. Callers hold a location permission.
+ * provider (fused, GPS, network) streams fixes at high accuracy, and a fix older than 10 s (a cache replay) is dropped with
+ * precise access. While GPS is available a GPS fix within 50 m wins at once; else the best one after 6 s, a GPS fix beating
+ * any other, or the first one within 30 s. Without GPS (off, or approximate access) the first fix wins. Null when none comes
+ * or location is off. Callers hold a location permission.
  */
 @SuppressLint("MissingPermission")
 suspend fun deviceLocation(context: Context, maxAgeMs: Long): Location? {
@@ -67,6 +67,7 @@ suspend fun deviceLocation(context: Context, maxAgeMs: Long): Location? {
         LocationManager.GPS_PROVIDER.takeIf { precise },
         LocationManager.NETWORK_PROVIDER,
     ).filter { it in lm.allProviders && lm.isProviderEnabled(it) }
+    val gpsOn = LocationManager.GPS_PROVIDER in providers
     fun ageMs(l: Location) = (SystemClock.elapsedRealtimeNanos() - l.elapsedRealtimeNanos) / 1_000_000
     providers.mapNotNull { lm.getLastKnownLocation(it) }.filter { ageMs(it) < maxAgeMs }.minByOrNull { it.accuracy }?.let { return it }
     val fixes = Channel<Location>(Channel.UNLIMITED)
@@ -79,11 +80,13 @@ suspend fun deviceLocation(context: Context, maxAgeMs: Long): Location? {
         val start = SystemClock.elapsedRealtime()
         withTimeoutOrNull(30_000) {
             while (true) {
-                val waitMs = if (best == null) Long.MAX_VALUE else 10_000 - (SystemClock.elapsedRealtime() - start)
+                val waitMs = if (best == null) Long.MAX_VALUE else 6_000 - (SystemClock.elapsedRealtime() - start)
                 val l = withTimeoutOrNull(waitMs) { fixes.receive() } ?: break
                 if (precise && ageMs(l) > 10_000) continue
-                if (best == null || l.accuracy <= best!!.accuracy) best = l
-                if (!precise || l.accuracy <= 50f) break
+                val gps = l.provider == LocationManager.GPS_PROVIDER
+                val bestGps = best?.provider == LocationManager.GPS_PROVIDER
+                if (best == null || (gps && !bestGps) || (gps == bestGps && l.accuracy <= best!!.accuracy)) best = l
+                if (!gpsOn || (gps && l.accuracy <= 50f)) break
             }
         }
         return best
