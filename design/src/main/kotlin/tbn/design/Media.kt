@@ -51,7 +51,6 @@ import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import coil3.compose.AsyncImage
 import coil3.request.CachePolicy
-import coil3.request.crossfade
 import coil3.request.ImageRequest
 import kotlinx.coroutines.delay
 import tbn.core.friendly
@@ -354,9 +353,11 @@ private fun ZoomableImage(url: String, preview: String, cache: Boolean, label: S
     Box(Modifier.fillMaxSize().onSizeChanged { box = it }, contentAlignment = Alignment.Center) {
         // The thumbnail (in memory already) holds the place until the full size is in: no spinner, no blank swap.
         if (preview.isNotEmpty() && state != Load.Shown) AsyncImage(peopleImage(preview), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        // Twice the viewport covers the 2.5× double-tap zoom on screen; never the original size.
+        // Twice the viewport covers the 2.5× double-tap zoom on screen; never the original size. No crossfade: it began
+        // from nothing while the copy beneath went in the same frame, a dip on every first load; the full size simply
+        // takes the copy's place, the same picture sharper.
         if (box != IntSize.Zero) AsyncImage(
-            ImageRequest.Builder(LocalContext.current).data(url).size(box.width * 2, box.height * 2).crossfade(150).apply {
+            ImageRequest.Builder(LocalContext.current).data(url).size(box.width * 2, box.height * 2).apply {
                 if (!cache) diskCachePolicy(CachePolicy.DISABLED).memoryCachePolicy(CachePolicy.DISABLED)
             }.build(),
             label ?: "Photo",

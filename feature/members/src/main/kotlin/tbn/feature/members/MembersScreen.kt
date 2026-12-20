@@ -9,7 +9,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -42,7 +41,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -253,7 +251,7 @@ fun MembersScreen(
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val open = LocalOpenProfile.current
     Column(Modifier.fillMaxSize()) {
-        Header(filter, apply, visits, onVisits) { sheet = true }
+        MemberHeader(filter, apply, visits, onVisits) { sheet = true }
         val l = items
         val e = error
         if (l != null && e != null) ErrorState(e, vm.pager::retry)
@@ -314,37 +312,6 @@ fun MembersScreen(
     }, showLayout = true) {
         sheet = false
         focus.clearFocus()
-    }
-}
-
-@Composable
-private fun Header(filter: MemberFilter, onApply: (MemberFilter) -> Unit, visitCount: () -> Int, onVisits: () -> Unit, onFilters: () -> Unit) {
-    val visits = visitCount()
-    val p = LocalPalette.current
-    var keyword by remember(filter) { mutableStateOf(filter.keyword) }
-    HeaderBar {
-        Row(Modifier.padding(start = HeaderInset, end = Space.xxs), verticalAlignment = Alignment.CenterVertically) {
-            CompactField(
-                keyword, { keyword = it }, "Search", Modifier.weight(1f), leading = Icons.Rounded.Search,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                onAction = { onApply(filter.copy(keyword = keyword.trim())) },
-                onClear = { onApply(filter.copy(keyword = "")) },
-            )
-            IconAction(Icons.Rounded.Tune, if (filter.narrowed) "Filters, narrowed" else "Filters", onFilters, Modifier.padding(start = Space.xs), active = filter.narrowed, filled = true)
-            // Visits, counted like the chats: the site updates them as they happen.
-            Box {
-                IconAction(Icons.Rounded.Visibility, if (visits > 0) "Visits, $visits new" else "Visits", onVisits, filled = true)
-                CountBadge(visits, Modifier.align(Alignment.TopEnd))
-            }
-        }
-        LazyRow(contentPadding = PaddingValues(horizontal = HeaderInset), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-            items(MemberMode.entries) { mode -> Pill(filter.mode == mode, mode.label, { onApply(filter.copy(mode = mode)) }) }
-            if (filter.mode == MemberMode.Favorites) {
-                item { Spacer(Modifier.width(Space.xs)) }
-                item { Pill(!filter.favoritesOf, "My favorites", { onApply(filter.copy(favoritesOf = false)) }) }
-                item { Pill(filter.favoritesOf, "Favorited me", { onApply(filter.copy(favoritesOf = true)) }) }
-            }
-        }
     }
 }
 

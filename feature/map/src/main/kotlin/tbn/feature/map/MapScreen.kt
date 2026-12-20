@@ -13,9 +13,7 @@ import android.view.View
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.MaterialTheme
@@ -304,6 +302,8 @@ fun MapScreen(
     moved: Int,
     /** A fresh device fix sent to the site, or null (fixed position, hidden, no fix). */
     locate: suspend () -> Location?,
+    visits: () -> Int,
+    onVisits: () -> Unit,
     onFilters: () -> Unit,
 ) {
     // MapLibre needs OpenGL ES 3.0; without it the native renderer crashes the process.
@@ -558,20 +558,14 @@ fun MapScreen(
             Modifier.fillMaxSize().onPlaced { val o = it.positionInRoot(); origin[0] = o.x; origin[1] = o.y },
             update = { it.visibility = if (shown || visible) View.VISIBLE else View.GONE },
         )
-        // Keeps the clock readable over map labels.
-        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(palette.background.copy(alpha = 0.7f)))
-        Column(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                    MemberMode.entries.forEach { mode -> Pill(filter.mode == mode, mode.label, { onFilter(filter.copy(mode = mode)) }) }
-                }
-                IconAction(Icons.Rounded.Tune, if (filter.narrowed) "Filters, narrowed" else "Filters", onFilters, Modifier.padding(start = Space.xs), active = filter.narrowed, filled = true)
-            }
+        // The same head as Members (the filter is one): search, filters, visits and modes, in the same place.
+        Column(Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
+            MemberHeader(filter, onFilter, visits, onVisits, onFilters)
             Notice(error, error = true)
             Notice(placed) { placed = null }
             if (loaded && center == null) Text(
                 if (canPlace) "Long press the map to set your location" else "Set your location",
-                Modifier.background(palette.surface3, CardShape).border(Hairline, palette.border, CardShape).padding(horizontal = 10.dp, vertical = Space.sm),
+                Modifier.align(Alignment.CenterHorizontally).padding(Space.md).background(palette.surface3, CardShape).border(Hairline, palette.border, CardShape).padding(horizontal = 10.dp, vertical = Space.sm),
                 style = MaterialTheme.typography.bodySmall,
             )
         }

@@ -190,15 +190,18 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, onCance
             ?.sortedByDescending { it.c.uid in pinned }
     }
     Column(Modifier.fillMaxSize()) {
-        HeaderBar(inset = true) {
-            if (onCancelShare != null) Row(Modifier.padding(bottom = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-                Text("Send to", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = p.accent)
-                IconAction(Icons.Rounded.Close, "Cancel sharing", onCancelShare, small = true)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                CompactField(query, { query = it }, "Search", Modifier.weight(1f), leading = Icons.Rounded.Search, onClear = {})
-                IconAction(Icons.Rounded.MarkChatUnread, if (unreadOnly) "Unread only, on" else "Unread only", { prefs.unreadOnly.set(!unreadOnly) }, Modifier.padding(start = Space.xs), active = unreadOnly, filled = true)
-            }
+        SearchHeader(
+            query, { query = it }, {},
+            top = if (onCancelShare == null) null else {
+                {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Send to", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = p.accent)
+                        IconAction(Icons.Rounded.Close, "Cancel sharing", onCancelShare, small = true)
+                    }
+                }
+            },
+        ) {
+            IconAction(Icons.Rounded.MarkChatUnread, if (unreadOnly) "Unread only, on" else "Unread only", { prefs.unreadOnly.set(!unreadOnly) }, active = unreadOnly, filled = true)
         }
         // One spinner: the pull indicator over a list, the page spinner when there is none.
         PullToRefreshBox(refreshing && list != null, { vm.refresh(pull = true) }, Modifier.fillMaxSize()) {

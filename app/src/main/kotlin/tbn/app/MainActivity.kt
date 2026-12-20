@@ -417,6 +417,11 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
         CompositionLocalProvider(LocalChatWindow provides ChatWindow(bubble = rememberBubbleOpener(app))) {
             Box(Modifier.fillMaxSize().background(LocalPalette.current.background).windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal))) {
                 ReactionNotices(app)
+                // The site counts the visits as seen once the list opens.
+                val openVisits = {
+                    visits.intValue = 0
+                    nav.push { ListPage(it, ListKind.Visits) }
+                }
                 // The tabs beside the rail; pages and the rail itself over the whole width.
                 Box(Modifier.fillMaxSize().padding(start = rail)) {
                 // The map stays composed underneath so camera and style survive.
@@ -426,7 +431,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                         MapScreen(
                             site.map, !locationPrefs.system, tab == Tab.Map, openProfile, site::setFixedPosition, mapFocus, trimmed,
                             memberFilter, app.uiPrefs.mapFavoritesFirst.on, membersVm::apply,
-                            cardSource, moves, { app.locate() },
+                            cardSource, moves, { app.locate() }, visits::intValue, openVisits,
                         ) { mapFilters = true }
                     }
                 }
@@ -445,12 +450,8 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                                                 }, onBlocked,
                                             )
                                         },
-                                        visits::intValue,
-                                    ) {
-                                        // The site counts the visits as seen once the list opens.
-                                        visits.intValue = 0
-                                        nav.push { ListPage(it, ListKind.Visits) }
-                                    }
+                                        visits::intValue, openVisits,
+                                    )
                                     Tab.Chats -> ChatScreen(site.chat, site.albums, site.profiles, app::mediaSources, chatWith, { chatWith = null }, pendingShare.value, { pendingShare.value = null }, openProfile, memberPrompt)
                                     Tab.Settings -> SettingsScreen(
                                         site, site.albums, app::mediaSources, app, BuildConfig.VERSION_NAME, live,

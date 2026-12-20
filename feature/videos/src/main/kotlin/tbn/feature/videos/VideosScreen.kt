@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -29,7 +28,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -225,23 +223,22 @@ private fun VideoTile(v: Video, sources: MediaSource.Factory, source: suspend ()
 }
 
 private val orders = listOf("dates" to "Newest", "notes" to "Top rated", "distance" to "Nearby")
-private val visits = listOf("all" to "All", "not_visited" to "Unseen", "visited" to "Seen", MY_VIDEOS to "Mine")
+private val visits = listOf("all" to "All", "not_visited" to "Unseen", "visited" to "Seen")
 
 @Composable
 private fun FilterBar(filter: VideoFilter, onSearch: (VideoFilter) -> Unit) {
     var keyword by remember(filter) { mutableStateOf(filter.keyword) }
-    HeaderBar {
-        CompactField(
-            keyword, { keyword = it }, "Search", Modifier.fillMaxWidth().padding(horizontal = HeaderInset), leading = Icons.Rounded.Search,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            onAction = { onSearch(filter.copy(keyword = keyword.trim())) },
-            onClear = { onSearch(filter.copy(keyword = "")) },
-        )
-        LazyRow(contentPadding = PaddingValues(horizontal = HeaderInset), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+    val mine = filter.visited == MY_VIDEOS
+    SearchHeader(
+        keyword, { keyword = it }, { onSearch(filter.copy(keyword = "")) }, { onSearch(filter.copy(keyword = keyword.trim())) },
+        pills = {
             items(orders) { (k, label) -> Pill(filter.order == k, label, { onSearch(filter.copy(order = k)) }) }
             item { Spacer(Modifier.width(Space.xs)) }
             items(visits) { (k, label) -> Pill(filter.visited == k, label, { onSearch(filter.copy(visited = k)) }) }
-        }
+        },
+    ) {
+        // Own videos, a switch like the chats' unread-only: the round action every tab's head has.
+        IconAction(Icons.Rounded.VideoLibrary, if (mine) "My videos, on" else "My videos", { onSearch(filter.copy(visited = if (mine) "all" else MY_VIDEOS)) }, active = mine, filled = true)
     }
 }
 

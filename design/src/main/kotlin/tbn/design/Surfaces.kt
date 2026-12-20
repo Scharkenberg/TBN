@@ -1,5 +1,15 @@
 package tbn.design
 
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Visibility
+import tbn.core.MemberFilter
+import tbn.core.MemberMode
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material3.Icon
@@ -273,6 +283,58 @@ fun HeaderBar(modifier: Modifier = Modifier, inset: Boolean = false, content: @C
     verticalArrangement = Arrangement.spacedBy(Space.sm),
     content = content,
 )
+
+/**
+ * The head of every searchable tab (Members, Map, Chats, Videos): the search field and its round actions on one line,
+ * pills under it, all at the same place, size and insets on each. [onSearch] searches on the keyboard's action; without
+ * it the field filters as typed. [top] is a line above (Chats' "Send to").
+ */
+@Composable
+fun SearchHeader(
+    query: String,
+    onQuery: (String) -> Unit,
+    onClear: () -> Unit,
+    onSearch: (() -> Unit)? = null,
+    top: (@Composable () -> Unit)? = null,
+    pills: (LazyListScope.() -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit,
+) = HeaderBar {
+    if (top != null) Box(Modifier.padding(horizontal = HeaderInset)) { top() }
+    Row(Modifier.padding(start = HeaderInset, end = Space.xxs), verticalAlignment = Alignment.CenterVertically) {
+        CompactField(
+            query, onQuery, "Search", Modifier.weight(1f).padding(end = Space.xs), leading = Icons.Rounded.Search,
+            keyboardOptions = if (onSearch != null) KeyboardOptions(imeAction = ImeAction.Search) else KeyboardOptions.Default,
+            onAction = onSearch, onClear = onClear,
+        )
+        actions()
+    }
+    if (pills != null) LazyRow(contentPadding = PaddingValues(horizontal = HeaderInset), horizontalArrangement = Arrangement.spacedBy(Space.sm), content = pills)
+}
+
+/** Members' and the map's head, one and the same: keyword, filters, visits, and the modes as pills. */
+@Composable
+fun MemberHeader(filter: MemberFilter, onApply: (MemberFilter) -> Unit, visitCount: () -> Int, onVisits: () -> Unit, onFilters: () -> Unit) {
+    var keyword by remember(filter) { mutableStateOf(filter.keyword) }
+    SearchHeader(
+        keyword, { keyword = it }, { onApply(filter.copy(keyword = "")) }, { onApply(filter.copy(keyword = keyword.trim())) },
+        pills = {
+            items(MemberMode.entries) { mode -> Pill(filter.mode == mode, mode.label, { onApply(filter.copy(mode = mode)) }) }
+            if (filter.mode == MemberMode.Favorites) {
+                item { Spacer(Modifier.width(Space.xs)) }
+                item { Pill(!filter.favoritesOf, "My favorites", { onApply(filter.copy(favoritesOf = false)) }) }
+                item { Pill(filter.favoritesOf, "Favorited me", { onApply(filter.copy(favoritesOf = true)) }) }
+            }
+        },
+    ) {
+        IconAction(Icons.Rounded.Tune, if (filter.narrowed) "Filters, narrowed" else "Filters", onFilters, active = filter.narrowed, filled = true)
+        // Visits, counted like the chats: the site updates them as they happen.
+        val visits = visitCount()
+        Box {
+            IconAction(Icons.Rounded.Visibility, if (visits > 0) "Visits, $visits new" else "Visits", onVisits, filled = true)
+            CountBadge(visits, Modifier.align(Alignment.TopEnd))
+        }
+    }
+}
 
 /** Shows a short line ("Flash sent") in the app-wide notice bar; for actions taken where no screen has its own. */
 val LocalNotify = staticCompositionLocalOf<(String) -> Unit> { {} }
