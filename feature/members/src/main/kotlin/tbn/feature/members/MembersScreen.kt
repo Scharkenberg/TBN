@@ -317,12 +317,6 @@ fun MembersScreen(
     }
 }
 
-@Composable
-private fun Badge(m: Member, modifier: Modifier = Modifier) {
-    val p = LocalPalette.current
-    if (m.availableNow || m.isNew) Chip(if (m.availableNow) "Now" else "New", modifier, compact = true, fill = if (m.availableNow) p.online else p.accent)
-}
-
 /** One spoken line for a tile or row, with its two actions kept (clearing the semantics drops the click's own). */
 private fun Modifier.memberSemantics(m: Member, open: Boolean, onOpen: () -> Unit, onMore: () -> Unit) = clearAndSetSemantics {
     contentDescription = m.description()
@@ -375,14 +369,12 @@ private fun MemberTile(m: Member, distance: String?, open: Boolean, onLongPress:
             Text(m.name, Modifier.weight(1f, false), style = MaterialTheme.typography.labelLarge, color = p.onMedia, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.width(Space.xs))
             Text(m.age, style = MaterialTheme.typography.labelMedium, color = p.onMedia.copy(alpha = 0.75f))
+            NowNew(m, Modifier.padding(start = Space.xs))
             UnreadMark(chatHints().unread[m.uid] ?: 0, Modifier.padding(start = Space.xs), onMedia = true)
         }
-        // One line along the top: distance and Now/New on the left, the marks on the right. Crowded, the distance gives way.
+        // One line along the top: the distance on the left, the marks on the right. Crowded, the distance gives way.
         Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(Space.xs), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (distance != null) MediaChip(distance, Modifier.weight(1f, false))
-                Badge(m)
-            }
+            Row(Modifier.weight(1f)) { if (distance != null) MediaChip(distance, Modifier.weight(1f, false)) }
             Marks(m)
         }
     }
@@ -412,7 +404,8 @@ private fun MemberRow(m: Member, distance: String?, open: Boolean, onLongPress: 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                         NameAge(m.name, m.age, Modifier.weight(1f, false), uid = m.uid)
-                        // The same marks as the tile and the card.
+                        // Now/New and the marks as on the tile and the card.
+                        NowNew(m, Modifier.padding(start = Space.xs))
                         Marks(m, Modifier.padding(start = Space.xs))
                     }
                     Text(
@@ -426,7 +419,6 @@ private fun MemberRow(m: Member, distance: String?, open: Boolean, onLongPress: 
                         listOfNotNull(distance, m.city, m.pumping, m.mobility).filter { it.isNotEmpty() }.joinToString(" · "), Modifier.weight(1f, false),
                         style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
-                    Badge(m, Modifier.padding(start = Space.sm))
                     UnreadMark(chatHints().unread[m.uid] ?: 0, Modifier.padding(start = Space.sm))
                 }
             }

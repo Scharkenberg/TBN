@@ -166,6 +166,13 @@ val LocalChatHints = staticCompositionLocalOf<State<ChatHints>> { mutableStateOf
 @Composable
 fun chatHints() = LocalChatHints.current.value
 
+/** "Now" (available now) or "New", right after the age: on the tile, the row and the card alike. */
+@Composable
+fun NowNew(m: Member, modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    if (m.availableNow || m.isNew) Chip(if (m.availableNow) "Now" else "New", modifier, compact = true, fill = if (m.availableNow) p.online else p.accent)
+}
+
 /** Verified, premium, favorite: the marks a member carries, in one order everywhere. */
 @Composable
 fun Marks(m: Member, modifier: Modifier = Modifier) {
@@ -294,6 +301,7 @@ fun MemberDetails(
                 PresenceBadge(m.presence, size = DotSize.sm, ring = Color.Transparent)
                 if (m.presence != Presence.Offline) Spacer(Modifier.width(6.dp))
                 NameAge(m.name, m.age, Modifier.weight(1f, false), MaterialTheme.typography.titleMedium, uid = m.uid)
+                NowNew(m, Modifier.padding(start = Space.sm))
                 Marks(m.copy(favorite = false), Modifier.padding(start = Space.sm))
                 UnreadMark(chatHints().unread[m.uid] ?: 0, Modifier.padding(start = Space.sm))
             }

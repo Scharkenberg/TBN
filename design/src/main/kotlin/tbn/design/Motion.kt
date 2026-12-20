@@ -36,6 +36,40 @@ fun <T> pop() = spring<T>(dampingRatio = 0.6f, stiffness = 700f)
 val PopIn = scaleIn(pop(), 0.6f) + fadeIn(motion(120))
 val PopOut = scaleOut(motion(120), 0.6f) + fadeOut(motion(120))
 
+/**
+ * The one tab switch, fade-through: the old tab goes quickly, the new one fades in, growing from just under full size.
+ * [TabIn]/[TabOut] for the tabs in the app's AnimatedContent; [tabFade] for one that stays composed (the map).
+ */
+private const val TAB_SCALE = 0.985f
+val TabIn = fadeIn(motion(160)) + scaleIn(motion(200), TAB_SCALE)
+val TabOut = fadeOut(motion(60))
+
+@Composable
+fun Modifier.tabFade(shown: Boolean): Modifier {
+    val effects = LocalEffects.current
+    val alpha = remember { Animatable(0f) }
+    val scale = remember { Animatable(TAB_SCALE) }
+    LaunchedEffect(shown, effects) {
+        when {
+            !effects -> {
+                alpha.snapTo(if (shown) 1f else 0f)
+                scale.snapTo(1f)
+            }
+            shown -> {
+                scale.snapTo(TAB_SCALE)
+                launch { scale.animateTo(1f, motion(200)) }
+                alpha.animateTo(1f, motion(160))
+            }
+            else -> alpha.animateTo(0f, motion(60))
+        }
+    }
+    return graphicsLayer {
+        this.alpha = alpha.value
+        scaleX = scale.value
+        scaleY = scale.value
+    }
+}
+
 /** The one way a strip (a notice, a revealed line) opens and closes. */
 val RevealIn = expandVertically(motion()) + fadeIn(motion())
 val RevealOut = shrinkVertically(motion()) + fadeOut(motion())

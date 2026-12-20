@@ -484,7 +484,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                 // One structure either way: switching Effects must not drop the tabs' state (scroll, open pages).
                 // Fade-through: the old tab goes, then the new one comes; never both at once, see-through over each other.
                 val effects = LocalEffects.current
-                AnimatedContent(tab, label = "tab", transitionSpec = { if (effects) (fadeIn(motion(160)) + scaleIn(motion(200), 0.985f)) togetherWith fadeOut(motion(60)) else EnterTransition.None togetherWith ExitTransition.None }) { content(it) }
+                AnimatedContent(tab, label = "tab", transitionSpec = { if (effects) TabIn togetherWith TabOut else EnterTransition.None togetherWith ExitTransition.None }) { content(it) }
                 if (mapFilters) MemberFilterSheet(memberFilter, {
                     membersVm.apply(it)
                     mapFilters = false

@@ -545,7 +545,8 @@ fun MapScreen(
     }
     OnChange(trimmed) { mapView.onLowMemory() }
 
-    Box(Modifier.fillMaxSize()) {
+    // In and out as every tab is, though it stays composed underneath.
+    Box(Modifier.fillMaxSize().tabFade(visible)) {
         // Gone while another tab shows: the GL surface is released, camera, style and sources stay.
         // Left: still shown while the next tab fades in over it (the tab switch's 180 ms), not the bare page for that time.
         var shown by remember { mutableStateOf(visible) }
