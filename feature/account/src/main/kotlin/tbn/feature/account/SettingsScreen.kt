@@ -8,7 +8,6 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Cake
-import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -87,7 +86,6 @@ fun SettingsScreen(
     onSignOut: () -> Unit,
     onList: (ListKind) -> Unit,
     lock: AppLock,
-    onFavorites: () -> Unit,
 ) {
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
     val prefs = LocalUiPrefs.current
@@ -140,7 +138,7 @@ fun SettingsScreen(
                     }, account::setDiscreet)
                 }, icon = Icons.Rounded.BlurOn)
             }
-            SectionHeader("Profile")
+            SectionHeader("Me")
             Group {
                 ListRow("My profile", onProfile, end = RowEnd.Push, icon = Icons.Rounded.Person)
                 Divider()
@@ -152,10 +150,6 @@ fun SettingsScreen(
                 Divider()
                 // Hiding the age is a premium option: without premium the switch shows the state and stays put.
                 ToggleRow("Show my age", ageShown, { v -> set(v, { ageShown = it }, account::setAgeShown) }, enabled = premium, premium = true, icon = Icons.Rounded.Cake)
-            }
-            SectionHeader("People")
-            Group {
-                ListRow("Favorites", onFavorites, end = RowEnd.Push, icon = Icons.Rounded.Favorite)
                 Divider()
                 ListRow("Blocklist", { onList(ListKind.Blocked) }, end = RowEnd.Push, icon = Icons.Rounded.Block)
             }
@@ -256,7 +250,10 @@ private fun DeleteAccountScreen(account: Account, onBack: () -> Unit, onDeleted:
         TopBar("Delete account", onBack, loading = busy)
         Notice(error, error = true)
         Body {
-            SectionHeader("Your profile, media and messages are removed from the site. Your email cannot sign up again for 30 days.")
+            Text(
+                "Your profile, media and messages are removed from the site. Your email cannot sign up again for 30 days.",
+                Modifier.padding(start = Space.row, end = Space.row, top = Space.xl, bottom = Space.sm), style = MaterialTheme.typography.bodySmall, color = p.textSecondary,
+            )
             Group {
                 CompactField(reason, { reason = it }, "Optional", Modifier.fillMaxWidth(), label = "Reason", singleLine = false, maxLines = 5, boxed = false)
                 Divider()

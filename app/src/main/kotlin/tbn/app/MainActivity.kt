@@ -68,7 +68,6 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.launch
 import tbn.core.Event
 import tbn.core.ListKind
-import tbn.core.MemberMode
 import tbn.design.*
 import tbn.design.AppLock
 import tbn.design.LocalNotify
@@ -465,10 +464,6 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                                         onSignOut = onSignOut,
                                         onList = { kind -> nav.push { ListPage(it, kind) } },
                                         lock = app.lock,
-                                        onFavorites = {
-                                            membersVm.apply(membersVm.filter.value.copy(mode = MemberMode.Favorites))
-                                            nav.jump(Tab.Members)
-                                        },
                                     )
                                     Tab.Videos -> VideosScreen(site.videos, app::mediaSources, openProfile, showMine)
                                     Tab.Map -> {}

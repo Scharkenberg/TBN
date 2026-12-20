@@ -92,7 +92,7 @@ fun SectionHeader(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
         modifier.padding(start = Space.row, end = Space.row, top = Space.xl, bottom = Space.sm),
-        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.04.em),
+        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.04.em),
         color = LocalPalette.current.accent,
     )
 }
