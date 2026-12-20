@@ -87,7 +87,7 @@ fun AlbumsScreen(albums: Albums, mediaSources: (Boolean) -> MediaSource.Factory,
                     verticalArrangement = Arrangement.spacedBy(Space.sm),
                 ) {
                     listOf(false to "Public", true to "Private").forEach { (private, label) ->
-                        item(span = { GridItemSpan(maxLineSpan) }) { Text(label, Modifier.padding(Space.xs), style = MaterialTheme.typography.titleSmall) }
+                        item(span = { GridItemSpan(maxLineSpan) }) { Text(label, Modifier.padding(Space.xs), style = MaterialTheme.typography.titleMedium) }
                         item(key = "add$private") {
                             // Dimmed while an upload or change runs: a tap then does nothing.
                             Box(

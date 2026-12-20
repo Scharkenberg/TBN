@@ -313,7 +313,8 @@ fun MemberDetails(
                         .peek { PeekMedia(ph.url, ph.video, sources) { videoUrl(ph) } },
                 ) {
                     if (i == 0 && ph.url != m.avatar) AsyncImage(peopleImage(m.avatar), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    AsyncImage(peopleImage(ph.url), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    // Whole medium copies, cut only by the tile: the press-and-hold preview starts from this one, in memory.
+                    AsyncImage(peopleImage(photoFile(ph.url, "medium")), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     if (ph.video) Icon(Icons.Rounded.PlayArrow, null, Modifier.align(Alignment.Center).size(28.dp).background(p.scrim, CircleShape), tint = p.onMedia)
                 }
             }

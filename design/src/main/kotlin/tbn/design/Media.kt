@@ -353,7 +353,7 @@ private fun ZoomableImage(url: String, preview: String, cache: Boolean, label: S
     }
     Box(Modifier.fillMaxSize().onSizeChanged { box = it }, contentAlignment = Alignment.Center) {
         // The thumbnail (in memory already) holds the place until the full size is in: no spinner, no blank swap.
-        if (preview.isNotEmpty() && state != Load.Shown) AsyncImage(preview, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        if (preview.isNotEmpty() && state != Load.Shown) AsyncImage(peopleImage(preview), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         // Twice the viewport covers the 2.5× double-tap zoom on screen; never the original size.
         if (box != IntSize.Zero) AsyncImage(
             ImageRequest.Builder(LocalContext.current).data(url).size(box.width * 2, box.height * 2).crossfade(150).apply {

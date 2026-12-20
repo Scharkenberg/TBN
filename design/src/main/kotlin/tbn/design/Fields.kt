@@ -108,8 +108,8 @@ fun CompactField(
         Row(
             if (boxed) Modifier
                 .heightIn(min = RowHeight.compact)
-                .background(p.surface3, CardShape)
-                .border(Hairline, if (focused) p.accent else p.border, CardShape)
+                .background(sheen(p.surface3, p.text, 0.035f), CardShape)
+                .border(if (focused) 1.5.dp else Hairline, if (focused) p.accent else p.border, CardShape)
                 .padding(start = 10.dp, end = if (end != null) 0.dp else 10.dp)
             else Modifier.heightIn(min = RowHeight.list).padding(horizontal = Space.row),
             verticalAlignment = Alignment.CenterVertically,

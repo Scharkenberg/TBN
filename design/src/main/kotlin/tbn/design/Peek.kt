@@ -106,7 +106,7 @@ fun Modifier.peek(onClick: () -> Unit = {}, preview: @Composable () -> Unit): Mo
  */
 @Composable
 fun PeekMedia(url: String, video: Boolean, sources: MediaSource.Factory, maxHeightFraction: Float = 0.85f, resolveVideo: suspend () -> String) {
-    // A photo shows only once it is in, whole and at its own proportions from its first frame: the list's thumbnail
+    // A photo shows once its whole medium copy is in (from memory, as a rule), at its own proportions from the first frame: the thumbnail
     // is cut square, and a frame resized under the picture jumped. A video shows at once on its thumbnail.
     var ratio by remember { mutableFloatStateOf(0f) }
     var visible by remember { mutableStateOf(video) }
@@ -131,6 +131,11 @@ fun PeekMedia(url: String, video: Boolean, sources: MediaSource.Factory, maxHeig
             Modifier.size(height * r, height).graphicsLayer { alpha = if (visible) 1f else 0f }.clip(CardShape).background(LocalPalette.current.media),
             contentAlignment = Alignment.Center,
         ) {
+            // A photo: the whole medium copy (in memory from the carousel) at once, the large one over it when in.
+            if (!video) AsyncImage(
+                peopleImage(photoFile(url, "medium")), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
+                onSuccess = { r -> r.painter.intrinsicSize.let { if (it.width > 0f && it.height > 0f) ratio = it.width / it.height } },
+            )
             AsyncImage(
                 peopleImage(if (video) url else photoFile(url, "large")), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
                 onSuccess = { r -> r.painter.intrinsicSize.let { if (it.width > 0f && it.height > 0f && player == null) ratio = it.width / it.height } },

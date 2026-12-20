@@ -24,7 +24,6 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.Icons
-import tbn.design.IconRowInset
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -131,9 +130,9 @@ fun SettingsScreen(
             SectionHeader("Status")
             Group {
                 ToggleRow("Available now", available, { v -> set(v, { available = it }, account::setAvailableNow) }, icon = Icons.Rounded.Bolt)
-                Divider(IconRowInset)
+                Divider()
                 ToggleRow("Invisible", invisible, { v -> set(v, { invisible = it }, account::setInvisible) }, icon = Icons.Rounded.VisibilityOff)
-                Divider(IconRowInset)
+                Divider()
                 ToggleRow("Discreet mode", discreet, { v ->
                     set(v, {
                         discreet = it
@@ -144,53 +143,53 @@ fun SettingsScreen(
             SectionHeader("Profile")
             Group {
                 ListRow("My profile", onProfile, end = RowEnd.Push, icon = Icons.Rounded.Person)
-                Divider(IconRowInset)
+                Divider()
                 ListRow("Edit profile", { page = Page.Edit }, end = RowEnd.Push, icon = Icons.Rounded.Edit)
-                Divider(IconRowInset)
+                Divider()
                 ListRow("Media", { page = Page.Albums }, end = RowEnd.Push, icon = Icons.Rounded.PhotoLibrary)
-                Divider(IconRowInset)
+                Divider()
                 ListRow("Location", { page = Page.Location }, end = RowEnd.Push, icon = Icons.Rounded.Place)
-                Divider(IconRowInset)
+                Divider()
                 // Hiding the age is a premium option: without premium the switch shows the state and stays put.
                 ToggleRow("Show my age", ageShown, { v -> set(v, { ageShown = it }, account::setAgeShown) }, enabled = premium, premium = true, icon = Icons.Rounded.Cake)
             }
             SectionHeader("People")
             Group {
                 ListRow("Favorites", onFavorites, end = RowEnd.Push, icon = Icons.Rounded.Favorite)
-                Divider(IconRowInset)
+                Divider()
                 ListRow("Blocklist", { onList(ListKind.Blocked) }, end = RowEnd.Push, icon = Icons.Rounded.Block)
             }
             SectionHeader("App")
             Group {
                 ListRow("Theme", { page = Page.Theme }, value = prefs.choice.label, end = RowEnd.Push, icon = Icons.Rounded.Palette)
-                Divider(IconRowInset)
+                Divider()
                 ToggleRow("Live messages", live, onLive, icon = Icons.Rounded.NotificationsActive)
-                Divider(IconRowInset)
+                Divider()
                 ToggleRow("Effects", prefs.effects.on, prefs.effects::set, icon = Icons.Rounded.AutoAwesome)
-                Divider(IconRowInset)
+                Divider()
                 ToggleRow("Favorites first on the map", prefs.mapFavoritesFirst.on, prefs.mapFavoritesFirst::set, icon = Icons.Rounded.Map)
-                Divider(IconRowInset)
+                Divider()
                 ListRow("Site settings", { page = Page.SiteSettings }, end = RowEnd.Push, icon = Icons.Rounded.Tune)
-                Divider(IconRowInset)
+                Divider()
                 ListRow("Storage", { page = Page.Storage }, end = RowEnd.Push, icon = Icons.Rounded.Storage)
-                Divider(IconRowInset)
+                Divider()
                 ListRow("App lock", { page = Page.Lock }, value = lock.method.label, end = RowEnd.Push, icon = Icons.Rounded.Security)
                 // On demand, one tap away while the lock is set.
                 if (lock.method != AppLock.Method.Off) {
-                    Divider(IconRowInset)
+                    Divider()
                     ListRow("Lock now", lock::lock, icon = Icons.Rounded.Lock)
                 }
             }
             SectionHeader("About")
             Group {
                 ListRow("Help and contact", { context.open("$SITE/en/help-contact") }, end = RowEnd.External, icon = Icons.Rounded.SupportAgent)
-                Divider(IconRowInset)
+                Divider()
                 ListRow("Terms of use", { context.open("$SITE/en/infos-cgu") }, end = RowEnd.External, icon = Icons.Rounded.Description)
             }
             SectionHeader("Account")
             Group {
                 ListRow("Export data", { context.open("$SITE/en/export-datas") }, end = RowEnd.External, icon = Icons.Rounded.Download)
-                Divider(IconRowInset)
+                Divider()
                 ListRow("Sign out", { signOut = true }, icon = Icons.AutoMirrored.Rounded.Logout)
             }
             Spacer(Modifier.height(Space.xl))

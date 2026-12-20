@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -96,10 +97,10 @@ const val OPEN = "open"
 
 /** In the nav bar's order: Members in the middle, Map and Chats beside it, Videos and Settings at the ends. */
 private enum class Tab(val label: String, val icon: ImageVector) {
-    Videos("Videos", Icons.Rounded.PlayCircle),
-    Map("Map", Icons.Rounded.Map),
     Members("Members", Icons.Rounded.People),
+    Map("Map", Icons.Rounded.Map),
     Chats("Chats", Icons.AutoMirrored.Rounded.Chat),
+    Videos("Videos", Icons.Rounded.PlayCircle),
     Settings("Settings", Icons.Rounded.Settings),
 }
 
@@ -406,13 +407,18 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     ForegroundSync(app, { tab }, unread, visits)
     val sysNav = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
     val showNav = navHidden.intValue == 0
-    Shell(app, navHidden, NavHeight + sysNav, openProfile, openChat, { word ->
+    // In landscape the tabs sit in a rail on the left, where width is plenty, and the screens keep their full height.
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val rail = if (landscape) RailWidth else 0.dp
+    Shell(app, navHidden, if (landscape) sysNav else NavHeight + sysNav, openProfile, openChat, { word ->
         membersVm.apply(membersVm.filter.value.copy(keyword = word))
         nav.jump(Tab.Members)
     }) { cardSource, distanceOf, memberPrompt ->
         CompositionLocalProvider(LocalChatWindow provides ChatWindow(bubble = rememberBubbleOpener(app))) {
             Box(Modifier.fillMaxSize().background(LocalPalette.current.background).windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal))) {
                 ReactionNotices(app)
+                // The tabs beside the rail; pages and the rail itself over the whole width.
+                Box(Modifier.fillMaxSize().padding(start = rail)) {
                 // The map stays composed underneath so camera and style survive.
                 if (nav.mapVisited) {
                     remember { app.mapReady }
@@ -476,6 +482,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                     membersVm.apply(it)
                     mapFilters = false
                 }) { mapFilters = false }
+                }
                 PageStack(pages.toList(), nav::pop, key = { it.id }) { page ->
                     nav.pageStates.SaveableStateProvider(page.id) {
                         when (page) {
@@ -492,7 +499,9 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                         }
                     }
                 }
-                AnimatedVisibility(showNav, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it }, exit = slideOutVertically { it }) {
+                if (landscape) AnimatedVisibility(showNav, Modifier.align(Alignment.CenterStart), enter = slideInHorizontally { -it }, exit = slideOutHorizontally { -it }) {
+                    NavRail(tab, unread::intValue, nav::select)
+                } else AnimatedVisibility(showNav, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it }, exit = slideOutVertically { it }) {
                     NavBar(tab, unread::intValue, nav::select)
                 }
             }
@@ -554,35 +563,50 @@ private fun ReactionNotices(app: App) {
     }
 }
 
+private val RailWidth = 80.dp
+
+/** The tabs along the bottom. */
 @Composable
 private fun NavBar(selected: Tab, unreadCount: () -> Int, onSelect: (Tab) -> Unit) {
     val unread = unreadCount()
-    val p = LocalPalette.current
     Row(Modifier.fillMaxWidth().bar(hairlineTop = true, hairlineBottom = false).navigationBarsPadding().height(IntrinsicSize.Min).heightIn(min = NavHeight)) {
-        Tab.entries.forEach { t ->
-            val on = selected == t
-            val tint by animateColorAsState(if (on) p.accent else p.textSecondary, tween(100), label = "tint")
-            val pill by animateColorAsState(if (on) p.accentSoft else p.accentSoft.copy(alpha = 0f), tween(100), label = "pill")
-            Column(
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .selectable(on, role = Role.Tab) { onSelect(t) }
-                    .semantics { contentDescription = t.label + if (t == Tab.Chats && unread > 0) ", $unread unread" else "" },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Box {
-                    Box(Modifier.background(pill, CircleShape).padding(horizontal = Space.row, vertical = 3.dp)) { Icon(t.icon, null, Modifier.size(IconSize.lg), tint = tint) }
-                    if (t == Tab.Chats) CountBadge(unread, Modifier.align(Alignment.TopEnd))
-                }
-                // Cap at 1.3× so five tabs fit at 200 %.
-                val scale = LocalDensity.current.fontScale
-                Text(
-                    t.label, style = MaterialTheme.typography.labelSmall.let { it.copy(fontSize = it.fontSize * (minOf(scale, 1.3f) / scale)) },
-                    color = if (on) p.text else p.textSecondary, maxLines = 1,
-                )
-            }
+        Tab.entries.forEach { t -> NavItem(t, selected == t, unread, onSelect, Modifier.weight(1f).fillMaxHeight()) }
+    }
+}
+
+/** The tabs down the left side, in landscape: the same items, centred in the height. */
+@Composable
+private fun NavRail(selected: Tab, unreadCount: () -> Int, onSelect: (Tab) -> Unit) {
+    val unread = unreadCount()
+    Column(
+        Modifier.fillMaxHeight().width(RailWidth).bar(hairlineBottom = false, hairlineEnd = true).windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Vertical)),
+        verticalArrangement = Arrangement.spacedBy(Space.xs, Alignment.CenterVertically),
+    ) {
+        Tab.entries.forEach { t -> NavItem(t, selected == t, unread, onSelect, Modifier.fillMaxWidth().height(64.dp)) }
+    }
+}
+
+@Composable
+private fun NavItem(t: Tab, on: Boolean, unread: Int, onSelect: (Tab) -> Unit, modifier: Modifier) {
+    val p = LocalPalette.current
+    val tint by animateColorAsState(if (on) p.accent else p.textSecondary, tween(100), label = "tint")
+    val pill by animateColorAsState(if (on) p.accentSoft else p.accentSoft.copy(alpha = 0f), tween(100), label = "pill")
+    Column(
+        modifier
+            .selectable(on, role = Role.Tab) { onSelect(t) }
+            .semantics { contentDescription = t.label + if (t == Tab.Chats && unread > 0) ", $unread unread" else "" },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box {
+            Box(Modifier.background(pill, CircleShape).padding(horizontal = Space.row, vertical = 3.dp)) { Icon(t.icon, null, Modifier.size(IconSize.lg), tint = tint) }
+            if (t == Tab.Chats) CountBadge(unread, Modifier.align(Alignment.TopEnd))
         }
+        // Cap at 1.3× so five tabs fit at 200 %.
+        val scale = LocalDensity.current.fontScale
+        Text(
+            t.label, style = MaterialTheme.typography.labelSmall.let { it.copy(fontSize = it.fontSize * (minOf(scale, 1.3f) / scale)) },
+            color = if (on) p.text else p.textSecondary, maxLines = 1,
+        )
     }
 }

@@ -97,9 +97,6 @@ fun SectionHeader(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** Where a row's text starts past its [RowIcon]: the inset of the dividers between such rows. */
-val IconRowInset = Space.row + 30.dp + Space.lg
-
 /** The mark at the start of a settings row: the icon in the accent, on a soft rounded tile of it. */
 @Composable
 fun RowIcon(icon: ImageVector, tint: Color = LocalPalette.current.accent) {

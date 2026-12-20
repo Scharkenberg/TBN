@@ -144,7 +144,7 @@ fun Avatar(url: String, presence: Presence?, size: Dp, modifier: Modifier = Modi
             at[0]?.let { card(uid, it.boundsInRoot()) }
         }
     Box(modifier.size(size).then(tap)) {
-        AsyncImage(peopleImage(url), null, Modifier.size(size).clip(CircleShape).background(p.surface3), contentScale = ContentScale.Crop)
+        AsyncImage(peopleImage(url), null, Modifier.size(size).clip(CircleShape).background(p.surface3).border(Hairline, p.border.copy(alpha = 0.7f), CircleShape), contentScale = ContentScale.Crop)
         if (presence != null) PresenceBadge(presence, Modifier.align(Alignment.BottomEnd), if (size > 40.dp) DotSize.md else DotSize.sm)
     }
 }

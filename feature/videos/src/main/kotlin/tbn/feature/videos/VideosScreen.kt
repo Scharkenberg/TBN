@@ -1,5 +1,6 @@
 package tbn.feature.videos
 
+import androidx.compose.material.icons.rounded.VideoLibrary
 import android.app.Activity
 import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
@@ -155,7 +156,7 @@ fun VideosScreen(videos: Videos, mediaSources: (Boolean) -> MediaSource.Factory,
             when {
                 l == null && e != null -> ErrorState(e, vm.pager::retry, Modifier.align(Alignment.Center))
                 l == null -> LoadingState()
-                l.isEmpty() -> EmptyState("No videos", Modifier.align(Alignment.Center))
+                l.isEmpty() -> EmptyState("No videos", Modifier.align(Alignment.Center), Icons.Rounded.VideoLibrary)
                 else -> LazyVerticalGrid(
                     GridCells.Adaptive(Grid.video),
                     state = grid,
@@ -297,7 +298,7 @@ private fun PlayerScreen(vm: VideosViewModel, v: Video, sources: MediaSource.Fac
             item { RateForm(vm, details?.mine ?: 0, details?.myComment.orEmpty()) }
             item { FromUploader(vm, v, sources) }
             details?.let { d ->
-                item { Text(d.commentsTitle, Modifier.padding(top = Space.xs), style = MaterialTheme.typography.titleSmall) }
+                item { Text(d.commentsTitle, Modifier.padding(top = Space.xs), style = MaterialTheme.typography.titleMedium) }
                 items(d.comments, key = { it.id }) { VideoComment(it) }
             }
         }
@@ -341,7 +342,7 @@ private fun FromUploader(vm: VideosViewModel, v: Video, sources: MediaSource.Fac
         )
         l.isEmpty() -> Text("No other videos", style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
         else -> Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-            Text("More from ${v.userName}", style = MaterialTheme.typography.titleSmall)
+            Text("More from ${v.userName}", style = MaterialTheme.typography.titleMedium)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                 items(l, key = { it.uid }) { o -> Box(Modifier.width(Grid.video)) { VideoTile(o, sources, { vm.sourceOf(o) }) { vm.play(o) } } }
             }

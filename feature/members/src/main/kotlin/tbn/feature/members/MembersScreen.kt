@@ -1,5 +1,7 @@
 package tbn.feature.members
 
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.PersonSearch
 import android.content.res.Configuration
 import androidx.compose.foundation.*
 import androidx.compose.foundation.combinedClickable
@@ -261,7 +263,7 @@ fun MembersScreen(
             when {
                 l == null && e != null -> ErrorState(e, vm.pager::retry, Modifier.align(Alignment.Center))
                 l == null -> LoadingState()
-                l.isEmpty() -> EmptyState(if (filter.mode == MemberMode.Favorites) "No favorites" else "No members", Modifier.align(Alignment.Center))
+                l.isEmpty() -> EmptyState(if (filter.mode == MemberMode.Favorites) "No favorites" else "No members", Modifier.align(Alignment.Center), if (filter.mode == MemberMode.Favorites) Icons.Rounded.FavoriteBorder else Icons.Rounded.PersonSearch)
                 else -> LazyVerticalGrid(
                     if (asList) GridCells.Adaptive(if (landscape) 300.dp else 340.dp) else GridCells.Adaptive(Grid.member),
                     state = grid,

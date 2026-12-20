@@ -50,7 +50,7 @@ fun sheen(base: Color, light: Color, amount: Float): Brush =
 
 /** Top and bottom bars: opaque surface with hairlines; AMOLED: pure black. */
 @Composable
-fun Modifier.bar(shape: Shape = RectangleShape, hairlineTop: Boolean = false, hairlineBottom: Boolean = true): Modifier {
+fun Modifier.bar(shape: Shape = RectangleShape, hairlineTop: Boolean = false, hairlineBottom: Boolean = true, hairlineEnd: Boolean = false): Modifier {
     val p = LocalPalette.current
     val base = if (p.background == Color.Black) p.background else p.surface2
     return this
@@ -60,6 +60,7 @@ fun Modifier.bar(shape: Shape = RectangleShape, hairlineTop: Boolean = false, ha
             val line = Hairline.toPx()
             if (hairlineTop) drawLine(p.border, Offset(0f, 0f), Offset(size.width, 0f), line)
             if (hairlineBottom) drawLine(p.border, Offset(0f, size.height), Offset(size.width, size.height), line)
+            if (hairlineEnd) drawLine(p.border, Offset(size.width, 0f), Offset(size.width, size.height), line)
         }
 }
 

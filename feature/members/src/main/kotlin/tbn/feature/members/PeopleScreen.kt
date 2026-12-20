@@ -1,5 +1,8 @@
 package tbn.feature.members
 
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -62,7 +65,7 @@ fun PeopleScreen(people: People, kind: ListKind, onBack: () -> Unit, onOpen: (St
         when {
             l == null && e != null -> ErrorState(e, vm.pager::retry)
             l == null -> LoadingState()
-            l.isEmpty() -> EmptyState(if (kind == ListKind.Blocked) "No blocked members" else "No visits", Modifier.fillMaxSize())
+            l.isEmpty() -> EmptyState(if (kind == ListKind.Blocked) "No blocked members" else "No visits", Modifier.fillMaxSize(), if (kind == ListKind.Blocked) Icons.Rounded.Block else Icons.Rounded.Visibility)
             else -> LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(top = Space.xs, bottom = Space.xs + LocalBottomInset.current)) {
                 items(l, key = { "${it.id}/${it.uid}" }) { m -> Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) { ListedRow(m, kind, { onOpen(m.uid) }) { confirm = m } } }
                 if (e != null) item { ErrorState(e, vm.pager::retry) }

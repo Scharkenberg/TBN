@@ -1,5 +1,7 @@
 package tbn.feature.chat
 
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import android.content.Context
 import android.text.format.DateUtils
 import androidx.compose.foundation.*
@@ -190,7 +192,7 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, onCance
     Column(Modifier.fillMaxSize()) {
         HeaderBar(inset = true) {
             if (onCancelShare != null) Row(Modifier.padding(bottom = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-                Text("Send to", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = p.accent)
+                Text("Send to", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = p.accent)
                 IconAction(Icons.Rounded.Close, "Cancel sharing", onCancelShare, small = true)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -206,7 +208,7 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, onCance
                     ErrorState(error!!, { vm.refresh(pull = true) })
                 }
                 list.isNullOrEmpty() -> Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
-                    EmptyState(if (unreadOnly) "No unread chats" else "No chats")
+                    EmptyState(if (unreadOnly) "No unread chats" else "No chats", icon = Icons.Rounded.ChatBubbleOutline)
                 }
                 else -> LazyColumn(Modifier.fillMaxSize(), rows, contentPadding = PaddingValues(bottom = Space.md + LocalBottomInset.current)) {
                     if (error != null) item(key = "error") { ErrorState(error!!, { vm.refresh(pull = true) }) }
@@ -261,7 +263,8 @@ private fun ConversationRow(
         Row(
             Modifier
                 .fillMaxWidth()
-                .background(p.background)
+                // Unread chats washed faintly in the accent: found at a glance, without a heavier row.
+                .background(if (c.unread > 0) lerp(p.background, p.accent, 0.06f) else p.background)
                 .peek(onOpen) { ConversationPeek(c, recent) }
                 .padding(horizontal = Space.row, vertical = 7.dp)
                 .clearAndSetSemantics {

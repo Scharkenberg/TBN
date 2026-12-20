@@ -1,5 +1,9 @@
 package tbn.feature.profile
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithCache
 import android.content.Intent
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -232,11 +236,21 @@ private fun ProfileBody(vm: ProfileViewModel, pr: Profile, distance: String?, on
 private fun Photos(pr: Profile, onView: (Int) -> Unit) {
     val p = LocalPalette.current
     val pager = rememberPagerState { pr.photos.size.coerceAtLeast(1) }
+    // The photos melt into the page at their foot (the counter stays clear): one gradient, built once per size.
+    val fade = p.background
     Box(Modifier.fillMaxWidth().aspectRatio(1f).background(p.media)) {
-        HorizontalPager(pager, Modifier.fillMaxSize()) { i ->
+        HorizontalPager(pager, Modifier.fillMaxSize().drawWithCache {
+            val h = size.height * 0.22f
+            val brush = Brush.verticalGradient(listOf(Color.Transparent, fade), startY = size.height - h, endY = size.height)
+            onDrawWithContent {
+                drawContent()
+                drawRect(brush, topLeft = Offset(0f, size.height - h))
+            }
+        }) { i ->
             val photo = pr.photos.getOrNull(i)
             Box(Modifier.clickable(enabled = photo != null) { onView(i) }) {
-                AsyncImage(peopleImage(photo?.url ?: pr.member.avatar), "Photo ${i + 1} of ${pr.photos.size}", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                // The whole medium copy, not the square thumbnail: the viewer opens on this same copy, already in memory.
+                AsyncImage(peopleImage(photoFile(photo?.url ?: pr.member.avatar, "medium")), "Photo ${i + 1} of ${pr.photos.size}", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 if (photo?.video == true) Icon(
                     Icons.Rounded.PlayArrow, "Video", Modifier.align(Alignment.Center).size(44.dp).background(p.scrim, CircleShape).padding(Space.sm), tint = p.onMedia,
                 )

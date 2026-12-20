@@ -1,5 +1,11 @@
 package tbn.design
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
@@ -94,8 +100,9 @@ fun TopBar(
                 leading?.invoke()
                 if (leading != null) Spacer(Modifier.width(Space.md))
                 Column {
-                    Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.labelSmall, color = LocalPalette.current.textSecondary, maxLines = 1)
+                    // Every page's title one size, a step above section heads and rows: the same ladder on every screen.
+                    Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.labelMedium, color = LocalPalette.current.textSecondary, maxLines = 1)
                 }
             }
             actions()
@@ -146,9 +153,16 @@ fun ErrorState(message: String, onRetry: () -> Unit, modifier: Modifier = Modifi
 fun LoadingState(modifier: Modifier = Modifier) = Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Progress() }
 
 
+/** Nothing to show: a soft round mark with [icon] over the line, centred where it is placed. */
 @Composable
-fun EmptyState(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier.padding(Space.xxl), style = MaterialTheme.typography.bodyMedium, color = LocalPalette.current.textSecondary)
+fun EmptyState(text: String, modifier: Modifier = Modifier, icon: ImageVector = Icons.Rounded.Inbox) {
+    val p = LocalPalette.current
+    Column(modifier.padding(Space.xxl), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.lg)) {
+        Box(Modifier.size(64.dp).background(p.accent.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(30.dp), tint = p.accent)
+        }
+        Text(text, style = MaterialTheme.typography.bodyLarge, color = p.textSecondary)
+    }
 }
 
 
@@ -172,7 +186,10 @@ fun Notice(text: String?, error: Boolean = false, onDone: (() -> Unit)? = null) 
         Text(
             last[0].orEmpty(),
             Modifier.fillMaxWidth().then(if (error) Modifier.clickable(onClickLabel = "Dismiss") { hidden = true; onDone?.invoke() } else Modifier)
-                .padding(horizontal = Space.xl, vertical = Space.xs).semantics { liveRegion = LiveRegionMode.Polite },
+                // A tinted strip with an edge in its colour: it reads as a message, not as stray text.
+                .background(if (error) p.error.copy(alpha = 0.12f) else p.accentSoft.copy(alpha = 0.7f))
+                .drawBehind { drawRect(if (error) p.error else p.accent, size = Size(3.dp.toPx(), size.height)) }
+                .padding(horizontal = Space.xl, vertical = Space.sm).semantics { liveRegion = LiveRegionMode.Polite },
             color = if (error) p.error else p.text,
             style = MaterialTheme.typography.bodySmall,
         )
