@@ -90,9 +90,11 @@ private val listEvents = setOf(Event.MESSAGE, Event.FLASH, Event.DELETED)
 
 /** The conversation uid with [userUid]: from the cache, else opened on the site and cached. */
 suspend fun resolveConversation(chat: Chat, dao: ChatDao, userUid: String): String {
-    dao.conversationWith(userUid)?.let { return it.uid }
+    dao.conversationWith(userUid)?.takeIf { it.name.isNotEmpty() }?.let { return it.uid }
     val uid = chat.openWith(userUid)
-    if (!cacheCard(chat, dao, uid)) dao.upsertConversations(listOf(Conversation(uid, userUid, "", "", "", "", "", System.currentTimeMillis(), 0, false, false, false, false)))
+    // A chat without messages is not in the site's list yet: its card (name, photo) is asked for all the same.
+    val head = chat.heads().firstOrNull { it.uid == uid } ?: ConversationHead(uid, userUid, "", "", System.currentTimeMillis(), 0, false)
+    dao.upsertConversations(chat.cards(listOf(head)).ifEmpty { listOf(Conversation(uid, userUid, "", "", "", "", "", head.lastDate, 0, false, false, false, false)) })
     return uid
 }
 
