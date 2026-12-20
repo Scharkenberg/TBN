@@ -14,7 +14,10 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -33,9 +36,17 @@ fun Modifier.layer(level: Level, shape: Shape = CardShape, border: Boolean = tru
     return this
         .shadow(elevation, shape, clip = false, ambientColor = p.media.copy(alpha = 0.30f), spotColor = p.media.copy(alpha = 0.35f))
         .then(if (border) Modifier.border(Hairline, p.border, shape) else Modifier)
-        .background(if (level == Level.Card) p.surface1 else p.surface3, shape)
+        .background(sheen(if (level == Level.Card) p.surface1 else p.surface3, p.text, 0.045f), shape)
         .clip(shape)
 }
+
+/**
+ * A surface lit faintly from its top edge, toward [light] by [amount]: depth from one gradient fill, no extra layer,
+ * no blur. Pure black (AMOLED) stays pure black.
+ */
+@Composable
+fun sheen(base: Color, light: Color, amount: Float): Brush =
+    remember(base, light, amount) { if (base == Color.Black) SolidColor(base) else Brush.verticalGradient(listOf(lerp(base, light, amount), base)) }
 
 /** Top and bottom bars: opaque surface with hairlines; AMOLED: pure black. */
 @Composable
@@ -43,7 +54,8 @@ fun Modifier.bar(shape: Shape = RectangleShape, hairlineTop: Boolean = false, ha
     val p = LocalPalette.current
     val base = if (p.background == Color.Black) p.background else p.surface2
     return this
-        .background(base, shape)
+        // A breath of the accent from the top: the bars carry the theme's colour without a coloured block.
+        .background(sheen(base, p.accent, 0.08f), shape)
         .drawBehind {
             val line = Hairline.toPx()
             if (hairlineTop) drawLine(p.border, Offset(0f, 0f), Offset(size.width, 0f), line)

@@ -280,7 +280,7 @@ fun MembersScreen(
                             menuFor = m.uid
                             menuOpen = true
                         }
-                        Box(Modifier.animateItem()) {
+                        Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) {
                             if (asList) MemberRow(m, far[m.uid]?.let(::distanceLabel), isOpen, long, toggle) else MemberTile(m, far[m.uid]?.let(::distanceLabel), isOpen, long, toggle)
                             // Composed only for the last pressed member (its dialogs outlive the menu).
                             if (menuFor == m.uid) memberMenu(m, menuOpen, { menuOpen = false }) { vm.pager.remove(m) }

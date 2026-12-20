@@ -6,9 +6,9 @@ import androidx.compose.ui.unit.dp
 /** One value per role. */
 object Radius {
     val xs = 4.dp // badges, ticks
-    val sm = 6.dp // chips inside cards, thumbnails
-    val md = 10.dp // cards, fields, groups, menus, tiles
-    val lg = 14.dp // dialogs, sheets, floating panels
+    val sm = 8.dp // chips inside cards, thumbnails
+    val md = 14.dp // cards, fields, groups, menus, tiles
+    val lg = 20.dp // dialogs, sheets, floating panels
     val bubble = 20.dp // chat bubbles; 4 dp (xs) where a bubble joins its neighbour
 }
 

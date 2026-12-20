@@ -1,5 +1,30 @@
 package tbn.feature.account
 
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.Cake
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.SupportAgent
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.Icons
+import tbn.design.IconRowInset
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -105,71 +130,71 @@ fun SettingsScreen(
         Body(scroll) {
             SectionHeader("Status")
             Group {
-                ToggleRow("Available now", available, { v -> set(v, { available = it }, account::setAvailableNow) })
-                Divider()
-                ToggleRow("Invisible", invisible, { v -> set(v, { invisible = it }, account::setInvisible) })
-                Divider()
+                ToggleRow("Available now", available, { v -> set(v, { available = it }, account::setAvailableNow) }, icon = Icons.Rounded.Bolt)
+                Divider(IconRowInset)
+                ToggleRow("Invisible", invisible, { v -> set(v, { invisible = it }, account::setInvisible) }, icon = Icons.Rounded.VisibilityOff)
+                Divider(IconRowInset)
                 ToggleRow("Discreet mode", discreet, { v ->
                     set(v, {
                         discreet = it
                         if (it != null) prefs.discreet.set(it)
                     }, account::setDiscreet)
-                })
+                }, icon = Icons.Rounded.BlurOn)
             }
             SectionHeader("Profile")
             Group {
-                ListRow("My profile", onProfile, end = RowEnd.Push)
-                Divider()
-                ListRow("Edit profile", { page = Page.Edit }, end = RowEnd.Push)
-                Divider()
-                ListRow("Media", { page = Page.Albums }, end = RowEnd.Push)
-                Divider()
-                ListRow("Location", { page = Page.Location }, end = RowEnd.Push)
-                Divider()
+                ListRow("My profile", onProfile, end = RowEnd.Push, icon = Icons.Rounded.Person)
+                Divider(IconRowInset)
+                ListRow("Edit profile", { page = Page.Edit }, end = RowEnd.Push, icon = Icons.Rounded.Edit)
+                Divider(IconRowInset)
+                ListRow("Media", { page = Page.Albums }, end = RowEnd.Push, icon = Icons.Rounded.PhotoLibrary)
+                Divider(IconRowInset)
+                ListRow("Location", { page = Page.Location }, end = RowEnd.Push, icon = Icons.Rounded.Place)
+                Divider(IconRowInset)
                 // Hiding the age is a premium option: without premium the switch shows the state and stays put.
-                ToggleRow("Show my age", ageShown, { v -> set(v, { ageShown = it }, account::setAgeShown) }, enabled = premium, premium = true)
+                ToggleRow("Show my age", ageShown, { v -> set(v, { ageShown = it }, account::setAgeShown) }, enabled = premium, premium = true, icon = Icons.Rounded.Cake)
             }
             SectionHeader("People")
             Group {
-                ListRow("Favorites", onFavorites, end = RowEnd.Push)
-                Divider()
-                ListRow("Blocklist", { onList(ListKind.Blocked) }, end = RowEnd.Push)
+                ListRow("Favorites", onFavorites, end = RowEnd.Push, icon = Icons.Rounded.Favorite)
+                Divider(IconRowInset)
+                ListRow("Blocklist", { onList(ListKind.Blocked) }, end = RowEnd.Push, icon = Icons.Rounded.Block)
             }
             SectionHeader("App")
             Group {
-                ListRow("Theme", { page = Page.Theme }, value = prefs.choice.label, end = RowEnd.Push)
-                Divider()
-                ToggleRow("Live messages", live, onLive)
-                Divider()
-                ToggleRow("Effects", prefs.effects.on, prefs.effects::set)
-                Divider()
-                ToggleRow("Favorites first on the map", prefs.mapFavoritesFirst.on, prefs.mapFavoritesFirst::set)
-                Divider()
-                ListRow("Site settings", { page = Page.SiteSettings }, end = RowEnd.Push)
-                Divider()
-                ListRow("Storage", { page = Page.Storage }, end = RowEnd.Push)
-                Divider()
-                ListRow("App lock", { page = Page.Lock }, value = lock.method.label, end = RowEnd.Push)
+                ListRow("Theme", { page = Page.Theme }, value = prefs.choice.label, end = RowEnd.Push, icon = Icons.Rounded.Palette)
+                Divider(IconRowInset)
+                ToggleRow("Live messages", live, onLive, icon = Icons.Rounded.NotificationsActive)
+                Divider(IconRowInset)
+                ToggleRow("Effects", prefs.effects.on, prefs.effects::set, icon = Icons.Rounded.AutoAwesome)
+                Divider(IconRowInset)
+                ToggleRow("Favorites first on the map", prefs.mapFavoritesFirst.on, prefs.mapFavoritesFirst::set, icon = Icons.Rounded.Map)
+                Divider(IconRowInset)
+                ListRow("Site settings", { page = Page.SiteSettings }, end = RowEnd.Push, icon = Icons.Rounded.Tune)
+                Divider(IconRowInset)
+                ListRow("Storage", { page = Page.Storage }, end = RowEnd.Push, icon = Icons.Rounded.Storage)
+                Divider(IconRowInset)
+                ListRow("App lock", { page = Page.Lock }, value = lock.method.label, end = RowEnd.Push, icon = Icons.Rounded.Security)
                 // On demand, one tap away while the lock is set.
                 if (lock.method != AppLock.Method.Off) {
-                    Divider()
-                    ListRow("Lock now", lock::lock)
+                    Divider(IconRowInset)
+                    ListRow("Lock now", lock::lock, icon = Icons.Rounded.Lock)
                 }
             }
             SectionHeader("About")
             Group {
-                ListRow("Help and contact", { context.open("$SITE/en/help-contact") }, end = RowEnd.External)
-                Divider()
-                ListRow("Terms of use", { context.open("$SITE/en/infos-cgu") }, end = RowEnd.External)
+                ListRow("Help and contact", { context.open("$SITE/en/help-contact") }, end = RowEnd.External, icon = Icons.Rounded.SupportAgent)
+                Divider(IconRowInset)
+                ListRow("Terms of use", { context.open("$SITE/en/infos-cgu") }, end = RowEnd.External, icon = Icons.Rounded.Description)
             }
             SectionHeader("Account")
             Group {
-                ListRow("Export data", { context.open("$SITE/en/export-datas") }, end = RowEnd.External)
-                Divider()
-                ListRow("Sign out", { signOut = true })
+                ListRow("Export data", { context.open("$SITE/en/export-datas") }, end = RowEnd.External, icon = Icons.Rounded.Download)
+                Divider(IconRowInset)
+                ListRow("Sign out", { signOut = true }, icon = Icons.AutoMirrored.Rounded.Logout)
             }
             Spacer(Modifier.height(Space.xl))
-            Group { ListRow("Delete account", { page = Page.Delete }, color = p.error, end = RowEnd.Push) }
+            Group { ListRow("Delete account", { page = Page.Delete }, color = p.error, end = RowEnd.Push, icon = Icons.Rounded.DeleteForever) }
             // The version opens the credits beneath it.
             var credits by rememberSaveable { mutableStateOf(false) }
             Text(

@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -170,7 +171,8 @@ fun PillButton(
             .pressScale(interaction)
             .height(height)
             .clip(CircleShape)
-            .background(if (filled && enabled) p.accent else if (filled) p.surface3 else Color.Transparent)
+            // The main choice lit from the top like the surfaces, a touch brighter than the accent.
+            .background(if (filled && enabled) sheen(p.accent, Color.White, 0.16f) else SolidColor(if (filled) p.surface3 else Color.Transparent))
             .border(Hairline, if (filled) p.accent else p.border, CircleShape)
             .clickable(interaction, ripple(), enabled = enabled, role = Role.Button, onClick = onClick)
             // Room inside the rim when the pill is as wide as its content (Write, More testimonials).

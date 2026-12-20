@@ -163,7 +163,7 @@ fun VideosScreen(videos: Videos, mediaSources: (Boolean) -> MediaSource.Factory,
                     horizontalArrangement = Arrangement.spacedBy(Space.sm),
                     verticalArrangement = Arrangement.spacedBy(Space.md),
                 ) {
-                    items(l, key = { it.uid }) { v -> Box(Modifier.animateItem()) { VideoTile(v, mediaSources(true), { vm.sourceOf(v) }) { vm.play(v) } } }
+                    items(l, key = { it.uid }) { v -> Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) { VideoTile(v, mediaSources(true), { vm.sourceOf(v) }) { vm.play(v) } } }
                 }
             }
         }

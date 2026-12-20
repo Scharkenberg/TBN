@@ -213,7 +213,7 @@ val LocalMyUid = staticCompositionLocalOf { "" }
 fun CountBadge(n: Int, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
     androidx.compose.animation.AnimatedVisibility(n > 0, modifier, enter = scaleIn(motion()) + fadeIn(motion()), exit = scaleOut(motion()) + fadeOut(motion())) {
-        AnimatedContent(countLabel(n.toLong()), label = "badge", transitionSpec = { (slideInVertically(motion()) { it / 2 } + fadeIn(motion())) togetherWith fadeOut(motion(120)) }) { label ->
+        AnimatedContent(countLabel(n.toLong()), label = "badge", transitionSpec = { (slideInVertically(tween(160, 60, MotionEasing)) { it / 2 } + fadeIn(tween(160, 60))) togetherWith fadeOut(tween(60)) }) { label ->
             Text(
                 label, Modifier.background(p.accent, CircleShape).padding(horizontal = Space.xs), color = p.onAccent,
                 style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false,
@@ -223,12 +223,18 @@ fun CountBadge(n: Int, modifier: Modifier = Modifier) {
 }
 
 
-/** A picture of people: in discreet mode a 16 px copy, scaled up to mere colours (no layer per image, every Android). */
+/**
+ * A picture of people: in discreet mode a 16 px copy, scaled up to mere colours (no layer per image, every Android).
+ * The site signs picture links anew with each answer; the copy in memory under the unsigned link stays shown while a
+ * re-signed link loads, so a refreshed list or card never blinks empty. Not in discreet mode: that copy may be sharp.
+ */
 @Composable
 fun peopleImage(url: String): Any {
-    if (!LocalUiPrefs.current.discreet.on) return url
+    val discreet = LocalUiPrefs.current.discreet.on
     val context = LocalContext.current
-    return remember(url) { ImageRequest.Builder(context).data(url).size(16).build() }
+    return remember(url, discreet) {
+        ImageRequest.Builder(context).data(url).apply { if (discreet) size(16) else placeholderMemoryCacheKey(url.substringBefore('?')) }.build()
+    }
 }
 
 

@@ -1,5 +1,10 @@
 package tbn.design
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -87,9 +92,21 @@ fun SectionHeader(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
         modifier.padding(start = Space.row, end = Space.row, top = Space.xl, bottom = Space.sm),
-        style = MaterialTheme.typography.labelMedium,
-        color = LocalPalette.current.textSecondary,
+        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.04.em),
+        color = LocalPalette.current.accent,
     )
+}
+
+/** Where a row's text starts past its [RowIcon]: the inset of the dividers between such rows. */
+val IconRowInset = Space.row + 30.dp + Space.lg
+
+/** The mark at the start of a settings row: the icon in the accent, on a soft rounded tile of it. */
+@Composable
+fun RowIcon(icon: ImageVector, tint: Color = LocalPalette.current.accent) {
+    Box(
+        Modifier.padding(end = Space.lg).size(30.dp).background(tint.copy(alpha = 0.14f), RoundedCornerShape(Radius.sm)),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, Modifier.size(IconSize.sm + 2.dp), tint = tint) }
 }
 
 
@@ -107,6 +124,7 @@ fun ListRow(
     end: RowEnd = RowEnd.None,
     lines: Int = 1,
     trailing: (@Composable () -> Unit)? = null,
+    icon: ImageVector? = null,
 ) {
     val p = LocalPalette.current
     Row(
@@ -114,6 +132,7 @@ fun ListRow(
             .padding(horizontal = Space.row, vertical = if (lines > 1) Space.sm else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (icon != null) RowIcon(icon, if (color == p.error) p.error else p.accent)
         if (stacked && value != null) Column(Modifier.weight(1f).padding(vertical = 7.dp)) {
             Text(label, style = MaterialTheme.typography.bodyLarge, color = color)
             Text(value, style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
@@ -139,7 +158,7 @@ fun ListRow(
  * with [enabled] false the row is dimmed and does not switch.
  */
 @Composable
-fun ToggleRow(label: String, checked: Boolean?, onChange: (Boolean) -> Unit, enabled: Boolean = true, premium: Boolean = false) {
+fun ToggleRow(label: String, checked: Boolean?, onChange: (Boolean) -> Unit, enabled: Boolean = true, premium: Boolean = false, icon: ImageVector? = null) {
     val haptic = LocalHapticFeedback.current
     val p = LocalPalette.current
     Row(
@@ -153,6 +172,7 @@ fun ToggleRow(label: String, checked: Boolean?, onChange: (Boolean) -> Unit, ena
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) RowIcon(icon)
             Text(label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (premium) PremiumBadge(IconSize.sm, Modifier.padding(start = Space.sm))
         }

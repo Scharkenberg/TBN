@@ -89,7 +89,8 @@ fun <T : Any> PageStack(stack: List<T>, onBack: () -> Unit, fullWidth: Boolean =
         }
     }
     if (layers.isEmpty()) return
-    HideNav()
+    // The nav bar comes back as the last page starts to leave, under it, not after it: nothing pops in late.
+    if (top != null) HideNav()
     val inset = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
     val live = layers.indexOf(top)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
