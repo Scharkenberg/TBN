@@ -21,22 +21,30 @@ fun LocationScreen(account: Account, onBack: () -> Unit) {
     var system by remember { mutableStateOf(prefs.system) }
     var display by remember { mutableStateOf<String?>(null) }
     var city by remember { mutableStateOf(prefs.city) }
+    var sent by remember { mutableStateOf(prefs.updated) }
+    var fix by remember { mutableStateOf(prefs.fix) }
     val task = rememberTask()
     val busy by task::busy
     var error by task::error
     fun run(onFail: () -> Unit = {}, block: suspend () -> Unit) = task.run(onFail, block)
-    fun useDevice() = run({
-        system = false
-        prefs.system = false
-    }) {
-        system = true
-        prefs.system = true
-        when {
-            !context.locationOn() -> error = "Location is off on the phone"
-            prefs.display == "ghost" -> error = "Hidden on the map: not sent"
-            syncDeviceLocation(context, account, force = true) == null -> error = "No fix yet: try again outdoors or in a moment"
+    // A failed first switch-on falls back to Fixed; a failed update leaves Device on.
+    fun useDevice() {
+        val was = system
+        run({
+            system = was
+            prefs.system = was
+        }) {
+            system = true
+            prefs.system = true
+            when {
+                !context.locationOn() -> error = "Location is off on the phone"
+                prefs.display == "ghost" -> error = "Hidden on the map: not sent"
+                syncDeviceLocation(context, account, force = true) == null -> error = "No fix yet: try again outdoors or in a moment"
+            }
+            city = prefs.city
+            sent = prefs.updated
+            fix = prefs.fix
         }
-        city = prefs.city
     }
     val access = rememberLocationPermission { error = "Location access needed" }
     fun pickDevice() = access { useDevice() }
@@ -70,6 +78,7 @@ fun LocationScreen(account: Account, onBack: () -> Unit) {
                     if (system) "Sent when you open the app or refresh" else "Long press the map to set it", city.ifEmpty { null },
                     // Approximate access: Android refreshes the position itself, at most every 10 min.
                     if (system && !context.preciseLocation()) "approximate, renewed every 10 min" else null,
+                    if (system && sent > 0) listOfNotNull(hhmm(sent), fix.ifEmpty { null }).joinToString(" · ") else null,
                 ).joinToString(" · "),
                 Modifier.padding(horizontal = Space.row, vertical = Space.sm), style = MaterialTheme.typography.bodySmall, color = p.textSecondary,
             )

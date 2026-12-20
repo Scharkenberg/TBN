@@ -27,6 +27,10 @@ class LocationPrefs(context: Context) {
     var updated: Long
         get() = prefs.getLong("updated", 0)
         set(v) = prefs.edit().putLong("updated", v).apply()
+    /** The last sent fix's source and accuracy, e.g. "gps ±12 m". */
+    var fix: String
+        get() = prefs.getString("fix", "")!!
+        set(v) = prefs.edit().putString("fix", v).apply()
     /** Last known map display mode; "ghost" means the location is never sent. */
     var display: String
         get() = prefs.getString("display", "")!!
@@ -54,10 +58,11 @@ suspend fun syncDeviceLocation(context: Context, account: Account, force: Boolea
         prefs.displayRead = System.currentTimeMillis()
     }
     if (prefs.display == "ghost") return null
-    // On demand (Update now, a pull, My location, app start) a fix at most 30 s old: an older one is what the user wants replaced.
+    // On demand (Update now, a pull, My location, app start) always a fresh fix, never one the phone already holds.
     // No fix: nothing is sent, and the site keeps the last position rather than getting an old one again.
-    val l = deviceLocation(context, if (force) 30_000 else FIX_MAX_AGE_MS) ?: return null
+    val l = deviceLocation(context, if (force) 0 else FIX_MAX_AGE_MS) ?: return null
     prefs.city = account.updateGeoloc(l.latitude, l.longitude, l.accuracy)
     prefs.updated = System.currentTimeMillis()
+    prefs.fix = "${l.provider} ±${l.accuracy.toInt()} m"
     return l
 }
