@@ -311,10 +311,7 @@ private fun Viewer(vm: ProfileViewModel, pr: Profile, start: Int, mediaSources: 
 @Composable
 private fun ProfilePrompts(vm: ProfileViewModel, pr: Profile?, prompt: Prompt?, onBack: () -> Unit, onDone: () -> Unit) {
     when (prompt) {
-        is Prompt.Member -> {
-            val error by vm.error.collectAsStateWithLifecycle()
-            MemberPrompts(vm.member, pr?.member?.name.orEmpty(), prompt.ask, error, onDone, onBack)
-        }
+        is Prompt.Member -> MemberPrompts(vm.member, pr?.member?.name.orEmpty(), prompt.ask, onDone, onBack)
         Prompt.Write -> WriteDialog(vm, onDone)
         is Prompt.DeleteComment -> TbnDialog("Delete testimonial?", onDone, confirm = "Delete", destructive = true, onConfirm = {
             vm.deleteComment(prompt.c)

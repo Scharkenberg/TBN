@@ -99,7 +99,6 @@ import tbn.design.*
 import tbn.design.CloseOnLoadError
 
 private val Tile = Grid.media
-private const val FIX_MAX_AGE_MS = 120_000L
 
 /** The member's block or report dialog ([report] false: block), provided by the app; [onBlocked] after a block. */
 typealias MemberPrompt = @Composable (uid: String, name: String, report: Boolean, onDone: () -> Unit, onBlocked: () -> Unit) -> Unit
@@ -587,8 +586,15 @@ private fun Composer(vm: ThreadViewModel, initialText: String, replyTo: Message?
     var smileys by rememberSaveable { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
     var location by remember { mutableStateOf<Location?>(null) }
+    var locating by remember { mutableStateOf(false) }
+    // Always a fresh fix, as for the own position: a held one may be minutes and streets away.
     fun locate() = scope.launch {
-        location = deviceLocation(context, FIX_MAX_AGE_MS)
+        locating = true
+        try {
+            location = deviceLocation(context, 0)
+        } finally {
+            locating = false
+        }
         if (location == null) vm.error.value = "No location yet"
     }
     val mic = rememberPermission(Manifest.permission.RECORD_AUDIO) { vm.error.value = "Microphone access needed" }
@@ -599,6 +605,7 @@ private fun Composer(vm: ThreadViewModel, initialText: String, replyTo: Message?
     fun pick(action: () -> Unit) = closing({ attach = false }, action)
     Column(Modifier.fillMaxWidth().bar(hairlineTop = true, hairlineBottom = false).padding(horizontal = Space.sm, vertical = 5.dp)) {
         val other = vm.conversation.collectAsStateWithLifecycle().value?.name.orEmpty()
+        if (locating) Text("Locating…", Modifier.padding(start = Space.xs, bottom = Space.xs), style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
         replyTo?.let { q ->
             Row(Modifier.fillMaxWidth().padding(start = Space.xs, bottom = Space.xs), verticalAlignment = Alignment.CenterVertically) {
                 QuoteBlock(if (q.senderUid == vm.myUid) "You" else other, q.text.ifEmpty { q.kind() }, Modifier.weight(1f), lines = 1)

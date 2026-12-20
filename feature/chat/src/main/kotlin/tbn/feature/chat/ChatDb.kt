@@ -93,10 +93,12 @@ interface ChatDao {
     // The difference is taken in Kotlin: NOT IN (:keep) binds one variable each and fails past 999 on Android 10 and older.
     suspend fun keepOnly(keep: List<String>) = (uids() - keep.toSet()).forEach { deleteConversation(it) }
 
-    @Query("UPDATE ConversationEntity SET unread = 0 WHERE uid = :uid")
+    // Every UPDATE matches only rows it changes: an unchanged write would still invalidate the table and re-run the open
+    // thread's and the list's queries.
+    @Query("UPDATE ConversationEntity SET unread = 0 WHERE uid = :uid AND unread != 0")
     suspend fun clearUnread(uid: String)
 
-    @Query("UPDATE ConversationEntity SET lastRead = 1 WHERE uid = :uid")
+    @Query("UPDATE ConversationEntity SET lastRead = 1 WHERE uid = :uid AND lastRead = 0")
     suspend fun markListRead(uid: String)
 
     @Upsert
@@ -148,16 +150,16 @@ interface ChatDao {
         upsertRaw(m.map { if (it.postId in viewed) it.copy(viewed = true) else it })
     }
 
-    @Query("UPDATE MessageEntity SET read = 1 WHERE conversationUid = :uid AND senderUid = :sender AND id <= :upTo")
+    @Query("UPDATE MessageEntity SET read = 1 WHERE conversationUid = :uid AND senderUid = :sender AND id <= :upTo AND read = 0")
     suspend fun markRead(uid: String, sender: String, upTo: Long)
 
-    @Query("UPDATE MessageEntity SET viewed = 1 WHERE postId = :postId")
+    @Query("UPDATE MessageEntity SET viewed = 1 WHERE postId = :postId AND viewed = 0")
     suspend fun markViewed(postId: String)
 
-    @Query("UPDATE MessageEntity SET deleted = 1 WHERE postId = :postId")
+    @Query("UPDATE MessageEntity SET deleted = 1 WHERE postId = :postId AND deleted = 0")
     suspend fun setDeleted(postId: String)
 
-    @Query("UPDATE MessageEntity SET reacts = :reacts WHERE postId = :postId")
+    @Query("UPDATE MessageEntity SET reacts = :reacts WHERE postId = :postId AND reacts != :reacts")
     suspend fun setReacts(postId: String, reacts: String)
 }
 

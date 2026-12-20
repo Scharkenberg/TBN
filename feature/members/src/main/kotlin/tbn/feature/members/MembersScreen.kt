@@ -38,6 +38,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -320,6 +323,14 @@ private fun Badge(m: Member, modifier: Modifier = Modifier) {
     if (m.availableNow || m.isNew) Chip(if (m.availableNow) "Now" else "New", modifier, compact = true, fill = if (m.availableNow) p.online else p.accent)
 }
 
+/** One spoken line for a tile or row, with its two actions kept (clearing the semantics drops the click's own). */
+private fun Modifier.memberSemantics(m: Member, open: Boolean, onOpen: () -> Unit, onMore: () -> Unit) = clearAndSetSemantics {
+    contentDescription = m.description()
+    stateDescription = if (open) "expanded" else "collapsed"
+    onClick("Open") { onOpen(); true }
+    customActions = listOf(CustomAccessibilityAction("More") { onMore(); true })
+}
+
 @Composable
 private fun MemberTile(m: Member, distance: String?, open: Boolean, onLongPress: () -> Unit, onClick: (Rect) -> Unit) {
     val haptic = LocalHapticFeedback.current
@@ -340,10 +351,7 @@ private fun MemberTile(m: Member, distance: String?, open: Boolean, onLongPress:
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onLongPress()
             }) { at[0]?.let { onClick(it.boundsInRoot()) } }
-            .clearAndSetSemantics {
-                contentDescription = m.description()
-                stateDescription = if (open) "expanded" else "collapsed"
-            },
+            .memberSemantics(m, open, { at[0]?.let { onClick(it.boundsInRoot()) } }, onLongPress),
     ) {
         AsyncImage(
             peopleImage(m.avatar), null,
@@ -396,10 +404,7 @@ private fun MemberRow(m: Member, distance: String?, open: Boolean, onLongPress: 
                     onLongPress()
                 }) { at[0]?.let { onClick(it.boundsInRoot()) } }
                 .padding(start = Space.lg, top = Space.sm, bottom = Space.sm)
-                .clearAndSetSemantics {
-                    contentDescription = m.description()
-                    stateDescription = if (open) "expanded" else "collapsed"
-                },
+                .memberSemantics(m, open, { at[0]?.let { onClick(it.boundsInRoot()) } }, onLongPress),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Avatar(m.avatar, m.presence, AvatarSize.lg)

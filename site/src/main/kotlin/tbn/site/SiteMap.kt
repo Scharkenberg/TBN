@@ -106,6 +106,8 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
     /** Asked one by one and found hidden: not asked again. */
     private val unplaced = HashSet<String>()
     private var coveredAround: Pair<Double, Double>? = null
+    /** Learned or dropped something since the last save: the chat list and every card ask often, mostly for nothing new. */
+    private var dirty = false
     private val positionsLock = Mutex()
 
     /** Distances by uid; rings are learned while members of [wanted] are unplaced, kept until the own location moves 5 km. */
@@ -114,6 +116,7 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
         if (coveredAround == null && !refresh) restore(lat, lng)
         val moved = coveredAround?.let { (a, b) -> distanceKm(a, b, lat, lng) > 5 } ?: false
         if (refresh || moved) {
+            dirty = true
             positions.clear()
             unplaced.clear()
             covered = 0.0
@@ -136,6 +139,7 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
                 listOf(doubleArrayOf(s, w, si, e), doubleArrayOf(ni, w, n, e), doubleArrayOf(si, w, ni, wi), doubleArrayOf(si, ei, ni, e))
             }
             val left = budget.get()
+            dirty = true
             coroutineScope { boxes.map { async { complete(it, 0, budget) } }.awaitAll() }.forEach { positions += it }
             // A ring cut short by the budget is not counted as covered: the next call goes on from it.
             if (budget.get() <= 0 && left > 0) break
@@ -143,12 +147,16 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
         }
         val missing = if (quick) emptyList() else wanted.filter { it !in positions && it !in unplaced }.take(ONE_BY_ONE)
         if (missing.isNotEmpty()) {
+            dirty = true
             val gate = Semaphore(8)
             coroutineScope {
                 missing.map { uid -> async { gate.withPermit { uid to locationOf(uid) } } }.awaitAll()
             }.forEach { (uid, at) -> if (at != null) positions[uid] = at else unplaced += uid }
         }
-        if (!quick) save(lat, lng)
+        if (!quick && dirty) {
+            save(lat, lng)
+            dirty = false
+        }
         // The user is at the own location: 0, whatever the map shows (an approximate position is set off on purpose).
         positions.mapValues { (uid, at) -> if (uid == s.uid.value) 0.0 else distanceKm(lat, lng, at.first, at.second) } + (s.uid.value to 0.0)
     }

@@ -17,6 +17,7 @@ import android.graphics.Typeface
 import android.icu.text.BreakIterator
 import android.net.Uri
 import android.os.Build
+import android.util.LruCache
 import android.os.Bundle
 import android.provider.Settings
 import android.service.notification.StatusBarNotification
@@ -157,7 +158,15 @@ fun bubble(context: Context, c: Conversation, icon: IconCompat, expand: Boolean)
 /** The chat's shortcut with the initial its bubble floats. */
 suspend fun bubbleShortcut(context: Context, c: Conversation) = pushShortcut(context, c, person(c).build(), bubbleIcon(context, c))
 
+/** Drawn once per chat, name, picture and accent: each message notification asks for it again. */
+private val bubbleIcons = LruCache<String, IconCompat>(16)
+
 suspend fun bubbleIcon(context: Context, c: Conversation): IconCompat {
+    val key = "${c.uid}|${c.name}|${c.avatar.substringBefore('?')}|${launchAccent(context.app.uiPrefs, context)}"
+    return bubbleIcons.get(key) ?: drawBubbleIcon(context, c).also { bubbleIcons.put(key, it) }
+}
+
+private suspend fun drawBubbleIcon(context: Context, c: Conversation): IconCompat {
     val size = (108 * context.resources.displayMetrics.density).toInt()
     val icon = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(icon)
@@ -253,27 +262,29 @@ fun rememberBubbleOpener(app: App): ((String) -> Unit)? {
     if (Build.VERSION.SDK_INT < 30 || !bubblesSupported(app) || app.uiPrefs.discreet.on) return null
     return remember(context, notify) {
         { conversation ->
-            if (mayBubble(app, conversation)) scope.launch {
-                attempt(notify) {
-                    showMessage(app, ChatDb.get(app).dao().conversation(conversation)!!, 1, quiet = true, expand = true)
+            scope.launch {
+                // Gone between the menu and the tap (removed, blocked): said, nothing else.
+                val c = ChatDb.get(app).dao().conversation(conversation) ?: return@launch notify("This chat is gone")
+                if (mayBubble(app, conversation)) attempt(notify) {
+                    showMessage(app, c, 1, quiet = true, expand = true)
                     delay(2_000)
                     if (shown(app, conversation)?.isBubble == false) {
                         NotificationManagerCompat.from(app).cancel(conversation, 0)
                         notify("This phone shows no bubbles")
                     }
-                }
-            } else scope.launch {
-                // Only chosen chats may bubble: this one's own page has the switch, once Android knows the chat. Else the app's.
-                val choose = Build.VERSION.SDK_INT >= 31 && manager(app).bubblePreference == NotificationManager.BUBBLE_PREFERENCE_SELECTED && manager(app).areBubblesEnabled()
-                if (choose) bubbleShortcut(app, ChatDb.get(app).dao().conversation(conversation)!!)
-                try {
-                    context.startActivity(
-                        Intent(if (choose) Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS else Settings.ACTION_APP_NOTIFICATION_BUBBLE_SETTINGS)
-                            .putExtra(Settings.EXTRA_APP_PACKAGE, app.packageName).putExtra(Settings.EXTRA_CHANNEL_ID, CH_MESSAGES).putExtra(Settings.EXTRA_CONVERSATION_ID, conversation)
-                    )
-                    Toast.makeText(context, if (choose) "Let this chat bubble, then try again" else "Allow bubbles here, then try again", Toast.LENGTH_LONG).show()
-                } catch (e: ActivityNotFoundException) {
-                    notify("This phone has no bubbles")
+                } else {
+                    // Only chosen chats may bubble: this one's own page has the switch, once Android knows the chat. Else the app's.
+                    val choose = Build.VERSION.SDK_INT >= 31 && manager(app).bubblePreference == NotificationManager.BUBBLE_PREFERENCE_SELECTED && manager(app).areBubblesEnabled()
+                    if (choose) bubbleShortcut(app, c)
+                    try {
+                        context.startActivity(
+                            Intent(if (choose) Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS else Settings.ACTION_APP_NOTIFICATION_BUBBLE_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, app.packageName).putExtra(Settings.EXTRA_CHANNEL_ID, CH_MESSAGES).putExtra(Settings.EXTRA_CONVERSATION_ID, conversation)
+                        )
+                        Toast.makeText(context, if (choose) "Let this chat bubble, then try again" else "Allow bubbles here, then try again", Toast.LENGTH_LONG).show()
+                    } catch (e: ActivityNotFoundException) {
+                        notify("This phone has no bubbles")
+                    }
                 }
             }
         }

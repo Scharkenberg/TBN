@@ -538,9 +538,12 @@ class ReplyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
         }
         return try {
             if (site.session.uid.value.isEmpty() && !(site.cachedUid() && site.resume(active = false))) return notSent()
-            val incoming = site.chat.base(conversation).messages.filter { it.senderUid != site.session.uid.value }
-            if (incoming.isNotEmpty()) site.chat.markRead(user, incoming.maxOf { it.id })
-            if (text != null) site.chat.send(conversation, user, text, null)
+            // With the socket, as the app would: the partner's ticks and live message ride on its emits.
+            app.withSocket {
+                val incoming = site.chat.base(conversation).messages.filter { it.senderUid != site.session.uid.value }
+                if (incoming.isNotEmpty()) site.chat.markRead(user, incoming.maxOf { it.id })
+                if (text != null) site.chat.send(conversation, user, text, null)
+            }
             clearNotification(app, conversation)
             checkAndNotify(app, notify = false)
             Result.success()

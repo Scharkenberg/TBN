@@ -115,7 +115,7 @@ fun Shell(
         val notify = LocalNotify.current
         val scope = rememberCoroutineScope()
         val actions = remember(uid) { MemberActions(site.profiles, uid, { block -> scope.launch { attempt(notify) { block() } } }, notify) }
-        MemberPrompts(actions, name, if (report) MemberAsk.Report else MemberAsk.Block, null, onDone, onBlocked)
+        MemberPrompts(actions, name, if (report) MemberAsk.Report else MemberAsk.Block, onDone, onBlocked)
     }
     // The member card, from the map's markers and from profile pictures anywhere: one source for both.
     val cardSource = remember { MemberCardSource(site.members::photos, site.profiles::videoUrl, app::mediaSources, site.profiles::toggleFavorite, openChat, onHashtag) }

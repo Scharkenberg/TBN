@@ -57,13 +57,16 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.Request
@@ -126,6 +129,23 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
      * The periodic check covers a pause. Read again at every moment it may have changed (see [readThrift]).
      */
     val thrifty = MutableStateFlow<String?>(null)
+
+    /** Work that needs the socket while nothing else wants it (a reply from the shade): it stays up for them. */
+    private val socketHolds = MutableStateFlow(0)
+
+    /**
+     * Runs [block] with the socket connected (waiting up to 10 s), so what it emits (the partner's live ping, read
+     * receipts) goes out as from the app; without a connection by then it runs anyway, the HTTP part still done.
+     */
+    suspend fun <T> withSocket(block: suspend () -> T): T {
+        socketHolds.update { it + 1 }
+        try {
+            withTimeoutOrNull(10_000) { site.socket.connected.first { it } }
+            return block()
+        } finally {
+            socketHolds.update { it - 1 }
+        }
+    }
 
     /** The power state as it is now: Android's change broadcasts can come late or not at all to a frozen app. */
     fun readThrift() {
@@ -229,7 +249,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
                 foreground.value = false
                 rememberShown(this@App)
                 // Only a visit that touched the chats changes what counts as new; other visits leave it to the periodic check.
-                if (!chatsSeen || !NotificationManagerCompat.from(this@App).areNotificationsEnabled()) return
+                if (!chatsSeen || !notificationsOn()) return
                 chatsSeen = false
                 // Rewrite the unread baseline, so what was read here is not counted as new later.
                 scope.launch {
@@ -255,10 +275,11 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
         watchEvents(this)
         // Locked: Reply and Mark read leave the shade, also those left from before a new start.
         scope.launch { snapshotFlow { lock.locked }.filter { it }.collect { dropChatActions(this@App) } }
-        // Live paused: checks at the wake-ups Android allows take the socket's place.
+        // Live paused: checks at the wake-ups Android allows take the socket's place; none with notifications off, which
+        // they would only feed (read again at each change, coming back to the app included).
         scope.launch {
             combine(live, thrifty, foreground) { on, pause, front -> on && pause != null && !front }.distinctUntilChanged()
-                .collect { paused -> schedulePausedCheck(this@App, if (paused) 2 else null) }
+                .collect { paused -> schedulePausedCheck(this@App, if (paused && notificationsOn()) 2 else null) }
         }
         // Discreet mode shows no names: bubbles go, and none comes while it is on.
         scope.launch { snapshotFlow { uiPrefs.discreet.on }.filter { it }.collect { popBubbles(this@App) } }
@@ -289,7 +310,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
         }
         scope.launch {
             // Live in the background only while the phone is not saving power; the periodic check covers a pause.
-            val wanted = combine(foreground, live, thrifty) { front, on, pause -> front || (on && pause == null) }
+            val wanted = combine(foreground, live, thrifty, socketHolds) { front, on, pause, holds -> front || (on && pause == null) || holds > 0 }
             val canConnect = combine(network, session.uid, session.expired) { up, uid, expired -> up && uid.isNotEmpty() && !expired }
             combine(wanted, site.socket.connected, canConnect) { w, c, can -> Triple(w, c, can) }.distinctUntilChanged().collectLatest { (wanted, connected, canConnect) ->
                 if (session.expired.value && live.value) setLive(false)
@@ -334,10 +355,12 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
 
     private var pausedChecked = 0L
 
+    private fun notificationsOn() = NotificationManagerCompat.from(this).areNotificationsEnabled()
+
     /** One check while Live is paused, and the next one planned: soon after news, else in 10 min. None once Live runs or is off. */
     suspend fun checkWhilePaused() {
         readThrift()
-        if (!live.value || thrifty.value == null || foreground.value) return schedulePausedCheck(this, null)
+        if (!live.value || thrifty.value == null || foreground.value || !notificationsOn()) return schedulePausedCheck(this, null)
         pausedChecked = SystemClock.elapsedRealtime()
         var news = false
         if (mayCheck(this)) attempt({}) { news = checkAndNotify(this, notify = true) }

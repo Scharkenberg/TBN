@@ -66,5 +66,5 @@ fun MemberMenu(
             MenuItem("Report", Icons.Rounded.Flag, pick { ask = MemberAsk.Report })
         }
     }
-    MemberPrompts(actions, m.name, ask, null, { ask = null }, onBlocked)
+    MemberPrompts(actions, m.name, ask, { ask = null }, onBlocked)
 }

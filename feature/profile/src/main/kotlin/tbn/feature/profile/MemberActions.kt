@@ -1,13 +1,13 @@
 package tbn.feature.profile
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import tbn.core.Profiles
 import tbn.design.ChoiceList
-import tbn.design.CloseOnLoadError
 import tbn.design.PickerDialog
 import tbn.design.ReportDialog
 import tbn.design.TbnDialog
@@ -19,10 +19,21 @@ class MemberActions(private val profiles: Profiles, private val uid: String, pri
     /** The flash texts; null while loading. */
     var texts by mutableStateOf<List<Pair<String, String>>?>(null)
         private set
+    /** Their load failed (said where [run] says it): the picker closes instead of loading forever. */
+    var textsFailed by mutableStateOf(false)
+        private set
 
     fun loadFlashTexts() {
         texts = null
-        run { texts = profiles.flashTexts(uid) }
+        textsFailed = false
+        run {
+            try {
+                texts = profiles.flashTexts(uid)
+            } catch (e: Exception) {
+                textsFailed = true
+                throw e
+            }
+        }
     }
 
     fun flash(textId: String) = run {
@@ -45,12 +56,12 @@ class MemberActions(private val profiles: Profiles, private val uid: String, pri
     }
 }
 
-/** The flash, block and report dialogs; [error] closes the flash picker while its texts load. */
+/** The flash, block and report dialogs, the same wherever they open. */
 @Composable
-fun MemberPrompts(actions: MemberActions, name: String, ask: MemberAsk?, error: String?, onDone: () -> Unit, onBlocked: () -> Unit) {
+fun MemberPrompts(actions: MemberActions, name: String, ask: MemberAsk?, onDone: () -> Unit, onBlocked: () -> Unit) {
     when (ask) {
         MemberAsk.Flash -> {
-            CloseOnLoadError(error, actions.texts != null, onDone)
+            LaunchedEffect(actions.textsFailed) { if (actions.textsFailed) onDone() }
             FlashDialog(actions.texts, onDone, actions::flash)
         }
         MemberAsk.Block -> TbnDialog("Block $name?", onDone, confirm = "Block", destructive = true, onConfirm = {

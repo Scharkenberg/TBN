@@ -354,12 +354,13 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
         membersVm.apply(membersVm.filter.value.copy(keyword = word))
         nav.jump(Tab.Members)
     }
+    /** The chat list on top, kept for back like any tab switch: what the user was on comes back after it. */
+    fun toChats() = if (tab == Tab.Chats) nav.clearPages() else nav.select(Tab.Chats)
+
     /** A notification's chat: the Chats tab with the thread, as from the list. */
     fun openChatTab(user: String) {
-        nav.clearPages()
-        nav.history.clear()
+        toChats()
         chatWith = OpenChat(user)
-        tab = Tab.Chats
     }
 
     // Back with nothing left to close would leave the app: ask first. Registered before every screen's own handler,
@@ -386,8 +387,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     // Something shared: the chat list, over no page.
     LaunchedEffect(pendingShare.value) {
         if (pendingShare.value == null) return@LaunchedEffect
-        nav.clearPages()
-        tab = Tab.Chats
+        toChats()
     }
     // A count notification opens the place it is about.
     LaunchedEffect(pendingOpen.value) {

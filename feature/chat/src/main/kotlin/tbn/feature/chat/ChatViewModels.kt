@@ -12,7 +12,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
@@ -50,6 +49,7 @@ import tbn.design.task
 
 private const val PAGE = 60
 private const val STALE_MS = 15_000L
+private const val PRESENCE_EVERY_MS = 120_000L
 
 /** text, or the voice message file to send. */
 data class Pending(val id: Long, val text: String, val replyTo: Message?, val audio: File? = null, val failed: Boolean = false)
@@ -217,7 +217,8 @@ class ThreadViewModel(
     /** Serialises fetches from socket events, reconnects, sends and starts. */
     private val trigger = Channel<Unit>(Channel.CONFLATED)
 
-    private suspend fun userUid() = conversation.filterNotNull().first().userUid
+    // From the cache now: a row gone while the thread is open (removed on the site, blocked elsewhere) fails the send, not hangs it.
+    private suspend fun userUid() = dao.conversation(uid)?.userUid ?: throw SiteError("Chat not found")
 
     /** Runs while the thread is on screen: read receipts and fetches happen only then. */
     suspend fun live() = coroutineScope {
@@ -233,6 +234,19 @@ class ThreadViewModel(
             for (x in trigger) attempt({ error.value = it }) { newer() }
         }
         launch { chat.connected.drop(1).filter { it }.collect { trigger.trySend(Unit) } }
+        // Events only ever say "online": every 2 min the partner's card says what is true now, for the dot and "Seen".
+        launch {
+            while (true) {
+                delay(PRESENCE_EVERY_MS)
+                attempt({}) {
+                    if (cacheCard(chat, dao, uid)) presence.value = when {
+                        dao.conversation(uid)?.online == true -> Presence.Online
+                        presence.value == Presence.Online -> Presence.Recent
+                        else -> presence.value
+                    }
+                }
+            }
+        }
         chat.events.filter { it.userUid == user }.collect { handle(it) }
     }
 
