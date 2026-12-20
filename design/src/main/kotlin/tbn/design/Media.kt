@@ -97,6 +97,14 @@ fun rememberPlayer(key: Any, factory: MediaSource.Factory, video: Boolean = true
     return player
 }
 
+/** [events] hears [player] while this is composed. */
+@Composable
+fun PlayerEvents(player: Player, events: () -> Player.Listener) = DisposableEffect(player) {
+    val l = events()
+    player.addListener(l)
+    onDispose { player.removeListener(l) }
+}
+
 /** Position and duration; polled only while playing. */
 @Composable
 fun rememberProgress(player: Player): Pair<Long, Long> {
@@ -104,21 +112,17 @@ fun rememberProgress(player: Player): Pair<Long, Long> {
     var position by remember { mutableLongStateOf(player.currentPosition) }
     var duration by remember { mutableLongStateOf(duration()) }
     var playing by remember { mutableStateOf(player.isPlaying) }
-    DisposableEffect(player) {
-        val l = object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                playing = isPlaying
-                position = player.currentPosition
-            }
-
-            override fun onPlaybackStateChanged(state: Int) {
-                duration = duration()
-                position = player.currentPosition
-            }
+    PlayerEvents(player) { object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            playing = isPlaying
+            position = player.currentPosition
         }
-        player.addListener(l)
-        onDispose { player.removeListener(l) }
-    }
+
+        override fun onPlaybackStateChanged(state: Int) {
+            duration = duration()
+            position = player.currentPosition
+        }
+    } }
     LaunchedEffect(playing) {
         while (playing) {
             position = player.currentPosition
@@ -140,25 +144,21 @@ fun VideoView(player: ExoPlayer, modifier: Modifier = Modifier, fullscreen: Bool
     var playing by remember { mutableStateOf(player.isPlaying || player.playWhenReady) }
     var error by remember { mutableStateOf<String?>(null) }
     var seeking by remember { mutableStateOf<Float?>(null) }
-    DisposableEffect(player) {
-        val l = object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                playing = isPlaying || (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)
-            }
-
-            override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_ENDED) controls = true
-            }
-
-            override fun onPlayerError(e: PlaybackException) {
-                error = e.friendly()
-                playing = false
-                controls = true
-            }
+    PlayerEvents(player) { object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            playing = isPlaying || (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)
         }
-        player.addListener(l)
-        onDispose { player.removeListener(l) }
-    }
+
+        override fun onPlaybackStateChanged(state: Int) {
+            if (state == Player.STATE_ENDED) controls = true
+        }
+
+        override fun onPlayerError(e: PlaybackException) {
+            error = e.friendly()
+            playing = false
+            controls = true
+        }
+    } }
     // A new TextureView stays black until the next frame; seek in place.
     LaunchedEffect(player) { if (player.playbackState == Player.STATE_READY && !player.playWhenReady) player.seekTo(player.currentPosition) }
     LaunchedEffect(controls, playing, seeking) {
@@ -312,13 +312,9 @@ private fun VideoPage(i: Int, resolve: suspend (Int) -> String, sources: MediaSo
             u != null -> {
                 // Cache key is the path; the signature changes per request.
                 val player = rememberPlayer(u, sources) { MediaItem.Builder().setUri(u).setCustomCacheKey(u.substringBefore('?')).build() } ?: return@Box Progress(color = p.onMedia)
-                DisposableEffect(player) {
-                    val l = object : Player.Listener {
-                        override fun onRenderedFirstFrame() = onShown()
-                    }
-                    player.addListener(l)
-                    onDispose { player.removeListener(l) }
-                }
+                PlayerEvents(player) { object : Player.Listener {
+                    override fun onRenderedFirstFrame() = onShown()
+                } }
                 VideoView(player, Modifier.fillMaxSize().navigationBarsPadding(), pip = cache)
             }
             error != null -> Box(Modifier.background(p.surface3, CardShape)) { ErrorState(error!!, { tries++ }) }

@@ -30,6 +30,8 @@ import kotlinx.coroutines.withContext
 import tbn.core.AlbumItem
 import tbn.core.Albums
 import tbn.core.Chat
+import tbn.core.Conversation
+import tbn.core.Message
 import tbn.core.ChatEvent
 import tbn.core.ConversationHead
 import tbn.core.Event
@@ -50,19 +52,19 @@ private const val PAGE = 60
 private const val STALE_MS = 15_000L
 
 /** text, or the voice message file to send. */
-data class Pending(val id: Long, val text: String, val replyTo: MessageEntity?, val audio: File? = null, val failed: Boolean = false)
+data class Pending(val id: Long, val text: String, val replyTo: Message?, val audio: File? = null, val failed: Boolean = false)
 
 sealed interface ChatRow {
     /** [quotesSelf]: the quoted message is the user's own (true), the other's (false), or not among those loaded (null). */
     data class Msg(
-        val m: MessageEntity, val self: Boolean, val firstOfGroup: Boolean, val lastOfGroup: Boolean, val time: String, val reacted: List<String>, val myReaction: Int,
+        val m: Message, val self: Boolean, val firstOfGroup: Boolean, val lastOfGroup: Boolean, val time: String, val reacted: List<String>, val myReaction: Int,
         val quotesSelf: Boolean? = null,
     ) : ChatRow
     data class Day(val t: Long) : ChatRow
 }
 
 /** Newest first, with day separators. */
-private fun rows(messages: List<MessageEntity>, me: String): List<ChatRow> {
+private fun rows(messages: List<Message>, me: String): List<ChatRow> {
     val out = ArrayList<ChatRow>(messages.size + 8)
     val days = IntArray(messages.size) { dayOf(messages[it].date) }
     // Who wrote a quoted text: the quote is the message's text as the site keeps it.
@@ -82,7 +84,7 @@ private fun rows(messages: List<MessageEntity>, me: String): List<ChatRow> {
 }
 
 /** A conversation with its list time formatted once, off the main thread. */
-data class ChatItem(val c: ConversationEntity, val time: String)
+data class ChatItem(val c: Conversation, val time: String)
 
 private val listEvents = setOf(Event.MESSAGE, Event.FLASH, Event.DELETED)
 
@@ -90,14 +92,14 @@ private val listEvents = setOf(Event.MESSAGE, Event.FLASH, Event.DELETED)
 suspend fun resolveConversation(chat: Chat, dao: ChatDao, userUid: String): String {
     dao.conversationWith(userUid)?.let { return it.uid }
     val uid = chat.openWith(userUid)
-    if (!cacheCard(chat, dao, uid)) dao.upsertConversations(listOf(ConversationEntity(uid, userUid, "", "", "", "", "", System.currentTimeMillis(), 0, false, false, false, false)))
+    if (!cacheCard(chat, dao, uid)) dao.upsertConversations(listOf(Conversation(uid, userUid, "", "", "", "", "", System.currentTimeMillis(), 0, false, false, false, false)))
     return uid
 }
 
 /** One conversation's card into the cache; false when the site lists no such conversation. */
 private suspend fun cacheCard(chat: Chat, dao: ChatDao, uid: String): Boolean {
     val head = chat.heads().firstOrNull { it.uid == uid } ?: return false
-    dao.upsertConversations(chat.cards(listOf(head)).map { it.toEntity() })
+    dao.upsertConversations(chat.cards(listOf(head)))
     return true
 }
 
@@ -173,7 +175,7 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, t
             val (same, changed) = if (full) emptyList<ConversationHead>() to heads else heads.partition { cached[it.uid] == it.lastMessageUid }
             full = false
             dao.updateHeads(same)
-            if (changed.isNotEmpty()) dao.upsertConversations(chat.cards(changed).map { it.toEntity() })
+            if (changed.isNotEmpty()) dao.upsertConversations(chat.cards(changed))
             error.value = null
         }
     }
@@ -252,7 +254,7 @@ class ThreadViewModel(
         val oldest = page.messages.minByOrNull { it.date }
         // A gap between the cache and the newest page: drop the older cache instead of showing a silent hole.
         if (oldest != null && dao.message(oldest.postId) == null) dao.deleteOlder(uid, oldest.date)
-        dao.upsertMessages(page.messages.map { it.toEntity() })
+        dao.upsertMessages(page.messages)
         dao.clearUnread(uid)
         hasMore = page.hasMore
         presence.value = page.presence
@@ -270,9 +272,9 @@ class ThreadViewModel(
 
     private suspend fun newer() {
         val newest = dao.newest(uid) ?: return reload()
-        val fresh = chat.newer(uid, newest.toMessage())
+        val fresh = chat.newer(uid, newest)
         error.value = null
-        dao.upsertMessages(fresh.map { it.toEntity() })
+        dao.upsertMessages(fresh)
         dao.clearUnread(uid)
         val incoming = fresh.filter { it.senderUid != myUid }
         if (incoming.isNotEmpty()) {
@@ -290,8 +292,8 @@ class ThreadViewModel(
                 if (dao.count(uid) <= window.value) {
                     if (!hasMore) return@guarded
                     val oldest = dao.oldest(uid) ?: return@guarded
-                    val page = chat.previous(uid, oldest.toMessage())
-                    dao.upsertMessages(page.messages.map { it.toEntity() })
+                    val page = chat.previous(uid, oldest)
+                    dao.upsertMessages(page.messages)
                     hasMore = page.hasMore
                 }
                 window.value += PAGE
@@ -308,7 +310,7 @@ class ThreadViewModel(
         guarded(error) { chat.typing(userUid()) }
     }
 
-    fun send(text: String, replyTo: MessageEntity?) = deliver(Pending(System.nanoTime(), text, replyTo))
+    fun send(text: String, replyTo: Message?) = deliver(Pending(System.nanoTime(), text, replyTo))
 
     fun retry(p: Pending) {
         if (!p.failed) return
@@ -327,7 +329,7 @@ class ThreadViewModel(
                 val before = dao.newest(uid)?.postId
                 var failure: String? = null
                 attempt({ failure = it }) {
-                    if (p.audio != null) chat.sendAudio(uid, userUid(), p.audio) else chat.send(uid, userUid(), p.text, p.replyTo?.toMessage())
+                    if (p.audio != null) chat.sendAudio(uid, userUid(), p.audio) else chat.send(uid, userUid(), p.text, p.replyTo)
                     newer()
                     pending.update { l -> l.filter { it.id != p.id } }
                     p.audio?.delete()
@@ -345,8 +347,8 @@ class ThreadViewModel(
         }
     }
 
-    fun delete(m: MessageEntity) = guarded(error) {
-        chat.delete(uid, userUid(), m.toMessage())
+    fun delete(m: Message) = guarded(error) {
+        chat.delete(uid, userUid(), m)
         dao.setDeleted(m.postId)
     }
 
@@ -364,13 +366,13 @@ class ThreadViewModel(
     }
 
     /** Taking back my own reaction sends 0. */
-    fun react(m: MessageEntity, id: Int, mine: Int) = guarded(error) {
-        val reacts = chat.react(uid, userUid(), m.toMessage(), if (mine == id) 0 else id)
+    fun react(m: Message, id: Int, mine: Int) = guarded(error) {
+        val reacts = chat.react(uid, userUid(), m, if (mine == id) 0 else id)
         dao.setReacts(m.postId, reacts.takeIf { it != "0,0" }.orEmpty())
     }
 
-    fun translate(m: MessageEntity) = guarded(error) {
-        val t = chat.translate(uid, m.toMessage(), m.senderUid == myUid)
+    fun translate(m: Message) = guarded(error) {
+        val t = chat.translate(uid, m, m.senderUid == myUid)
         translations.update { it + (m.postId to t) }
     }
 
@@ -400,14 +402,14 @@ class ThreadViewModel(
         viewModelScope.launch(Dispatchers.IO) { r.cancel() }
     }
 
-    suspend fun mediaUrl(m: MessageEntity): String = chat.mediaUrl(uid, userUid(), m.toMessage())
+    suspend fun mediaUrl(m: Message): String = chat.mediaUrl(uid, userUid(), m)
 
     /** View-once counts as viewed only once it is on screen. */
-    fun shown(m: MessageEntity) {
+    fun shown(m: Message) {
         if (!m.expiring || m.senderUid == myUid || m.viewed) return
         guarded(error) {
             dao.markViewed(m.postId)
-            chat.markViewed(userUid(), m.toMessage())
+            chat.markViewed(userUid(), m)
         }
     }
 

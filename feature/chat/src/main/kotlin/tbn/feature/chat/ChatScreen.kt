@@ -46,6 +46,8 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import tbn.core.Albums
 import tbn.core.Chat
+import tbn.core.Conversation
+import tbn.core.Message
 import tbn.core.Presence
 import tbn.core.Profiles
 import tbn.design.*
@@ -174,7 +176,7 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, onCance
     var query by rememberSaveable { mutableStateOf("") }
     val prefs = LocalUiPrefs.current
     val unreadOnly = prefs.unreadOnly.on
-    var archiving by remember { mutableStateOf<ConversationEntity?>(null) }
+    var archiving by remember { mutableStateOf<Conversation?>(null) }
     val forget = LocalForgetChat.current
     val rows = rememberLazyListState()
     OnTabReselect { rows.animateScrollToItem(0) }
@@ -232,7 +234,7 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, onCance
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ConversationRow(
-    c: ConversationEntity, time: String, place: String?, pinned: Boolean, recent: () -> Flow<List<MessageEntity>>, onOpen: () -> Unit, onPin: () -> Unit, onArchive: () -> Unit,
+    c: Conversation, time: String, place: String?, pinned: Boolean, recent: () -> Flow<List<Message>>, onOpen: () -> Unit, onPin: () -> Unit, onArchive: () -> Unit,
 ) {
     val p = LocalPalette.current
     val scope = rememberCoroutineScope()
@@ -319,7 +321,7 @@ private fun ConversationRow(
 
 /** The latest cached messages of a conversation, newest at the bottom: what press and hold shows. Nothing is fetched or marked read. */
 @Composable
-private fun ConversationPeek(c: ConversationEntity, recent: () -> Flow<List<MessageEntity>>) {
+private fun ConversationPeek(c: Conversation, recent: () -> Flow<List<Message>>) {
     val p = LocalPalette.current
     val messages by remember(c.uid) { recent() }.collectAsState(emptyList())
     Column(Modifier.fillMaxWidth().layer(Level.Overlay, CardShape).padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.xs)) {

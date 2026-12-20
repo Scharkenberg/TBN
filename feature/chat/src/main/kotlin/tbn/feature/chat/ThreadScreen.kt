@@ -92,6 +92,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import tbn.core.Albums
 import tbn.core.Chat
+import tbn.core.Message
 import tbn.core.Presence
 import tbn.core.Profiles
 import tbn.core.reactions
@@ -113,10 +114,10 @@ private sealed interface Prompt {
     data object Block : Prompt
     data object Report : Prompt
     data object Archive : Prompt
-    class DeleteMessage(val m: MessageEntity) : Prompt
+    class DeleteMessage(val m: Message) : Prompt
 }
 
-private class Viewing(val page: MediaPage, val once: Boolean, val m: MessageEntity)
+private class Viewing(val page: MediaPage, val once: Boolean, val m: Message)
 
 @Composable
 fun ThreadScreen(
@@ -137,14 +138,14 @@ fun ThreadScreen(
     LaunchedEffect(vm) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.live() } }
     val error by vm.error.collectAsStateWithLifecycle()
     val notice by vm.notice.collectAsStateWithLifecycle()
-    var replyTo by remember { mutableStateOf<MessageEntity?>(null) }
+    var replyTo by remember { mutableStateOf<Message?>(null) }
     var viewing by remember { mutableStateOf<Viewing?>(null) }
     var prompt by remember { mutableStateOf<Prompt?>(null) }
     var showMedia by remember { mutableStateOf(false) }
     var opening by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val fetchOnce = LocalFetchOnce.current
-    fun open(m: MessageEntity) {
+    fun open(m: Message) {
         if (opening || m.deleted || m.mediaRef.isEmpty() || (m.expiring && m.viewed && m.senderUid != vm.myUid)) return
         opening = true
         scope.launch {
@@ -269,9 +270,9 @@ private fun MessageList(
     vm: ThreadViewModel,
     mediaSources: (Boolean) -> MediaSource.Factory,
     modifier: Modifier,
-    onOpen: (MessageEntity) -> Unit,
-    onReply: (MessageEntity) -> Unit,
-    onDelete: (MessageEntity) -> Unit,
+    onOpen: (Message) -> Unit,
+    onReply: (Message) -> Unit,
+    onDelete: (Message) -> Unit,
 ) {
     val cachedRows by vm.rows.collectAsStateWithLifecycle()
     // Until the cache answers, nothing: the first frame then holds every message, so none fades in as if new.
@@ -572,7 +573,7 @@ private fun BubbleMenu(
 }
 
 @Composable
-private fun Composer(vm: ThreadViewModel, initialText: String, replyTo: MessageEntity?, onReplyDone: () -> Unit) {
+private fun Composer(vm: ThreadViewModel, initialText: String, replyTo: Message?, onReplyDone: () -> Unit) {
     val p = LocalPalette.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -695,9 +696,9 @@ private fun <T> TileGrid(items: List<T>, key: (T) -> String, tile: @Composable B
 
 /** Media of the cached conversation, newest first. */
 @Composable
-private fun MediaList(vm: ThreadViewModel, onDismiss: () -> Unit, onOpen: (MessageEntity) -> Unit) {
+private fun MediaList(vm: ThreadViewModel, onDismiss: () -> Unit, onOpen: (Message) -> Unit) {
     val p = LocalPalette.current
-    var items by remember { mutableStateOf<List<MessageEntity>?>(null) }
+    var items by remember { mutableStateOf<List<Message>?>(null) }
     LaunchedEffect(Unit) { items = vm.media() }
     PickerDialog("Media", items, "No media", onDismiss) { list ->
         TileGrid(list, { it.postId }) { m ->
@@ -801,20 +802,16 @@ private fun AudioClip(url: String, sources: MediaSource.Factory) {
         }
         val player = rememberPlayer(url, sources, video = false) { MediaItem.fromUri(url) } ?: return@Row Progress(small = true)
         var playing by remember { mutableStateOf(true) }
-        DisposableEffect(player) {
-            val l = object : Player.Listener {
-                override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    playing = isPlaying
-                }
-
-                // Played to the end: back to the play button, and the player (with its buffers) is released.
-                override fun onPlaybackStateChanged(state: Int) {
-                    if (state == Player.STATE_ENDED) started = false
-                }
+        PlayerEvents(player) { object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                playing = isPlaying
             }
-            player.addListener(l)
-            onDispose { player.removeListener(l) }
-        }
+
+            // Played to the end: back to the play button, and the player (with its buffers) is released.
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_ENDED) started = false
+            }
+        } }
         val (position, duration) = rememberProgress(player)
         IconAction(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play", {
             if (!playing && player.playbackState == Player.STATE_ENDED) player.seekTo(0)

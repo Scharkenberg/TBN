@@ -160,12 +160,10 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
 
     private val videoCache by lazy { SimpleCache(File(cacheDir, "video"), LeastRecentlyUsedCacheEvictor(128L shl 20), StandaloneDatabaseProvider(this)) }
 
-    private val mediaSourceFactory by lazy {
-        DefaultMediaSourceFactory(CacheDataSource.Factory().setCache(videoCache).setUpstreamDataSourceFactory(DefaultDataSource.Factory(this, OkHttpDataSource.Factory(mediaClient))))
-    }
-
     // Default data sources: http through the media client, file:// (view-once media fetched once) from disk.
-    private val uncached by lazy { DefaultMediaSourceFactory(DefaultDataSource.Factory(this, OkHttpDataSource.Factory(mediaClient))) }
+    private val upstream by lazy { DefaultDataSource.Factory(this, OkHttpDataSource.Factory(mediaClient)) }
+    private val mediaSourceFactory by lazy { DefaultMediaSourceFactory(CacheDataSource.Factory().setCache(videoCache).setUpstreamDataSourceFactory(upstream)) }
+    private val uncached by lazy { DefaultMediaSourceFactory(upstream) }
 
     /** cached = false keeps view-once media off disk. */
     fun mediaSources(cached: Boolean) = if (cached) mediaSourceFactory else uncached
@@ -177,20 +175,23 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
         HttpRequestUtil.setOkHttpClient(mediaClient)
     }
 
+    private fun clearVideos() = videoCache.keys.toList().forEach(videoCache::removeResource)
+
+    private fun clearImages() = SingletonImageLoader.get(this).let {
+        it.memoryCache?.clear()
+        it.diskCache?.clear()
+    }
+
     private fun File.size(): Long = walkTopDown().filter { it.isFile }.sumOf { it.length() }
 
     /** Cache files no owner manages: everything beside the picture, video and page caches. */
     private fun otherCache() = cacheDir.listFiles()?.filter { it.name !in setOf("video", "http", IMAGE_CACHE) }.orEmpty()
 
     override suspend fun usage() = withContext(Dispatchers.IO) {
-        val images = SingletonImageLoader.get(this@App)
         listOf(
             // Pictures, avatars, thumbnails and previews: one disk cache of compressed WebP, capped and oldest-first.
-            StorageItem("Pictures and thumbnails", File(cacheDir, IMAGE_CACHE).size()) {
-                images.diskCache?.clear()
-                images.memoryCache?.clear()
-            },
-            StorageItem("Videos", File(cacheDir, "video").size()) { withContext(Dispatchers.IO) { videoCache.keys.toList().forEach(videoCache::removeResource) } },
+            StorageItem("Pictures and thumbnails", File(cacheDir, IMAGE_CACHE).size()) { clearImages() },
+            StorageItem("Videos", File(cacheDir, "video").size()) { withContext(Dispatchers.IO) { clearVideos() } },
             StorageItem("Map", filesDir.listFiles { f -> f.name.startsWith("mbgl-offline") }.orEmpty().sumOf { it.length() }) {
                 withContext(Dispatchers.Main) {
                     mapReady
@@ -392,12 +393,13 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
             MediaKind.Audio -> Triple("audio/mpeg", Environment.DIRECTORY_MUSIC, MediaStore.Audio.Media.getContentUri("external_primary"))
         }
         val mime = type?.takeIf { it.startsWith(fallback.substringBefore('/')) } ?: fallback
-        val name = "${getString(tbn.design.R.string.app_name)}_${System.currentTimeMillis()}.${MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: fallback.substringAfter('/')}"
+        val app = getString(tbn.design.R.string.app_name)
+        val name = "${app}_${System.currentTimeMillis()}.${MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: fallback.substringAfter('/')}"
         if (Build.VERSION.SDK_INT >= 29) {
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, name)
                 put(MediaStore.MediaColumns.MIME_TYPE, mime)
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "$dir/${getString(tbn.design.R.string.app_name)}")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "$dir/$app")
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
             val uri = contentResolver.insert(collection, values)!!
@@ -410,7 +412,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
             contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
         } else {
             @Suppress("DEPRECATION")
-            val file = File(File(Environment.getExternalStoragePublicDirectory(dir), getString(tbn.design.R.string.app_name)).apply { mkdirs() }, name)
+            val file = File(File(Environment.getExternalStoragePublicDirectory(dir), app).apply { mkdirs() }, name)
             file.outputStream().use { input.copyTo(it) }
             MediaScannerConnection.scanFile(this, arrayOf(file.path), arrayOf(mime), null)
         }
@@ -422,16 +424,13 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
         site.logout()
         withContext(Dispatchers.IO) {
             ChatDb.get(this@App).clearAllTables()
-            getSharedPreferences(SYNC_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
-            getSharedPreferences(LOCATION_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
+            prefs(SYNC_PREFS).edit().clear().commit()
+            prefs(LOCATION_PREFS).edit().clear().commit()
             // Caches with an open owner are cleared through it; everything else in the cache folder goes.
             otherCache().forEach { it.deleteRecursively() }
-            videoCache.keys.toList().forEach(videoCache::removeResource)
+            clearVideos()
         }
-        SingletonImageLoader.get(this).let {
-            it.memoryCache?.clear()
-            it.diskCache?.clear()
-        }
+        clearImages()
         NotificationManagerCompat.from(this).cancelAll()
         // Also those the system keeps for bubbled or prioritized chats.
         ShortcutManagerCompat.removeLongLivedShortcuts(
@@ -439,7 +438,6 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
         )
         WorkManager.getInstance(this).cancelUniqueWork(BURST)
         scheduleSync(this)
-        scope.launch { restoreAfterUpdate(this@App) }
     }
 
     override fun newImageLoader(context: Context) = ImageLoader.Builder(context)

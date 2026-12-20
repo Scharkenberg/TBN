@@ -1,5 +1,8 @@
 package tbn.core
 
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
 import java.io.File
 import kotlinx.coroutines.flow.Flow
 
@@ -15,8 +18,10 @@ data class ConversationHead(
     val lastSeen: Long = 0,
 )
 
+/** Also the chat cache's row (its table keeps the name it always had). */
+@Entity(tableName = "ConversationEntity")
 data class Conversation(
-    val uid: String,
+    @PrimaryKey val uid: String,
     val userUid: String,
     val name: String,
     val age: String,
@@ -32,6 +37,8 @@ data class Conversation(
     val lastSeen: Long = 0,
 )
 
+// By id for paging (what the site pages by), by date for showing (ids do not always follow time).
+@Entity(tableName = "MessageEntity", indices = [Index("conversationUid", "id"), Index("conversationUid", "date")])
 data class Message(
     val id: Long,
     val conversationUid: String,
@@ -40,7 +47,7 @@ data class Message(
     val text: String,
     val type: String,
     val read: Boolean,
-    val postId: String,
+    @PrimaryKey val postId: String,
     val photoUrl: String,
     val quote: String,
     val deleted: Boolean,

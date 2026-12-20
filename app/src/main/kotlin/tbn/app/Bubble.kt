@@ -33,7 +33,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.app.Person
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.lifecycleScope
@@ -52,7 +51,7 @@ import tbn.design.windowBackground
 import tbn.feature.chat.ChatDb
 import tbn.feature.chat.ChatWindow
 import tbn.feature.chat.ChatWith
-import tbn.feature.chat.ConversationEntity
+import tbn.core.Conversation
 import tbn.feature.chat.LocalChatWindow
 
 private const val CONVERSATION = "conversation"
@@ -71,14 +70,14 @@ class BubbleActivity : ComponentActivity() {
         val user = intent.getStringExtra(CHAT_WITH)!!
         // Both open in the app's own window, as another task: the bubble folds.
         fun inApp(uid: String) = startActivity(openChat(this, uid))
-        fun openProfile(uid: String) = startActivity(Intent(this, MainActivity::class.java).putExtra(OPEN, uid).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+        fun openProfile(uid: String) = startActivity(openAt(this, uid))
         val pip = PipState()
         // Never cancelled from here: that would close this very window. The system marks the notification as a bubble only
         // around the time this opens, hence the tries.
         val read: (String) -> Unit = { tag ->
             lifecycleScope.launch {
                 // Bubbled just now: the picture its notification had gives way to the initial.
-                ChatDb.get(app).dao().conversation(tag)?.let { c -> pushShortcut(app, c, Person.Builder().setName(c.name).setKey(c.userUid).build(), bubbleIcon(app, c)) }
+                ChatDb.get(app).dao().conversation(tag)?.let { bubbleShortcut(app, it) }
                 repeat(10) {
                     if (tag !in app.bubblesOpen || hideBehindBubble(app, tag, open = true)) return@launch
                     delay(300)
@@ -138,7 +137,7 @@ fun mayBubble(context: Context, conversation: String): Boolean {
 }
 
 /** The bubble of [c]'s notification: its window, and its [icon] (Android floats the shortcut's where it has one). [expand]: opened at once, without a notification. */
-fun bubble(context: Context, c: ConversationEntity, icon: IconCompat, expand: Boolean): NotificationCompat.BubbleMetadata {
+fun bubble(context: Context, c: Conversation, icon: IconCompat, expand: Boolean): NotificationCompat.BubbleMetadata {
     val window = Intent(context, BubbleActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.fromParts("chat", c.uid, null))
         .putExtra(CONVERSATION, c.uid).putExtra(CHAT_WITH, c.userUid)
     // Mutable: the system fills in how the bubble starts it.
@@ -155,11 +154,14 @@ fun bubble(context: Context, c: ConversationEntity, icon: IconCompat, expand: Bo
  * What floats over other apps: the first character of the name (a letter, symbol or emoji) over the picture as discreet
  * mode shows it, mere colours (the accent without one). An adaptive icon: 108 dp, of which the middle 72 show.
  */
-suspend fun bubbleIcon(context: Context, c: ConversationEntity): IconCompat {
+/** The chat's shortcut with the initial its bubble floats. */
+suspend fun bubbleShortcut(context: Context, c: Conversation) = pushShortcut(context, c, person(c).build(), bubbleIcon(context, c))
+
+suspend fun bubbleIcon(context: Context, c: Conversation): IconCompat {
     val size = (108 * context.resources.displayMetrics.density).toInt()
     val icon = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(icon)
-    canvas.drawColor(launchAccent((context.applicationContext as App).uiPrefs, context))
+    canvas.drawColor(launchAccent(context.app.uiPrefs, context))
     val picture = SingletonImageLoader.get(context).execute(ImageRequest.Builder(context).data(c.avatar).size(16).allowHardware(false).build())
     (picture as? SuccessResult)?.image?.toBitmap()?.let { b ->
         val side = minOf(b.width, b.height)
@@ -209,7 +211,7 @@ fun hideBehindBubble(context: Context, conversation: String, open: Boolean = fal
             setBubbleMetadata(Notification.BubbleMetadata.Builder(old.intent!!, old.icon!!).setDeleteIntent(old.deleteIntent).setDesiredHeight(old.desiredHeight).setAutoExpandBubble(open).setSuppressNotification(true).build())
         }
         // The summary counts this chat until the change has landed.
-        (context.applicationContext as App).scope.launch {
+        context.app.scope.launch {
             delay(1_000)
             updateSummary(context)
         }
@@ -263,7 +265,7 @@ fun rememberBubbleOpener(app: App): ((String) -> Unit)? {
             } else scope.launch {
                 // Only chosen chats may bubble: this one's own page has the switch, once Android knows the chat. Else the app's.
                 val choose = Build.VERSION.SDK_INT >= 31 && manager(app).bubblePreference == NotificationManager.BUBBLE_PREFERENCE_SELECTED && manager(app).areBubblesEnabled()
-                if (choose) ChatDb.get(app).dao().conversation(conversation)!!.let { c -> pushShortcut(app, c, Person.Builder().setName(c.name).setKey(c.userUid).build(), bubbleIcon(app, c)) }
+                if (choose) bubbleShortcut(app, ChatDb.get(app).dao().conversation(conversation)!!)
                 try {
                     context.startActivity(
                         Intent(if (choose) Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS else Settings.ACTION_APP_NOTIFICATION_BUBBLE_SETTINGS)

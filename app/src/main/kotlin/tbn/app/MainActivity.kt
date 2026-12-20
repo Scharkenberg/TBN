@@ -338,6 +338,15 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     val openChat = { user: String ->
         if (tab == Tab.Chats && pages.isEmpty()) chatWith = OpenChat(user) else nav.push { ChatPage(it, user) }
     }
+    val showOnMap = { lat: Double, lng: Double ->
+        mapFocus = MapFocus(lat, lng)
+        nav.jump(Tab.Map)
+    }
+    // A keyword search in Members; every other filter stays as set.
+    val searchWord = { word: String ->
+        membersVm.apply(membersVm.filter.value.copy(keyword = word))
+        nav.jump(Tab.Members)
+    }
     /** A notification's chat: the Chats tab with the thread, as from the list. */
     fun openChatTab(user: String) {
         nav.clearPages()
@@ -410,10 +419,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     // In landscape the tabs sit in a rail on the left, where width is plenty, and the screens keep their full height.
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val rail = if (landscape) RailWidth else 0.dp
-    Shell(app, navHidden, if (landscape) sysNav else NavHeight + sysNav, openProfile, openChat, { word ->
-        membersVm.apply(membersVm.filter.value.copy(keyword = word))
-        nav.jump(Tab.Members)
-    }) { cardSource, distanceOf, memberPrompt ->
+    Shell(app, navHidden, if (landscape) sysNav else NavHeight + sysNav, openProfile, openChat, searchWord) { cardSource, distanceOf, memberPrompt ->
         CompositionLocalProvider(LocalChatWindow provides ChatWindow(bubble = rememberBubbleOpener(app))) {
             Box(Modifier.fillMaxSize().background(LocalPalette.current.background).windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal))) {
                 ReactionNotices(app)
@@ -443,11 +449,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                                     Tab.Members -> MembersScreen(membersVm, site.profiles::videoUrl, app::mediaSources, openChat, site.profiles::toggleFavorite,
                                         { m, open, dismiss, onBlocked ->
                                             MemberMenu(
-                                                site.profiles, m, open, dismiss, { openProfile(m.uid) }, { openChat(m.uid) },
-                                                { lat, lng ->
-                                                    mapFocus = MapFocus(lat, lng)
-                                                    nav.jump(Tab.Map)
-                                                }, onBlocked,
+                                                site.profiles, m, open, dismiss, { openProfile(m.uid) }, { openChat(m.uid) }, showOnMap, onBlocked,
                                             )
                                         },
                                         visits::intValue, openVisits,
@@ -489,14 +491,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                         when (page) {
                             is ListPage -> PeopleScreen(site.people, page.kind, onBack = nav::pop, onOpen = openProfile)
                             is ChatPage -> ChatWith(site.chat, site.albums, site.profiles, app::mediaSources, page.user, openProfile, memberPrompt, nav::pop)
-                            is ProfilePage -> ProfileScreen(site.profiles, page.uid, app::mediaSources, distanceOf, onBack = nav::pop, onMessage = openChat, onShowOnMap = { lat, lng ->
-                                mapFocus = MapFocus(lat, lng)
-                                nav.jump(Tab.Map)
-                            }, onHashtag = { word ->
-                                // A keyword search for the tag in Members; every other filter stays as set.
-                                membersVm.apply(memberFilter.copy(keyword = word))
-                                nav.jump(Tab.Members)
-                            })
+                            is ProfilePage -> ProfileScreen(site.profiles, page.uid, app::mediaSources, distanceOf, onBack = nav::pop, onMessage = openChat, onShowOnMap = showOnMap, onHashtag = searchWord)
                         }
                     }
                 }

@@ -5,7 +5,6 @@ import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
-import androidx.room.Index
 import androidx.room.MapColumn
 import androidx.room.PrimaryKey
 import androidx.room.Query
@@ -19,24 +18,6 @@ import tbn.core.ConversationHead
 import tbn.core.Message
 import tbn.design.smileysAsText
 
-@Entity
-data class ConversationEntity(
-    @PrimaryKey val uid: String,
-    val userUid: String,
-    val name: String,
-    val age: String,
-    val avatar: String,
-    val preview: String,
-    val lastMessageUid: String,
-    val lastDate: Long,
-    val unread: Int,
-    val online: Boolean,
-    val lastFromMe: Boolean,
-    val lastRead: Boolean,
-    val flash: Boolean,
-    val lastSeen: Long = 0,
-)
-
 /** A chat partner's city from their member card ("" without one), and when it was read. Apart, like [OpenedEntity]. */
 @Entity
 data class PlaceEntity(@PrimaryKey val userUid: String, val city: String, val at: Long)
@@ -45,31 +26,8 @@ data class PlaceEntity(@PrimaryKey val userUid: String, val city: String, val at
 @Entity
 data class OpenedEntity(@PrimaryKey val uid: String, val at: Long)
 
-// By id for paging (what the site pages by), by date for showing (ids do not always follow time).
-@Entity(indices = [Index("conversationUid", "id"), Index("conversationUid", "date")])
-data class MessageEntity(
-    @PrimaryKey val postId: String,
-    val id: Long,
-    val conversationUid: String,
-    val senderUid: String,
-    val date: Long,
-    val text: String,
-    val type: String,
-    val read: Boolean,
-    val photoUrl: String,
-    val quote: String,
-    val deleted: Boolean,
-    val mediaRef: String,
-    val video: Boolean,
-    val expiring: Boolean,
-    val viewed: Boolean,
-    val audio: String,
-    val reacts: String,
-    val location: String,
-)
-
 /** What a message is when it is not plain text: one wording for the thread, the notifications and the peek; "" for text. */
-fun MessageEntity.kind() = when {
+fun Message.kind() = when {
     deleted -> "Message deleted"
     audio.isNotEmpty() -> VOICE_MESSAGE
     location.isNotEmpty() -> "Location"
@@ -81,32 +39,28 @@ fun MessageEntity.kind() = when {
 const val VOICE_MESSAGE = "Voice message"
 
 /** One line for notifications and descriptions: what the message is, or its text with smileys as emoji. */
-fun MessageEntity.summary() = kind().ifEmpty { text.smileysAsText() }
-
-fun Conversation.toEntity() = ConversationEntity(uid, userUid, name, age, avatar, preview, lastMessageUid, lastDate, unread, online, lastFromMe, lastRead, flash, lastSeen)
-fun Message.toEntity() = MessageEntity(postId, id, conversationUid, senderUid, date, text, type, read, photoUrl, quote, deleted, mediaRef, video, expiring, viewed, audio, reacts, location)
-fun MessageEntity.toMessage() = Message(id, conversationUid, senderUid, date, text, type, read, postId, photoUrl, quote, deleted, mediaRef, video, expiring, viewed, audio, reacts, location)
+fun Message.summary() = kind().ifEmpty { text.smileysAsText() }
 
 @Dao
 interface ChatDao {
     @Query("SELECT * FROM ConversationEntity ORDER BY lastDate DESC")
-    fun conversations(): Flow<List<ConversationEntity>>
+    fun conversations(): Flow<List<Conversation>>
 
     @Query("SELECT * FROM ConversationEntity WHERE uid = :uid")
-    fun conversationFlow(uid: String): Flow<ConversationEntity?>
+    fun conversationFlow(uid: String): Flow<Conversation?>
 
     // A row without a preview counts as changed, so its card is read again (a smiley-only message once read as blank).
     @Query("SELECT uid, CASE WHEN preview = '' THEN '' ELSE lastMessageUid END AS lastMessageUid FROM ConversationEntity")
     suspend fun lastMessageUids(): Map<@MapColumn("uid") String, @MapColumn("lastMessageUid") String>
 
     @Query("SELECT * FROM ConversationEntity WHERE uid = :uid")
-    suspend fun conversation(uid: String): ConversationEntity?
+    suspend fun conversation(uid: String): Conversation?
 
     @Query("SELECT * FROM ConversationEntity WHERE userUid = :userUid")
-    suspend fun conversationWith(userUid: String): ConversationEntity?
+    suspend fun conversationWith(userUid: String): Conversation?
 
     @Upsert
-    suspend fun upsertConversations(c: List<ConversationEntity>)
+    suspend fun upsertConversations(c: List<Conversation>)
 
     @Query("UPDATE ConversationEntity SET unread = :unread, online = :online, lastDate = :lastDate WHERE uid = :uid AND (unread != :unread OR online != :online OR lastDate != :lastDate)")
     suspend fun updateHead(uid: String, unread: Int, online: Boolean, lastDate: Long)
@@ -161,22 +115,22 @@ interface ChatDao {
     // Shown by time: ids do not always grow with it (some threads run backwards by id), which put them upside down.
     // newest/oldest stay by id: they are what the site pages from.
     @Query("SELECT * FROM MessageEntity WHERE conversationUid = :uid ORDER BY date DESC, id DESC LIMIT :limit")
-    fun messages(uid: String, limit: Int): Flow<List<MessageEntity>>
+    fun messages(uid: String, limit: Int): Flow<List<Message>>
 
     @Query("SELECT * FROM MessageEntity WHERE conversationUid = :uid AND mediaRef != '' AND deleted = 0 ORDER BY date DESC, id DESC")
-    suspend fun media(uid: String): List<MessageEntity>
+    suspend fun media(uid: String): List<Message>
 
     @Query("SELECT COUNT(*) FROM MessageEntity WHERE conversationUid = :uid")
     suspend fun count(uid: String): Int
 
     @Query("SELECT * FROM MessageEntity WHERE conversationUid = :uid ORDER BY id DESC LIMIT 1")
-    suspend fun newest(uid: String): MessageEntity?
+    suspend fun newest(uid: String): Message?
 
     @Query("SELECT * FROM MessageEntity WHERE conversationUid = :uid ORDER BY id ASC LIMIT 1")
-    suspend fun oldest(uid: String): MessageEntity?
+    suspend fun oldest(uid: String): Message?
 
     @Query("SELECT * FROM MessageEntity WHERE postId = :postId LIMIT 1")
-    suspend fun message(postId: String): MessageEntity?
+    suspend fun message(postId: String): Message?
 
     @Query("DELETE FROM MessageEntity WHERE conversationUid = :uid AND date < :date")
     suspend fun deleteOlder(uid: String, date: Long)
@@ -185,11 +139,11 @@ interface ChatDao {
     suspend fun viewedAmong(postIds: List<String>): List<String>
 
     @Upsert
-    suspend fun upsertRaw(m: List<MessageEntity>)
+    suspend fun upsertRaw(m: List<Message>)
 
     /** Server copies never lower a local "viewed". */
     @Transaction
-    suspend fun upsertMessages(m: List<MessageEntity>) {
+    suspend fun upsertMessages(m: List<Message>) {
         val viewed = viewedAmong(m.map { it.postId }).toSet()
         upsertRaw(m.map { if (it.postId in viewed) it.copy(viewed = true) else it })
     }
@@ -213,7 +167,7 @@ interface ChatDao {
  * update keeps the cache. Versions before 9 had no exported schema: they alone are dropped, once.
  */
 @Database(
-    entities = [ConversationEntity::class, MessageEntity::class, OpenedEntity::class, PlaceEntity::class], version = 10, exportSchema = true,
+    entities = [Conversation::class, Message::class, OpenedEntity::class, PlaceEntity::class], version = 10, exportSchema = true,
     autoMigrations = [AutoMigration(from = 9, to = 10)],
 )
 abstract class ChatDb : RoomDatabase() {

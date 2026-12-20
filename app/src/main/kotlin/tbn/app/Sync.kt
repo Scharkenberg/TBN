@@ -72,17 +72,14 @@ import tbn.design.dayOf
 import tbn.design.launchAccent
 import tbn.design.NotificationTag
 import tbn.feature.chat.ChatDb
-import tbn.feature.chat.ConversationEntity
+import tbn.core.Conversation
 import tbn.feature.chat.summary
-import tbn.feature.chat.toEntity
 
 const val CH_MESSAGES = "messages_private"
 const val CH_FLASHES = "flashes"
 private const val CH_VISITS = "visits_min"
 private const val CH_COMMENTS = "comments"
 private const val CH_LIVE = "live"
-/** Channels of earlier versions, deleted where the current ones are created (a new id is the only way to change importance). */
-private val RETIRED_CHANNELS = listOf("messages", "activity", "visits")
 private const val KEY_REPLY = "reply"
 private const val READ = "read"
 private const val LIVE_OFF = "live_off"
@@ -110,13 +107,20 @@ private const val COUNT = "tbn.count"
 private const val REACT_TAG = "react:"
 private const val SYNC_FAST = "sync15"
 private const val SYNC_IDLE = "sync60"
-private const val RETIRED_SYNC = "sync"
 private const val IDLE_AFTER_MS = 86_400_000L
+
+val Context.app get() = applicationContext as App
+fun Context.prefs(name: String) = getSharedPreferences(name, Context.MODE_PRIVATE)
+
+/** A tap that opens [intent]; [code] keeps each target its own. */
+fun tapTo(context: Context, code: Int, intent: Intent): PendingIntent = PendingIntent.getActivity(context, code, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+/** The app's window at [what]: a member's profile, or a notification tag's place. */
+fun openAt(context: Context, what: String) = Intent(context, MainActivity::class.java).putExtra(OPEN, what).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
 
 fun createChannels(context: Context) {
     if (Build.VERSION.SDK_INT < 26) return
     val manager = context.getSystemService(NotificationManager::class.java)
-    RETIRED_CHANNELS.forEach(manager::deleteNotificationChannel)
     manager.createNotificationChannels(
         listOf(
             NotificationChannel(CH_MESSAGES, "Messages", NotificationManager.IMPORTANCE_HIGH).apply { lockscreenVisibility = Notification.VISIBILITY_PRIVATE },
@@ -134,7 +138,7 @@ fun createChannels(context: Context) {
  * back, silently, unless it is still shown. Runs once per installed version.
  */
 suspend fun restoreAfterUpdate(app: App) {
-    val prefs = app.getSharedPreferences(WORK_PREFS, Context.MODE_PRIVATE)
+    val prefs = app.prefs(WORK_PREFS)
     val installed = app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime
     val known = prefs.getLong(INSTALLED, 0)
     if (known == installed) return
@@ -148,7 +152,7 @@ suspend fun restoreAfterUpdate(app: App) {
 
 /** The app came to the foreground: the periodic check returns to every 15 min. */
 fun markOpened(app: App) {
-    app.getSharedPreferences(WORK_PREFS, Context.MODE_PRIVATE).edit().putLong(LAST_OPEN, System.currentTimeMillis()).apply()
+    app.prefs(WORK_PREFS).edit().putLong(LAST_OPEN, System.currentTimeMillis()).apply()
     scheduleSync(app)
 }
 
@@ -157,7 +161,7 @@ fun markOpened(app: App) {
  * none while signed out or with notifications off. WorkManager is touched only when that choice changes.
  */
 fun scheduleSync(app: App) {
-    val prefs = app.getSharedPreferences(WORK_PREFS, Context.MODE_PRIVATE)
+    val prefs = app.prefs(WORK_PREFS)
     val now = System.currentTimeMillis()
     val wanted = when {
         app.site.session.uid.value.isEmpty() && !app.site.cachedUid() -> ""
@@ -168,10 +172,9 @@ fun scheduleSync(app: App) {
     val current = prefs.getString(SCHEDULED, null)
     if (wanted == current) return
     val work = WorkManager.getInstance(app)
-    if (current == null) work.cancelUniqueWork(RETIRED_SYNC)
     listOf(SYNC_FAST, SYNC_IDLE).filter { it != wanted }.forEach(work::cancelUniqueWork)
     // Off: when notifications come back, the first check sets a fresh baseline instead of announcing old unread.
-    if (wanted.isEmpty()) app.getSharedPreferences(SYNC_PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+    if (wanted.isEmpty()) app.prefs(SYNC_PREFS).edit().clear().apply()
     else work.enqueueUniquePeriodicWork(
         wanted, ExistingPeriodicWorkPolicy.KEEP,
         PeriodicWorkRequestBuilder<SyncWorker>(if (wanted == SYNC_FAST) 15L else 60L, TimeUnit.MINUTES, 5, TimeUnit.MINUTES)
@@ -204,7 +207,7 @@ fun schedulePausedCheck(context: Context, minutes: Long?) {
 
 class PausedCheck : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val app = context.applicationContext as App
+        val app = context.app
         val done = goAsync()
         app.scope.launch {
             try {
@@ -221,7 +224,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val app = applicationContext as App
         val periodic = inputData.getBoolean(PERIODIC, false)
         // Old threads' messages go once a day, not at every check.
-        val prefs = app.getSharedPreferences(WORK_PREFS, Context.MODE_PRIVATE)
+        val prefs = app.prefs(WORK_PREFS)
         val today = dayOf(System.currentTimeMillis())
         if (periodic && prefs.getInt(PRUNED, 0) != today) {
             ChatDb.get(app).dao().pruneMessages(System.currentTimeMillis() - PRUNE_AFTER_MS)
@@ -244,12 +247,12 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
  */
 suspend fun checkAndNotify(app: App, notify: Boolean, restore: Boolean = false) = checking.withLock {
     val site = app.site
-    val prefs = app.getSharedPreferences(SYNC_PREFS, Context.MODE_PRIVATE)
+    val prefs = app.prefs(SYNC_PREFS)
     val unread = site.chat.unread(active = false)
     val first = !prefs.contains("init")
     val shown = if (restore) shownTags(app) else emptySet()
     // Only what was on screen before the update comes back: not what had been dismissed.
-    val before = if (restore) app.getSharedPreferences(WORK_PREFS, Context.MODE_PRIVATE).getStringSet(SHOWN, emptySet()).orEmpty() else emptySet()
+    val before = if (restore) app.prefs(WORK_PREFS).getStringSet(SHOWN, emptySet()).orEmpty() else emptySet()
     val fresh = when {
         first -> emptyMap()
         restore -> unread.byConversation.filter { (uid, n) -> n > 0 && uid in before && uid !in shown }
@@ -258,8 +261,8 @@ suspend fun checkAndNotify(app: App, notify: Boolean, restore: Boolean = false) 
     }
     if (notify && fresh.isNotEmpty()) {
         val cards = site.chat.cards(site.chat.heads().filter { it.uid in fresh })
-        ChatDb.get(app).dao().upsertConversations(cards.map { it.toEntity() })
-        cards.forEach { showMessage(app, it.toEntity(), fresh.getValue(it.uid), restore) }
+        ChatDb.get(app).dao().upsertConversations(cards)
+        cards.forEach { showMessage(app, it, fresh.getValue(it.uid), restore) }
     }
     // The count notifications: the tag is also the prefs key of the last count seen.
     val counts = listOf(
@@ -281,7 +284,7 @@ private fun shownTags(context: Context) =
 
 /** Which notifications are on screen: after an update, only these are put back. Kept at every check and every exit from the app. */
 fun rememberShown(context: Context) {
-    val prefs = context.getSharedPreferences(WORK_PREFS, Context.MODE_PRIVATE)
+    val prefs = context.prefs(WORK_PREFS)
     val tags = shownTags(context)
     if (prefs.getStringSet(SHOWN, null) != tags) prefs.edit().putStringSet(SHOWN, tags).apply()
 }
@@ -290,7 +293,7 @@ fun rememberShown(context: Context) {
  * A reaction by the other member to one of the user's messages, in words ("Rafa reacted 🔥 to "See you""), with its
  * conversation; null for anything else. The cache takes the new reactions either way, open thread or not.
  */
-suspend fun reactionNews(app: App, e: ChatEvent): Pair<ConversationEntity, String>? {
+suspend fun reactionNews(app: App, e: ChatEvent): Pair<Conversation, String>? {
     if (e.type != Event.REACT || e.postId.isEmpty()) return null
     val dao = ChatDb.get(app).dao()
     dao.setReacts(e.postId, e.reacts.takeIf { it != "0,0" }.orEmpty())
@@ -303,8 +306,8 @@ suspend fun reactionNews(app: App, e: ChatEvent): Pair<ConversationEntity, Strin
 }
 
 /** A reaction as a notification in the chats' group; it goes when the chat is opened. */
-fun showReaction(context: Context, c: ConversationEntity, text: String) {
-    val open = PendingIntent.getActivity(context, ("react" + c.uid).hashCode(), openChat(context, c.userUid), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+fun showReaction(context: Context, c: Conversation, text: String) {
+    val open = tapTo(context, ("react" + c.uid).hashCode(), openChat(context, c.userUid))
     NotificationManagerCompat.from(context).notify(
         REACT_TAG + c.uid, 0,
         base(context, CH_MESSAGES, "New reaction", System.currentTimeMillis())
@@ -324,7 +327,7 @@ fun clearNotification(context: Context, tag: String) {
         ShortcutManagerCompat.removeDynamicShortcuts(context, listOf(tag))
     }
     updateSummary(context)
-    if (tag == NotificationTag.VISITS) context.getSharedPreferences(SYNC_PREFS, Context.MODE_PRIVATE).edit().putInt(tag, 0).apply()
+    if (tag == NotificationTag.VISITS) context.prefs(SYNC_PREFS).edit().putInt(tag, 0).apply()
 }
 
 private class Count(val tag: String, val n: Int, one: String, many: String) {
@@ -346,14 +349,13 @@ private fun showCount(context: Context, tag: String, n: Int, title: String, quie
         NotificationTag.COMMENTS -> CH_COMMENTS to "New testimonial"
         else -> CH_COMMENTS to "New video comment"
     }
-    val open = Intent(context, MainActivity::class.java).putExtra(OPEN, tag).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
     NotificationManagerCompat.from(context).notify(
         tag, 0,
         base(context, channel, kind, System.currentTimeMillis(), quiet = quiet)
             .setContentTitle(title)
             .setNumber(n)
             .setCategory(NotificationCompat.CATEGORY_SOCIAL)
-            .setContentIntent(PendingIntent.getActivity(context, tag.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            .setContentIntent(tapTo(context, tag.hashCode(), openAt(context, tag)))
             .build(),
     )
 }
@@ -366,7 +368,7 @@ fun openChat(context: Context, userUid: String) =
  * set), auto-cancel, a lock-screen version naming only [kind], and "n new" for a [count] above one.
  */
 private fun base(context: Context, channel: String, kind: String, time: Long?, count: Int = 1, quiet: Boolean = false): NotificationCompat.Builder {
-    val app = context.applicationContext as App
+    val app = context.app
     val accent = launchAccent(app.uiPrefs, app)
     return NotificationCompat.Builder(context, channel)
         .setSmallIcon(R.drawable.ic_notification)
@@ -380,8 +382,10 @@ private fun base(context: Context, channel: String, kind: String, time: Long?, c
         .setPublicVersion(NotificationCompat.Builder(context, channel).setSmallIcon(R.drawable.ic_notification).setColor(accent).setContentTitle(kind).build())
 }
 
+fun person(c: Conversation): Person.Builder = Person.Builder().setName(c.name).setKey(c.userUid)
+
 /** The chat as Android knows it. Its [icon] shows on the notification and floats as the bubble: the picture, or for a chat that bubbles its initial. */
-fun pushShortcut(context: Context, c: ConversationEntity, sender: Person, icon: IconCompat?) = ShortcutManagerCompat.pushDynamicShortcut(
+fun pushShortcut(context: Context, c: Conversation, sender: Person, icon: IconCompat?) = ShortcutManagerCompat.pushDynamicShortcut(
     context,
     ShortcutInfoCompat.Builder(context, c.uid)
         .setShortLabel(c.name.ifEmpty { "?" }).setPerson(sender).setLongLived(true).setIcon(icon ?: IconCompat.createWithResource(context, R.mipmap.ic_launcher))
@@ -391,17 +395,17 @@ fun pushShortcut(context: Context, c: ConversationEntity, sender: Person, icon: 
 )
 
 /** [expand]: asked for by the user from the chat itself, as an open bubble; nothing is new then. */
-suspend fun showMessage(context: Context, c: ConversationEntity, count: Int, quiet: Boolean, expand: Boolean = false) {
+suspend fun showMessage(context: Context, c: Conversation, count: Int, quiet: Boolean, expand: Boolean = false) {
     val id = c.uid.hashCode()
     val kind = if (c.flash) "New flash" else "New message"
-    val open = PendingIntent.getActivity(context, id, openChat(context, c.userUid), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    val open = tapTo(context, id, openChat(context, c.userUid))
     val n = base(context, bubbleChannel(context, c.uid) ?: if (c.flash) CH_FLASHES else CH_MESSAGES, kind, c.lastDate, count, quiet)
         .setCategory(NotificationCompat.CATEGORY_MESSAGE).setContentIntent(open).setGroup(if (expand) null else GROUP_CHATS).addExtras(bundleOf(COUNT to count))
     // Discreet mode: only what kind it is; no name, picture, text, shortcut or actions.
-    if ((context.applicationContext as App).uiPrefs.discreet.on) n.setContentTitle(if (count > 1) "$count new ${if (c.flash) "flashes" else "messages"}" else kind)
+    if (context.app.uiPrefs.discreet.on) n.setContentTitle(if (count > 1) "$count new ${if (c.flash) "flashes" else "messages"}" else kind)
     else {
         val icon = avatar(context, c.avatar)
-        val sender = Person.Builder().setName(c.name).setKey(c.userUid).setIcon(icon).build()
+        val sender = person(c).setIcon(icon).build()
         val initial = if (bubblesSupported(context)) bubbleIcon(context, c) else null
         pushShortcut(context, c, sender, initial?.takeIf { expand || mayBubble(context, c.uid) } ?: icon)
         fun broadcast(action: String, mutable: Boolean) = PendingIntent.getBroadcast(
@@ -422,7 +426,7 @@ suspend fun showMessage(context: Context, c: ConversationEntity, count: Int, qui
             .setLocusId(LocusIdCompat(c.uid))
             .setPriority(if (c.flash) NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_HIGH)
         // Reply and Mark read act in the app without opening it: only while it is unlocked.
-        if (!(context.applicationContext as App).lock.locked) n
+        if (!context.app.lock.locked) n
             .addAction(
                 NotificationCompat.Action.Builder(IconCompat.createWithResource(context, R.drawable.ic_reply), "Reply", broadcast(KEY_REPLY, true))
                     .addRemoteInput(RemoteInput.Builder(KEY_REPLY).setLabel("Reply").build())
@@ -448,7 +452,7 @@ fun updateSummary(context: Context) {
         // Android closes the bubbles of a group whose summary goes, even those that left the group since. With bubbles about,
         // the summary leaves it as well before it goes; each step needs a moment to land.
         if (!hasBubbles(context)) manager.cancel(SUMMARY, 0)
-        else (context.applicationContext as App).scope.launch {
+        else context.app.scope.launch {
             delay(1_000)
             if (members().isEmpty()) repost(context, SUMMARY) { setGroup(SUMMARY) }
             delay(1_000)
@@ -461,16 +465,12 @@ fun updateSummary(context: Context) {
     val title = if (messages == 0) "New reactions" else "$messages new ${if (messages == 1) "message" else "messages"}" + if (talks > 1) " in $talks chats" else ""
     val style = NotificationCompat.InboxStyle().setBigContentTitle(title)
     // Discreet mode: the count alone, no names or text.
-    if (!(context.applicationContext as App).uiPrefs.discreet.on) chats.sortedByDescending { it.notification.`when` }.take(6).forEach { s ->
+    if (!context.app.uiPrefs.discreet.on) chats.sortedByDescending { it.notification.`when` }.take(6).forEach { s ->
         val e = s.notification.extras
         val who = e.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE) ?: e.getCharSequence(Notification.EXTRA_TITLE)
         style.addLine(listOfNotNull(who, e.getCharSequence(Notification.EXTRA_TEXT)).joinToString(": "))
     }
-    val open = PendingIntent.getActivity(
-        context, SUMMARY.hashCode(),
-        Intent(context, MainActivity::class.java).putExtra(OPEN, NotificationTag.CHATS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-    )
+    val open = tapTo(context, SUMMARY.hashCode(), openAt(context, NotificationTag.CHATS))
     manager.notify(
         SUMMARY, 0,
         base(context, CH_MESSAGES, "New messages", chats.maxOf { it.notification.`when` }, quiet = true)
@@ -498,13 +498,13 @@ fun dropChatActions(context: Context) {
 class ChatActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == LIVE_OFF) {
-            (context.applicationContext as App).setLive(false)
+            context.app.setLive(false)
             return
         }
         val conversation = intent.getStringExtra("conversation")!!
         if (intent.action == BUBBLE_CLOSED) return bubbleClosed(context, conversation)
         // Locked since the notification came (a new start locks too): nothing is done before the app is unlocked.
-        if ((context.applicationContext as App).lock.locked) return repost(context, conversation) {
+        if (context.app.lock.locked) return repost(context, conversation) {
             setActions()
             setRemoteInputHistory(null)
             setSubText("Unlock the app first")
