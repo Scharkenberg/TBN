@@ -46,6 +46,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -91,11 +93,33 @@ fun CompactField(
     val state = rememberTextFieldState(value)
     val current by rememberUpdatedState(value)
     val change by rememberUpdatedState(onValueChange)
-    LaunchedEffect(value) { if (state.text.toString() != value) state.setTextAndPlaceCursorAtEnd(value) }
-    LaunchedEffect(state) { snapshotFlow { state.text.toString() }.collect { if (it != current) change(it) } }
+    // The field's own text, last handed up: when it comes back as [value] it is no news. Only a change from outside (a
+    // clear, a draft) is written in; else a late echo would overwrite what was typed since, dropping letters.
+    val sent = remember { arrayOf(value) }
+    LaunchedEffect(value) {
+        if (value != sent[0] && state.text.toString() != value) state.setTextAndPlaceCursorAtEnd(value)
+        sent[0] = value
+    }
+    LaunchedEffect(state) {
+        snapshotFlow { state.text.toString() }.collect {
+            if (it != current) {
+                sent[0] = it
+                change(it)
+            }
+        }
+    }
     val fieldModifier = modifier.onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label ?: placeholder }
     val style = MaterialTheme.typography.bodyLarge.copy(color = p.text)
-    val action = onAction?.let { a -> KeyboardActionHandler { a() } }
+    // The keyboard's action done (search, send): the keyboard goes with the focus.
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val action = onAction?.let { a ->
+        KeyboardActionHandler {
+            a()
+            keyboard?.hide()
+            focus.clearFocus(force = true)
+        }
+    }
     val end = trailing ?: if (onClear != null && state.text.isNotEmpty()) {
         {
             IconAction(Icons.Rounded.Close, "Clear", {

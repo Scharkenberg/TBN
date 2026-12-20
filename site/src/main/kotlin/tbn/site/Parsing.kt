@@ -78,7 +78,8 @@ fun parseMember(e: Element): Member {
         certified = e.hasClass("is_certified"),
         favorite = e.hasClass("is_favorite"),
         pumping = e.select(".uc_pref.pumping").text(),
-        mobility = e.select(".uc_pref.mobility").text(),
+        // The site writes one of them lower case ("hosts", "visits"), the pair capitalised: one way everywhere.
+        mobility = e.select(".uc_pref.mobility").text().replaceFirstChar { it.uppercase() },
         presentation = e.select(".uc_presentation .pTxt").text(),
         availableNow = e.hasClass("dispo_now"),
         isNew = e.hasClass("is_new"),

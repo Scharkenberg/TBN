@@ -21,7 +21,10 @@ private const val COUNTRY = "FR"
 
 class SiteMembers(private val s: Session, private val cache: File) : Members {
     @Serializable
-    private class SearchResult(val uids: List<String>, val has_boosted: Int = 0, val lat: Double? = null, val lng: Double? = null)
+    private class SearchResult(val uids: List<String>, val has_boosted: Int = 0, val lat: String = "", val lng: String = "") {
+        /** Where the search was centred; a search by name or keyword has no place ("" from the site). */
+        val at get() = lat.toDoubleOrNull()?.let { a -> lng.toDoubleOrNull()?.let { a to it } }
+    }
 
     /** A finished search: its filter, the site's answer, and the ranked groups (Active has two). */
     private class Search(val filter: MemberFilter, val result: SearchResult, val groups: List<List<String>>)
@@ -90,13 +93,13 @@ class SiteMembers(private val s: Session, private val cache: File) : Members {
     /** Own location from the last search; else one default search (not kept), after any search under way. */
     suspend fun center(): Pair<Double, Double>? {
         val r = knownResult() ?: searching.withLock { knownResult() ?: query(MemberFilter()).result }
-        return (r.lat ?: return null) to (r.lng ?: return null)
+        return r.at
     }
 
-    private fun knownResult() = last?.result?.takeIf { it.lat != null }
+    private fun knownResult() = last?.result?.takeIf { it.at != null }
 
     /** The own location from the last search, if one ran. */
-    fun knownCenter(): Pair<Double, Double>? = knownResult()?.let { it.lat!! to it.lng!! }
+    fun knownCenter(): Pair<Double, Double>? = knownResult()?.at
 
     fun reset() {
         last = null

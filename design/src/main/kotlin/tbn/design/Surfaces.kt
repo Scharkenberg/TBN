@@ -78,6 +78,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.delay
 
@@ -264,8 +266,11 @@ fun TbnSheet(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
         onDismissRequest, sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)), shape = shape, containerColor = p.background,
         contentColor = p.text, tonalElevation = 0.dp, dragHandle = null, contentWindowInsets = { WindowInsets.ime },
     ) {
+        // Never under the status bar, the keyboard up or not: at most the height between them, the content scrolling within.
+        val density = LocalDensity.current
+        val room = LocalWindowInfo.current.containerSize.height - WindowInsets.statusBars.getTop(density) - WindowInsets.ime.getBottom(density)
         // The rim on the content, which moves with the sheet; the content pads the navigation bar itself.
-        Box(Modifier.holdFocus().border(Hairline, p.border, shape)) { content() }
+        Box(Modifier.heightIn(max = with(density) { room.toDp() }).holdFocus().border(Hairline, p.border, shape)) { content() }
     }
 }
 
