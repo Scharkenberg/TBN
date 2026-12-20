@@ -1,7 +1,8 @@
 package tbn.design
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -105,7 +106,17 @@ fun Modifier.peek(onClick: () -> Unit = {}, preview: @Composable () -> Unit): Mo
  */
 @Composable
 fun PeekMedia(url: String, video: Boolean, sources: MediaSource.Factory, maxHeightFraction: Float = 0.85f, resolveVideo: suspend () -> String) {
-    var ratio by remember { mutableFloatStateOf(0.8f) }
+    // A photo shows only once it is in, whole and at its own proportions from its first frame: the list's thumbnail
+    // is cut square, and a frame resized under the picture jumped. A video shows at once on its thumbnail.
+    var ratio by remember { mutableFloatStateOf(0f) }
+    var visible by remember { mutableStateOf(video) }
+    val shown = remember { Animatable(0.8f) }
+    LaunchedEffect(ratio) {
+        if (ratio > 0f) if (visible) shown.animateTo(ratio, motion()) else {
+            shown.snapTo(ratio)
+            visible = true
+        }
+    }
     var source by remember { mutableStateOf<String?>(null) }
     val plays = video && !LocalUiPrefs.current.discreet.on
     if (plays) LaunchedEffect(url) { attempt({}) { source = resolveVideo() } }
@@ -113,12 +124,15 @@ fun PeekMedia(url: String, video: Boolean, sources: MediaSource.Factory, maxHeig
     val player = if (s == null) null else rememberPlayer(s, sources, muted = true) { MediaItem.fromUri(s) }
     val presentation = player?.let { rememberPresentationState(it) }
     presentation?.videoSizeDp?.let { if (it.width > 0f && it.height > 0f) ratio = it.width / it.height }
-    val shown by animateFloatAsState(ratio, motion(), label = "ratio")
     BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        val height = minOf(maxWidth / shown, maxHeight * maxHeightFraction)
-        Box(Modifier.size(height * shown, height).clip(CardShape).background(LocalPalette.current.media), contentAlignment = Alignment.Center) {
+        val r = shown.value
+        val height = minOf(maxWidth / r, maxHeight * maxHeightFraction)
+        Box(
+            Modifier.size(height * r, height).graphicsLayer { alpha = if (visible) 1f else 0f }.clip(CardShape).background(LocalPalette.current.media),
+            contentAlignment = Alignment.Center,
+        ) {
             AsyncImage(
-                peopleImage(url), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
+                peopleImage(if (video) url else photoFile(url, "large")), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
                 onSuccess = { r -> r.painter.intrinsicSize.let { if (it.width > 0f && it.height > 0f && player == null) ratio = it.width / it.height } },
             )
             if (player != null) PlayerSurface(player, Modifier.fillMaxSize(), SURFACE_TYPE_TEXTURE_VIEW)

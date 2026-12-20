@@ -213,8 +213,23 @@ fun VideoView(player: ExoPlayer, modifier: Modifier = Modifier, fullscreen: Bool
 /** [preview]: a smaller copy already at hand (the thumbnail), shown until [url] has loaded. */
 class MediaPage(val url: String, val video: Boolean, val preview: String = "")
 
-/** A gallery page: the full size from [large] once known, the thumbnail until then. */
-fun galleryPage(large: Map<String, String>?, uid: String, thumb: String, video: Boolean) = MediaPage(large?.get(uid) ?: thumb, video, preview = thumb)
+/**
+ * Another file of a site photo by [name] ("medium", "large"): the photo's signed link is good for each of its files. The
+ * photo lists give thumbnails cut square; medium (about 400 px) and large are the whole picture. Other links stay as they are.
+ */
+fun photoFile(url: String, name: String): String {
+    val path = url.substringBefore('?')
+    val file = path.substringAfterLast('/')
+    return if (file == "croped_thumb.webp" || file == "thumb.webp" || file == "medium.webp") path.dropLast(file.length) + "$name.webp" + url.drop(path.length) else url
+}
+
+/**
+ * A gallery page: the whole photo at full size, held by its medium copy, never by the square thumbnail (the swap from a cut
+ * picture to the whole one jumped). [large] (the gallery's own list) only where the link names no known file.
+ */
+fun galleryPage(large: Map<String, String>?, uid: String, thumb: String, video: Boolean) =
+    if (video) MediaPage(large?.get(uid) ?: thumb, true, preview = thumb)
+    else MediaPage(photoFile(thumb, "large").takeIf { it != thumb } ?: large?.get(uid) ?: thumb, false, preview = photoFile(thumb, "medium"))
 
 /** What Save downloads: the video's file, or the full-size photo ([fetch] when [large] is not in yet), never the shown fallback. */
 suspend fun fullSizeUrl(uid: String, video: Boolean, videoUrl: suspend () -> String, large: Map<String, String>?, fetch: suspend () -> Map<String, String>): String =

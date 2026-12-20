@@ -135,8 +135,6 @@ fun AlbumsScreen(albums: Albums, mediaSources: (Boolean) -> MediaSource.Factory,
         })
     }
     data?.items?.firstOrNull { it.uid == viewingUid }?.let { item ->
-        // Opens at once on the thumbnails; each page shows its full size once the album's full-size URLs are in.
-        LaunchedEffect(item) { if (large == null) attempt({}) { large = albums.largePhotos() } }
         val l = large
         val section = data?.items.orEmpty().filter { it.private == item.private }
         MediaViewer(

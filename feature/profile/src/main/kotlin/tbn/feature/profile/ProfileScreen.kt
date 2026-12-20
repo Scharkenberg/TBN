@@ -107,10 +107,6 @@ class ProfileViewModel(private val profiles: Profiles, private val uid: String) 
 
     /** What Save downloads: the MP4, or the gallery's full-size photo, never the shown fallback. */
     suspend fun fullUrl(photo: Photo) = fullSizeUrl(photo.uid, photo.video, { profiles.videoUrl(photo) }, large.value) { profiles.largePhotos(uid).also { large.value = it } }
-
-    fun loadLarge() {
-        if (large.value == null) guarded(error) { large.value = profiles.largePhotos(uid) }
-    }
 }
 
 private sealed interface Prompt {
@@ -149,10 +145,7 @@ fun ProfileScreen(
             pr == null -> LoadingState()
             else -> {
                 Notice(e, error = true)
-                ProfileBody(vm, pr, distance, onHashtag, {
-                    vm.loadLarge()
-                    viewing = it
-                }) { prompt = it }
+                ProfileBody(vm, pr, distance, onHashtag, { viewing = it }) { prompt = it }
             }
         }
     }
@@ -290,7 +283,7 @@ private fun Details(pr: Profile, distance: String?, onHashtag: (String) -> Unit)
     }
 }
 
-/** Opens at once on the thumbnails, each replaced by its full size once in: one window, no loading dialog before it. */
+/** Opens at once, each photo whole from the first frame it shows: one window, no loading dialog before it. */
 @Composable
 private fun Viewer(vm: ProfileViewModel, pr: Profile, start: Int, mediaSources: (Boolean) -> MediaSource.Factory, onDismiss: () -> Unit) {
     val large by vm.large.collectAsStateWithLifecycle()
