@@ -15,7 +15,7 @@ data class Comment(
     val age: String,
     val avatar: String,
     val text: String,
-    val ago: String,
+    val at: Moment?,
     val rating: Int,
     /** The site shows a delete control on this card. */
     val deletable: Boolean,

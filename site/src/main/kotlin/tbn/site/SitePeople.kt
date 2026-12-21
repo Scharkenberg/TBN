@@ -5,7 +5,7 @@ import tbn.core.ListKind
 import tbn.core.Listed
 import tbn.core.People
 
-class SitePeople(private val s: Session) : People {
+class SitePeople(private val s: Session, private val moments: Moments) : People {
     override val shown = HashMap<ListKind, List<Listed>>()
 
     override suspend fun ids(kind: ListKind): List<String> = when (kind) {
@@ -18,7 +18,7 @@ class SitePeople(private val s: Session) : People {
             ListKind.Visits -> s.post("api/notify/get_cards", "action" to "notify_get_cards", "type" to "visits", "ids" to ids).str("html")
             ListKind.Blocked -> s.post("actions.php", "action" to "v5_favoritesDisplay_cards", "type" to "blacklist", "filter" to "to", "uids" to ids).str("html")
         }
-        return Jsoup.parseBodyFragment(html).select(".notify_card").map { e ->
+        return moments.read { at -> Jsoup.parseBodyFragment(html).select(".notify_card").map { e ->
             Listed(
                 id = e.attr("data-id"),
                 uid = e.attr("data-user-uid"),
@@ -27,10 +27,10 @@ class SitePeople(private val s: Session) : People {
                 avatar = backgroundUrl(e.select(".ac_avatar").attr("style")),
                 city = e.select(".uc_city").text(),
                 presence = e.presence(),
-                ago = e.select(".ac_published_date").text(),
+                at = at("visit" + e.attr("data-id"), e.select(".ac_published_date").text()),
                 unread = e.hasClass("unread"),
             )
-        }
+        } }
     }
 
     override suspend fun remove(kind: ListKind, item: Listed) {

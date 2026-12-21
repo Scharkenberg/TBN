@@ -17,7 +17,7 @@ import tbn.core.SiteError
 private val popinLat = Regex("this\\.lat\\s*=\\s*(-?[\\d.]+)")
 private val popinLng = Regex("this\\.lng\\s*=\\s*(-?[\\d.]+)")
 
-class SiteProfiles(private val s: Session, private val socket: Socket) : Profiles {
+class SiteProfiles(private val s: Session, private val socket: Socket, private val moments: Moments) : Profiles {
     override val seen = object : LinkedHashMap<String, Profile>(32, 0.75f, true) {
         override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Profile>) = size > 24
     }
@@ -25,7 +25,7 @@ class SiteProfiles(private val s: Session, private val socket: Socket) : Profile
     override suspend fun profile(uid: String): Profile = coroutineScope {
         val photos = async { memberPhotos(s, uid) }
         val card = Jsoup.parseBodyFragment(s.get("version5/user_profil.php?overlay&uid=$uid&v=1")).selectFirst(".u_card").need("Profile")
-        val comments = parseComments(card)
+        val comments = moments.read { parseComments(card, it) }
         // The heading carries the total ("12 testimonies"): more exist exactly when it exceeds those shown.
         val total = card.selectFirst(".uc_comments_title")?.ownText()?.let { Regex("\\d+").find(it)?.value?.toIntOrNull() } ?: 0
         Profile(
@@ -42,7 +42,7 @@ class SiteProfiles(private val s: Session, private val socket: Socket) : Profile
 
     override suspend fun moreComments(uid: String, start: Int): Pair<List<Comment>, Boolean> {
         val r = s.post("actions.php", "action" to "ucard_loadMoreComments", "user_uid" to uid, "startIndex" to start)
-        return parseComments(Jsoup.parseBodyFragment(r.str("cards_html")).body()) to (r.str("has_more") == "1")
+        return moments.read { parseComments(Jsoup.parseBodyFragment(r.str("cards_html")).body(), it) } to (r.str("has_more") == "1")
     }
 
     override suspend fun toggleFavorite(uid: String): Boolean =

@@ -92,9 +92,9 @@ private fun ListedRow(m: Listed, kind: ListKind, onOpen: () -> Unit, onRemove: (
     PersonRow(
         m.avatar, m.presence, m.name, m.age, m.uid,
         Modifier.semantics(mergeDescendants = true) {
-            contentDescription = listOf(m.name, m.age, m.city, m.presence.label(), m.ago).filter { it.isNotEmpty() }.joinToString(", ")
+            contentDescription = listOf(m.name, m.age, m.city, m.presence.label(), m.at?.label().orEmpty()).filter { it.isNotEmpty() }.joinToString(", ")
         },
-        secondary = listOf(m.city, m.ago).filter { it.isNotEmpty() }.joinToString(" · "),
+        secondary = listOf(m.city, m.at?.label().orEmpty()).filter { it.isNotEmpty() }.joinToString(" · "),
         onClick = onOpen,
         marks = { if (kind == ListKind.Visits && m.unread) Box(Modifier.padding(start = Space.sm).size(DotSize.sm).background(p.accent, CircleShape)) },
         trailing = { TbnTextButton(onRemove, Modifier.align(Alignment.CenterVertically), color = p.textSecondary) { Text(if (kind == ListKind.Blocked) "Unblock" else "Remove") } },

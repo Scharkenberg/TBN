@@ -50,7 +50,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.exoplayer.source.MediaSource
 import coil3.compose.AsyncImage
@@ -163,7 +162,7 @@ class MembersViewModel(private val members: Members, private val stored: UiPrefs
         attempt({}) { members.cards(shown.map { it.uid }, keep = false).forEach { fresh[it.uid] = it } }
         if (fresh.isEmpty()) return
         pager.items.value = pager.items.value?.map { m ->
-            fresh[m.uid]?.let { f -> m.copy(presence = f.presence, seenAt = f.seenAt, seenHours = f.seenHours, availableNow = f.availableNow) } ?: m
+            fresh[m.uid]?.let { f -> m.copy(presence = f.presence, seen = f.seen, availableNow = f.availableNow) } ?: m
         }
     }
 
@@ -176,7 +175,7 @@ class MembersViewModel(private val members: Members, private val stored: UiPrefs
     suspend fun refreshMember(uid: String) {
         val f = members.cards(listOf(uid), keep = false).firstOrNull() ?: return
         pager.items.value = pager.items.value?.map { m ->
-            if (m.uid == uid) m.copy(presence = f.presence, seenAt = f.seenAt, seenHours = f.seenHours, availableNow = f.availableNow, favorite = f.favorite) else m
+            if (m.uid == uid) m.copy(presence = f.presence, seen = f.seen, availableNow = f.availableNow, favorite = f.favorite) else m
         }
     }
 

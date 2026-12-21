@@ -10,7 +10,7 @@ data class Listed(
     val avatar: String,
     val city: String,
     val presence: Presence,
-    val ago: String,
+    val at: Moment?,
     val unread: Boolean,
 )
 

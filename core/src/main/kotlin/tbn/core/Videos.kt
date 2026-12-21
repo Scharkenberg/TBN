@@ -11,8 +11,9 @@ data class Video(
     val userAge: String,
     /** 0 to 5 stars. */
     val rating: Int,
-    /** The site's line under the title: grades, views, when. */
+    /** The site's line under the title: grades, views. */
     val stats: String,
+    val posted: Moment?,
 )
 
 data class VideoFilter(
@@ -24,7 +25,7 @@ data class VideoFilter(
 )
 
 /** [mine] is the own grade (0 when none) and [myComment] its text, as the site's rating form holds them. */
-class VideoDetails(val summary: String, val commentsTitle: String, val comments: List<Comment>, val mine: Int = 0, val myComment: String = "")
+class VideoDetails(val stats: String, val posted: Moment?, val commentsTitle: String, val comments: List<Comment>, val mine: Int = 0, val myComment: String = "")
 
 interface Videos {
     suspend fun search(filter: VideoFilter): List<String>

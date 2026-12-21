@@ -43,7 +43,7 @@ class SiteMembers(private val s: Session, private val cache: File) : Members {
     override suspend fun cached(filter: MemberFilter): List<Member> = withContext(Dispatchers.IO) {
         if (!cache.exists()) return@withContext emptyList()
         val (key, order, html) = cache.readText().split('\n', limit = 3).takeIf { it.size == 3 } ?: return@withContext emptyList()
-        if (key != filter.key()) emptyList() else inOrder(html, order.split(','))
+        if (key != filter.key()) emptyList() else inOrder(html, order.split(','), cache.lastModified())
     }
 
     override suspend fun search(filter: MemberFilter): List<List<String>> = searching.withLock { query(filter).also { last = it }.groups }
@@ -88,8 +88,8 @@ class SiteMembers(private val s: Session, private val cache: File) : Members {
     }
 
     /** The cards in [uids]' order (the site answers in its own). */
-    private fun inOrder(html: String, uids: List<String>): List<Member> {
-        val byUid = Jsoup.parseBodyFragment(html).select(".u_card[data-user-uid]").map(::parseMember).associateBy { it.uid }
+    private fun inOrder(html: String, uids: List<String>, now: Long = System.currentTimeMillis()): List<Member> {
+        val byUid = Jsoup.parseBodyFragment(html).select(".u_card[data-user-uid]").map { parseMember(it, now) }.associateBy { it.uid }
         return uids.mapNotNull { byUid[it] }
     }
     override suspend fun photos(uid: String): List<Photo> = memberPhotos(s, uid)

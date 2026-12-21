@@ -9,6 +9,7 @@ import org.jsoup.parser.Parser
 import org.jsoup.select.Elements
 import tbn.core.Comment
 import tbn.core.Member
+import tbn.core.Moment
 import tbn.core.Photo
 import tbn.core.Presence
 import tbn.core.STOLEN_PHOTOS
@@ -19,7 +20,7 @@ const val DAY_MS = 86_400_000L
 private val paris = TimeZone.getTimeZone("Europe/Paris")
 
 /** One Calendar per thread for [serverTime], which runs per message and per card. */
-private val parisCalendar = ThreadLocal.withInitial { Calendar.getInstance(paris) }
+internal val parisCalendar = ThreadLocal.withInitial { Calendar.getInstance(paris) }
 
 /** Server dates are Paris local time; 0 when missing. */
 fun serverTime(s: String): Long {
@@ -51,22 +52,9 @@ fun Element.presence() = when {
     else -> Presence.Offline
 }
 
-private val ago = Regex("(\\d+) (second|minute|hour|day)s? ago")
-
-/** "online n units ago": the instant for seconds or minutes, else whole hours (days × 24); 0 and -1 when absent. */
-private fun seen(s: String): Pair<Long, Int> {
-    val m = ago.find(s) ?: return 0L to -1
-    val n = m.groupValues[1].toInt()
-    return when (m.groupValues[2]) {
-        "second" -> System.currentTimeMillis() - n * 1_000L to -1
-        "minute" -> System.currentTimeMillis() - n * 60_000L to -1
-        "hour" -> 0L to n
-        else -> 0L to n * 24
-    }
-}
-fun parseMember(e: Element): Member {
+/** [now]: when the markup came from the site; a page kept on disk says "ago" from then. */
+fun parseMember(e: Element, now: Long = System.currentTimeMillis()): Member {
     val name = e.selectFirst(".uc_name").need("Member")
-    val seen = seen(e.select(".last_connection_date").text())
     return Member(
         uid = e.attr("data-user-uid"),
         name = name.select(".pseudo").label(),
@@ -83,15 +71,15 @@ fun parseMember(e: Element): Member {
         presentation = e.select(".uc_presentation .pTxt").text(),
         availableNow = e.hasClass("dispo_now"),
         isNew = e.hasClass("is_new"),
-        seenAt = seen.first,
-        seenHours = seen.second,
+        seen = if (e.presence() == Presence.Online) null else moment(e.select(".last_connection_date").text(), now),
     )
 }
 
 /** A star bar's width as 0 to 5 stars. */
 fun stars(e: Element) = cssWidth.find(e.select(".stars .bar").attr("style"))?.groupValues?.get(1)?.toInt()?.div(20) ?: 0
 
-fun parseComments(root: Element) = root.select(".comment_card").map {
+/** [at]: from [Moments.read]. */
+fun parseComments(root: Element, at: (String, String) -> Moment?) = root.select(".comment_card").map {
     Comment(
         id = it.attr("data-id"),
         userUid = it.attr("data-user-uid"),
@@ -99,7 +87,7 @@ fun parseComments(root: Element) = root.select(".comment_card").map {
         age = it.select(".age").text(),
         avatar = backgroundUrl(it.select(".cc_avatar").attr("style")),
         text = it.select(".cc_message2, .cc_message").text(),
-        ago = it.select(".cc_date").text(),
+        at = at(it.attr("data-type") + it.attr("data-id"), it.select(".cc_date").text()),
         rating = stars(it),
         deletable = it.select(".delete_comment_card").isNotEmpty(),
     )

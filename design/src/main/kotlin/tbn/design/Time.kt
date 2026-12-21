@@ -10,6 +10,7 @@ import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
 import tbn.core.Member
+import tbn.core.Moment
 import tbn.core.Presence
 
 /** Always 24-hour, ASCII digits; cheap enough for lists. */
@@ -21,19 +22,33 @@ fun hhmm(t: Long): String {
 /** The local day number of [t]. */
 fun dayOf(t: Long) = ((t + TimeZone.getDefault().getOffset(t)) / 86_400_000L).toInt()
 
-/** Day and time: "today 13:27", "yesterday 23:10", "Mon 09:12", "14 Dec 09:12", "14 Dec 2025 09:12". */
-fun seenTime(t: Long): String {
+/** The day in words: "today", "yesterday", "Mon", "14 Dec", "14 Dec 2025". */
+private fun day(t: Long): String {
     val now = System.currentTimeMillis()
-    val back = dayOf(now) - dayOf(t)
-    val sameYear = year(now) == year(t)
-    val d = when {
-        back == 0 -> "today"
-        back == 1 -> "yesterday"
-        back in 2..6 -> format("EEE", t)
-        sameYear -> format("d MMM", t)
-        else -> format("d MMM yyyy", t)
+    return when (dayOf(now) - dayOf(t)) {
+        0 -> "today"
+        1 -> "yesterday"
+        in 2..6 -> format("EEE", t)
+        else -> format(if (year(now) == year(t)) "d MMM" else "d MMM yyyy", t)
     }
-    return "$d ${hhmm(t)}"
+}
+
+/** Day and time: "today 13:27", "yesterday 23:10", "Mon 09:12", "14 Dec 09:12", "14 Dec 2025 09:12". */
+fun seenTime(t: Long) = "${day(t)} ${hhmm(t)}"
+
+/**
+ * A moment as day and time, never as "ago"; "~" before what the site leaves open: the time to the nearest 5 min where it
+ * counts hours, the day where it counts days, weeks or months, the year where it counts years. [short]: today's day left out.
+ */
+fun Moment.label(short: Boolean = false): String {
+    val width = to - from
+    val exact = width <= 2 * 60_000
+    val t = if (exact) at else at - at % 300_000
+    return when {
+        width > 60 * 86_400_000L -> "~" + format("yyyy", t)
+        width > 12 * 3_600_000L -> (if (dayOf(from) == dayOf(to - 1)) "" else "~") + day(t)
+        else -> (if (exact) "" else "~") + if (short && dayOf(t) == dayOf(System.currentTimeMillis())) hhmm(t) else seenTime(t)
+    }
 }
 
 /** Date formats by pattern, one per thread and locale (not thread-safe, costly to build). */
@@ -51,31 +66,18 @@ private fun year(t: Long) = calendars.get()!!.run {
     get(Calendar.YEAR)
 }
 
-/**
- * A chat partner's exact last connection, used when it fits what the site says now. The site rounds ("1 hour ago" from
- * about half an hour on), so n units ago means n - 1/2 to n + 1 back.
- */
-private fun seenExact(m: Member, chatSeen: Long?): Long {
-    if (m.seenAt > 0) return m.seenAt
-    val t = chatSeen ?: return 0
-    if (m.seenHours < 0) return if (m.presence == Presence.Online) 0 else t
-    val unit = if (m.seenHours < 24) 3_600_000L else 86_400_000L
-    val n = if (m.seenHours < 24) m.seenHours.toLong() else m.seenHours / 24L
-    return if (System.currentTimeMillis() - t in n * unit - unit / 2 - 60_000..(n + 1) * unit + 60_000) t else 0
+/** Last online: a chat partner's exact time when it fits what the site says now (it may have moved on since), else the site's. */
+private fun seenAt(m: Member, chatSeen: Long?): Moment? {
+    val site = m.seen
+    if (m.presence == Presence.Online || chatSeen == null) return site
+    return if (site == null || chatSeen in site.from - (site.to - site.from) / 2..site.to + 60_000) Moment(chatSeen, chatSeen) else site
 }
 
-/** Last online, one way everywhere: "Online", the exact time where known (short: "13:27" today), else "n hours ago". */
+/** Last online, one way everywhere: "Online", else day and time ([short]: "13:27" today). */
 @Composable
 fun seenLabel(m: Member, short: Boolean = false): String {
-    val exact = seenExact(m, chatHints().seen[m.uid])
-    val days = m.seenHours / 24
-    return when {
-        exact > 0 -> if (short) (if (dayOf(exact) == dayOf(System.currentTimeMillis())) hhmm(exact) else seenTime(exact)) else "Seen " + seenTime(exact)
-        m.seenHours >= 24 -> if (short) "$days d" else "Seen $days ${if (days == 1) "day" else "days"} ago"
-        m.seenHours >= 0 -> if (short) "${m.seenHours} h" else "Seen ${m.seenHours} ${if (m.seenHours == 1) "hour" else "hours"} ago"
-        m.presence == Presence.Online -> "Online"
-        else -> ""
-    }
+    val at = seenAt(m, chatHints().seen[m.uid]) ?: return if (m.presence == Presence.Online) "Online" else ""
+    return (if (short) "" else "Seen ") + at.label(short)
 }
 
 fun dateTime(context: Context, t: Long): String =

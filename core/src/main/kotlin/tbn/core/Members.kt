@@ -17,10 +17,8 @@ data class Member(
     val presentation: String,
     val availableNow: Boolean,
     val isNew: Boolean,
-    /** Last online, exact (the site counts seconds or minutes), else 0. */
-    val seenAt: Long = 0,
-    /** Last online, whole hours ago (the site counts hours or days), else -1. */
-    val seenHours: Int = -1,
+    /** Last online; null while online or when the site does not say. */
+    val seen: Moment? = null,
 )
 
 /** [value]: the search's `online` parameter; null where the app builds the list (Active) or asks elsewhere (Favorites). */

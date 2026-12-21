@@ -12,7 +12,6 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Text
@@ -43,6 +42,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import tbn.core.Comment
 import tbn.core.stored
+import tbn.core.Moment
 import tbn.core.Video
 import tbn.core.VideoDetails
 import tbn.core.VideoFilter
@@ -169,6 +169,8 @@ fun VideosScreen(videos: Videos, mediaSources: (Boolean) -> MediaSource.Factory,
     Pushed(playing, { vm.play(null) }, fullWidth = true) { v -> key(v.uid) { PlayerScreen(vm, v, mediaSources(true), onOpenProfile) } }
 }
 
+private fun statsLine(stats: String, posted: Moment?) = listOfNotNull(stats.ifEmpty { null }, posted?.label()).joinToString(" • ")
+
 /** The press-and-hold preview of a video: it plays muted, with its title, uploader, stars and the site's stats beneath. */
 @Composable
 private fun VideoPeek(v: Video, sources: MediaSource.Factory, source: suspend () -> String) {
@@ -183,8 +185,8 @@ private fun VideoPeek(v: Video, sources: MediaSource.Factory, source: suspend ()
                 Text(v.duration, style = MaterialTheme.typography.labelMedium, color = p.textSecondary)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                repeat(5) { i -> Icon(Icons.Rounded.Star, null, Modifier.size(IconSize.xs), tint = if (i < v.rating) p.recent else p.border) }
-                Text(v.stats, Modifier.padding(start = Space.sm), style = MaterialTheme.typography.labelSmall, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Stars(v.rating)
+                Text(statsLine(v.stats, v.posted), Modifier.padding(start = Space.sm), style = MaterialTheme.typography.labelSmall, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -198,7 +200,7 @@ private fun VideoTile(v: Video, sources: MediaSource.Factory, source: suspend ()
             // A tap opens the video, paused; press and hold plays it muted with its details, until release.
             .peek(onOpen) { VideoPeek(v, sources, source) }
             .clearAndSetSemantics {
-                contentDescription = listOf(v.title, v.duration, v.userName, v.userAge, if (v.rating > 0) "${v.rating} of 5" else "", v.stats).filter { it.isNotEmpty() }.joinToString(", ")
+                contentDescription = listOf(v.title, v.duration, v.userName, v.userAge, if (v.rating > 0) "${v.rating} of 5" else "", statsLine(v.stats, v.posted)).filter { it.isNotEmpty() }.joinToString(", ")
                 onClick("Open") { onOpen(); true }
             },
     ) {
@@ -291,14 +293,14 @@ private fun PlayerScreen(vm: VideosViewModel, v: Video, sources: MediaSource.Fac
                 val open = LocalOpenProfile.current
                 val uploader = memberOf(v.userUid)
                 CompositionLocalProvider(LocalOpenProfile provides { _: String -> openProfile() }.takeIf { open != null }) {
-                    PersonRow(uploader?.avatar.orEmpty(), uploader?.presence, v.userName, v.userAge, v.userUid, avatarSize = AvatarSize.sm, secondary = details?.summary.orEmpty())
+                    PersonRow(uploader?.avatar.orEmpty(), uploader?.presence, v.userName, v.userAge, v.userUid, avatarSize = AvatarSize.sm, secondary = statsLine(details?.stats ?: v.stats, details?.posted ?: v.posted))
                 }
             }
             item { RateForm(vm, details?.mine ?: 0, details?.myComment.orEmpty()) }
             item { FromUploader(vm, v, sources) }
             details?.let { d ->
                 item { Text(d.commentsTitle, Modifier.padding(top = Space.xs), style = MaterialTheme.typography.titleMedium) }
-                items(d.comments, key = { it.id }) { VideoComment(it) }
+                items(d.comments, key = { it.id }) { CommentCard(it) }
             }
         }
     }
@@ -367,21 +369,4 @@ private fun RateForm(vm: VideosViewModel, mine: Int, myComment: String) {
         }
         CompactField(text, { text = it.take(150) }, "Comment", Modifier.fillMaxWidth().padding(Space.xs))
     }
-}
-
-@Composable
-private fun VideoComment(c: Comment) {
-    val p = LocalPalette.current
-    PersonRow(
-        c.avatar, null, c.name, c.age, c.userUid, avatarSize = AvatarSize.sm,
-        marks = {
-            Row(Modifier.padding(start = Space.sm).clearAndSetSemantics { contentDescription = "${c.rating} of 5" }) {
-                repeat(c.rating) { Icon(Icons.Rounded.Star, null, Modifier.size(IconSize.xs), tint = p.recent) }
-            }
-        },
-        body = {
-            if (c.text.isNotEmpty()) Text(c.text, style = MaterialTheme.typography.bodyMedium)
-            Text(c.ago, style = MaterialTheme.typography.labelSmall, color = p.textSecondary)
-        },
-    )
 }

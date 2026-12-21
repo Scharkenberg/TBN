@@ -221,7 +221,7 @@ private fun ProfileBody(vm: ProfileViewModel, pr: Profile, distance: String?, on
             )
         }
         items(pr.comments, key = { it.id }) { c ->
-            TestimonialCard(c, Modifier.padding(horizontal = Space.md, vertical = Space.xs)) { onPrompt(Prompt.DeleteComment(c)) }
+            CommentCard(c, Modifier.padding(horizontal = Space.md, vertical = Space.xs)) { onPrompt(Prompt.DeleteComment(c)) }
         }
         if (pr.moreComments) item {
             Box(Modifier.fillMaxWidth().padding(top = Space.sm), contentAlignment = Alignment.Center) {
@@ -356,28 +356,5 @@ private fun TestimonialsHeader(count: Int, onWrite: (() -> Unit)?) {
         if (count > 0) Chip("$count", Modifier.padding(start = Space.sm), compact = true)
         Spacer(Modifier.weight(1f))
         if (onWrite != null) PillButton(Icons.Rounded.EditNote, "Write", onWrite, filled = false, description = "Write a testimonial", height = 34.dp)
-    }
-}
-
-/** One testimonial as a card: who wrote it and when, then the words behind an accent bar, as a quote. */
-@Composable
-private fun TestimonialCard(c: Comment, modifier: Modifier, onDelete: () -> Unit) {
-    val p = LocalPalette.current
-    Column(modifier.fillMaxWidth().layer(Level.Card).padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Avatar(c.avatar, null, AvatarSize.sm, uid = c.userUid)
-            Column(Modifier.weight(1f).padding(start = Space.sm)) {
-                NameAge(c.name, c.age, uid = c.userUid)
-                Text(c.ago, style = MaterialTheme.typography.labelSmall, color = p.textSecondary)
-            }
-            if (c.rating > 0) Row(Modifier.padding(start = Space.sm).clearAndSetSemantics { contentDescription = "${c.rating} of 5" }) {
-                repeat(5) { i -> Icon(Icons.Rounded.Star, null, Modifier.size(14.dp), tint = if (i < c.rating) p.recent else p.border) }
-            }
-            if (c.deletable) IconAction(Icons.Rounded.Delete, "Delete testimonial", onDelete, tint = p.textSecondary)
-        }
-        Row(Modifier.height(IntrinsicSize.Min)) {
-            Box(Modifier.width(3.dp).fillMaxHeight().background(p.accent.copy(alpha = 0.5f), CircleShape))
-            Text(c.text, Modifier.padding(start = Space.sm), style = MaterialTheme.typography.bodyMedium)
-        }
     }
 }

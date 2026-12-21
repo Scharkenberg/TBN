@@ -8,8 +8,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Element
 import tbn.core.Event
 import tbn.core.key
+import tbn.core.Moment
 import tbn.core.Video
 import tbn.core.VideoDetails
 import tbn.core.VideoFilter
@@ -17,7 +19,7 @@ import tbn.core.Videos
 
 const val VIDEO_BATCH = 30
 
-class SiteVideos(private val s: Session, private val socket: Socket, private val cache: File) : Videos {
+class SiteVideos(private val s: Session, private val socket: Socket, private val cache: File, private val moments: Moments) : Videos {
     /** The last search, so its first page of cards can be kept for the next start. */
     @Volatile
     private var last: Pair<VideoFilter, String>? = null
@@ -38,7 +40,7 @@ class SiteVideos(private val s: Session, private val socket: Socket, private val
         val (key, body) = cache.readText().split('\n', limit = 2).takeIf { it.size == 2 } ?: return@withContext emptyList()
         if (key != filter.key()) return@withContext emptyList()
         try {
-            json.decodeFromString<List<Card>>(body).toVideos()
+            json.decodeFromString<List<Card>>(body).toVideos(cache.lastModified())
         } catch (e: SerializationException) {
             emptyList()
         }
@@ -54,11 +56,12 @@ class SiteVideos(private val s: Session, private val socket: Socket, private val
         return cards.toVideos()
     }
 
-    private fun List<Card>.toVideos(): List<Video> =
+    private suspend fun List<Card>.toVideos(now: Long = System.currentTimeMillis()): List<Video> = moments.read(now) { at ->
         filter { it.html.isNotEmpty() }
             .map { card ->
                 val e = Jsoup.parseBodyFragment(card.html).selectFirst(".uv_card").need("Video")
                 val thumb = backgroundUrl(e.select(".thumbsCtn").attr("style"))
+                val (stats, posted) = stats(e, card.uid, at)
                 Video(
                     uid = card.uid,
                     uuid = videoUuid(thumb),
@@ -69,9 +72,18 @@ class SiteVideos(private val s: Session, private val socket: Socket, private val
                     userName = e.select(".uc_user .pseudo").label(),
                     userAge = e.select(".uc_user .age").text(),
                     rating = stars(e),
-                    stats = e.select(".uv_details").text(),
+                    stats = stats,
+                    posted = posted,
                 )
             }
+    }
+
+    /** "3 grades • 115 views • 5 months ago": the counts, and when it was posted. */
+    private fun stats(e: Element, uid: String, at: (String, String) -> Moment?): Pair<String, Moment?> {
+        val line = e.select(".uv_details").text()
+        val posted = at("video$uid", line.substringAfterLast('•')) ?: return line to null
+        return line.substringBeforeLast('•', "").trim() to posted
+    }
 
     fun reset() {
         last = null
@@ -93,10 +105,12 @@ class SiteVideos(private val s: Session, private val socket: Socket, private val
         val form = async { Jsoup.parse(s.get("version5/popins/user_video.php?overlay&uid=$uid&v=1")).selectFirst("#user_video_popin_form") }
         val r = s.post("api/videos/get_comments", "action" to "user_video_get_comments", "uid" to uid)
         val f = form.await()
+        val (line, comments) = moments.read { at -> stats(Jsoup.parseBodyFragment(r.str("html_note")).body(), uid, at) to parseComments(Jsoup.parseBodyFragment(r.str("html_comments")).body(), at) }
         VideoDetails(
-            summary = Jsoup.parseBodyFragment(r.str("html_note")).text(),
+            stats = line.first,
+            posted = line.second,
             commentsTitle = r.str("titleV5"),
-            comments = parseComments(Jsoup.parseBodyFragment(r.str("html_comments")).body()),
+            comments = comments,
             mine = f?.let(::stars) ?: 0,
             myComment = f?.select("textarea[name=comment]")?.text().orEmpty(),
         )
