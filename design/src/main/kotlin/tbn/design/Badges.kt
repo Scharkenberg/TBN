@@ -103,9 +103,9 @@ fun FavoriteBadge(size: Dp = IconSize.sm, modifier: Modifier = Modifier) = Badge
 }
 
 
-/** The verified seal on a photo: white on a dark disc, so it reads on light and dark images alike. */
+/** The verified seal on a photo: white on a dark disc, so it reads on any picture and in every theme. */
 @Composable
-fun VerifiedBadge(size: Dp = IconSize.sm, modifier: Modifier = Modifier) = BadgeDisc(size, Color.Black.copy(alpha = 0.35f), modifier) {
+fun VerifiedBadge(size: Dp = IconSize.sm, modifier: Modifier = Modifier) = BadgeDisc(size, Color.Black.copy(alpha = 0.75f), modifier) {
     Icon(Icons.Rounded.Verified, "Verified", Modifier.size(size * 0.86f), tint = LocalPalette.current.onMedia)
 }
 

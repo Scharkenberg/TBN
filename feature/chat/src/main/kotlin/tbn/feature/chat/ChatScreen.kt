@@ -48,6 +48,7 @@ import tbn.core.Albums
 import tbn.core.Chat
 import tbn.core.Conversation
 import tbn.core.Message
+import tbn.core.Moment
 import tbn.core.Presence
 import tbn.core.Profiles
 import tbn.design.*
@@ -70,8 +71,7 @@ fun ChatScreen(
     memberPrompt: MemberPrompt,
 ) {
     val dao = ChatDb.get(LocalContext.current).dao()
-    val appContext = LocalContext.current.applicationContext
-    val list = viewModel { ConversationsViewModel(chat, dao, appContext::listTime) }
+    val list = viewModel { ConversationsViewModel(chat, dao) { Moment(it, it).label(short = true) } }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     // Only while the list itself is in view: under an open thread it would refetch on every message.
@@ -139,12 +139,6 @@ private fun Context.dayLabel(t: Long): String = when (dayOf(System.currentTimeMi
     1 -> "Yesterday"
     in 2..6 -> DateUtils.formatDateTime(this, t, DateUtils.FORMAT_SHOW_WEEKDAY)
     else -> DateUtils.formatDateTime(this, t, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH)
-}
-
-fun Context.listTime(t: Long): String = when (dayOf(System.currentTimeMillis()) - dayOf(t)) {
-    0 -> hhmm(t)
-    in 1..6 -> DateUtils.formatDateTime(this, t, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY)
-    else -> DateUtils.formatDateTime(this, t, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NUMERIC_DATE)
 }
 
 @Composable
