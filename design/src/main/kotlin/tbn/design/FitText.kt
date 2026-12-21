@@ -1,5 +1,6 @@
 package tbn.design
 
+import android.util.LruCache
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -39,20 +40,20 @@ import androidx.compose.ui.window.PopupPositionProvider
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
+/** Texts (their hashes) that have glided lately: shown again, scrolled back or on a tab revisited, they end in "…" at once. */
+private val glided = LruCache<Int, Unit>(500)
+
 /**
  * One line that may not fit its room. When it does not, it glides to its end once, after a moment to start reading, easing
- * in and out at reading pace (32 dp a second), rests, glides back, and from then on ends in "…", once per session. With [hold], pressing and
+ * in and out at reading pace (32 dp a second), rests, glides back, and from then on ends in "…". With [hold], pressing and
  * holding shows the whole text in a small flyout above it, while the finger stays down.
  */
-/** Texts that have glided once this session: shown again (scrolled back, the tab revisited), they end in "…" at once. */
-private val glided = HashSet<String>()
-
 @Composable
 fun FitText(text: String, modifier: Modifier = Modifier, style: TextStyle = LocalTextStyle.current, color: Color = Color.Unspecified, hold: Boolean = false) {
     val offset = remember(text) { Animatable(0f) }
     // How much wider the text is than its room, in px; 0 when it fits.
     var over by remember(text) { mutableIntStateOf(0) }
-    var done by remember(text) { mutableStateOf(text in glided) }
+    var done by remember(text) { mutableStateOf(glided[text.hashCode()] != null) }
     var held by remember { mutableStateOf(false) }
     val density = LocalDensity.current
     val effects = LocalEffects.current
@@ -66,7 +67,7 @@ fun FitText(text: String, modifier: Modifier = Modifier, style: TextStyle = Loca
             delay(900)
             offset.animateTo(0f, tween(500, easing = FastOutSlowInEasing))
         }
-        glided += text
+        glided.put(text.hashCode(), Unit)
         done = true
     }
     Box(
@@ -87,13 +88,10 @@ fun FitText(text: String, modifier: Modifier = Modifier, style: TextStyle = Loca
             text,
             Modifier.clipToBounds().layout { m, c ->
                 // Gliding: measured whole and moved under the clip. Done: measured in its room, which ends it in "…".
-                if (done) {
-                    val p = m.measure(c)
-                    return@layout layout(p.width, p.height) { p.place(0, 0) }
-                }
-                val p = m.measure(c.copy(minWidth = 0, maxWidth = Constraints.Infinity))
-                val w = p.width.coerceIn(c.minWidth, c.maxWidth)
-                over = p.width - w
+                val whole = m.maxIntrinsicWidth(c.maxHeight)
+                val w = whole.coerceIn(c.minWidth, c.maxWidth)
+                over = whole - w
+                val p = m.measure(if (done) c else c.copy(minWidth = 0, maxWidth = Constraints.Infinity))
                 // A layer of its own only while it glides: a still name is drawn with its row, one render node fewer each.
                 layout(w, p.height) { if (offset.value == 0f) p.place(0, 0) else p.placeWithLayer(-offset.value.roundToInt(), 0) }
             },

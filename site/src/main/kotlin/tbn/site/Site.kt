@@ -218,6 +218,7 @@ class Site(private val dir: File, cacheDir: File) : Account {
 
     private fun moved() {
         map.forgetSelf()
+        members.moved()
         moves.value++
     }
 

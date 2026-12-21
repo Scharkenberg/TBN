@@ -32,6 +32,10 @@ class SiteMembers(private val s: Session, private val cache: File) : Members {
     @Volatile
     private var last: Search? = null
 
+    /** The own location, as the last search around it gave it; one by name, keyword or city says nothing of it. */
+    @Volatile
+    private var centre: Pair<Double, Double>? = null
+
     /** Searches and the default query in [center] take turns: two at once race on the site's side. */
     private val searching = Mutex()
 
@@ -65,7 +69,7 @@ class SiteMembers(private val s: Session, private val cache: File) : Members {
             "pumping" to if (filter.pumpingNarrowed) filter.pumping.sorted().joinToString("/") else "",
             "mobility" to (filter.mobility.singleOrNull() ?: "both"), "keyword" to filter.keyword,
             "pseudo" to filter.username, "online" to filter.mode.value!!, "trips" to "", "count" to 1, "display" to "mosaic",
-        ).decode<SearchResult>()
+        ).decode<SearchResult>().also { r -> if (filter.city.isEmpty()) r.at?.let { centre = it } }
 
     override suspend fun cards(uids: List<String>, keep: Boolean): List<Member> {
         // Without a search (the map's card) the site needs no list context.
@@ -90,19 +94,20 @@ class SiteMembers(private val s: Session, private val cache: File) : Members {
     }
     override suspend fun photos(uid: String): List<Photo> = memberPhotos(s, uid)
 
-    /** Own location from the last search; else one default search (not kept), after any search under way. */
-    suspend fun center(): Pair<Double, Double>? {
-        val r = knownResult() ?: searching.withLock { knownResult() ?: query(MemberFilter()).result }
-        return r.at
+    /** The own location; when not known yet, from one default search, after any search under way. */
+    suspend fun center(): Pair<Double, Double>? = centre ?: searching.withLock { centre ?: siteSearch(MemberFilter()).at }
+
+    /** The own location, if a search told it already. */
+    fun knownCenter() = centre
+
+    /** The own location changed: asked anew. */
+    fun moved() {
+        centre = null
     }
-
-    private fun knownResult() = last?.result?.takeIf { it.at != null }
-
-    /** The own location from the last search, if one ran. */
-    fun knownCenter(): Pair<Double, Double>? = knownResult()?.at
 
     fun reset() {
         last = null
+        centre = null
         cache.delete()
     }
 }

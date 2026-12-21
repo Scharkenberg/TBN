@@ -159,7 +159,7 @@ fun bubble(context: Context, c: Conversation, icon: IconCompat, expand: Boolean)
 suspend fun bubbleShortcut(context: Context, c: Conversation) = pushShortcut(context, c, person(c).build(), bubbleIcon(context, c))
 
 /** Drawn once per chat, name, picture and accent: each message notification asks for it again. */
-private val bubbleIcons = LruCache<String, IconCompat>(16)
+val bubbleIcons = LruCache<String, IconCompat>(16)
 
 suspend fun bubbleIcon(context: Context, c: Conversation): IconCompat {
     val key = "${c.uid}|${c.name}|${c.avatar.substringBefore('?')}|${launchAccent(context.app.uiPrefs, context)}"

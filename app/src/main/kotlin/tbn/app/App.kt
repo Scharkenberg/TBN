@@ -200,6 +200,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
     private fun clearImages() = SingletonImageLoader.get(this).let {
         it.memoryCache?.clear()
         it.diskCache?.clear()
+        bubbleIcons.evictAll()
     }
 
     private fun File.size(): Long = walkTopDown().filter { it.isFile }.sumOf { it.length() }
@@ -338,6 +339,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
         val cache = SingletonImageLoader.get(this).memoryCache ?: return
         if (level >= TRIM_MEMORY_BACKGROUND) {
             cache.clear()
+            bubbleIcons.evictAll()
             trimmed.value++
         } else if (level >= TRIM_MEMORY_UI_HIDDEN) cache.trimToSize(cache.size / 2)
     }
