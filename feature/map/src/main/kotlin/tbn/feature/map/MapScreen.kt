@@ -408,8 +408,8 @@ fun MapScreen(
     }
 
     var seenMoves by remember { mutableIntStateOf(moved) }
-    LaunchedEffect(moved) {
-        if (moved != seenMoves) {
+    LaunchedEffect(moved, visible) {
+        if (visible && moved != seenMoves) {
             seenMoves = moved
             vm.recenter()
         }

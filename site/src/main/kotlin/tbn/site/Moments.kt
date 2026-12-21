@@ -62,7 +62,10 @@ class Moments(private val file: File) {
 
     private fun write() {
         if (!dirty) return
-        file.writeText(known!!.entries.joinToString("\n") { (id, m) -> "$id ${m.from} ${m.to}" })
+        // Written beside and renamed: this runs as the app is left, when a kill could cut the file short.
+        val part = File(file.path + ".part")
+        part.writeText(known!!.entries.joinToString("\n") { (id, m) -> "$id ${m.from} ${m.to}" })
+        part.renameTo(file)
         dirty = false
         written = System.currentTimeMillis()
     }

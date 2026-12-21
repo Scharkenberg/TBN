@@ -29,6 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import tbn.core.AlbumItem
 import tbn.core.Albums
 import tbn.core.Chat
@@ -133,9 +134,28 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, t
     /** Counts what may have changed the list: events, and own messages (no event tells of them); [fetched]: as of the last fetch. */
     private val changes = MutableStateFlow(0)
     private var fetched = 0
+    /** Read receipts may have been missed (no connection, or one came during a fetch): only the cards tell of them, so the next fetch reads those again. */
+    private var missed = true
+    private var connected = false
 
     init {
+        viewModelScope.launch {
+            chat.connected.collect {
+                connected = it
+                if (!it) missed = true
+            }
+        }
         refresh()
+        // Any chat's, its thread open or not.
+        viewModelScope.launch {
+            chat.events.filter { it.type == Event.READ }.collect {
+                dao.markListRead(it.userUid)
+                if (refreshJob?.isActive == true) {
+                    missed = true
+                    again = true
+                }
+            }
+        }
         val own = dao.newestDateBy(chat.myUid).distinctUntilChanged().drop(1)
         viewModelScope.launch { merge(chat.events.filter { it.type in listEvents }, own).collect { changes.value++ } }
     }
@@ -146,9 +166,11 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, t
      */
     @OptIn(FlowPreview::class)
     suspend fun live() = coroutineScope {
-        refreshIfStale()
         launch { changes.debounce(400).collect { if (it != fetched) refresh() } }
-        launch { chat.connected.drop(1).filter { it }.collect { refresh() } }
+        // Back in the app the connection is a moment away: one fetch once it stands, not one before and one after.
+        withTimeoutOrNull(1_500) { chat.connected.first { it } }
+        if (missed) refresh() else refreshIfStale()
+        chat.connected.drop(1).filter { it }.collect { refresh() }
     }
 
     /** The latest cached messages of one conversation, for its press-and-hold preview. */
@@ -193,11 +215,19 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, t
 
     private suspend fun fetch() {
         fetched = changes.value
-        attempt({ error.value = it }) {
+        val catchUp = missed
+        missed = !connected
+        attempt({
+            error.value = it
+            missed = missed || catchUp
+        }) {
             val heads = chat.heads()
             dao.keepOnly(heads.map { it.uid })
             val cached = dao.lastMessageUids()
-            val (same, changed) = if (full) emptyList<ConversationHead>() to heads else heads.partition { cached[it.uid] == it.lastMessageUid }
+            // Who was not online since the message cannot have read it.
+            val awaiting = if (catchUp) dao.awaitingRead().toSet() else emptySet()
+            val (same, changed) = if (full) emptyList<ConversationHead>() to heads
+            else heads.partition { cached[it.uid] == it.lastMessageUid && !(it.uid in awaiting && (it.online || it.lastSeen >= it.lastDate)) }
             full = false
             dao.updateHeads(same)
             if (changed.isNotEmpty()) dao.upsertConversations(chat.cards(changed))
@@ -299,10 +329,7 @@ class ThreadViewModel(
         presence.value = Presence.Online
         when (e.type) {
             Event.WRITING -> showTyping()
-            Event.READ -> {
-                dao.markRead(uid, myUid, if (e.lastMessageId == 0L) Long.MAX_VALUE else e.lastMessageId)
-                dao.markListRead(uid)
-            }
+            Event.READ -> dao.markRead(uid, myUid, if (e.lastMessageId == 0L) Long.MAX_VALUE else e.lastMessageId)
             Event.SHORT_READ -> dao.markViewed(e.postId)
             Event.REACT -> if (e.postId.isNotEmpty()) dao.setReacts(e.postId, e.reacts.takeIf { it != "0,0" }.orEmpty())
             Event.DELETED -> if (e.postId.isNotEmpty()) dao.setDeleted(e.postId) else trigger.trySend(Unit)
@@ -406,7 +433,8 @@ class ThreadViewModel(
                 var arrived = false
                 attempt({}) {
                     newer()
-                    arrived = p.audio == null && dao.newest(uid)?.let { it.postId != before && it.senderUid == myUid && it.text == p.text } == true
+                    arrived = dao.newest(uid)?.let { it.postId != before && it.senderUid == myUid && if (p.audio != null) it.audio.isNotEmpty() else it.text == p.text } == true
+                    if (arrived) p.audio?.delete()
                 }
                 pending.update { l -> if (arrived) l.filter { it.id != p.id } else l.map { if (it.id == p.id) it.copy(failed = true) else it } }
                 if (!arrived) error.value = message

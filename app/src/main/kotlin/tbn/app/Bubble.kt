@@ -151,10 +151,6 @@ fun bubble(context: Context, c: Conversation, icon: IconCompat, expand: Boolean)
         .setDesiredHeight(640).setAutoExpandBubble(expand).setSuppressNotification(expand).build()
 }
 
-/**
- * What floats over other apps: the first character of the name (a letter, symbol or emoji) over the picture as discreet
- * mode shows it, mere colours (the accent without one). An adaptive icon: 108 dp, of which the middle 72 show.
- */
 /** The chat's shortcut with the initial its bubble floats. */
 suspend fun bubbleShortcut(context: Context, c: Conversation) = pushShortcut(context, c, person(c).build(), bubbleIcon(context, c))
 
@@ -166,6 +162,10 @@ suspend fun bubbleIcon(context: Context, c: Conversation): IconCompat {
     return bubbleIcons.get(key) ?: drawBubbleIcon(context, c).also { bubbleIcons.put(key, it) }
 }
 
+/**
+ * What floats over other apps: the first character of the name (a letter, symbol or emoji) over the picture as discreet
+ * mode shows it, mere colours (the accent without one). An adaptive icon: 108 dp, of which the middle 72 show.
+ */
 private suspend fun drawBubbleIcon(context: Context, c: Conversation): IconCompat {
     val size = (108 * context.resources.displayMetrics.density).toInt()
     val icon = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)

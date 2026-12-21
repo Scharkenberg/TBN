@@ -27,12 +27,14 @@ class SiteVideos(private val s: Session, private val socket: Socket, private val
     @Serializable
     private class Card(val uid: String, val html: String)
 
-    override suspend fun search(filter: VideoFilter): List<String> =
+    override suspend fun search(filter: VideoFilter): List<String> = find(filter).also { last = filter to it.firstOrNull().orEmpty() }
+
+    private suspend fun find(filter: VideoFilter): List<String> =
         s.post(
             "api/videos/search",
             "action" to "user_videos_search", "keyword" to filter.keyword, "order" to filter.order, "visited" to filter.visited,
             "minAge" to filter.minAge, "maxAge" to filter.maxAge,
-        ).getValue("videos_list").decode<List<String>>().also { last = filter to it.firstOrNull().orEmpty() }
+        ).getValue("videos_list").decode<List<String>>()
 
     /** The first page of the last search for [filter], as kept on disk; empty when another search was kept or none. */
     override suspend fun cached(filter: VideoFilter): List<Video> = withContext(Dispatchers.IO) {
@@ -48,13 +50,16 @@ class SiteVideos(private val s: Session, private val socket: Socket, private val
 
     /** Cards with empty markup are dropped, so a batch can come back shorter. */
     override suspend fun cards(uids: List<String>): List<Video> {
-        val cards = s.post("api/videos/get_cards", "action" to "user_videos_getCards", "uids" to uids, "week_uid" to "").getValue("cards").decode<List<Card>>()
+        val cards = fetch(uids)
         // The first page of a search is kept, so the grid shows at once on the next start and updates in place.
         last?.let { (filter, first) ->
             if (uids.firstOrNull() == first) withContext(Dispatchers.IO) { cache.writeText(filter.key() + "\n" + json.encodeToString(cards)) }
         }
         return cards.toVideos()
     }
+
+    private suspend fun fetch(uids: List<String>): List<Card> =
+        s.post("api/videos/get_cards", "action" to "user_videos_getCards", "uids" to uids, "week_uid" to "").getValue("cards").decode()
 
     private suspend fun List<Card>.toVideos(now: Long = System.currentTimeMillis()): List<Video> = moments.read(now) { at ->
         filter { it.html.isNotEmpty() }
@@ -116,11 +121,11 @@ class SiteVideos(private val s: Session, private val socket: Socket, private val
         )
     }
 
-    /** The site's search matches the uploader name; other hits are filtered out page by page. */
+    /** The site's search matches the uploader name; other hits are filtered out page by page. Not kept as the grid's last search. */
     override suspend fun byUploader(video: Video): List<Video> {
         val out = mutableListOf<Video>()
-        for (batch in search(VideoFilter(keyword = video.userName)).filter { it != video.uid }.chunked(VIDEO_BATCH)) {
-            out += cards(batch).filter { it.userUid == video.userUid }
+        for (batch in find(VideoFilter(keyword = video.userName)).filter { it != video.uid }.chunked(VIDEO_BATCH)) {
+            out += fetch(batch).toVideos().filter { it.userUid == video.userUid }
             if (out.size >= VIDEO_BATCH) break
         }
         return out.take(VIDEO_BATCH)

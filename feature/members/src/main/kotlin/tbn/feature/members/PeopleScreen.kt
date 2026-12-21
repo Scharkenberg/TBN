@@ -33,9 +33,9 @@ class PeopleViewModel(private val people: People, val kind: ListKind) : ViewMode
         pager.items.value = people.shown[kind]
         viewModelScope.launch { pager.items.collect { if (it != null) people.shown[kind] = it } }
         pager.refresh()
-        // Seen once the first page is in, as the site's "read all": this visit still shows which were new.
+        // Seen once the first page is in (fresh, not the one kept from last time), as the site's "read all": this visit still shows which were new.
         viewModelScope.launch {
-            pager.items.first { it != null }
+            pager.resets.first { it > 0 }
             attempt({}) { people.markSeen(kind) }
         }
     }

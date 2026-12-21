@@ -98,8 +98,12 @@ interface ChatDao {
     @Query("UPDATE ConversationEntity SET unread = 0 WHERE uid = :uid AND unread != 0")
     suspend fun clearUnread(uid: String)
 
-    @Query("UPDATE ConversationEntity SET lastRead = 1 WHERE uid = :uid AND lastRead = 0")
-    suspend fun markListRead(uid: String)
+    @Query("UPDATE ConversationEntity SET lastRead = 1 WHERE userUid = :userUid AND lastRead = 0")
+    suspend fun markListRead(userUid: String)
+
+    /** Chats whose last message is the user's own, not known to be read. */
+    @Query("SELECT uid FROM ConversationEntity WHERE lastFromMe = 1 AND lastRead = 0")
+    suspend fun awaitingRead(): List<String>
 
     @Upsert
     suspend fun opened(o: OpenedEntity)

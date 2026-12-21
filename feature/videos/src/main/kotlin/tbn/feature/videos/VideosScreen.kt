@@ -104,7 +104,11 @@ class VideosViewModel(private val videos: Videos, private val stored: UiPrefs.Li
 
     fun retry() = play(playing.value)
 
-    fun loadUploader() = guarded(error) { fromUploader.value = videos.byUploader(playing.value!!) }
+    // An answer that comes after another video was opened is not that one's.
+    fun loadUploader() = guarded(error) {
+        val v = playing.value!!
+        videos.byUploader(v).let { if (playing.value == v) fromUploader.value = it }
+    }
 
     fun report(type: String, message: String, mine: Boolean?) = guarded(error) {
         videos.report(playing.value!!, type, message, mine)
@@ -114,7 +118,7 @@ class VideosViewModel(private val videos: Videos, private val stored: UiPrefs.Li
     fun rate(note: Int, comment: String) = guarded(error) {
         val v = playing.value!!
         videos.rate(v, note, comment)
-        details.value = videos.details(v.uid)
+        videos.details(v.uid).let { if (playing.value == v) details.value = it }
     }
 }
 
