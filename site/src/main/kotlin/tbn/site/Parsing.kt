@@ -2,6 +2,7 @@ package tbn.site
 
 import java.util.Calendar
 import java.util.TimeZone
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.Serializable
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
@@ -52,6 +53,25 @@ fun Element.presence() = when {
     else -> Presence.Offline
 }
 
+/** What this session's looks at each member left open of when they were last online. */
+private val seenBefore = ConcurrentHashMap<String, Moment>()
+
+/**
+ * Last online, narrowed by earlier looks while they fit what the site says now: a time once read in minutes stays when the
+ * site moves on to hours, and whoever was seen online left no earlier than that.
+ */
+private fun lastSeen(e: Element, now: Long): Moment? {
+    val uid = e.attr("data-user-uid")
+    if (e.presence() == Presence.Online) {
+        seenBefore[uid] = Moment(now, now + DAY_MS)
+        return null
+    }
+    val m = moment(e.select(".last_connection_date").text(), now) ?: return null
+    // A profile page's own card may carry no uid.
+    if (uid.isEmpty()) return m
+    return (seenBefore[uid]?.and(m) ?: m).also { seenBefore[uid] = it }
+}
+
 /** [now]: when the markup came from the site; a page kept on disk says "ago" from then. */
 fun parseMember(e: Element, now: Long = System.currentTimeMillis()): Member {
     val name = e.selectFirst(".uc_name").need("Member")
@@ -71,7 +91,7 @@ fun parseMember(e: Element, now: Long = System.currentTimeMillis()): Member {
         presentation = e.select(".uc_presentation .pTxt").text(),
         availableNow = e.hasClass("dispo_now"),
         isNew = e.hasClass("is_new"),
-        seen = if (e.presence() == Presence.Online) null else moment(e.select(".last_connection_date").text(), now),
+        seen = lastSeen(e, now),
     )
 }
 
