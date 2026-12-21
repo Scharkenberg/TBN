@@ -293,7 +293,7 @@ private fun StorageScreen(storage: Storage, onBack: () -> Unit) {
                                 clear()
                                 items = storage.usage()
                             }
-                        }, Modifier.padding(start = Space.sm), color = p.accent) { Text("Clear") }
+                        }, Modifier.padding(start = Space.sm), color = p.accentInk) { Text("Clear") }
                     })
                 }
             }

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.automirrored.rounded.Chat
@@ -44,6 +45,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.ContentScale
@@ -55,6 +57,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
@@ -88,21 +91,21 @@ fun Presence.color(p: Palette) = when (this) {
  * The diamond's mass sits in its wide top, so it is set a little low to look centred.
  */
 @Composable
-fun PremiumBadge(size: Dp = IconSize.xs, modifier: Modifier = Modifier) = BadgeDisc(size, LocalPalette.current.accent, modifier) {
+fun PremiumBadge(size: Dp = IconSize.sm, modifier: Modifier = Modifier) = BadgeDisc(size, LocalPalette.current.accent, modifier) {
     Icon(Icons.Rounded.Diamond, "Premium", Modifier.offset(y = size * 0.05f).size(size * 0.74f), tint = LocalPalette.current.onAccent)
 }
 
 
 /** A favourite: a white heart on the accent disc, beside the verified and premium marks. */
 @Composable
-fun FavoriteBadge(size: Dp = IconSize.xs, modifier: Modifier = Modifier) = BadgeDisc(size, LocalPalette.current.accent, modifier) {
+fun FavoriteBadge(size: Dp = IconSize.sm, modifier: Modifier = Modifier) = BadgeDisc(size, LocalPalette.current.accent, modifier) {
     Icon(Icons.Rounded.Favorite, "Favorite", Modifier.size(size * 0.62f), tint = LocalPalette.current.onAccent)
 }
 
 
 /** The verified seal on a photo: white on a dark disc, so it reads on light and dark images alike. */
 @Composable
-fun VerifiedBadge(size: Dp = IconSize.xs, modifier: Modifier = Modifier) = BadgeDisc(size, Color.Black.copy(alpha = 0.35f), modifier) {
+fun VerifiedBadge(size: Dp = IconSize.sm, modifier: Modifier = Modifier) = BadgeDisc(size, Color.Black.copy(alpha = 0.35f), modifier) {
     Icon(Icons.Rounded.Verified, "Verified", Modifier.size(size * 0.86f), tint = LocalPalette.current.onMedia)
 }
 
@@ -156,22 +159,44 @@ fun AgeBadge(age: String) {
 
 
 /**
+ * The one small tag: ages, places, Now and New, distances, durations, counts. Its text and 1 dp above and below make it as
+ * high as the badges beside it ([IconSize.sm]); round for counts.
+ */
+fun Modifier.tag(fill: Color, rim: Color = fill, shape: Shape = RoundedCornerShape(Radius.xs)) =
+    background(fill, shape).border(Hairline, rim, shape).padding(horizontal = 5.dp, vertical = 1.dp)
+
+/** A [tag] over a photo: the media scrim with a faint rim, so it reads on any picture. */
+@Composable
+fun Modifier.mediaTag(): Modifier = LocalPalette.current.let { tag(it.scrim, it.onMedia.copy(alpha = 0.35f)) }
+
+/** A count, round, in the accent. */
+@Composable
+fun CountTag(n: Int, modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    Text(
+        countLabel(n.toLong()), modifier.tag(p.accent, shape = CircleShape).widthIn(min = 6.dp), color = p.onAccent, textAlign = TextAlign.Center,
+        style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false,
+    )
+}
+
+
+/**
  * A fact as a chip (role, mobility, HIV status, age). A hairline rim keeps it visible in every theme, also where the
  * fill matches the page; [emphasis] (the age) takes the accent's tint and rim. Text is the theme's text colour.
  */
 @Composable
 fun Chip(text: String, modifier: Modifier = Modifier, emphasis: Boolean = false, compact: Boolean = false, fill: Color? = null) {
     val p = LocalPalette.current
-    val shape = RoundedCornerShape(if (compact) Radius.xs else Radius.sm)
+    val back = fill ?: if (emphasis) p.accentSoft else p.surface3
+    val rim = fill ?: if (emphasis) p.accentInk.copy(alpha = 0.6f) else p.border
+    val shape = RoundedCornerShape(Radius.sm)
     FitText(
         text,
-        modifier
-            .background(fill ?: if (emphasis) p.accentSoft else p.surface3, shape)
-            .border(Hairline, if (fill != null) fill else if (emphasis) p.accent.copy(alpha = 0.45f) else p.border, shape)
-            .padding(horizontal = if (compact) 5.dp else 7.dp, vertical = if (compact) 1.dp else 3.dp),
+        if (compact) modifier.tag(back, rim)
+        else modifier.background(sheen(back, p.text, 0.06f), shape).border(Hairline, rim, shape).padding(horizontal = 7.dp, vertical = 3.dp),
         style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
-        // [fill]: a solid marker (Now, New), its text in the accent's contrast colour.
-        color = if (fill != null) p.onAccent else p.text,
+        // [fill]: a solid marker (Now, New), its text in whichever ink stands out on it.
+        color = if (fill != null) inkOn(fill) else p.text,
         hold = true,
     )
 }
@@ -209,14 +234,8 @@ val LocalMyUid = staticCompositionLocalOf { "" }
 /** An unread count on an icon: [countLabel] digits, accent pill, popping in and out. */
 @Composable
 fun CountBadge(n: Int, modifier: Modifier = Modifier) {
-    val p = LocalPalette.current
     androidx.compose.animation.AnimatedVisibility(n > 0, modifier, enter = PopIn, exit = PopOut) {
-        AnimatedContent(countLabel(n.toLong()), label = "badge", transitionSpec = { (slideInVertically(pop()) { it / 2 } + fadeIn(motion(120))) togetherWith fadeOut(motion(60)) }) { label ->
-            Text(
-                label, Modifier.background(p.accent, CircleShape).padding(horizontal = Space.xs), color = p.onAccent,
-                style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false,
-            )
-        }
+        AnimatedContent(n, label = "badge", transitionSpec = { (slideInVertically(pop()) { it / 2 } + fadeIn(motion(120))) togetherWith fadeOut(motion(60)) }) { CountTag(it) }
     }
 }
 
@@ -236,14 +255,13 @@ fun peopleImage(url: String): Any {
 }
 
 
-/** A chip over a photo: the media scrim and text, with a faint rim, so it reads on any picture. */
+/** Text on a [mediaTag]. */
 @Composable
 fun MediaChip(text: String, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
     FitText(
         text,
-        modifier.background(p.scrim, RoundedCornerShape(Radius.xs)).border(Hairline, p.onMedia.copy(alpha = 0.35f), RoundedCornerShape(Radius.xs))
-            .padding(horizontal = Space.xs),
+        modifier.mediaTag(),
         style = MaterialTheme.typography.labelSmall, color = p.onMedia, hold = true,
     )
 }
@@ -269,7 +287,7 @@ fun TypingDots() {
 /** One check for sent, two for read; the marks are centred in whatever size the caller gives. */
 @Composable
 fun Ticks(read: Boolean, modifier: Modifier = Modifier.size(14.dp, 9.dp)) {
-    val color = if (read) LocalPalette.current.accent else LocalPalette.current.textSecondary
+    val color = if (read) LocalPalette.current.accentInk else LocalPalette.current.textSecondary
     Canvas(modifier.clearAndSetSemantics { contentDescription = if (read) "Read" else "Sent" }) {
         val w = 1.4.dp.toPx()
         val h = minOf(size.height, 9.dp.toPx())
@@ -295,9 +313,9 @@ fun Ticks(read: Boolean, modifier: Modifier = Modifier.size(14.dp, 9.dp)) {
 fun UnreadMark(n: Int, modifier: Modifier = Modifier, onMedia: Boolean = false) {
     if (n <= 0) return
     val p = LocalPalette.current
-    val ink = if (onMedia) p.onMedia else p.accent
+    val ink = if (onMedia) p.onMedia else p.accentInk
     Row(
-        modifier.then(if (onMedia) Modifier.background(p.scrim, RoundedCornerShape(Radius.xs)).padding(horizontal = Space.xs) else Modifier)
+        modifier.then(if (onMedia) Modifier.mediaTag() else Modifier)
             .semantics(mergeDescendants = true) { contentDescription = "$n unread" },
         verticalAlignment = Alignment.CenterVertically,
     ) {

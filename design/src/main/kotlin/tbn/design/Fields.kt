@@ -133,7 +133,7 @@ fun CompactField(
             if (boxed) Modifier
                 .heightIn(min = RowHeight.compact)
                 .background(sheen(p.surface3, p.text, 0.035f), CardShape)
-                .border(if (focused) 1.5.dp else Hairline, if (focused) p.accent else p.border, CardShape)
+                .border(if (focused) 1.5.dp else Hairline, if (focused) p.accentInk else p.border, CardShape)
                 .padding(start = 10.dp, end = if (end != null) 0.dp else 10.dp)
             else Modifier.heightIn(min = RowHeight.list).padding(horizontal = Space.row),
             verticalAlignment = Alignment.CenterVertically,
@@ -143,7 +143,7 @@ fun CompactField(
                 Spacer(Modifier.width(Space.md))
             }
             Column(Modifier.weight(1f).padding(vertical = Space.md)) {
-                if (label != null) Text(label, style = MaterialTheme.typography.labelSmall, color = if (!boxed && focused) p.accent else p.textSecondary)
+                if (label != null) Text(label, style = MaterialTheme.typography.labelSmall, color = if (!boxed && focused) p.accentInk else p.textSecondary)
                 Box {
                     if (state.text.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = p.textSecondary, maxLines = 1)
                     inner()
@@ -154,10 +154,10 @@ fun CompactField(
         }
     }
     if (secret) BasicSecureTextField(
-        state, fieldModifier, textStyle = style, cursorBrush = SolidColor(p.accent), onKeyboardAction = action, decorator = decorator,
+        state, fieldModifier, textStyle = style, cursorBrush = SolidColor(p.accentInk), onKeyboardAction = action, decorator = decorator,
         keyboardOptions = keyboardOptions.copy(keyboardType = KeyboardType.Password),
     ) else BasicTextField(
-        state, fieldModifier, textStyle = style, cursorBrush = SolidColor(p.accent), keyboardOptions = keyboardOptions,
+        state, fieldModifier, textStyle = style, cursorBrush = SolidColor(p.accentInk), keyboardOptions = keyboardOptions,
         onKeyboardAction = action, lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(1, maxLines),
         decorator = decorator,
     )
@@ -175,7 +175,7 @@ fun TbnSlider(
     range: ClosedFloatingPointRange<Float>,
     modifier: Modifier = Modifier,
     onDone: () -> Unit = {},
-    active: Color = LocalPalette.current.accent,
+    active: Color = LocalPalette.current.accentInk,
     inactive: Color = LocalPalette.current.border,
     thumbFill: Color = LocalPalette.current.surface1,
 ) {

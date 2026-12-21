@@ -206,7 +206,7 @@ private fun VideoTile(v: Video, sources: MediaSource.Factory, source: suspend ()
             AsyncImage(peopleImage(v.thumb), null, Modifier.fillMaxWidth().aspectRatio(0.72f).background(p.media), contentScale = ContentScale.Crop)
             Text(
                 v.duration,
-                Modifier.align(Alignment.BottomEnd).padding(Space.xs).background(p.scrim, RoundedCornerShape(Radius.xs)).padding(horizontal = Space.xs),
+                Modifier.align(Alignment.BottomEnd).padding(Space.xs).mediaTag(),
                 color = p.onMedia, style = MaterialTheme.typography.labelSmall,
             )
         }
@@ -337,7 +337,7 @@ private fun FromUploader(vm: VideosViewModel, v: Video, sources: MediaSource.Fac
     when {
         l == null -> Text(
             "More from ${v.userName}", Modifier.clip(RoundedCornerShape(Radius.sm)).tap(onClick = vm::loadUploader).padding(vertical = Space.xs),
-            color = p.accent, style = MaterialTheme.typography.labelLarge,
+            color = p.accentInk, style = MaterialTheme.typography.labelLarge,
         )
         l.isEmpty() -> Text("No other videos", style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
         else -> Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
@@ -363,7 +363,7 @@ private fun RateForm(vm: VideosViewModel, mine: Int, myComment: String) {
             Spacer(Modifier.weight(1f))
             IconAction(Icons.AutoMirrored.Rounded.Send, "Rate", {
                 vm.rate(note, text.trim())
-            }, tint = p.accent, enabled = note > 0)
+            }, tint = p.accentInk, enabled = note > 0)
         }
         CompactField(text, { text = it.take(150) }, "Comment", Modifier.fillMaxWidth().padding(Space.xs))
     }

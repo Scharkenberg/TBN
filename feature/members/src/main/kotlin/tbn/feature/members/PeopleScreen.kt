@@ -67,7 +67,12 @@ fun PeopleScreen(people: People, kind: ListKind, onBack: () -> Unit, onOpen: (St
             l == null -> LoadingState()
             l.isEmpty() -> EmptyState(if (kind == ListKind.Blocked) "No blocked members" else "No visits", Modifier.fillMaxSize(), if (kind == ListKind.Blocked) Icons.Rounded.Block else Icons.Rounded.Visibility)
             else -> LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(top = Space.xs, bottom = Space.xs + LocalBottomInset.current)) {
-                items(l, key = { "${it.id}/${it.uid}" }) { m -> Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) { ListedRow(m, kind, { onOpen(m.uid) }) { confirm = m } } }
+                items(l, key = { "${it.id}/${it.uid}" }) { m -> Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) {
+                    Column {
+                        ListedRow(m, kind, { onOpen(m.uid) }) { confirm = m }
+                        Divider()
+                    }
+                } }
                 if (e != null) item { ErrorState(e, vm.pager::retry) }
             }
         }

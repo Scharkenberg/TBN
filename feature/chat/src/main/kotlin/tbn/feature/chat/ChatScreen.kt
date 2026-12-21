@@ -197,7 +197,7 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, onCance
             top = if (onCancelShare == null) null else {
                 {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Send to", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = p.accent)
+                        Text("Send to", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = p.accentInk)
                         IconAction(Icons.Rounded.Close, "Cancel sharing", onCancelShare, small = true)
                     }
                 }
@@ -261,17 +261,16 @@ private fun ConversationRow(
                 contentAlignment = if (pin) Alignment.CenterStart else Alignment.CenterEnd,
             ) {
                 if (pin) Icon(if (pinned) Icons.Outlined.PushPin else Icons.Rounded.PushPin, if (pinned) "Unpin" else "Pin", Modifier.rotate(45f), tint = p.onAccent)
-                else Icon(Icons.Rounded.Delete, null, tint = p.onAccent)
+                else Icon(Icons.Rounded.Delete, null, tint = inkOn(p.error))
             }
         },
     ) {
-        Row(
+        Column(
             Modifier
                 .fillMaxWidth()
                 // Unread chats washed faintly in the accent: found at a glance, without a heavier row.
                 .background(if (c.unread > 0) lerp(p.background, p.accent, 0.06f) else p.background)
                 .peek(onOpen) { ConversationPeek(c, recent) }
-                .padding(horizontal = Space.row, vertical = 7.dp)
                 .clearAndSetSemantics {
                     contentDescription = listOf(
                         c.name, c.age, if (c.online) "online" else "",
@@ -286,35 +285,29 @@ private fun ConversationRow(
                         CustomAccessibilityAction("Profile") { openProfile?.invoke(c.userUid); openProfile != null },
                     )
                 },
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Avatar(c.avatar, if (c.online) Presence.Online else Presence.Offline, AvatarSize.md, uid = c.userUid)
-            Column(Modifier.weight(1f).padding(start = 11.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            PersonLines(
+                c.avatar, if (c.online) Presence.Online else Presence.Offline, uid = c.userUid,
+                top = {
                     NameAge(c.name, c.age, Modifier.weight(1f), uid = c.userUid)
                     if (place != null) Chip(place, Modifier.padding(start = Space.sm).widthIn(max = 120.dp), compact = true)
-                    if (pinned) Icon(Icons.Rounded.PushPin, "Pinned", Modifier.padding(start = Space.sm).size(14.dp).rotate(45f), tint = p.textSecondary)
+                    if (pinned) Icon(Icons.Rounded.PushPin, "Pinned", Modifier.padding(start = Space.sm).size(IconSize.xs).rotate(45f), tint = p.textSecondary)
                     Text(
-                        time, Modifier.padding(start = Space.sm),
-                        style = MaterialTheme.typography.labelSmall, color = if (c.unread > 0) p.accent else p.textSecondary,
+                        time, Modifier.padding(start = Space.md),
+                        style = MaterialTheme.typography.labelMedium, color = if (c.unread > 0) p.accentInk else p.textSecondary,
                     )
-                }
-                Spacer(Modifier.height(Space.xxs))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                },
+                bottom = {
                     if (c.lastFromMe) Ticks(c.lastRead, Modifier.padding(end = Space.xs).size(14.dp, 9.dp))
-                    if (c.flash) Icon(Icons.Rounded.Bolt, null, Modifier.padding(end = Space.xxs).size(15.dp), tint = p.accent)
+                    if (c.flash) Icon(Icons.Rounded.Bolt, null, Modifier.padding(end = Space.xxs).size(IconSize.xs), tint = p.accentInk)
                     TextWithSmileys(
                         c.preview, Modifier.weight(1f),
                         MaterialTheme.typography.bodyMedium.copy(fontWeight = if (c.unread > 0) FontWeight.Medium else FontWeight.Normal),
                         if (c.unread > 0) p.text else p.textSecondary, maxLines = 1,
                     )
-                    if (c.unread > 0) Text(
-                        "${c.unread}",
-                        Modifier.padding(start = Space.sm).background(p.accent, CircleShape).padding(horizontal = Space.sm, vertical = 1.dp),
-                        color = p.onAccent, style = MaterialTheme.typography.labelSmall,
-                    )
-                }
-            }
+                    if (c.unread > 0) CountTag(c.unread, Modifier.padding(start = Space.sm))
+                },
+            )
         }
     }
 }

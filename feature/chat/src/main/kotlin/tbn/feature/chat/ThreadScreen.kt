@@ -214,7 +214,7 @@ private fun ThreadTopBar(vm: ThreadViewModel, onBack: () -> Unit, onOpenProfile:
             val pinned = conversation.uid in prefs.pinned
             IconAction(
                 if (pinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin, if (pinned) "Unpin" else "Pin", { prefs.pin(conversation.uid, !pinned) },
-                Modifier.rotate(45f), tint = if (pinned) p.accent else p.text,
+                Modifier.rotate(45f), tint = if (pinned) p.accentInk else p.text,
             )
         }
         window.toApp?.let { IconAction(Icons.Rounded.OpenInFull, "Open in app", it) }
@@ -423,13 +423,13 @@ private fun Bubble(
                 Modifier.align(if (r.self) Alignment.CenterStart else Alignment.CenterEnd)
                     .offset(x = if (r.self) (-36).dp else 36.dp).size(IconSize.md)
                     .graphicsLayer { val f = (shift * dir / mark).coerceIn(0f, 1f); alpha = f; scaleX = 0.6f + 0.4f * f; scaleY = scaleX },
-                tint = p.accent,
+                tint = p.accentInk,
             )
             Column(
                 Modifier
                     .graphicsLayer { translationX = shift }
                     .widthIn(max = 290.dp)
-                    .bubble(shape, if (flash) p.accentSoft else if (r.self) p.bubbleSelf else p.bubbleOther, if (flash) p.accent.copy(alpha = 0.5f) else null, clip = media)
+                    .bubble(shape, if (flash) p.accentSoft else if (r.self) p.bubbleSelf else p.bubbleOther, if (flash) p.accentInk.copy(alpha = 0.6f) else null, clip = media)
                     .semantics(mergeDescendants = true) {
                         contentDescription = listOf(
                             if (r.self) "You" else name, if (flash) "flash" else "", m.kind(), if (m.deleted) "" else m.text.smileysAsText(),
@@ -462,14 +462,14 @@ private fun BubbleMedia(r: ChatRow.Msg) {
     val p = LocalPalette.current
     val m = r.m
     if (m.expiring && !r.self) Row(Modifier.padding(horizontal = Space.md, vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
-        Icon(if (m.viewed) Icons.Rounded.VisibilityOff else Icons.Rounded.Timer, null, Modifier.size(IconSize.sm), tint = if (m.viewed) p.textSecondary else p.accent)
+        Icon(if (m.viewed) Icons.Rounded.VisibilityOff else Icons.Rounded.Timer, null, Modifier.size(IconSize.sm), tint = if (m.viewed) p.textSecondary else p.accentInk)
         Text(if (m.viewed) "Viewed" else "View once", Modifier.padding(start = Space.sm), style = MaterialTheme.typography.bodyMedium, color = if (m.viewed) p.textSecondary else p.text)
     }
     else Box {
         AsyncImage(peopleImage(m.photoUrl), null, Modifier.size(210.dp).clip(CardShape).background(p.media), contentScale = ContentScale.Crop)
         if (m.video) Icon(Icons.Rounded.PlayArrow, null, Modifier.align(Alignment.Center).size(40.dp).background(p.scrim, CircleShape).padding(Space.sm), tint = p.onMedia)
         if (m.expiring) Row(
-            Modifier.align(Alignment.TopStart).padding(Space.sm).background(p.scrim, CircleShape).padding(horizontal = Space.sm, vertical = Space.xxs),
+            Modifier.align(Alignment.TopStart).padding(Space.sm).mediaTag(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(if (m.viewed) Icons.Rounded.VisibilityOff else Icons.Rounded.Timer, null, Modifier.size(12.dp), tint = p.onMedia)
@@ -497,12 +497,12 @@ private fun BubbleContent(r: ChatRow.Msg, name: String, media: Boolean, flash: B
         }.padding(vertical = Space.xxs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Rounded.LocationOn, null, Modifier.size(IconSize.sm), tint = p.accent)
-        Text(if (noMaps) "No maps app" else "Location", Modifier.padding(start = Space.xs), style = MaterialTheme.typography.bodyMedium, color = p.accent)
+        Icon(Icons.Rounded.LocationOn, null, Modifier.size(IconSize.sm), tint = p.accentInk)
+        Text(if (noMaps) "No maps app" else "Location", Modifier.padding(start = Space.xs), style = MaterialTheme.typography.bodyMedium, color = p.accentInk)
     }
     if (flash && !m.deleted) Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Rounded.Bolt, null, Modifier.size(IconSize.sm), tint = p.accent)
-        Text("Flash", Modifier.padding(start = Space.xxs), style = MaterialTheme.typography.labelMedium, color = p.accent)
+        Icon(Icons.Rounded.Bolt, null, Modifier.size(IconSize.sm), tint = p.accentInk)
+        Text("Flash", Modifier.padding(start = Space.xxs), style = MaterialTheme.typography.labelMedium, color = p.accentInk)
     }
     val small = MaterialTheme.typography.labelSmall.fontSize
     val body = remember(m.deleted, m.text, r.time, m.read, p) {
@@ -530,7 +530,7 @@ private fun QuoteBlock(author: String?, text: String, modifier: Modifier = Modif
     Row(modifier.height(IntrinsicSize.Min).clip(RoundedCornerShape(Radius.sm)).background(p.text.copy(alpha = 0.07f))) {
         Box(Modifier.width(3.dp).fillMaxHeight().background(p.accent))
         Column(Modifier.padding(horizontal = Space.sm, vertical = Space.xs)) {
-            if (author != null) Text(author, style = MaterialTheme.typography.labelMedium, color = p.accent, maxLines = 1)
+            if (author != null) Text(author, style = MaterialTheme.typography.labelMedium, color = p.accentInk, maxLines = 1)
             TextWithSmileys(text, Modifier, MaterialTheme.typography.bodySmall, p.textSecondary, lines)
         }
     }
@@ -635,7 +635,7 @@ private fun Composer(vm: ThreadViewModel, initialText: String, replyTo: Message?
                 if (busy) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { if (f != null) Progress({ f }) else Progress(small = true) }
                 else IconAction(
                     if (expiring) Icons.Rounded.Timer else Icons.Rounded.Add, if (expiring) "Attach, view once" else "Attach", { attach = true },
-                    tint = if (expiring) p.accent else p.textSecondary,
+                    tint = if (expiring) p.accentInk else p.textSecondary,
                 )
                 CompactMenu(attach, { attach = false }) {
                     MenuItem("Gallery", null, pick { pickDevice.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) })
@@ -654,7 +654,7 @@ private fun Composer(vm: ThreadViewModel, initialText: String, replyTo: Message?
                     MenuItem("View once", null, { expiring = !expiring }, selected = expiring)
                 }
             }
-            IconAction(Icons.Rounded.SentimentSatisfied, if (smileys) "Close smileys" else "Smileys", { smileys = !smileys }, tint = if (smileys) p.accent else p.textSecondary)
+            IconAction(Icons.Rounded.SentimentSatisfied, if (smileys) "Close smileys" else "Smileys", { smileys = !smileys }, tint = if (smileys) p.accentInk else p.textSecondary)
             CompactField(text, {
                 text = it
                 vm.onInput()
@@ -734,10 +734,10 @@ private fun AlbumPicker(vm: ThreadViewModel, onDismiss: () -> Unit, onSend: (Lis
             val on = item.uid in selected
             AsyncImage(
                 item.thumb, if (item.video) "Video" else "Photo",
-                Modifier.matchParentSize().border(if (on) 3.dp else 0.dp, p.accent, CardShape).clickable { if (on) selected.remove(item.uid) else selected.add(item.uid) },
+                Modifier.matchParentSize().border(if (on) 3.dp else 0.dp, p.accentInk, CardShape).clickable { if (on) selected.remove(item.uid) else selected.add(item.uid) },
                 contentScale = ContentScale.Crop,
             )
-            if (on) Icon(Icons.Rounded.CheckCircle, "Selected", Modifier.align(Alignment.TopEnd).padding(Space.xs).size(IconSize.md), tint = p.accent)
+            if (on) Icon(Icons.Rounded.CheckCircle, "Selected", Modifier.align(Alignment.TopEnd).padding(Space.xs).size(IconSize.md), tint = p.accentInk)
         }
     }
 }
@@ -802,7 +802,7 @@ private fun AudioClip(url: String, sources: MediaSource.Factory) {
     var started by remember { mutableStateOf(false) }
     Row(Modifier.width(220.dp).padding(vertical = Space.xxs), verticalAlignment = Alignment.CenterVertically) {
         if (!started) {
-            IconAction(Icons.Rounded.PlayArrow, "Play", { started = true }, tint = p.accent)
+            IconAction(Icons.Rounded.PlayArrow, "Play", { started = true }, tint = p.accentInk)
             Text(VOICE_MESSAGE, style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
             return@Row
         }
@@ -822,8 +822,8 @@ private fun AudioClip(url: String, sources: MediaSource.Factory) {
         IconAction(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play", {
             if (!playing && player.playbackState == Player.STATE_ENDED) player.seekTo(0)
             player.playWhenReady = !playing
-        }, tint = p.accent)
-        LinearProgressIndicator({ if (duration > 0) position.toFloat() / duration else 0f }, Modifier.weight(1f).height(3.dp), color = p.accent, trackColor = p.border)
+        }, tint = p.accentInk)
+        LinearProgressIndicator({ if (duration > 0) position.toFloat() / duration else 0f }, Modifier.weight(1f).height(3.dp), color = p.accentInk, trackColor = p.border)
         Text(formatTime(if (playing) position else duration), Modifier.padding(start = Space.md), style = MaterialTheme.typography.labelSmall, color = p.textSecondary)
     }
 }

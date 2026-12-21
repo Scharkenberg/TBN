@@ -287,18 +287,18 @@ private fun LockScreen(lock: AppLock) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(Icons.Rounded.Lock, null, Modifier.size(40.dp), tint = p.accent)
+        Icon(Icons.Rounded.Lock, null, Modifier.size(40.dp), tint = p.accentInk)
         Spacer(Modifier.height(Space.md))
         Text(stringResource(R.string.app_name) + " is locked", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(Space.xl))
         // The phone's screen lock was removed since: nothing can check it, and the phone is open anyway. The lock goes off.
         if (byPhone && !context.hasPhoneLock()) {
             Text("The phone has no screen lock any more", color = p.textSecondary, style = MaterialTheme.typography.bodySmall)
-            TbnTextButton(lock::off) { Text("Unlock and turn the app lock off", style = MaterialTheme.typography.labelLarge, color = p.accent) }
+            TbnTextButton(lock::off) { Text("Unlock and turn the app lock off", style = MaterialTheme.typography.labelLarge, color = p.accentInk) }
             return@Column
         }
         if (byPhone) {
-            TbnTextButton({ auth(false) }) { Text("Unlock", style = MaterialTheme.typography.labelLarge, color = p.accent) }
+            TbnTextButton({ auth(false) }) { Text("Unlock", style = MaterialTheme.typography.labelLarge, color = p.accentInk) }
             return@Column
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Space.md)) {
@@ -314,7 +314,7 @@ private fun LockScreen(lock: AppLock) {
                     val m = Modifier.size(68.dp).clip(CircleShape)
                     when (k) {
                         'b' -> if (bio) Box(m.tap(label = "Biometrics") { auth(true) }, contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.Fingerprint, "Unlock with biometrics", Modifier.size(28.dp), tint = p.accent)
+                            Icon(Icons.Rounded.Fingerprint, "Unlock with biometrics", Modifier.size(28.dp), tint = p.accentInk)
                         } else Spacer(m)
                         '<' -> Box(m.tap { entered = entered.dropLast(1) }, contentAlignment = Alignment.Center) {
                             Icon(Icons.AutoMirrored.Rounded.Backspace, "Delete", Modifier.size(24.dp), tint = p.textSecondary)

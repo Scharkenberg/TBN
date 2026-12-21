@@ -1,7 +1,6 @@
 package tbn.design
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -211,14 +210,13 @@ fun DetailsOverlay(opened: Pair<Member, Rect>?, onDismiss: () -> Unit, content: 
     val last = remember { arrayOfNulls<Pair<Member, Rect>>(1) }
     if (opened != null) last[0] = opened
     val progress = remember { Animatable(0f) }
-    val effects = LocalEffects.current
     // Keyed on the member: a fresher copy of the one open updates the card in place instead of growing it again.
     LaunchedEffect(opened?.first?.uid) {
         if (opened != null) {
             progress.snapTo(0f)
             // No overshoot: a spring past 1 made the card swell beyond its place and shimmer back.
-            if (effects) progress.animateTo(1f, tween(300, easing = MotionEasing)) else progress.snapTo(1f)
-        } else if (effects) progress.animateTo(0f, tween(220, easing = MotionEasing)) else progress.snapTo(0f)
+            progress.animateTo(1f, motion(300))
+        } else progress.animateTo(0f, motion())
     }
     // Read through derivedStateOf: the overlay recomposes when it appears or goes, not on every frame of the morph.
     val shown by remember { derivedStateOf { progress.value > 0f } }
@@ -386,7 +384,7 @@ fun MemberDetails(
                         }
                     }
                 },
-                filled = false, Modifier.width(56.dp), tint = if (fav) p.accent else null,
+                filled = false, Modifier.width(56.dp), tint = if (fav) p.accentInk else null,
                 description = if (fav) "Remove from favorites" else "Add to favorites",
             )
         }

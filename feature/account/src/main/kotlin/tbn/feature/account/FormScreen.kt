@@ -62,7 +62,7 @@ fun FormScreen(title: String, load: suspend () -> List<Field>, save: suspend (Ma
     Back(dirty) { discard = true }
     Column(Modifier.fillMaxSize().background(p.background)) {
         TopBar(title, { if (dirty) discard = true else onBack() }, loading = busy) {
-            TbnTextButton(::submit, enabled = dirty && !busy, color = p.accent) { Text("Save") }
+            TbnTextButton(::submit, enabled = dirty && !busy, color = p.accentInk) { Text("Save") }
         }
         val list = fields
         val e = error

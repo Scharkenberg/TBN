@@ -55,6 +55,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdate
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
@@ -63,6 +64,7 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.layers.TransitionOptions
 import org.maplibre.android.style.expressions.Expression.color
 import org.maplibre.android.style.expressions.Expression.get
 import org.maplibre.android.style.expressions.Expression.has
@@ -285,6 +287,9 @@ private fun ringed(src: Bitmap, px: Int, ring: Int): Bitmap {
     return out
 }
 
+/** The camera to [to]: flown there, or at once with Effects off. */
+private fun MapLibreMap.fly(effects: Boolean, to: CameraUpdate) = if (effects) animateCamera(to) else moveCamera(to)
+
 /** [trimmed] changes when the app is asked to free memory; the map drops its avatar bitmaps. */
 @Composable
 fun MapScreen(
@@ -330,6 +335,8 @@ fun MapScreen(
     LaunchedEffect(filter) { vm.filter(filter) }
     LaunchedEffect(favoritesFirst) { if (favoritesFirst) vm.loadFavorites() }
     val palette = LocalPalette.current
+    // The map draws itself, outside Compose: its flights, flings and fading labels follow Effects by this.
+    val effects by rememberUpdatedState(LocalEffects.current)
     val density = LocalDensity.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
@@ -456,7 +463,7 @@ fun MapScreen(
                 val at = map.projection.toScreenLocation(p)
                 val box = RectF(at.x - slop, at.y - slop, at.x + slop, at.y + slop)
                 val cluster = map.queryRenderedFeatures(box, "clusters").firstOrNull()
-                if (cluster != null) map.animateCamera(CameraUpdateFactory.newLatLngZoom(p, source!!.getClusterExpansionZoom(cluster).toDouble()))
+                if (cluster != null) map.fly(effects, CameraUpdateFactory.newLatLngZoom(p, source!!.getClusterExpansionZoom(cluster).toDouble()))
                 else {
                     val hit = map.queryRenderedFeatures(box, "self-photo", "self-dot", "photos", "users").firstOrNull()
                     if (hit != null) {
@@ -479,11 +486,11 @@ fun MapScreen(
     // Its tab button tapped again: back to the first view, filters untouched.
     OnTabReselect {
         val c = center ?: FRANCE
-        if (loaded) mapView.getMapAsync { it.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(c.first, c.second), startZoom(center))) }
+        if (loaded) mapView.getMapAsync { it.fly(effects, CameraUpdateFactory.newLatLngZoom(LatLng(c.first, c.second), startZoom(center))) }
     }
     LaunchedEffect(focus, loaded) {
         val f = focus ?: return@LaunchedEffect
-        if (loaded) mapView.getMapAsync { it.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(f.lat, f.lng), 15.0)) }
+        if (loaded) mapView.getMapAsync { it.fly(effects, CameraUpdateFactory.newLatLngZoom(LatLng(f.lat, f.lng), 15.0)) }
     }
 
     LaunchedEffect(loaded, palette) {
@@ -498,6 +505,11 @@ fun MapScreen(
             mapStyle = style
             vm.load(map.projection.visibleRegion.latLngBounds, map.cameraPosition.zoom, force = true)
         } } }
+    }
+    // Flings and the fading of labels and markers, on each new style and each change of Effects.
+    LaunchedEffect(mapStyle, effects) {
+        mapRef?.uiSettings?.setAllVelocityAnimationsEnabled(effects)
+        mapStyle?.transition = if (effects) TransitionOptions(300, 0) else TransitionOptions(0, 0, false)
     }
     /** The markers to MapLibre; the JSON is made off the main thread (handed the collection, MapLibre serialises it on main). */
     suspend fun publish(src: GeoJsonSource, list: List<MapUser>) {
@@ -576,12 +588,12 @@ fun MapScreen(
         IconAction(
             if (locating) Icons.Rounded.LocationSearching else Icons.Rounded.MyLocation, if (locating) "Locating" else "My location", {
                 val me = users.firstOrNull { it.status == MapStatus.Self }?.let { LatLng(it.lat, it.lng) } ?: center?.let { LatLng(it.first, it.second) }
-                if (me != null) mapView.getMapAsync { it.animateCamera(CameraUpdateFactory.newLatLngZoom(me, 14.0)) }
+                if (me != null) mapView.getMapAsync { it.fly(effects, CameraUpdateFactory.newLatLngZoom(me, 14.0)) }
                 if (!locating) scope.launch {
                     locating = true
                     val l = try { locate() } finally { locating = false }
                     val fix = l?.let { LatLng(it.latitude, it.longitude) } ?: return@launch
-                    if (me == null || me.distanceTo(fix) > 50) mapView.getMapAsync { it.animateCamera(CameraUpdateFactory.newLatLngZoom(fix, 14.0)) }
+                    if (me == null || me.distanceTo(fix) > 50) mapView.getMapAsync { it.fly(effects, CameraUpdateFactory.newLatLngZoom(fix, 14.0)) }
                 }
             },
             Modifier.align(Alignment.BottomEnd).padding(end = Space.md, bottom = lift), filled = true, active = locating,

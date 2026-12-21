@@ -77,7 +77,7 @@ fun MenuItem(label: String, icon: ImageVector?, onClick: () -> Unit, destructive
         Text(label, Modifier.weight(1f, false), style = MaterialTheme.typography.bodyMedium, color = color)
         if (selected) {
             Spacer(Modifier.weight(1f).widthIn(min = Space.lg))
-            Icon(Icons.Rounded.Check, "Selected", Modifier.size(IconSize.sm), tint = p.accent)
+            Icon(Icons.Rounded.Check, "Selected", Modifier.size(IconSize.sm), tint = p.accentInk)
         }
     }
 }
@@ -89,13 +89,13 @@ fun SectionHeader(text: String, modifier: Modifier = Modifier) {
         text,
         modifier.padding(start = Space.row, end = Space.row, top = Space.xl, bottom = Space.sm),
         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Black),
-        color = LocalPalette.current.accent,
+        color = LocalPalette.current.accentInk,
     )
 }
 
 /** The mark at the start of a settings row: the icon in the accent, on a soft rounded tile of it. */
 @Composable
-fun RowIcon(icon: ImageVector, tint: Color = LocalPalette.current.accent) {
+fun RowIcon(icon: ImageVector, tint: Color = LocalPalette.current.accentInk) {
     Box(
         Modifier.padding(end = Space.lg).size(30.dp).background(tint.copy(alpha = 0.14f), RoundedCornerShape(Radius.sm)),
         contentAlignment = Alignment.Center,
@@ -125,7 +125,7 @@ fun ListRow(
             .padding(horizontal = Space.row, vertical = if (lines > 1) Space.sm else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) RowIcon(icon, if (color == p.error) p.error else p.accent)
+        if (icon != null) RowIcon(icon, if (color == p.error) p.error else p.accentInk)
         if (stacked && value != null) Column(Modifier.weight(1f).padding(vertical = 7.dp)) {
             Text(label, style = MaterialTheme.typography.bodyLarge, color = color)
             Text(value, style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
@@ -167,7 +167,7 @@ fun ToggleRow(label: String, checked: Boolean?, onChange: (Boolean) -> Unit, ena
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) RowIcon(icon)
             Text(label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (premium) PremiumBadge(IconSize.sm, Modifier.padding(start = Space.sm))
+            if (premium) PremiumBadge(modifier = Modifier.padding(start = Space.sm))
         }
         Toggle(checked)
     }
@@ -197,7 +197,7 @@ private fun <T> Choices(options: List<Pair<T, String>>, isSelected: (T) -> Boole
             if (i > 0) Divider()
             ListRow(label, { onClick(v) }, lines = lines, trailing = {
                 androidx.compose.animation.AnimatedVisibility(isSelected(v), enter = PopIn, exit = PopOut) {
-                    Icon(Icons.Rounded.Check, "Selected", Modifier.padding(start = Space.sm).size(IconSize.md), tint = p.accent)
+                    Icon(Icons.Rounded.Check, "Selected", Modifier.padding(start = Space.sm).size(IconSize.md), tint = p.accentInk)
                 }
             })
         }
@@ -210,9 +210,25 @@ fun Group(content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().layer(Level.Card), content = content)
 }
 
-/** Between rows of a card: [inset] from the start (the text, or past an avatar), always [Space.row] from the end. */
+/** Between rows, in a card or a list: the same inset on both sides, everywhere. */
 @Composable
-fun Divider(inset: Dp = Space.row) = HorizontalDivider(Modifier.padding(start = inset, end = Space.row), thickness = Hairline, color = LocalPalette.current.border)
+fun Divider() = HorizontalDivider(Modifier.padding(horizontal = Space.row), thickness = Hairline, color = LocalPalette.current.border)
+
+/**
+ * The two-line row of the big lists (members, chats), one size for both: picture, [top] (name, marks, when) and [bottom]
+ * (facts or the last message), with the separator under it.
+ */
+@Composable
+fun PersonLines(avatar: String, presence: Presence?, modifier: Modifier = Modifier, uid: String? = null, top: @Composable RowScope.() -> Unit, bottom: @Composable RowScope.() -> Unit) {
+    Row(modifier.fillMaxWidth().padding(horizontal = Space.row, vertical = Space.md), verticalAlignment = Alignment.CenterVertically) {
+        Avatar(avatar, presence, AvatarSize.lg, uid = uid)
+        Column(Modifier.weight(1f).padding(start = Space.lg)) {
+            Row(verticalAlignment = Alignment.CenterVertically, content = top)
+            Row(Modifier.padding(top = Space.xxs), verticalAlignment = Alignment.CenterVertically, content = bottom)
+        }
+    }
+    Divider()
+}
 
 /** A person in a list: avatar, name and age with [marks], [secondary] beneath, any [body], then [trailing]. */
 @Composable
@@ -224,7 +240,7 @@ fun PersonRow(
     uid: String,
     modifier: Modifier = Modifier,
     secondary: String = "",
-    avatarSize: Dp = AvatarSize.md,
+    avatarSize: Dp = AvatarSize.lg,
     onClick: (() -> Unit)? = null,
     marks: @Composable RowScope.() -> Unit = {},
     body: @Composable ColumnScope.() -> Unit = {},
@@ -233,7 +249,7 @@ fun PersonRow(
     val p = LocalPalette.current
     Row(
         modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(start = Space.row, end = Space.xs, top = Space.sm, bottom = Space.sm),
+            .padding(start = Space.row, end = Space.xs, top = Space.md, bottom = Space.md),
         verticalAlignment = Alignment.Top,
     ) {
         Avatar(avatar, presence, avatarSize, uid = uid.ifEmpty { null })

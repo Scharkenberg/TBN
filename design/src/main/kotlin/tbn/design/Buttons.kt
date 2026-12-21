@@ -2,7 +2,6 @@ package tbn.design
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
@@ -65,15 +64,15 @@ fun IconAction(
     val p = LocalPalette.current
     val interaction = remember { MutableInteractionSource() }
     val fill by animateColorAsState(if (!filled) Color.Transparent else if (active) p.accentSoft else p.surface3, motion(), label = "fill")
-    val rim by animateColorAsState(if (!filled) Color.Transparent else if (active) p.accent.copy(alpha = 0.5f) else p.border, motion(), label = "rim")
-    val ink = if (active) p.accent else tint
+    val rim by animateColorAsState(if (!filled) Color.Transparent else if (active) p.accentInk.copy(alpha = 0.6f) else p.border, motion(), label = "rim")
+    val ink = if (active) p.accentInk else tint
     Box(
         modifier
             .minimumInteractiveComponentSize()
             .pressScale(interaction)
             .size(if (small) 28.dp else 36.dp)
             .clip(CircleShape)
-            .background(fill)
+            .background(if (filled) sheen(fill, p.text, 0.06f) else SolidColor(Color.Transparent))
             .border(Hairline, rim, CircleShape)
             .clickable(interaction, ripple(), enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -96,8 +95,8 @@ fun Pill(selected: Boolean, label: String, onClick: () -> Unit, modifier: Modifi
             .pressScale(interaction)
             .heightIn(min = 30.dp)
             .clip(CircleShape)
-            .background(animateColorAsState(if (selected) p.accentSoft else p.surface3, motion(), label = "pill").value)
-            .border(Hairline, animateColorAsState(if (selected) p.accent.copy(alpha = 0.5f) else p.border, motion(), label = "pillRim").value, CircleShape)
+            .background(sheen(animateColorAsState(if (selected) p.accentSoft else p.surface3, motion(), label = "pill").value, p.text, 0.06f))
+            .border(Hairline, animateColorAsState(if (selected) p.accentInk.copy(alpha = 0.6f) else p.border, motion(), label = "pillRim").value, CircleShape)
             .toggleable(selected, interaction, ripple(), role = Role.Checkbox) { onClick() }
             .padding(horizontal = 11.dp, vertical = Space.xs),
         verticalAlignment = Alignment.CenterVertically,
@@ -124,7 +123,7 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T?, onSelect: (T) ->
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    label, style = MaterialTheme.typography.labelMedium, color = p.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    label, style = MaterialTheme.typography.labelMedium, color = if (on) p.accentInk else p.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
                 )
             }
@@ -137,7 +136,7 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T?, onSelect: (T) ->
 @Composable
 fun Toggle(checked: Boolean?) {
     val p = LocalPalette.current
-    val pos by animateFloatAsState(if (checked == true) 1f else 0f, if (LocalEffects.current) motion() else snap(), label = "toggle")
+    val pos by animateFloatAsState(if (checked == true) 1f else 0f, motion(), label = "toggle")
     Canvas(Modifier.size(36.dp, 22.dp)) {
         val alpha = if (checked == null) 0.4f else 1f
         val track = lerp(p.surface3, p.accent, pos).copy(alpha = alpha)
@@ -173,7 +172,7 @@ fun PillButton(
             .clip(CircleShape)
             // The main choice lit from the top like the surfaces, a touch brighter than the accent.
             .background(if (filled && enabled) sheen(p.accent, Color.White, 0.16f) else SolidColor(if (filled) p.surface3 else Color.Transparent))
-            .border(Hairline, if (filled) p.accent else p.border, CircleShape)
+            .border(Hairline, if (filled && enabled) p.accent else p.border, CircleShape)
             .clickable(interaction, ripple(), enabled = enabled, role = Role.Button, onClick = onClick)
             // Room inside the rim when the pill is as wide as its content (Write, More testimonials).
             .padding(horizontal = Space.md),

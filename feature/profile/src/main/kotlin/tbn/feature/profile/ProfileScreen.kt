@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -180,7 +179,7 @@ private fun ProfileTopBar(
             val fav = pr.member.favorite
             IconAction(
                 if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (fav) "Remove from favorites" else "Add to favorites",
-                vm::toggleFavorite, tint = if (fav) p.accent else p.text, enabled = !busy,
+                vm::toggleFavorite, tint = if (fav) p.accentInk else p.text, enabled = !busy,
             )
             IconAction(Icons.AutoMirrored.Rounded.Chat, "Message", { onMessage(pr.member.uid) })
             Box {
@@ -258,7 +257,7 @@ private fun Photos(pr: Profile, onView: (Int) -> Unit) {
         }
         if (pr.photos.size > 1) Text(
             "${pager.currentPage + 1}/${pr.photos.size}",
-            Modifier.align(Alignment.BottomEnd).padding(Space.md).background(p.scrim, RoundedCornerShape(Radius.sm)).padding(horizontal = Space.sm, vertical = 1.dp),
+            Modifier.align(Alignment.BottomEnd).padding(Space.md).mediaTag(),
             color = p.onMedia, style = MaterialTheme.typography.labelSmall,
         )
     }
@@ -351,7 +350,7 @@ private fun TestimonialsHeader(count: Int, onWrite: (() -> Unit)?) {
     val p = LocalPalette.current
     Row(Modifier.fillMaxWidth().padding(start = Space.md, end = Space.md, top = Space.xl, bottom = Space.sm), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(32.dp).background(p.accentSoft, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.FormatQuote, null, Modifier.size(IconSize.sm), tint = p.accent)
+            Icon(Icons.Rounded.FormatQuote, null, Modifier.size(IconSize.sm), tint = p.accentInk)
         }
         Text("Testimonials", Modifier.padding(start = Space.sm), style = MaterialTheme.typography.titleMedium)
         if (count > 0) Chip("$count", Modifier.padding(start = Space.sm), compact = true)

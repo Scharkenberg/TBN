@@ -24,17 +24,16 @@ object Space {
 }
 
 object IconSize {
-    val xs = 14.dp // inline with text: badges, stars
-    val sm = 16.dp
+    val xs = 14.dp // inline with text: stars
+    val sm = 16.dp // badges, as high as a tag
     val md = 20.dp
     val lg = 22.dp
 }
 
-/** Avatars by place: peeks (xs), headers and comments (sm), list rows (md), member rows (lg). */
+/** Avatars by place: peeks (xs), headers and comments (sm), every list of people (lg). */
 object AvatarSize {
     val xs = 32.dp
     val sm = 36.dp
-    val md = 44.dp
     val lg = 52.dp
 }
 

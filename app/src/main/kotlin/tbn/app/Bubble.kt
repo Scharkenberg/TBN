@@ -23,7 +23,6 @@ import android.provider.Settings
 import android.service.notification.StatusBarNotification
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -48,6 +47,7 @@ import tbn.design.attempt
 import tbn.design.launchAccent
 import tbn.design.LocalNotify
 import tbn.design.PipState
+import tbn.design.setAppContent
 import tbn.design.windowBackground
 import tbn.feature.chat.ChatDb
 import tbn.feature.chat.ChatWindow
@@ -85,7 +85,7 @@ class BubbleActivity : ComponentActivity() {
                 }
             }
         }
-        setContent {
+        setAppContent(app.uiPrefs) {
             AppWindow(app, read, pip) {
                 val navHidden = remember { mutableIntStateOf(0) }
                 Shell(app, navHidden, 0.dp, ::openProfile, ::inApp, {}) { _, _, memberPrompt ->

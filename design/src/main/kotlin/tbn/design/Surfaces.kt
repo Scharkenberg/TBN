@@ -117,7 +117,7 @@ fun TopBar(
         }
         if (loading) LinearProgressIndicator(
             Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.dp),
-            color = LocalPalette.current.accent, trackColor = Color.Transparent,
+            color = LocalPalette.current.accentInk, trackColor = Color.Transparent,
         )
     }
 }
@@ -167,7 +167,7 @@ fun EmptyState(text: String, modifier: Modifier = Modifier, icon: ImageVector = 
     val p = LocalPalette.current
     Column(modifier.padding(Space.xxl), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.lg)) {
         Box(Modifier.size(64.dp).background(p.accent.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(30.dp), tint = p.accent)
+            Icon(icon, null, Modifier.size(30.dp), tint = p.accentInk)
         }
         Text(text, style = MaterialTheme.typography.bodyLarge, color = p.textSecondary)
     }
@@ -237,6 +237,7 @@ fun TbnDialog(
 /** The one dialog window: initial focus on the frame, overlay surface, panel shape, width. */
 @Composable
 private fun DialogFrame(onDismiss: () -> Unit, padding: PaddingValues, content: @Composable ColumnScope.() -> Unit) = Dialog(onDismiss) {
+    DialogWindowEffects()
     // Settles in from slightly smaller, with the window's own fade.
     val effects = LocalEffects.current
     val scale = remember { Animatable(if (effects) 0.92f else 1f) }
@@ -249,13 +250,13 @@ private fun DialogFrame(onDismiss: () -> Unit, padding: PaddingValues, content: 
 
 
 @Composable
-fun Progress(modifier: Modifier = Modifier, small: Boolean = false, color: Color = LocalPalette.current.accent) =
+fun Progress(modifier: Modifier = Modifier, small: Boolean = false, color: Color = LocalPalette.current.accentInk) =
     CircularProgressIndicator(modifier.size(if (small) 20.dp else 28.dp), color = color, strokeWidth = if (small) 2.dp else 2.5.dp, trackColor = Color.Transparent)
 
 
 @Composable
 fun Progress(progress: () -> Float, modifier: Modifier = Modifier) =
-    CircularProgressIndicator(progress, modifier.size(20.dp), color = LocalPalette.current.accent, strokeWidth = 2.dp, trackColor = LocalPalette.current.border)
+    CircularProgressIndicator(progress, modifier.size(20.dp), color = LocalPalette.current.accentInk, strokeWidth = 2.dp, trackColor = LocalPalette.current.border)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

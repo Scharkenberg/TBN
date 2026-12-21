@@ -386,44 +386,37 @@ private fun MemberRow(m: Member, distance: String?, open: Boolean, onLongPress: 
     val p = LocalPalette.current
     val at = remember { arrayOfNulls<LayoutCoordinates>(1) }
     Column {
-        Row(
+        PersonLines(
+            m.avatar, m.presence,
             Modifier
                 .onPlaced { at[0] = it }
-                .fillMaxWidth()
                 .chosen(open, RectangleShape)
                 .combinedClickable(onLongClickLabel = "More", onLongClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onLongPress()
                 }) { at[0]?.let { onClick(it.boundsInRoot()) } }
-                .padding(start = Space.lg, top = Space.sm, bottom = Space.sm)
                 .memberSemantics(m, open, { at[0]?.let { onClick(it.boundsInRoot()) } }, onLongPress),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Avatar(m.avatar, m.presence, AvatarSize.lg)
-            Column(Modifier.weight(1f).padding(horizontal = Space.lg)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        NameAge(m.name, m.age, Modifier.weight(1f, false), uid = m.uid)
-                        // Now/New and the marks as on the tile and the card.
-                        NowNew(m, Modifier.padding(start = Space.xs))
-                        Marks(m, Modifier.padding(start = Space.xs))
-                    }
-                    Text(
-                        seenLabel(m, short = true), Modifier.padding(start = Space.md), style = MaterialTheme.typography.labelMedium,
-                        color = if (m.presence == Presence.Online) p.online else p.textSecondary, maxLines = 1,
-                    )
+            top = {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    NameAge(m.name, m.age, Modifier.weight(1f, false), uid = m.uid)
+                    // Now/New and the marks as on the tile and the card.
+                    NowNew(m, Modifier.padding(start = Space.xs))
+                    Marks(m, Modifier.padding(start = Space.xs))
                 }
-                // Everything else on one line; the bio is the card's.
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        listOfNotNull(distance, m.city, m.pumping, m.mobility).filter { it.isNotEmpty() }.joinToString(" · "), Modifier.weight(1f, false),
-                        style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    UnreadMark(chatHints().unread[m.uid] ?: 0, Modifier.padding(start = Space.sm))
-                }
-            }
-        }
-        Divider(76.dp)
+                Text(
+                    seenLabel(m, short = true), Modifier.padding(start = Space.md), style = MaterialTheme.typography.labelMedium,
+                    color = if (m.presence == Presence.Online) p.online else p.textSecondary, maxLines = 1,
+                )
+            },
+            // Everything else on one line; the bio is the card's.
+            bottom = {
+                Text(
+                    listOfNotNull(distance, m.city, m.pumping, m.mobility).filter { it.isNotEmpty() }.joinToString(" · "), Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                UnreadMark(chatHints().unread[m.uid] ?: 0, Modifier.padding(start = Space.sm))
+            },
+        )
     }
 }
 
@@ -446,11 +439,11 @@ fun MemberFilterSheet(filter: MemberFilter, onApply: (MemberFilter) -> Unit, sho
                         f = MemberFilter(keyword = filter.keyword, mode = filter.mode, favoritesOf = filter.favoritesOf)
                         ages = 18f..99f
                     }.padding(10.dp),
-                    color = p.accent, style = MaterialTheme.typography.labelLarge,
+                    color = p.accentInk, style = MaterialTheme.typography.labelLarge,
                 )
                 IconAction(Icons.Rounded.Check, "Apply", {
                     onApply(f.copy(city = f.city.trim(), username = f.username.trim(), minAge = ages.start.toInt(), maxAge = ages.endInclusive.toInt()))
-                }, tint = p.accent)
+                }, tint = p.accentInk)
             }
             Group {
                 CompactField(f.city, { f = f.copy(city = it) }, "Nearby", Modifier.fillMaxWidth(), label = "City", boxed = false)

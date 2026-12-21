@@ -18,12 +18,10 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
@@ -290,7 +288,7 @@ class MainActivity : ComponentActivity() {
         if (canPip) lifecycleScope.launch {
             snapshotFlow { pip.playing to pip.aspect }.collect { setPictureInPictureParams(pipParams()) }
         }
-        setContent {
+        setAppContent(app.uiPrefs) {
             AppWindow(app, { clearNotification(this, it) }, pip) { onSignOut -> Main(app, pendingChat, pendingShare, pendingOpen, onSignOut) }
         }
     }
@@ -483,8 +481,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                 }
                 // One structure either way: switching Effects must not drop the tabs' state (scroll, open pages).
                 // Fade-through: the old tab goes, then the new one comes; never both at once, see-through over each other.
-                val effects = LocalEffects.current
-                AnimatedContent(tab, label = "tab", transitionSpec = { if (effects) TabIn togetherWith TabOut else EnterTransition.None togetherWith ExitTransition.None }) { content(it) }
+                AnimatedContent(tab, label = "tab", transitionSpec = { TabIn togetherWith TabOut }) { content(it) }
                 if (mapFilters) MemberFilterSheet(memberFilter, {
                     membersVm.apply(it)
                     mapFilters = false
@@ -589,10 +586,10 @@ private fun NavRail(selected: Tab, unreadCount: () -> Int, onSelect: (Tab) -> Un
 @Composable
 private fun NavItem(t: Tab, on: Boolean, unread: Int, onSelect: (Tab) -> Unit, modifier: Modifier) {
     val p = LocalPalette.current
-    val tint by animateColorAsState(if (on) p.accent else p.textSecondary, tween(100), label = "tint")
+    val tint by animateColorAsState(if (on) p.accentInk else p.textSecondary, tween(100), label = "tint")
     val pill by animateColorAsState(if (on) p.accentSoft else p.accentSoft.copy(alpha = 0f), tween(100), label = "pill")
     // The chosen tab's icon pops a little as it lights up.
-    val grow by animateFloatAsState(if (on) 1f else 0.9f, if (LocalEffects.current) pop() else snap(), label = "grow")
+    val grow by animateFloatAsState(if (on) 1f else 0.9f, pop(), label = "grow")
     Column(
         modifier
             .selectable(on, role = Role.Tab) { onSelect(t) }

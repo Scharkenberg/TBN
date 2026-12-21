@@ -20,7 +20,7 @@ private val hashtag = Regex("(?<![\\p{L}\\p{M}\\p{N}_])#[\\p{L}\\p{M}\\p{N}_]+")
 /** [onTag] gets the word without '#'. */
 @Composable
 fun HashtagText(text: String, onTag: (String) -> Unit, modifier: Modifier = Modifier, style: TextStyle = LocalTextStyle.current, color: Color = Color.Unspecified) {
-    val accent = LocalPalette.current.accent
+    val accent = LocalPalette.current.accentInk
     val tag by rememberUpdatedState(onTag)
     val annotated = remember(text, accent) {
         buildAnnotatedString {

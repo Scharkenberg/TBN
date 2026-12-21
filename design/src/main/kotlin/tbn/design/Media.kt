@@ -252,6 +252,7 @@ fun MediaViewer(
     val p = LocalPalette.current
     val secure = if (cache) SecureFlagPolicy.Inherit else SecureFlagPolicy.SecureOn
     Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, securePolicy = secure)) {
+        DialogWindowEffects()
         val pager = rememberPagerState(start) { pages.size }
         var notice by remember { mutableStateOf<String?>(null) }
         val save = rememberSaveMedia { notice = it }

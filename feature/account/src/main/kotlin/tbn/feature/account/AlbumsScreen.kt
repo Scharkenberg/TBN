@@ -7,7 +7,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
@@ -96,7 +95,7 @@ fun AlbumsScreen(albums: Albums, mediaSources: (Boolean) -> MediaSource.Factory,
                                     pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                                 }),
                                 contentAlignment = Alignment.Center,
-                            ) { Icon(Icons.Rounded.Add, "Add to ${label.lowercase()}", tint = if (busy) p.textSecondary.copy(alpha = 0.4f) else p.accent) }
+                            ) { Icon(Icons.Rounded.Add, "Add to ${label.lowercase()}", tint = if (busy) p.textSecondary.copy(alpha = 0.4f) else p.accentInk) }
                         }
                         items(d.items.filter { it.private == private }, key = { it.uid }) { item ->
                             Box(
@@ -106,7 +105,7 @@ fun AlbumsScreen(albums: Albums, mediaSources: (Boolean) -> MediaSource.Factory,
                                 AsyncImage(thumb(item), if (item.video) "Video" else "Photo", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                                 if (item.video) Icon(Icons.Rounded.PlayArrow, null, Modifier.align(Alignment.Center).background(p.scrim, CircleShape), tint = p.onMedia)
                                 if (item.uid == d.avatarUid) Text(
-                                    "Profile", Modifier.align(Alignment.BottomStart).padding(Space.xs).background(p.accent, RoundedCornerShape(Radius.xs)).padding(horizontal = Space.xs),
+                                    "Profile", Modifier.align(Alignment.BottomStart).padding(Space.xs).tag(p.accent),
                                     color = p.onAccent, style = MaterialTheme.typography.labelSmall,
                                 )
                                 CompactMenu(menu == item, { menu = null }) {
