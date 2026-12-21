@@ -128,6 +128,9 @@ interface ChatDao {
     @Query("SELECT * FROM MessageEntity WHERE conversationUid = :uid ORDER BY id DESC LIMIT 1")
     suspend fun newest(uid: String): Message?
 
+    @Query("SELECT MAX(date) FROM MessageEntity WHERE senderUid = :sender AND deleted = 0")
+    fun newestDateBy(sender: String): Flow<Long?>
+
     @Query("SELECT * FROM MessageEntity WHERE conversationUid = :uid ORDER BY id ASC LIMIT 1")
     suspend fun oldest(uid: String): Message?
 

@@ -158,9 +158,13 @@ fun ThreadScreen(
             }
         }
     }
-    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))) {
+    val ime = WindowInsets.ime
+    val density = LocalDensity.current
+    // Derived: its height changes on every frame of its slide, whether it is up only twice.
+    val typing by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars.union(ime))) {
         // On a phone on its side the keyboard leaves little: the messages get the bar's room while it is up.
-        if (LocalConfiguration.current.screenHeightDp < 480 && WindowInsets.ime.getBottom(LocalDensity.current) > 0) Spacer(Modifier.statusBarsPadding())
+        if (LocalConfiguration.current.screenHeightDp < 480 && typing) Spacer(Modifier.statusBarsPadding())
         else ThreadTopBar(vm, onBack, onOpenProfile, { showMedia = true }) { prompt = it }
         Notice(error, error = true) { vm.error.value = null }
         Notice(notice) { vm.notice.value = null }

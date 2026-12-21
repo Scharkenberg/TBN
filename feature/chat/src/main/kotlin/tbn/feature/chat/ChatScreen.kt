@@ -88,7 +88,7 @@ fun ChatScreen(
     }
     fun close() {
         open = null
-        list.refresh()
+        if (!listed) list.refresh()
     }
     OnTabReselect { if (open != null) close() }
     // Something shared: the list with "Send to" shows, over no thread; leaving the tab drops it.
@@ -192,6 +192,8 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, open: S
         items?.filter { (query.isBlank() || it.c.name.contains(query.trim(), ignoreCase = true)) && (!unreadOnly || it.c.unread > 0) }
             ?.sortedByDescending { it.c.uid in pinned }
     }
+    // At the top it stays at the top: a chat that a new message moves there is seen, not hidden above.
+    remember(list?.firstOrNull()?.c?.uid) { if (!rows.canScrollBackward) rows.requestScrollToItem(0) }
     Column(Modifier.fillMaxSize()) {
         SearchHeader(
             query, { query = it }, {},

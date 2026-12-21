@@ -10,12 +10,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
@@ -119,13 +121,14 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, t
     }
 
     /**
-     * Keeps the list current from socket events and reconnects, only while the chat list is on screen (it runs in the
+     * Keeps the list current from socket events, own messages (no event tells of them) and reconnects, only while the chat list is on screen (it runs in the
      * screen's lifecycle): the view model outlives the tab, and the list's two requests per event were spent unseen.
      */
     @OptIn(FlowPreview::class)
     suspend fun live() = coroutineScope {
         refreshIfStale()
-        launch { chat.events.filter { it.type in listEvents }.debounce(400).collect { refresh() } }
+        val own = dao.newestDateBy(chat.myUid).distinctUntilChanged().drop(1)
+        launch { merge(chat.events.filter { it.type in listEvents }, own).debounce(400).collect { refresh() } }
         launch { chat.connected.drop(1).filter { it }.collect { refresh() } }
     }
 

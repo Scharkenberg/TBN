@@ -224,13 +224,23 @@ fun photoFile(url: String, name: String): String {
     return if ("/public-photo/" in path) path.substringBeforeLast('/') + "/$name.webp" + url.drop(path.length) else url
 }
 
-/** A site photo, sharp: the medium copy at once, the large one over it when in (the same picture, so nothing jumps). */
+/** A site photo, sharp: the medium copy at once, the large one in its place when in (the same picture, so nothing jumps). [onSuccess]: the first of them. */
 @Composable
 fun SitePhoto(url: String, description: String?, modifier: Modifier, contentScale: ContentScale, onSuccess: ((AsyncImagePainter.State.Success) -> Unit)? = null) = Box(modifier) {
     val medium = photoFile(url, "medium")
     val large = photoFile(url, "large")
-    AsyncImage(peopleImage(medium), description, Modifier.fillMaxSize(), contentScale = contentScale, onSuccess = onSuccess)
-    if (large != medium && !LocalUiPrefs.current.discreet.on) AsyncImage(peopleImage(large), null, Modifier.fillMaxSize(), contentScale = contentScale)
+    val both = large != medium && !LocalUiPrefs.current.discreet.on
+    // By path: a link signed anew is the same photo.
+    var sharp by remember(large.substringBefore('?'), both) { mutableStateOf(false) }
+    if (!sharp) AsyncImage(peopleImage(medium), description, Modifier.fillMaxSize(), contentScale = contentScale, onSuccess = onSuccess)
+    if (both) AsyncImage(
+        peopleImage(large), description.takeIf { sharp }, Modifier.fillMaxSize(), contentScale = contentScale,
+        onSuccess = {
+            if (!sharp) onSuccess?.invoke(it)
+            sharp = true
+        },
+        onError = { sharp = false },
+    )
 }
 
 /**

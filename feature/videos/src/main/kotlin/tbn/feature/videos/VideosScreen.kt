@@ -89,12 +89,13 @@ class VideosViewModel(private val videos: Videos, private val stored: UiPrefs.Li
     fun play(v: Video?) {
         play?.cancel()
         playing.value = v
+        // Closed: the page keeps what it shows while it slides out.
+        if (v == null) return
         source.value = null
         details.value = null
         fromUploader.value = null
         notice.value = null
         error.value = null
-        if (v == null) return
         play = guarded(playerError) {
             source.value = videos.source(v.uuid)
             details.value = videos.details(v.uid)
@@ -255,6 +256,8 @@ private fun PlayerScreen(vm: VideosViewModel, v: Video, sources: MediaSource.Fac
     val save = rememberSaveMedia { vm.notice.value = it }
     val p = LocalPalette.current
     val player = source?.let { url -> rememberPlayer(url, sources, autoplay = false) { MediaItem.Builder().setUri(url).setCustomCacheKey(v.uuid).build() } }
+    val open = vm.playing.collectAsStateWithLifecycle().value?.uid == v.uid
+    LaunchedEffect(open) { if (!open) player?.pause() }
     FullScreen(full)
     if (full) HideNav()
     fun openProfile() {

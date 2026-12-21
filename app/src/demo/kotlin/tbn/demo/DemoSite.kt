@@ -167,7 +167,7 @@ private class DemoSite(private val context: Context) : Interceptor {
         }
         path.endsWith("chat/get_conversations") -> obj("conversations" to list((1..40).map { i ->
             val p = people[i]
-            obj("uid" to "c$i", "other_user_uid" to p.uid, "lastMessageUid" to "m$i", "lastMessageSenderUid" to if (i % 3 == 1) ME else p.uid, "lastMessageDate" to date(start - i * i * 1_900_000L),
+            obj("uid" to "c$i", "other_user_uid" to p.uid, "lastMessageUid" to "m$i-${sent["c$i"]?.size ?: 0}", "lastMessageSenderUid" to if (i % 3 == 1 || "c$i" in sent) ME else p.uid, "lastMessageDate" to date(if ("c$i" in sent) System.currentTimeMillis() else start - i * i * 1_900_000L),
                 "notifications" to (unread["c$i"] ?: 0), "is_online" to if (p.state == "online") 1 else 0, "last_connection" to date(start - i * 2_700_000L))
         }))
         path.endsWith("get_conversations_cards") -> obj("cards" to list(fields["uids"].orEmpty().map { c ->
@@ -213,7 +213,7 @@ private class DemoSite(private val context: Context) : Interceptor {
         val all = List(14) { lines[(i + it) % lines.size] } + sent[c].orEmpty()
         return all.mapIndexed { n, text ->
             val mine = n >= 14 || n % 3 == 1
-            obj("id" to i * 1000L + n, "post_id" to "$c-$n", "user_uid" to if (mine) ME else "u$i", "date" to date(start - (all.size - n) * 9_000_000L), "message" to if (n == 5) "[photo:x|f$n]" else text,
+            obj("id" to i * 1000L + n, "post_id" to "$c-$n", "user_uid" to if (mine) ME else "u$i", "date" to date(if (n < 14) start - (14 - n) * 9_000_000L else start + n * 1_000L), "message" to if (n == 5) "[photo:x|f$n]" else text,
                 "type" to "text", "read" to if (n < 12) 1 else 0, "photo_url" to if (n == 5) picture("chat-photo", i, "censored") else "")
         }
     }
