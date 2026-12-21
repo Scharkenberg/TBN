@@ -180,8 +180,7 @@ private fun VideoPeek(v: Video, sources: MediaSource.Factory, source: suspend ()
         Column(Modifier.padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
             if (v.title.isNotEmpty()) Text(v.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                NameAge(v.userName, v.userAge, Modifier.weight(1f, false))
-                Spacer(Modifier.weight(1f))
+                NameAge(v.userName, v.userAge, Modifier.weight(1f))
                 Text(v.duration, style = MaterialTheme.typography.labelMedium, color = p.textSecondary)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {

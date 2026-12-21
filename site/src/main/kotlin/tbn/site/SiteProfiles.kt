@@ -23,6 +23,8 @@ class SiteProfiles(private val s: Session, private val socket: Socket, private v
     }
 
     override suspend fun profile(uid: String): Profile = coroutineScope {
+        // The list has the profile picture only small and cut; the gallery starts with its original, under its own uid.
+        val gallery = async { largePhotos(s, "uid=$uid") }
         val photos = async { memberPhotos(s, uid) }
         val card = Jsoup.parseBodyFragment(s.get("version5/user_profil.php?overlay&uid=$uid&v=1")).selectFirst(".u_card").need("Profile")
         val comments = moments.read { parseComments(card, it) }
@@ -32,7 +34,10 @@ class SiteProfiles(private val s: Session, private val socket: Socket, private v
             member = parseMember(card).copy(uid = uid),
             // The value without the site's label ("Serology: …").
             serology = card.select(".uc_pref.serologie").text().substringAfter(": "),
-            photos = photos.await(),
+            photos = photos.await().let { list ->
+                val original = gallery.await().entries.firstOrNull()?.takeIf { first -> list.none { it.uid == first.key } }?.value
+                list.map { if (it.uid == "profile" && original != null) it.copy(url = original) else it }
+            },
             comments = comments,
             moreComments = total > comments.size,
             self = card.hasClass("self"),
@@ -58,8 +63,6 @@ class SiteProfiles(private val s: Session, private val socket: Socket, private v
 
     override suspend fun videoUrl(photo: Photo): String = videoSource(s, videoUuid(photo.url).ifEmpty { throw SiteError("Video not available") })
 
-    /** The photo list names the avatar "profile"; the popin lists it first under its file uid. */
-    override suspend fun largePhotos(uid: String) = largePhotos(s, "uid=$uid").let { m -> m.values.firstOrNull()?.let { m + ("profile" to it) } ?: m }
 
     /** The flash popin read for the texts, kept for the send that follows (its one-time values are still unused). */
     private val flashForms = HashMap<String, Pair<Long, Document>>()

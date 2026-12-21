@@ -26,6 +26,7 @@ import kotlinx.coroutines.withContext
 import tbn.core.AlbumData
 import tbn.core.AlbumItem
 import tbn.core.Albums
+import tbn.core.SiteError
 import tbn.design.*
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -134,14 +135,15 @@ fun AlbumsScreen(albums: Albums, mediaSources: (Boolean) -> MediaSource.Factory,
         })
     }
     data?.items?.firstOrNull { it.uid == viewingUid }?.let { item ->
-        val l = large
+        // Full size: private photos have it only there.
+        LaunchedEffect(Unit) { if (large == null) attempt({}) { large = albums.largePhotos() } }
         val section = data?.items.orEmpty().filter { it.private == item.private }
         MediaViewer(
-            section.map { galleryPage(l, it.uid, thumb(it), it.video) }, section.indexOf(item).coerceAtLeast(0), mediaSources, { viewingUid = null },
+            section.map { galleryPage(thumb(it), it.video, large?.get(it.uid)) }, section.indexOf(item).coerceAtLeast(0), mediaSources, { viewingUid = null },
             resolveVideo = { albums.videoUrl(section[it]) },
             saveUrl = { i ->
                 val it = section[i]
-                fullSizeUrl(it.uid, it.video, { albums.videoUrl(it) }, large) { albums.largePhotos().also { m -> large = m } }
+                if (it.video) albums.videoUrl(it) else (large ?: albums.largePhotos())[it.uid] ?: throw SiteError("Not available")
             },
         )
     }

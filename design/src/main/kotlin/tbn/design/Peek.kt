@@ -22,6 +22,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
@@ -38,15 +41,20 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalContext
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.ui.compose.PlayerSurface
-import androidx.media3.ui.compose.state.rememberPresentationState
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
-import coil3.compose.AsyncImage
 
 /** The one press-and-hold preview: what a [peek] modifier hands over shows while the finger stays down. */
 private val LocalPeek = staticCompositionLocalOf<MutableState<(@Composable () -> Unit)?>> { error("no peek host") }
+
+/** The one muted player of all video previews, built with the first: each press only gives it another video. */
+private val LocalPeekPlayer = staticCompositionLocalOf<Lazy<ExoPlayer>> { error("no peek host") }
 
 /** Hosts the preview over [content]: a scrim and the preview, scaling in on press and out on release. */
 @Composable
@@ -54,13 +62,16 @@ fun PeekHost(content: @Composable () -> Unit) {
     val peek = remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
     val last = remember { arrayOfNulls<@Composable () -> Unit>(1) }
     peek.value?.let { last[0] = it }
-    CompositionLocalProvider(LocalPeek provides peek) {
+    val context = LocalContext.current
+    val player = remember { lazy(LazyThreadSafetyMode.NONE) { newPlayer(context, muted = true) } }
+    DisposableEffect(Unit) { onDispose { if (player.isInitialized()) player.value.release() } }
+    CompositionLocalProvider(LocalPeek provides peek, LocalPeekPlayer provides player) {
         Box(Modifier.fillMaxSize()) {
             content()
             AnimatedVisibility(peek.value != null, enter = fadeIn(motion(160)), exit = fadeOut(motion(140))) {
                 Box(Modifier.fillMaxSize().background(LocalPalette.current.scrim.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
                     AnimatedVisibility(peek.value != null, enter = scaleIn(motion(), 0.88f), exit = scaleOut(motion(140), 0.94f)) {
-                        Box(Modifier.padding(Space.xl).widthIn(max = ReadableWidth)) { last[0]?.invoke() }
+                        Box(Modifier.padding(Space.xl).widthIn(max = ReadableWidth)) { key(last[0]) { last[0]?.invoke() } }
                     }
                 }
             }
@@ -117,13 +128,37 @@ fun PeekMedia(url: String, video: Boolean, sources: MediaSource.Factory, maxHeig
             visible = true
         }
     }
-    var source by remember { mutableStateOf<String?>(null) }
     val plays = video && !LocalUiPrefs.current.discreet.on
-    if (plays) LaunchedEffect(url) { attempt({}) { source = resolveVideo() } }
-    val s = source
-    val player = if (s == null) null else rememberPlayer(s, sources, muted = true) { MediaItem.fromUri(s) }
-    val presentation = player?.let { rememberPresentationState(it) }
-    presentation?.videoSizeDp?.let { if (it.width > 0f && it.height > 0f) ratio = it.width / it.height }
+    var player by remember { mutableStateOf<ExoPlayer?>(null) }
+    if (plays) {
+        val shared = LocalPeekPlayer.current
+        LaunchedEffect(url) {
+            attempt({}) {
+                val source = sources.createMediaSource(MediaItem.fromUri(resolveVideo()))
+                // Not in the preview's first frame: the first press builds the player.
+                withFrameNanos {}
+                player = shared.value.apply {
+                    setMediaSource(source)
+                    playWhenReady = true
+                    prepare()
+                }
+            }
+        }
+        // Idle it holds neither the video nor its decoder.
+        DisposableEffect(Unit) {
+            onDispose {
+                player?.stop()
+                player?.clearMediaItems()
+            }
+        }
+    }
+    player?.let { shownBy ->
+        PlayerEvents(shownBy) { object : Player.Listener {
+            override fun onVideoSizeChanged(size: VideoSize) {
+                if (size.width > 0 && size.height > 0) ratio = size.width * size.pixelWidthHeightRatio / size.height
+            }
+        } }
+    }
     BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         val r = shown.value
         val height = minOf(maxWidth / r, maxHeight * maxHeightFraction)
@@ -131,15 +166,9 @@ fun PeekMedia(url: String, video: Boolean, sources: MediaSource.Factory, maxHeig
             Modifier.size(height * r, height).graphicsLayer { alpha = if (visible) 1f else 0f }.clip(CardShape).background(LocalPalette.current.media),
             contentAlignment = Alignment.Center,
         ) {
-            // A photo: the whole medium copy (in memory from the carousel) at once, the large one over it when in.
-            if (!video) AsyncImage(
-                peopleImage(photoFile(url, "medium")), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
-                onSuccess = { r -> r.painter.intrinsicSize.let { if (it.width > 0f && it.height > 0f) ratio = it.width / it.height } },
-            )
-            AsyncImage(
-                peopleImage(if (video) url else photoFile(url, "large")), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
-                onSuccess = { r -> r.painter.intrinsicSize.let { if (it.width > 0f && it.height > 0f && player == null) ratio = it.width / it.height } },
-            )
+            SitePhoto(url, null, Modifier.fillMaxSize(), ContentScale.Fit) { r ->
+                r.painter.intrinsicSize.let { if (it.width > 0f && it.height > 0f && player == null) ratio = it.width / it.height }
+            }
             if (player != null) PlayerSurface(player, Modifier.fillMaxSize(), SURFACE_TYPE_TEXTURE_VIEW)
             else if (plays) Progress(color = LocalPalette.current.onMedia)
         }

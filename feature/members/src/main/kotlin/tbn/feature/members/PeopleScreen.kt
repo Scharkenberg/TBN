@@ -97,6 +97,7 @@ private fun ListedRow(m: Listed, kind: ListKind, onOpen: () -> Unit, onRemove: (
         secondary = listOf(m.city, m.at?.label().orEmpty()).filter { it.isNotEmpty() }.joinToString(" · "),
         onClick = onOpen,
         marks = { if (kind == ListKind.Visits && m.unread) Box(Modifier.padding(start = Space.sm).size(DotSize.sm).background(p.accent, CircleShape)) },
-        trailing = { TbnTextButton(onRemove, Modifier.align(Alignment.CenterVertically), color = p.textSecondary) { Text(if (kind == ListKind.Blocked) "Unblock" else "Remove") } },
+        // Its label, not its padding, ends where the rows' text and separators do.
+        trailing = { TbnTextButton(onRemove, Modifier.align(Alignment.CenterVertically).offset(x = Space.lg), color = p.textSecondary) { Text(if (kind == ListKind.Blocked) "Unblock" else "Remove") } },
     )
 }

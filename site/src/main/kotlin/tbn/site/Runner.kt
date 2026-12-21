@@ -134,9 +134,7 @@ private suspend fun run(site: Site, cmd: String, rest: List<String>, dir: File) 
             val large = site.albums.largePhotos()
             items.forEach { println("${it.uid} private=${it.private} video=${it.video} uuid=${it.videoUuid} large=${large[it.uid]?.substringBefore('?')?.substringAfterLast('/') ?: "-"}") }
             println("large entries: ${large.size}")
-            val profileLarge = site.profiles.largePhotos(s.uid.value)
-            site.profiles.profile(s.uid.value).photos.forEach { println("profile ${it.uid} video=${it.video} large=${profileLarge[it.uid]?.substringBefore('?')?.substringAfterLast('/') ?: "-"} thumb=${it.url.substringBefore('?').substringAfterLast('/')}") }
-            println("profile large keys: ${profileLarge.keys.take(3)}")
+            site.profiles.profile(s.uid.value).photos.forEach { println("profile ${it.uid} video=${it.video} ${it.url.substringBefore('?')}") }
         }
         "post" -> {
             val raw = s.postRaw(rest[0], rest.drop(1).map { it.substringBefore('=') to it.substringAfter('=') })

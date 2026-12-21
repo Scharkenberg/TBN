@@ -1,7 +1,6 @@
 package tbn.design
 
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -249,7 +248,7 @@ fun PersonRow(
     val p = LocalPalette.current
     Row(
         modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(start = Space.row, end = Space.xs, top = Space.md, bottom = Space.md),
+            .padding(horizontal = Space.row, vertical = Space.md),
         verticalAlignment = Alignment.Top,
     ) {
         Avatar(avatar, presence, avatarSize, uid = uid.ifEmpty { null })

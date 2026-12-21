@@ -33,7 +33,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.exoplayer.source.MediaSource
-import coil3.compose.AsyncImage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -52,7 +51,6 @@ class ProfileViewModel(private val profiles: Profiles, private val uid: String) 
     val busy = MutableStateFlow(false)
     /** null while asking the site. */
     val canComment = MutableStateFlow<Boolean?>(null)
-    val large = MutableStateFlow<Map<String, String>?>(null)
 
     init {
         load()
@@ -108,8 +106,8 @@ class ProfileViewModel(private val profiles: Profiles, private val uid: String) 
 
     suspend fun videoUrl(photo: Photo) = profiles.videoUrl(photo)
 
-    /** What Save downloads: the MP4, or the gallery's full-size photo, never the shown fallback. */
-    suspend fun fullUrl(photo: Photo) = fullSizeUrl(photo.uid, photo.video, { profiles.videoUrl(photo) }, large.value) { profiles.largePhotos(uid).also { large.value = it } }
+    /** What Save downloads. */
+    suspend fun fullUrl(photo: Photo) = if (photo.video) profiles.videoUrl(photo) else photoFile(photo.url, "large")
 }
 
 private sealed interface Prompt {
@@ -248,8 +246,8 @@ private fun Photos(pr: Profile, onView: (Int) -> Unit) {
         }) { i ->
             val photo = pr.photos.getOrNull(i)
             Box(Modifier.clickable(enabled = photo != null) { onView(i) }) {
-                // The whole medium copy, not the square thumbnail: the viewer opens on this same copy, already in memory.
-                AsyncImage(peopleImage(photoFile(photo?.url ?: pr.member.avatar, "medium")), "Photo ${i + 1} of ${pr.photos.size}", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                // The viewer opens on these same copies.
+                SitePhoto(photo?.url ?: pr.member.avatar, "Photo ${i + 1} of ${pr.photos.size}", Modifier.fillMaxSize(), ContentScale.Crop)
                 if (photo?.video == true) Icon(
                     Icons.Rounded.PlayArrow, "Video", Modifier.align(Alignment.Center).size(44.dp).background(p.scrim, CircleShape).padding(Space.sm), tint = p.onMedia,
                 )
@@ -299,10 +297,8 @@ private fun Details(pr: Profile, distance: String?, onHashtag: (String) -> Unit)
 /** Opens at once, each photo whole from the first frame it shows: one window, no loading dialog before it. */
 @Composable
 private fun Viewer(vm: ProfileViewModel, pr: Profile, start: Int, mediaSources: (Boolean) -> MediaSource.Factory, onDismiss: () -> Unit) {
-    val large by vm.large.collectAsStateWithLifecycle()
-    val l = large
     MediaViewer(
-        pr.photos.map { galleryPage(l, it.uid, it.url, it.video) }, start, mediaSources, onDismiss,
+        pr.photos.map { galleryPage(it.url, it.video) }, start, mediaSources, onDismiss,
         resolveVideo = { vm.videoUrl(pr.photos[it]) }, saveUrl = { vm.fullUrl(pr.photos[it]) },
     )
 }

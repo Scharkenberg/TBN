@@ -1,5 +1,6 @@
 package tbn.design
 
+import android.content.Context
 import android.os.Build
 import androidx.compose.animation.*
 import androidx.compose.foundation.*
@@ -50,33 +51,34 @@ import androidx.media3.ui.compose.state.rememberPresentationState
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import kotlinx.coroutines.delay
 import tbn.core.friendly
-import tbn.core.SiteError
+
+/** A [muted] one neither plays sound nor takes the audio focus from what else is playing. */
+internal fun newPlayer(context: Context, muted: Boolean): ExoPlayer = ExoPlayer.Builder(context)
+    .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(5_000, 15_000, 1_000, 2_000).build())
+    .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), !muted)
+    .setHandleAudioBecomingNoisy(true)
+    .build().apply { if (muted) volume = 0f }
 
 /**
  * Pauses in the background and takes audio focus; video players keep the screen on while playing.
  * Built after the first frame (not inside a push transition) and null until then; buffers 15 s ahead at most.
  */
 @Composable
-fun rememberPlayer(key: Any, factory: MediaSource.Factory, video: Boolean = true, muted: Boolean = false, autoplay: Boolean = true, item: () -> MediaItem): ExoPlayer? {
+fun rememberPlayer(key: Any, factory: MediaSource.Factory, video: Boolean = true, autoplay: Boolean = true, item: () -> MediaItem): ExoPlayer? {
     val context = LocalContext.current
     var built by remember(key) { mutableStateOf<ExoPlayer?>(null) }
     LaunchedEffect(key) {
         withFrameNanos {}
-        built = ExoPlayer.Builder(context).setMediaSourceFactory(factory)
-            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(5_000, 15_000, 1_000, 2_000).build())
-            // A muted preview neither plays sound nor takes the audio focus from what else is playing.
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), !muted)
-            .setHandleAudioBecomingNoisy(true)
-            .build().apply {
-                setMediaItem(item())
-                if (muted) volume = 0f
-                playWhenReady = autoplay
-                prepare()
-            }
+        built = newPlayer(context, muted = false).apply {
+            setMediaSource(factory.createMediaSource(item()))
+            playWhenReady = autoplay
+            prepare()
+        }
     }
     val player = built ?: return null
     val view = LocalView.current
@@ -213,26 +215,30 @@ fun VideoView(player: ExoPlayer, modifier: Modifier = Modifier, fullscreen: Bool
 class MediaPage(val url: String, val video: Boolean, val preview: String = "")
 
 /**
- * Another file of a site photo by [name] ("medium", "large"): the photo's signed link is good for each of its files. The
- * photo lists give thumbnails cut square; medium (about 400 px) and large are the whole picture. Other links stay as they are.
+ * Another file of a public photo by [name]: its signed link is good for each of them. The lists give thumbnails cut square;
+ * "medium" (about 400 px) and "large" (up to 1400) are the whole picture. Every other link stays as it is: for profile
+ * pictures, private and chat photos the site answers another name with a stand-in, not an error.
  */
 fun photoFile(url: String, name: String): String {
     val path = url.substringBefore('?')
-    val file = path.substringAfterLast('/')
-    return if (file == "croped_thumb.webp" || file == "thumb.webp" || file == "medium.webp") path.dropLast(file.length) + "$name.webp" + url.drop(path.length) else url
+    return if ("/public-photo/" in path) path.substringBeforeLast('/') + "/$name.webp" + url.drop(path.length) else url
+}
+
+/** A site photo, sharp: the medium copy at once, the large one over it when in (the same picture, so nothing jumps). */
+@Composable
+fun SitePhoto(url: String, description: String?, modifier: Modifier, contentScale: ContentScale, onSuccess: ((AsyncImagePainter.State.Success) -> Unit)? = null) = Box(modifier) {
+    val medium = photoFile(url, "medium")
+    val large = photoFile(url, "large")
+    AsyncImage(peopleImage(medium), description, Modifier.fillMaxSize(), contentScale = contentScale, onSuccess = onSuccess)
+    if (large != medium && !LocalUiPrefs.current.discreet.on) AsyncImage(peopleImage(large), null, Modifier.fillMaxSize(), contentScale = contentScale)
 }
 
 /**
  * A gallery page: the whole photo at full size, held by its medium copy, never by the square thumbnail (the swap from a cut
- * picture to the whole one jumped). [large] (the gallery's own list) only where the link names no known file.
+ * picture to the whole one jumped). [large]: the gallery's own link, for private photos.
  */
-fun galleryPage(large: Map<String, String>?, uid: String, thumb: String, video: Boolean) =
-    if (video) MediaPage(large?.get(uid) ?: thumb, true, preview = thumb)
-    else MediaPage(photoFile(thumb, "large").takeIf { it != thumb } ?: large?.get(uid) ?: thumb, false, preview = photoFile(thumb, "medium"))
-
-/** What Save downloads: the video's file, or the full-size photo ([fetch] when [large] is not in yet), never the shown fallback. */
-suspend fun fullSizeUrl(uid: String, video: Boolean, videoUrl: suspend () -> String, large: Map<String, String>?, fetch: suspend () -> Map<String, String>): String =
-    if (video) videoUrl() else (large ?: fetch())[uid] ?: throw SiteError("Not available")
+fun galleryPage(thumb: String, video: Boolean, large: String? = null) =
+    if (video) MediaPage(thumb, true, preview = thumb) else MediaPage(large ?: photoFile(thumb, "large"), false, preview = photoFile(thumb, "medium"))
 
 /**
  * [cache] false keeps view-once media out of every cache and off screenshots; [onShown] fires once a page is visible.
@@ -350,11 +356,11 @@ private fun ZoomableImage(url: String, preview: String, cache: Boolean, label: S
     Box(Modifier.fillMaxSize().onSizeChanged { box = it }, contentAlignment = Alignment.Center) {
         // The thumbnail (in memory already) holds the place until the full size is in: no spinner, no blank swap.
         if (preview.isNotEmpty() && state != Load.Shown) AsyncImage(peopleImage(preview), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        // Twice the viewport covers the 2.5× double-tap zoom on screen; never the original size. No crossfade: it began
+        // 1.5× the viewport: sharp into the zoom at about half the memory of twice; never the original size. No crossfade: it began
         // from nothing while the copy beneath went in the same frame, a dip on every first load; the full size simply
         // takes the copy's place, the same picture sharper.
         if (box != IntSize.Zero) AsyncImage(
-            ImageRequest.Builder(LocalContext.current).data(url).size(box.width * 2, box.height * 2).apply {
+            ImageRequest.Builder(LocalContext.current).data(url).size(box.width * 3 / 2, box.height * 3 / 2).apply {
                 if (!cache) diskCachePolicy(CachePolicy.DISABLED).memoryCachePolicy(CachePolicy.DISABLED)
             }.build(),
             label ?: "Photo",

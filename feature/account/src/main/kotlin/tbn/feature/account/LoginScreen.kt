@@ -86,12 +86,15 @@ private fun SiteLoginField(onValue: (String) -> Unit, label: String, password: B
     val density = LocalDensity.current
     val latest = rememberUpdatedState(onValue)
     val done = rememberUpdatedState(onDone)
+    var focused by remember { mutableStateOf(false) }
+    val size = MaterialTheme.typography.bodyLarge.fontSize.value
     AndroidView(
         factory = { ctx ->
             SiteField(ctx).apply {
                 hint = label
                 isSingleLine = true
-                textSize = 16f
+                textSize = size
+                setOnFocusChangeListener { _, on -> focused = on }
                 inputType = InputType.TYPE_CLASS_TEXT or if (password) InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
                 imeOptions = if (password) EditorInfo.IME_ACTION_DONE else EditorInfo.IME_ACTION_NEXT
                 setOnEditorActionListener { _, action, _ ->
@@ -110,14 +113,14 @@ private fun SiteLoginField(onValue: (String) -> Unit, label: String, password: B
                 v.background = GradientDrawable().apply {
                     cornerRadius = Radius.md.toPx()
                     setColor(p.surface3.toArgb())
-                    setStroke(Hairline.roundToPx().coerceAtLeast(1), p.border.toArgb())
+                    if (focused) setStroke(1.5.dp.roundToPx(), p.accentInk.toArgb()) else setStroke(Hairline.roundToPx(), p.border.toArgb())
                 }
                 val h = Space.md.roundToPx()
                 v.setPadding(h, 0, h, 0)
             }
             v.setTextColor(p.text.toArgb())
             v.setHintTextColor(p.textSecondary.toArgb())
-            if (Build.VERSION.SDK_INT >= 29) v.textCursorDrawable?.setTintList(ColorStateList.valueOf(p.accent.toArgb()))
+            if (Build.VERSION.SDK_INT >= 29) v.textCursorDrawable?.setTintList(ColorStateList.valueOf(p.accentInk.toArgb()))
         },
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
     )
