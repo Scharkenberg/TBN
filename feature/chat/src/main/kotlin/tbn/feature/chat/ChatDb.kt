@@ -43,7 +43,8 @@ fun Message.summary() = kind().ifEmpty { text.smileysAsText() }
 
 @Dao
 interface ChatDao {
-    @Query("SELECT * FROM ConversationEntity ORDER BY lastDate DESC")
+    /** The list; a chat opened but never written in is not in it. */
+    @Query("SELECT * FROM ConversationEntity WHERE lastMessageUid != '' ORDER BY lastDate DESC")
     fun conversations(): Flow<List<Conversation>>
 
     @Query("SELECT * FROM ConversationEntity WHERE uid = :uid")

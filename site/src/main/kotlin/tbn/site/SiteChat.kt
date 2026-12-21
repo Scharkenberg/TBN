@@ -35,7 +35,7 @@ private val quoteLabel = Regex("^(respond(ing)? to|repl(y|ying) to|answer(ing)? 
 private val videoKinds = setOf("video", "shortVideo")
 private val onceKinds = setOf("short", "shortVideo")
 
-class SiteChat(private val s: Session, private val socket: Socket) : Chat {
+class SiteChat(private val s: Session, private val socket: Socket, private val members: SiteMembers) : Chat {
     override val myUid get() = s.uid.value
     override val events get() = socket.events
     override val connected get() = socket.connected
@@ -77,8 +77,19 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
             }
 
     // Batches fetched side by side (each its own request); results keep the heads' order.
-    override suspend fun cards(heads: List<ConversationHead>): List<Conversation> =
-        coroutineScope { heads.chunked(CARD_BATCH).map { batch -> async { cardsOf(batch) } }.awaitAll().flatten() }
+    override suspend fun cards(heads: List<ConversationHead>): List<Conversation> = coroutineScope {
+        val (empty, begun) = heads.partition { it.lastMessageUid.isEmpty() }
+        (begun.chunked(CARD_BATCH).map { async { cardsOf(it) } } + empty.chunked(CARD_BATCH).map { async { withoutMessages(it) } }).awaitAll().flatten()
+    }
+
+    /** A chat without messages has no card on the site: who it is with comes from the member's own. */
+    private suspend fun withoutMessages(batch: List<ConversationHead>): List<Conversation> {
+        val people = members.cards(batch.map { it.userUid }, keep = false).associateBy { it.uid }
+        return batch.mapNotNull { h ->
+            val m = people[h.userUid] ?: return@mapNotNull null
+            Conversation(h.uid, h.userUid, m.name, m.age, m.avatar, "", "", h.lastDate, h.unread, h.online, false, false, false, h.lastSeen)
+        }
+    }
 
     private suspend fun cardsOf(batch: List<ConversationHead>): List<Conversation> {
         val byUid = batch.associateBy { it.uid }

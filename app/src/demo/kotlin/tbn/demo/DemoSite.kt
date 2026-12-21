@@ -94,6 +94,8 @@ private class DemoSite(private val context: Context) : Interceptor {
     private val start = System.currentTimeMillis()
     private var signedIn = true
     private val sent = HashMap<String, MutableList<String>>()
+    /** Chats opened with members beyond the first 40: listed without a message, and without a card, until one is sent. */
+    private val opened = sortedSetOf<Int>()
     private val unread = HashMap<String, Int>().apply { for (i in 1..40) if (i % 3 == 0) put("c$i", i % 5 + 1) }
 
     private fun person(uid: String) = people[uid.drop(1).toIntOrNull()?.coerceIn(people.indices) ?: 0]
@@ -111,7 +113,7 @@ private class DemoSite(private val context: Context) : Interceptor {
             "/gphoto/" in path -> "image/png" to draw(path)
             "/smiley/" in path -> "image/png" to smiley()
             path.endsWith("clip.mp4") -> "video/mp4" to context.assets.open("clip.mp4").readBytes()
-            chain.request().method == "GET" -> "text/html" to page(path, url.queryParameter("uid").orEmpty()).toByteArray()
+            chain.request().method == "GET" -> "text/html" to page(path, url.queryParameter("uid") ?: url.queryParameter("vars").orEmpty().substringAfter("|")).toByteArray()
             else -> "application/json" to obj("results" to reply(path, field("action"), fields, ::field).put("complete", 1)).toString().toByteArray()
         }
         return Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(body.toResponseBody(type.toMediaType())).build()
@@ -133,6 +135,10 @@ private class DemoSite(private val context: Context) : Interceptor {
         path.endsWith("user_profil.php") -> person(uid).run { card("u_card", """<div class="uc_comments_title">${i % 4} testimonies</div>""" + comments(i % 4, "comment")) }
         path.endsWith("user_galerie.php") -> (listOf(-1) + (1 until person(uid).photos)).joinToString("") {
             """<div data-uid="${if (it < 0) "first" else "ph$it"}" data-filePath="${picture("public-photo", person(uid).i * 10 + maxOf(it, 0), "large")}"></div>"""
+        }
+        path.endsWith("chat_conversation.php") -> person(uid).run {
+            if (i > 40) opened += i
+            """<form class="chat_conversation_form" data-uid="c$i"></form>"""
         }
         path.endsWith("user_position.php") -> person(uid).run { "this.lat = $lat; this.lng = $lng;" }
         path.endsWith("confirm_flash.php") -> """<div data-value="1">Hello there!</div><div data-value="2">Nice pictures</div><script>datas.tako = "1"; datas.toka = "1"; user_pseudo = "Demo"</script>"""
@@ -167,12 +173,12 @@ private class DemoSite(private val context: Context) : Interceptor {
                 else obj("uid" to if (it == 0) "profile" else "ph$it", "type" to "image", "path" to if (it == 0) picture("avatar", i * 10, "medium") else picture("public-photo", i * 10 + it, "croped_thumb"))
             }))
         }
-        path.endsWith("chat/get_conversations") -> obj("conversations" to list((1..40).filter { field("keyword") in people[it].name }.map { i ->
+        path.endsWith("chat/get_conversations") -> obj("conversations" to list(((1..40) + opened).filter { field("keyword") in people[it].name }.map { i ->
             val p = people[i]
-            obj("uid" to "c$i", "other_user_uid" to p.uid, "lastMessageUid" to "m$i-${sent["c$i"]?.size ?: 0}", "lastMessageSenderUid" to if (i % 3 == 1 || "c$i" in sent) ME else p.uid, "lastMessageDate" to date(if ("c$i" in sent) System.currentTimeMillis() else start - i * i * 1_900_000L),
+            obj("uid" to "c$i", "other_user_uid" to p.uid, "lastMessageUid" to if (i > 40 && "c$i" !in sent) "" else "m$i-${sent["c$i"]?.size ?: 0}", "lastMessageSenderUid" to if (i % 3 == 1 || "c$i" in sent) ME else p.uid, "lastMessageDate" to date(if ("c$i" in sent) System.currentTimeMillis() else start - i * i * 1_900_000L),
                 "notifications" to (unread["c$i"] ?: 0), "is_online" to if (p.state == "online") 1 else 0, "last_connection" to date(start - i * 2_700_000L))
         }))
-        path.endsWith("get_conversations_cards") -> obj("cards" to list(fields["uids"].orEmpty().map { c ->
+        path.endsWith("get_conversations_cards") -> obj("cards" to list(fields["uids"].orEmpty().filterIndexed { n, _ -> fields["messages_uids"].orEmpty()[n].isNotEmpty() }.map { c ->
             val p = person("u" + c.drop(1))
             obj("uid" to c, "html" to """<div class="di_card"><div class="dic_avatar" style="background-image:url(${picture("avatar", p.i * 10, "medium")})"></div><span class="pseudo">${p.name}</span><span class="age">${p.age}</span>
                 <div class="dic_message">${if (p.i % 3 == 1) """<span class="dic_read_infos ${if (p.i % 2 == 0) "not_read" else ""}"></span>""" else ""}${sent[c]?.last() ?: lines[(p.i + 7) % 7]}</div></div>""")
@@ -212,8 +218,10 @@ private class DemoSite(private val context: Context) : Interceptor {
 
     private fun messages(c: String): List<JSONObject> {
         val i = c.drop(1).toInt()
-        val all = List(14) { lines[(i + it) % lines.size] } + sent[c].orEmpty()
-        return all.mapIndexed { n, text ->
+        val old = if (i > 40) 0 else 14
+        val all = List(old) { lines[(i + it) % lines.size] } + sent[c].orEmpty()
+        return all.mapIndexed { at, text ->
+            val n = at + 14 - old
             val mine = n >= 14 || n % 3 == 1
             obj("id" to i * 1000L + n, "post_id" to "$c-$n", "user_uid" to if (mine) ME else "u$i", "date" to date(if (n < 14) start - (14 - n) * 9_000_000L else start + n * 1_000L), "message" to if (n == 5) "[photo:x|f$n]" else text,
                 "type" to if (n in 9..10 || n == 12) "flash" else "text", "deleted" to if (n == 9) 1 else 0, "read" to if (n < 12) 1 else 0, "photo_url" to if (n == 5) picture("chat-photo", i, "censored") else "")

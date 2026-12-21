@@ -50,7 +50,7 @@ class Site(private val dir: File, cacheDir: File) : Account {
     val socket = Socket(session)
     private val moments = Moments(File(dir, "moments.txt"))
     val members = SiteMembers(session, File(cacheDir, "members.html"))
-    val chat = SiteChat(session, socket)
+    val chat = SiteChat(session, socket, members)
     val videos = SiteVideos(session, socket, File(cacheDir, "videos.json"), moments)
     val profiles = SiteProfiles(session, socket, moments)
     val map = SiteMap(session, cacheDir, members, profiles)
