@@ -615,7 +615,7 @@ private fun Composer(vm: ThreadViewModel, initialText: String, replyTo: Message?
                 IconAction(Icons.Rounded.Close, "Cancel reply", onReplyDone)
             }
         }
-        // The site's smileys, two rows of five over the field (one row when wide); one tap sends one, the panel stays for more.
+        // The site's smileys, two rows of five over the field (one row when wide); one tap sends one and closes them.
         if (smileys) Column(Modifier.fillMaxWidth().padding(bottom = Space.xs)) {
             SMILEY_IDS.chunked(if (isWide()) 10 else 5).forEach { row ->
                 Row {
@@ -624,6 +624,7 @@ private fun Composer(vm: ThreadViewModel, initialText: String, replyTo: Message?
                             Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(Radius.sm)).tap(label = "Send smiley $id") {
                                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                 vm.send(smileyCode(id), replyTo)
+                                smileys = false
                                 onReplyDone()
                             }.padding(Space.xs),
                             contentAlignment = Alignment.Center,
@@ -654,10 +655,10 @@ private fun Composer(vm: ThreadViewModel, initialText: String, replyTo: Message?
                         vm.loadPredefined()
                         showPredefined = true
                     })
+                    MenuItem("Smileys", null, pick { smileys = !smileys }, selected = smileys)
                     MenuItem("View once", null, { expiring = !expiring }, selected = expiring)
                 }
             }
-            IconAction(Icons.Rounded.SentimentSatisfied, if (smileys) "Close smileys" else "Smileys", { smileys = !smileys }, tint = if (smileys) p.accentInk else p.textSecondary)
             CompactField(text, {
                 text = it
                 vm.onInput()
