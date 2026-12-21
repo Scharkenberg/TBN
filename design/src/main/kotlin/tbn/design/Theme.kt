@@ -11,7 +11,10 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -275,6 +278,7 @@ class UiPrefs(context: Context) {
 
 val LocalUiPrefs = staticCompositionLocalOf<UiPrefs> { error("no ui prefs") }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TbnTheme(prefs: UiPrefs, content: @Composable () -> Unit) {
     val context = LocalContext.current
@@ -299,7 +303,12 @@ fun TbnTheme(prefs: UiPrefs, content: @Composable () -> Unit) {
             isAppearanceLightNavigationBars = !p.dark
         }
     }
-    CompositionLocalProvider(LocalPalette provides p, LocalUiPrefs provides prefs, LocalEffects provides (prefs.effects.on && animations)) {
+    val effects = prefs.effects.on && animations
+    CompositionLocalProvider(
+        LocalPalette provides p, LocalUiPrefs provides prefs, LocalEffects provides effects,
+        // Ripples are drawn by Android, past the Compose clock that Effects rules (see [setAppContent]).
+        LocalRippleConfiguration provides if (effects) RippleConfiguration() else null,
+    ) {
         MaterialTheme(
             colorScheme = (if (p.dark) darkColorScheme() else lightColorScheme()).mapped(p),
             shapes = TbnShapes,

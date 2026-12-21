@@ -23,7 +23,7 @@ private class EffectsClock(private val prefs: UiPrefs, context: Context) : Motio
 
 /**
  * The content of an app window, on a clock that the Effects switch rules. It covers every animation in the window and in
- * the dialogs, sheets, menus and popups over it, the app's own and Material's (ripples, sheets, scrolls), without a check at
+ * the dialogs, sheets, menus and popups over it, the app's own and Material's (sheets, menus, scrolls), without a check at
  * each. [LocalEffects] is only for what is no animation of Compose's: a pressed button's size, a pause, the map's camera.
  */
 fun ComponentActivity.setAppContent(prefs: UiPrefs, content: @Composable () -> Unit) {
