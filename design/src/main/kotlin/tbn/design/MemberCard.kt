@@ -39,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -95,6 +96,16 @@ class MemberCardSource(
 /** Opens the member card over the screen for a member's uid and the bounds of what was tapped (a profile picture). */
 val LocalOpenCard = staticCompositionLocalOf<((String, Rect) -> Unit)?> { null }
 
+/** A member by uid where only the uid is known (a video's uploader): picture and presence, as the card's lookup has them. */
+val LocalMemberOf = staticCompositionLocalOf<suspend (String) -> Member?> { { null } }
+
+/** The member for [uid], null until looked up (or when the lookup fails). */
+@Composable
+fun memberOf(uid: String): Member? {
+    val of = LocalMemberOf.current
+    return produceState<Member?>(null, uid) { value = of(uid) }.value
+}
+
 /** Hosts the member card for profile pictures anywhere in [content] ([Avatar] with a uid opens it). */
 @Composable
 fun MemberCardHost(
@@ -132,7 +143,18 @@ fun MemberCardHost(
         opened = opened?.let { (o, at) -> if (o.uid == m.uid) m to at else o to at }
     }
     LaunchedEffect(Unit) { favoriteChanged.collect { (uid, on) -> opened?.first?.takeIf { it.uid == uid }?.let { update(it.copy(favorite = on)) } } }
-    CompositionLocalProvider(LocalOpenCard provides open) {
+    // The same lookup for pictures that know only a uid; each member asked once a session.
+    val known = remember { HashMap<String, Member>() }
+    val memberOf: suspend (String) -> Member? = remember {
+        { uid ->
+            known[uid] ?: run {
+                var m: Member? = null
+                attempt({}) { m = info(uid) }
+                m?.also { known[uid] = it }
+            }
+        }
+    }
+    CompositionLocalProvider(LocalOpenCard provides open, LocalMemberOf provides memberOf) {
         Box(Modifier.fillMaxSize()) {
             content()
             BoxWithConstraints(Modifier.matchParentSize()) {

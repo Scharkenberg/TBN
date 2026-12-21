@@ -286,9 +286,12 @@ private fun PlayerScreen(vm: VideosViewModel, v: Video, sources: MediaSource.Fac
             verticalArrangement = Arrangement.spacedBy(Space.md),
         ) {
             item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    NameAge(v.userName, v.userAge, Modifier.weight(1f).clickable(onClick = ::openProfile))
-                    details?.let { Text(it.summary, style = MaterialTheme.typography.labelSmall, color = p.textSecondary) }
+                // The uploader as a person everywhere is: picture (its card on a tap), presence, name and age (the profile).
+                // The video pauses for the profile; the card opens over it.
+                val open = LocalOpenProfile.current
+                val uploader = memberOf(v.userUid)
+                CompositionLocalProvider(LocalOpenProfile provides { _: String -> openProfile() }.takeIf { open != null }) {
+                    PersonRow(uploader?.avatar.orEmpty(), uploader?.presence, v.userName, v.userAge, v.userUid, avatarSize = AvatarSize.sm, secondary = details?.summary.orEmpty())
                 }
             }
             item { RateForm(vm, details?.mine ?: 0, details?.myComment.orEmpty()) }
