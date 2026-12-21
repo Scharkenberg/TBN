@@ -93,7 +93,8 @@ interface Chat {
     val myUid: String
     val events: Flow<ChatEvent>
     val connected: Flow<Boolean>
-    suspend fun heads(): List<ConversationHead>
+    /** [name]: only the conversations with members so named, a fraction of the whole list. */
+    suspend fun heads(name: String = ""): List<ConversationHead>
     suspend fun cards(heads: List<ConversationHead>): List<Conversation>
     suspend fun base(conversationUid: String): MessagePage
     suspend fun previous(conversationUid: String, oldest: Message): MessagePage

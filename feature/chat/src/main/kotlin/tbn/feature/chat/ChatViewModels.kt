@@ -224,6 +224,20 @@ class ThreadViewModel(
     private val sendLock = Mutex()
     /** Serialises fetches from socket events, reconnects, sends and starts. */
     private val trigger = Channel<Unit>(Channel.CONFLATED)
+    private var connected = false
+    /** The newest page was read on a connection held since, so no receipt, reaction or removal was missed: only new messages are due. */
+    private var whole = false
+
+    init {
+        // Also while a page covers the thread: receipts and reactions reach the cache, so coming back needs only the new messages.
+        viewModelScope.launch { chat.events.collect { if (it.userUid == dao.conversation(uid)?.userUid) handle(it) } }
+        viewModelScope.launch {
+            chat.connected.collect {
+                connected = it
+                if (it) trigger.trySend(Unit) else whole = false
+            }
+        }
+    }
 
     // From the cache now: a row gone while the thread is open (removed on the site, blocked elsewhere) fails the send, not hangs it.
     private suspend fun userUid() = dao.conversation(uid)?.userUid ?: throw SiteError("Chat not found")
@@ -233,29 +247,28 @@ class ThreadViewModel(
         dao.opened(OpenedEntity(uid, System.currentTimeMillis()))
         attempt({ error.value = it }) {
             if (dao.conversation(uid) == null && !cacheCard(chat, dao, uid)) throw SiteError("Chat not found")
-            reload()
+            trigger.trySend(Unit)
         }
         val user = userUid()
         // Toggled here or anywhere else (the card, the profile): the menu says what it now is.
         launch { favoriteChanged.collect { (who, on) -> if (who == user) favorite.value = on } }
         launch {
-            for (x in trigger) attempt({ error.value = it }) { newer() }
+            for (x in trigger) attempt({ error.value = it }) { sync() }
         }
-        launch { chat.connected.drop(1).filter { it }.collect { trigger.trySend(Unit) } }
-        // Events only ever say "online": every 2 min the list's head says what is true now, for the dot and "Seen".
-        launch {
-            while (true) {
-                delay(PRESENCE_EVERY_MS)
-                attempt({}) {
-                    chat.heads().firstOrNull { it.uid == uid }?.let { head ->
-                        dao.updateHeads(listOf(head))
-                        if (head.online) presence.value = Presence.Online else if (presence.value == Presence.Online) presence.value = Presence.Recent
-                    }
+        // Events only ever say "online": on opening and every 2 min the list's head says what is true now, for the dot and "Seen".
+        while (true) {
+            attempt({}) {
+                // Found by name, in a fraction of the bytes; a member since renamed only in the whole list.
+                listOf(dao.conversation(uid)?.name.orEmpty(), "").firstNotNullOfOrNull { name -> chat.heads(name).firstOrNull { it.uid == uid } }?.let { head ->
+                    dao.updateHeads(listOf(head))
+                    if (head.online) presence.value = Presence.Online else if (presence.value == Presence.Online) presence.value = Presence.Recent
                 }
             }
+            delay(PRESENCE_EVERY_MS)
         }
-        chat.events.filter { it.userUid == user }.collect { handle(it) }
     }
+
+    private suspend fun sync() = if (whole) newer() else reload()
 
     private suspend fun handle(e: ChatEvent) {
         presence.value = Presence.Online
@@ -273,6 +286,7 @@ class ThreadViewModel(
     }
 
     private suspend fun reload() {
+        val held = connected
         val page = chat.base(uid)
         val oldest = page.messages.minByOrNull { it.date }
         // A gap between the cache and the newest page: drop the older cache instead of showing a silent hole.
@@ -282,6 +296,7 @@ class ThreadViewModel(
         hasMore = page.hasMore
         presence.value = page.presence
         error.value = null
+        whole = held && connected
     }
 
     private fun showTyping() {

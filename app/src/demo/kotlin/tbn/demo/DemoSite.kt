@@ -167,7 +167,7 @@ private class DemoSite(private val context: Context) : Interceptor {
                 else obj("uid" to if (it == 0) "profile" else "ph$it", "type" to "image", "path" to if (it == 0) picture("avatar", i * 10, "medium") else picture("public-photo", i * 10 + it, "croped_thumb"))
             }))
         }
-        path.endsWith("chat/get_conversations") -> obj("conversations" to list((1..40).map { i ->
+        path.endsWith("chat/get_conversations") -> obj("conversations" to list((1..40).filter { field("keyword") in people[it].name }.map { i ->
             val p = people[i]
             obj("uid" to "c$i", "other_user_uid" to p.uid, "lastMessageUid" to "m$i-${sent["c$i"]?.size ?: 0}", "lastMessageSenderUid" to if (i % 3 == 1 || "c$i" in sent) ME else p.uid, "lastMessageDate" to date(if ("c$i" in sent) System.currentTimeMillis() else start - i * i * 1_900_000L),
                 "notifications" to (unread["c$i"] ?: 0), "is_online" to if (p.state == "online") 1 else 0, "last_connection" to date(start - i * 2_700_000L))

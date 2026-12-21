@@ -67,8 +67,8 @@ class SiteChat(private val s: Session, private val socket: Socket) : Chat {
         val comments_notify: Int = 0, val videos_comments_notify: Int = 0,
     )
 
-    override suspend fun heads(): List<ConversationHead> =
-        s.post("api/chat/get_conversations", "action" to "get_conversations", "order" to "date", "keyword" to "").getValue("conversations").decode<List<Head>>()
+    override suspend fun heads(name: String): List<ConversationHead> =
+        s.post("api/chat/get_conversations", "action" to "get_conversations", "order" to "date", "keyword" to name).getValue("conversations").decode<List<Head>>()
             .map {
                 ConversationHead(
                     it.uid, it.other_user_uid, it.lastMessageUid, it.lastMessageSenderUid, serverTime(it.lastMessageDate), it.notifications,

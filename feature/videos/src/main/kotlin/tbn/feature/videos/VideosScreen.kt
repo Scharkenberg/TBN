@@ -138,7 +138,10 @@ fun VideosScreen(videos: Videos, mediaSources: (Boolean) -> MediaSource.Factory,
     if (filter.visited == MY_VIDEOS) ClearNotification(NotificationTag.VIDEO_COMMENTS)
     val playing by vm.playing.collectAsStateWithLifecycle()
     val grid = rememberLazyGridState()
-    OnTabReselect { grid.animateScrollToItem(0) }
+    OnTabReselect {
+        vm.play(null)
+        grid.animateScrollToItem(0)
+    }
     OnDiscreetChange { vm.pager.refresh() }
     ScrollTopOnReset(vm.pager) { grid.scrollToItem(0) }
     OnNearEnd(grid, 9, vm.pager)
