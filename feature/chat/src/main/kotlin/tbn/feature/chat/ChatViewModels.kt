@@ -175,8 +175,19 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, t
         chat.connected.drop(1).filter { it }.collect { refresh() }
     }
 
-    /** The latest cached messages of one conversation, for its press-and-hold preview. */
-    fun recent(uid: String) = dao.messages(uid, 12)
+    /**
+     * The end of [c]'s thread as cached, for its press-and-hold preview: nothing is fetched or marked read. A last message known only
+     * to the list closes it.
+     */
+    fun recent(c: Conversation) = dao.messages(c.uid, 12).map { cached ->
+        val last = if ((cached.firstOrNull()?.date ?: 0) >= c.lastDate) emptyList() else listOf(
+            Message(
+                0, c.uid, if (c.lastFromMe) chat.myUid else c.userUid, c.lastDate, c.preview, if (c.flash) "flash" else "text", c.lastRead, c.lastMessageUid,
+                "", "", false, "", false, false, false, "", "", "",
+            )
+        )
+        rows(last + cached, chat.myUid, emptyMap(), emptyMap())
+    }.flowOn(Dispatchers.Default)
 
     fun archive(uid: String) = guarded(error) {
         chat.archive(uid)

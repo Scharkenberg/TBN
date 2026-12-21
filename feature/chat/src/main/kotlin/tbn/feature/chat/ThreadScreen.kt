@@ -91,6 +91,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import tbn.core.Albums
 import tbn.core.Chat
+import tbn.core.Conversation
 import tbn.core.Message
 import tbn.core.Presence
 import tbn.core.Profiles
@@ -184,6 +185,11 @@ fun ThreadScreen(
     }
 }
 
+/** Under a chat's name: when last online, exact where the chat list told it ("Seen yesterday 23:10" rather than "Active today"), and where. */
+internal fun whereabouts(c: Conversation?, presence: Presence, place: String?) = listOfNotNull(
+    if (presence != Presence.Online && c != null && c.lastSeen > 0) "Seen " + seenTime(c.lastSeen) else presence.label(), place,
+).joinToString(" · ")
+
 @Composable
 private fun ThreadTopBar(vm: ThreadViewModel, onBack: () -> Unit, onOpenProfile: (String) -> Unit, onMedia: () -> Unit, onPrompt: (Prompt) -> Unit) {
     val c by vm.conversation.collectAsStateWithLifecycle()
@@ -204,12 +210,7 @@ private fun ThreadTopBar(vm: ThreadViewModel, onBack: () -> Unit, onOpenProfile:
         title = conversation?.name.orEmpty(),
         // A bubble has no page behind it; it offers the app instead.
         onBack = onBack.takeIf { window.toApp == null },
-        // Exact where the chat list told it: "Seen yesterday 23:10" rather than "Active today".
-        subtitle = when {
-            typing -> null
-            presence != Presence.Online && (conversation?.lastSeen ?: 0) > 0 -> "Seen " + seenTime(conversation!!.lastSeen)
-            else -> presence.label()
-        }?.let { s -> listOfNotNull(s.ifEmpty { null }, place).joinToString(" · ") },
+        subtitle = if (typing) null else whereabouts(conversation, presence, place),
         leading = { if (conversation != null) Avatar(conversation.avatar, presence, AvatarSize.sm, uid = conversation.userUid) },
         onTitleClick = { if (conversation != null) onOpenProfile(conversation.userUid) },
     ) {
@@ -319,12 +320,35 @@ private fun MessageList(
             contentType = { r -> if (r is ChatRow.Msg) if (r.m.mediaRef.isNotEmpty()) 1 else 0 else 2 },
         ) { r ->
             when (r) {
-                is ChatRow.Day -> Box(Modifier.fillMaxWidth().padding(vertical = Space.md), contentAlignment = Alignment.Center) { DayLabel(r.t) }
+                is ChatRow.Day -> DayRow(r.t)
                 is ChatRow.Msg -> Bubble(vm, r, name, save, Modifier.listItem(this), translations[r.m.postId], mediaSources(true), { onOpen(r.m) }, { onReply(r.m) }) { onDelete(r.m) }
             }
         }
     }
 }
+
+@Composable
+private fun DayRow(t: Long) = Box(Modifier.fillMaxWidth().padding(vertical = Space.md), contentAlignment = Alignment.Center) { DayLabel(t) }
+
+/** The end of a chat, to look at only: the same rows as the thread's, the oldest running out under the top. */
+@Composable
+internal fun ThreadEnd(rows: List<ChatRow>, name: String, modifier: Modifier) =
+    LazyColumn(modifier.fillMaxWidth(), reverseLayout = true, userScrollEnabled = false, contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.sm)) {
+        items(rows) { r ->
+            when (r) {
+                is ChatRow.Day -> DayRow(r.t)
+                is ChatRow.Msg -> Column(Modifier.bubbleRow(r), horizontalAlignment = r.side) {
+                    MessageBubble(r, name)
+                    Reactions(r)
+                }
+            }
+        }
+    }
+
+private val ChatRow.Msg.side get() = if (self) Alignment.End else Alignment.Start
+
+/** A message's row: the messages of a group close together. */
+private fun Modifier.bubbleRow(r: ChatRow.Msg) = fillMaxWidth().padding(top = if (r.firstOfGroup) Space.md else 2.dp)
 
 /** One material for every bubble: fill, a soft sheen at the top and a rim that catches the light. */
 @Composable
@@ -363,6 +387,47 @@ private val ticksContent = mapOf(
 /** How far an own message got; also the id of its mark in [ticksContent]. */
 private val ChatRow.Msg.progress get() = if (pending != null) if (pending.failed) "failed" else "sending" else if (m.read) "read" else "sent"
 
+/** A message as a chat shows it. [act]: what it does when touched; [audioSources] null: a voice message does not play. */
+@Composable
+private fun MessageBubble(
+    r: ChatRow.Msg, name: String, modifier: Modifier = Modifier, act: Modifier = Modifier, translation: String? = null, audioSources: MediaSource.Factory? = null,
+) {
+    val p = LocalPalette.current
+    val m = r.m
+    val flash = m.type == "flash"
+    val media = m.photoUrl.isNotEmpty() && !m.deleted
+    // Inside a group the corners facing the neighbours are squared, so the run reads as one block.
+    val joinTop = if (r.firstOfGroup) Radius.bubble else Radius.xs
+    val joinBottom = if (r.lastOfGroup) Radius.bubble else Radius.xs
+    val shape = if (r.self) RoundedCornerShape(Radius.bubble, joinTop, joinBottom, Radius.bubble)
+    else RoundedCornerShape(joinTop, Radius.bubble, Radius.bubble, joinBottom)
+    Column(
+        modifier
+            .widthIn(max = 290.dp)
+            .bubble(shape, if (r.self) p.bubbleSelf else p.bubbleOther, clip = media)
+            .semantics(mergeDescendants = true) {
+                contentDescription = listOf(
+                    if (r.self) "You" else name, if (flash) "flash" else "", m.kind(), if (m.deleted) "" else m.text.smileysAsText(),
+                    if (r.reacted.isEmpty()) "" else "reactions " + r.reacted.joinToString(" "), r.time,
+                    if (r.self) r.progress else "",
+                ).filter { it.isNotEmpty() }.joinToString(", ")
+            }
+            .then(act)
+            .padding(horizontal = if (media) Space.xs else 10.dp, vertical = if (media) Space.xs else Space.sm),
+    ) { BubbleContent(r, name, media, flash, translation, audioSources) }
+}
+
+/** The reactions to a message, under its bubble. */
+@Composable
+private fun Reactions(r: ChatRow.Msg) {
+    if (r.reacted.isNotEmpty() && !r.m.deleted) Text(
+        r.reacted.joinToString(" "),
+        Modifier.padding(horizontal = Space.sm).bubble(CircleShape, LocalPalette.current.bubbleOther).padding(horizontal = Space.sm, vertical = 1.dp).clearAndSetSemantics {},
+        style = MaterialTheme.typography.bodySmall,
+    )
+}
+
+/** A [MessageBubble] in the thread: swiped to reply, tapped, held for its menu. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Bubble(
@@ -381,14 +446,7 @@ private fun Bubble(
     val m = r.m
     val haptic = LocalHapticFeedback.current
     var menu by remember { mutableStateOf(false) }
-    val flash = m.type == "flash"
-    val media = m.photoUrl.isNotEmpty() && !m.deleted
     val opens = m.mediaRef.isNotEmpty() && !m.deleted
-    // Inside a group the corners facing the neighbours are squared, so the run reads as one block.
-    val joinTop = if (r.firstOfGroup) Radius.bubble else Radius.xs
-    val joinBottom = if (r.lastOfGroup) Radius.bubble else Radius.xs
-    val shape = if (r.self) RoundedCornerShape(Radius.bubble, joinTop, joinBottom, Radius.bubble)
-    else RoundedCornerShape(joinTop, Radius.bubble, Radius.bubble, joinBottom)
     // Swipe to reply: leftward on theirs, rightward on own, from anywhere in the 75 % of the row on the message's side.
     // The bubble follows the finger up to a stop; past the mark a tick of haptics, and letting go replies.
     // The finger moves a plain value (no coroutine per move); one animation brings the bubble back.
@@ -400,7 +458,7 @@ private fun Bubble(
     val dir = if (r.self) 1f else -1f
     val reply by rememberUpdatedState(onReply)
     Column(
-        modifier.fillMaxWidth().padding(top = if (r.firstOfGroup) Space.md else 2.dp)
+        modifier.bubbleRow(r)
             .pointerInput(r.self, m.deleted, r.pending) {
                 if (m.deleted || r.pending != null) return@pointerInput
                 awaitEachGesture {
@@ -422,7 +480,7 @@ private fun Bubble(
                     scope.launch { animate(shift, 0f, animationSpec = motion()) { v, _ -> shift = v } }
                 }
             },
-        horizontalAlignment = if (r.self) Alignment.End else Alignment.Start,
+        horizontalAlignment = r.side,
     ) {
         Box {
             // The reply arrow in the space the bubble leaves, growing in as the swipe nears the mark.
@@ -433,40 +491,26 @@ private fun Bubble(
                     .graphicsLayer { val f = (shift * dir / mark).coerceIn(0f, 1f); alpha = f; scaleX = 0.6f + 0.4f * f; scaleY = scaleX },
                 tint = p.accentInk,
             )
-            Column(
-                Modifier
-                    .graphicsLayer { translationX = shift }
-                    .widthIn(max = 290.dp)
-                    .bubble(shape, if (r.self) p.bubbleSelf else p.bubbleOther, clip = media)
-                    .semantics(mergeDescendants = true) {
-                        contentDescription = listOf(
-                            if (r.self) "You" else name, if (flash) "flash" else "", m.kind(), if (m.deleted) "" else m.text.smileysAsText(),
-                            if (r.reacted.isEmpty()) "" else "reactions " + r.reacted.joinToString(" "), r.time,
-                            if (r.self) r.progress else "",
-                        ).filter { it.isNotEmpty() }.joinToString(", ")
-                    }
-                    .combinedClickable(
-                        enabled = r.pending == null || r.pending.failed,
-                        onClickLabel = if (r.pending != null) "Retry" else if (opens) "Open" else "Options",
-                        onClick = { if (r.pending != null) vm.retry(r.pending) else if (opens) onOpen() else menu = true },
-                        onLongClick = if (r.pending != null) null else ({
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            menu = true
-                        }),
-                    )
-                    .padding(horizontal = if (media) Space.xs else 10.dp, vertical = if (media) Space.xs else Space.sm),
-            ) { BubbleContent(r, name, media, flash, translation, audioSources) }
+            MessageBubble(
+                r, name, Modifier.graphicsLayer { translationX = shift },
+                Modifier.combinedClickable(
+                    enabled = r.pending == null || r.pending.failed,
+                    onClickLabel = if (r.pending != null) "Retry" else if (opens) "Open" else "Options",
+                    onClick = { if (r.pending != null) vm.retry(r.pending) else if (opens) onOpen() else menu = true },
+                    onLongClick = if (r.pending != null) null else ({
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        menu = true
+                    }),
+                ),
+                translation, audioSources,
+            )
             BubbleMenu(vm, r, menu, translation, save, { menu = false }, onReply, onDelete)
         }
         if (r.pending?.failed == true) Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Not sent · Retry", style = MaterialTheme.typography.labelSmall, color = p.error)
             IconAction(Icons.Rounded.Close, "Discard", { vm.discard(r.pending) }, tint = p.textSecondary)
         }
-        if (r.reacted.isNotEmpty() && !m.deleted) Text(
-            r.reacted.joinToString(" "),
-            Modifier.padding(horizontal = Space.sm).bubble(CircleShape, p.bubbleOther).padding(horizontal = Space.sm, vertical = 1.dp).clearAndSetSemantics {},
-            style = MaterialTheme.typography.bodySmall,
-        )
+        Reactions(r)
     }
 }
 
@@ -492,7 +536,7 @@ private fun BubbleMedia(r: ChatRow.Msg) {
 }
 
 @Composable
-private fun BubbleContent(r: ChatRow.Msg, name: String, media: Boolean, flash: Boolean, translation: String?, audioSources: MediaSource.Factory) {
+private fun BubbleContent(r: ChatRow.Msg, name: String, media: Boolean, flash: Boolean, translation: String?, audioSources: MediaSource.Factory?) {
     val p = LocalPalette.current
     val m = r.m
     val context = LocalContext.current
@@ -816,11 +860,11 @@ private fun Recorder(vm: ThreadViewModel, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun AudioClip(url: String, sources: MediaSource.Factory) {
+private fun AudioClip(url: String, sources: MediaSource.Factory?) {
     val p = LocalPalette.current
     var started by remember { mutableStateOf(false) }
     Row(Modifier.width(220.dp).padding(vertical = Space.xxs), verticalAlignment = Alignment.CenterVertically) {
-        if (!started) {
+        if (!started || sources == null) {
             IconAction(Icons.Rounded.PlayArrow, "Play", { started = true }, tint = p.accentInk)
             Text(VOICE_MESSAGE, style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
             return@Row

@@ -8,7 +8,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.*
@@ -33,7 +32,6 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -47,7 +45,6 @@ import kotlinx.coroutines.launch
 import tbn.core.Albums
 import tbn.core.Chat
 import tbn.core.Conversation
-import tbn.core.Message
 import tbn.core.Moment
 import tbn.core.Presence
 import tbn.core.Profiles
@@ -224,7 +221,7 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, open: S
                 }
                 else -> LazyColumn(Modifier.fillMaxSize(), rows, contentPadding = PaddingValues(bottom = Space.md + LocalBottomInset.current)) {
                     if (error != null) item(key = "error") { ErrorState(error!!, { vm.refresh(pull = true) }) }
-                    items(list.orEmpty(), key = { it.c.uid }, contentType = { 0 }) { row -> Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) { ConversationRow(row.c, row.time, places[row.c.userUid], row.c.uid == open, row.c.uid in pinned, { vm.recent(row.c.uid) }, { onOpen(row.c.uid) }, { prefs.pin(row.c.uid, row.c.uid !in pinned) }) { archiving = row.c } } }
+                    items(list.orEmpty(), key = { it.c.uid }, contentType = { 0 }) { row -> Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) { ConversationRow(row.c, row.time, places[row.c.userUid], row.c.uid == open, row.c.uid in pinned, { vm.recent(row.c) }, { onOpen(row.c.uid) }, { prefs.pin(row.c.uid, row.c.uid !in pinned) }) { archiving = row.c } } }
                 }
             }
         }
@@ -241,7 +238,7 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, open: S
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ConversationRow(
-    c: Conversation, time: String, place: String?, open: Boolean, pinned: Boolean, recent: () -> Flow<List<Message>>, onOpen: () -> Unit, onPin: () -> Unit, onArchive: () -> Unit,
+    c: Conversation, time: String, place: String?, open: Boolean, pinned: Boolean, recent: () -> Flow<List<ChatRow>>, onOpen: () -> Unit, onPin: () -> Unit, onArchive: () -> Unit,
 ) {
     val p = LocalPalette.current
     val scope = rememberCoroutineScope()
@@ -277,7 +274,7 @@ private fun ConversationRow(
                 .fillMaxWidth()
                 // Unread chats washed faintly in the accent, the one open beside the list plainly.
                 .background(if (open) p.accentSoft else if (c.unread > 0) lerp(p.background, p.accent, 0.06f) else p.background)
-                .peek(onOpen) { ConversationPeek(c, recent) }
+                .peek(onOpen) { ConversationPeek(c, place, recent) }
                 .clearAndSetSemantics {
                     contentDescription = listOf(
                         c.name, c.age, if (c.online) "online" else "",
@@ -320,25 +317,14 @@ private fun ConversationRow(
     }
 }
 
-/** The latest cached messages of a conversation, newest at the bottom: what press and hold shows. Nothing is fetched or marked read. */
+/** The end of a chat, as the chat itself shows it, in a card. */
 @Composable
-private fun ConversationPeek(c: Conversation, recent: () -> Flow<List<Message>>) {
-    val p = LocalPalette.current
-    val messages by remember(c.uid) { recent() }.collectAsState(emptyList())
-    Column(Modifier.fillMaxWidth().layer(Level.Overlay, CardShape).padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Avatar(c.avatar, if (c.online) Presence.Online else Presence.Offline, AvatarSize.xs)
-            NameAge(c.name, c.age, Modifier.padding(start = Space.sm))
-        }
-        if (messages.isEmpty()) TextWithSmileys(c.preview, Modifier, MaterialTheme.typography.bodyMedium, p.textSecondary)
-        messages.asReversed().forEach { m ->
-            val self = m.senderUid != c.userUid
-            Text(
-                m.summary(),
-                Modifier.align(if (self) Alignment.End else Alignment.Start).widthIn(max = 260.dp)
-                    .background(if (self) p.bubbleSelf else p.bubbleOther, RoundedCornerShape(Radius.md)).padding(horizontal = 10.dp, vertical = 6.dp),
-                style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis,
-            )
-        }
+private fun ConversationPeek(c: Conversation, place: String?, recent: () -> Flow<List<ChatRow>>) {
+    val rows by remember(c.uid) { recent() }.collectAsState(emptyList())
+    val presence = if (c.online) Presence.Online else Presence.Offline
+    // Not at the top of the screen: the bar needs no room for the status bar.
+    Column(Modifier.fillMaxWidth().consumeWindowInsets(WindowInsets.statusBars).heightIn(max = 520.dp).layer(Level.Overlay, CardShape).background(LocalPalette.current.background)) {
+        TopBar(c.name, subtitle = whereabouts(c, presence, place), leading = { Avatar(c.avatar, presence, AvatarSize.sm) })
+        ThreadEnd(rows, c.name, Modifier.weight(1f, false))
     }
 }
