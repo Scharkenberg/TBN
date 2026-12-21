@@ -216,7 +216,7 @@ private class DemoSite(private val context: Context) : Interceptor {
         return all.mapIndexed { n, text ->
             val mine = n >= 14 || n % 3 == 1
             obj("id" to i * 1000L + n, "post_id" to "$c-$n", "user_uid" to if (mine) ME else "u$i", "date" to date(if (n < 14) start - (14 - n) * 9_000_000L else start + n * 1_000L), "message" to if (n == 5) "[photo:x|f$n]" else text,
-                "type" to "text", "read" to if (n < 12) 1 else 0, "photo_url" to if (n == 5) picture("chat-photo", i, "censored") else "")
+                "type" to if (n in 9..10 || n == 12) "flash" else "text", "deleted" to if (n == 9) 1 else 0, "read" to if (n < 12) 1 else 0, "photo_url" to if (n == 5) picture("chat-photo", i, "censored") else "")
         }
     }
 

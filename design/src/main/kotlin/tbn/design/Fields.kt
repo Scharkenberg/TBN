@@ -46,6 +46,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.geometry.CornerRadius
@@ -109,7 +111,9 @@ fun CompactField(
         }
     }
     val fieldModifier = modifier.onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label ?: placeholder }
-    val style = MaterialTheme.typography.bodyLarge.copy(color = p.text)
+    // Every line exactly as high as the next, whatever fonts the phone, the hint, the text or an emoji bring: the box never changes size.
+    val style = MaterialTheme.typography.bodyLarge.copy(color = p.text, lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None))
+    val line = with(LocalDensity.current) { style.lineHeight.roundToPx().toDp() }
     // The keyboard's action done (search, send): the keyboard goes with the focus.
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -144,8 +148,8 @@ fun CompactField(
             }
             Column(Modifier.weight(1f).padding(vertical = Space.md)) {
                 if (label != null) Text(label, style = MaterialTheme.typography.labelSmall, color = if (!boxed && focused) p.accentInk else p.textSecondary)
-                Box {
-                    if (state.text.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = p.textSecondary, maxLines = 1)
+                Box(if (state.text.isEmpty()) Modifier.height(line) else Modifier.heightIn(min = line), contentAlignment = Alignment.CenterStart) {
+                    if (state.text.isEmpty()) Text(placeholder, style = style, color = p.textSecondary, maxLines = 1)
                     inner()
                 }
             }

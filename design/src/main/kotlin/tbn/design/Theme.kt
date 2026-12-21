@@ -48,6 +48,7 @@ data class Palette(
     val recent: Color,
     val offline: Color,
     val error: Color,
+    /** Own and others' messages: apart at a glance in every theme, so nothing else (a flash) may colour a bubble. */
     val bubbleSelf: Color,
     val bubbleOther: Color,
     val shadow: Dp,
@@ -75,7 +76,7 @@ private val LightPlain = Palette(
     border = Color(0xFFB2B2BC), text = Color(0xFF111114), textSecondary = Color(0xFF45454D),
     accent = Color(0xFF27272A), onAccent = Color.White, accentInk = Color(0xFF27272A), accentSoft = Color(0xFFDDDDE3),
     online = Color(0xFF11743A), recent = Color(0xFFB45F00), offline = Color(0xFF62626A), error = Color(0xFFA51B1B),
-    bubbleSelf = Color(0xFFD5D5DD), bubbleOther = Color(0xFFFFFFFF), shadow = 4.dp,
+    bubbleSelf = Color(0xFFC6C6D2), bubbleOther = Color(0xFFFFFFFF), shadow = 4.dp,
 )
 
 private val LightColorful = Palette(
@@ -102,7 +103,7 @@ private val DarkSolarized = Palette(
     border = Color(0xFF3F7C8D), text = Color(0xFFEEE8D5), textSecondary = Color(0xFFC6D0D0),
     accent = Color(0xFFEF6A65), onAccent = Color(0xFF002B36), accentInk = Color(0xFFFFB3AF), accentSoft = Color(0xFF4A2F33),
     online = Color(0xFFA9C000), recent = Color(0xFFCB9B00), offline = Color(0xFF93A3A5), error = Color(0xFFFF8F8A),
-    bubbleSelf = Color(0xFF184E5B), bubbleOther = Color(0xFF0A3D4A), shadow = 0.dp,
+    bubbleSelf = Color(0xFF5B3038), bubbleOther = Color(0xFF0A3D4A), shadow = 0.dp,
 )
 
 private val DarkColorful = Palette(
@@ -111,7 +112,7 @@ private val DarkColorful = Palette(
     border = Color(0xFF64506C), text = Color(0xFFF7F2F7), textSecondary = Color(0xFFC2B6C4),
     accent = Color(0xFFE5184E), onAccent = Color.White, accentInk = Color(0xFFFF8FA9), accentSoft = Color(0xFF4A1729),
     online = Color(0xFF3DDC97), recent = Color(0xFFFFC23D), offline = Color(0xFF968A99), error = Color(0xFFFF7A7A),
-    bubbleSelf = Color(0xFF5E1D38), bubbleOther = Color(0xFF2E2534), shadow = 0.dp,
+    bubbleSelf = Color(0xFF5E1D38), bubbleOther = Color(0xFF2A2833), shadow = 0.dp,
 )
 
 private val DarkAmoled = Palette(

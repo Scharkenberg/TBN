@@ -9,6 +9,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -53,20 +54,33 @@ private const val PAGE = 60
 private const val STALE_MS = 15_000L
 private const val PRESENCE_EVERY_MS = 120_000L
 
-/** text, or the voice message file to send. */
-data class Pending(val id: Long, val text: String, val replyTo: Message?, val audio: File? = null, val failed: Boolean = false)
+/** text, or the voice message file to send. [postId]: accepted by the site as this message, not yet read back from the cache. */
+data class Pending(
+    val id: Long, val text: String, val replyTo: Message?, val audio: File? = null, val failed: Boolean = false, val postId: String? = null,
+    val at: Long = System.currentTimeMillis(),
+) {
+    val key get() = "p$id"
+
+    fun asMessage(uid: String, me: String) = Message(
+        0, uid, me, at, if (audio != null) VOICE_MESSAGE else text, "text", false, key, "", replyTo?.run { text.ifEmpty { kind() } }.orEmpty(), false,
+        "", false, false, false, "", "", "",
+    )
+}
 
 sealed interface ChatRow {
-    /** [quotesSelf]: the quoted message is the user's own (true), the other's (false), or not among those loaded (null). */
+    /**
+     * [quotesSelf]: the quoted message is the user's own (true), the other's (false), or not among those loaded (null).
+     * [key]: the row's identity in the list, the same from sending to sent. [pending]: not sent yet.
+     */
     data class Msg(
         val m: Message, val self: Boolean, val firstOfGroup: Boolean, val lastOfGroup: Boolean, val time: String, val reacted: List<String>, val myReaction: Int,
-        val quotesSelf: Boolean? = null,
+        val quotesSelf: Boolean? = null, val key: String = m.postId, val pending: Pending? = null,
     ) : ChatRow
     data class Day(val t: Long) : ChatRow
 }
 
 /** Newest first, with day separators. */
-private fun rows(messages: List<Message>, me: String): List<ChatRow> {
+private fun rows(messages: List<Message>, me: String, pending: Map<String, Pending>, keys: Map<String, String>): List<ChatRow> {
     val out = ArrayList<ChatRow>(messages.size + 8)
     val days = IntArray(messages.size) { dayOf(messages[it].date) }
     // Who wrote a quoted text: the quote is the message's text as the site keeps it.
@@ -79,6 +93,7 @@ private fun rows(messages: List<Message>, me: String): List<ChatRow> {
         val reacted = m.reacts.split(',').mapNotNull { id -> reactions.firstOrNull { it.first.toString() == id }?.second }
         out += ChatRow.Msg(m, self, firstOfGroup = !joined(i + 1), lastOfGroup = !joined(i - 1), time = time, reacted = reacted, myReaction = myReaction(m.reacts, self),
             quotesSelf = if (m.quote.isEmpty()) null else writers[m.quote]?.let { it == me },
+            key = keys[m.postId] ?: m.postId, pending = pending[m.postId],
         )
         if (i == messages.lastIndex || days[i + 1] != days[i]) out += ChatRow.Day(m.date)
     }
@@ -201,8 +216,19 @@ class ThreadViewModel(
 ) : ViewModel() {
     val myUid = chat.myUid
     private val window = MutableStateFlow(PAGE)
-    /** null until the cache has answered: the thread opens on its cached messages, never on an empty frame first. */
-    val rows = window.flatMapLatest { dao.messages(uid, it) }.map { rows(it, myUid) }.flowOn(Dispatchers.Default)
+    private val pending = MutableStateFlow<List<Pending>>(emptyList())
+    /** Messages sent from here, by post id: the row keys they had while sending. */
+    private val sentKeys = HashMap<String, String>()
+    /**
+     * null until the cache has answered: the thread opens on its cached messages, never on an empty frame first.
+     * What is being sent heads the list; its sent message takes its place in one step, as the same row.
+     */
+    val rows = window.flatMapLatest { dao.messages(uid, it) }.combine(pending) { cached, sending ->
+        val (sent, open) = sending.partition { p -> p.postId != null && cached.any { it.postId == p.postId } }
+        sent.forEach { sentKeys[it.postId!!] = it.key }
+        if (sent.isNotEmpty()) pending.update { it - sent.toSet() }
+        rows(open.asReversed().map { it.asMessage(uid, myUid) } + cached, myUid, open.associateBy { it.key }, sentKeys)
+    }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     val conversation = dao.conversationFlow(uid).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     val presence = MutableStateFlow(Presence.Offline)
@@ -210,7 +236,6 @@ class ThreadViewModel(
     val busy = MutableStateFlow(false)
     val error = MutableStateFlow<String?>(null)
     val notice = MutableStateFlow<String?>(null)
-    val pending = MutableStateFlow<List<Pending>>(emptyList())
     val progress = MutableStateFlow<Float?>(null)
     val privateAlbum = MutableStateFlow<List<AlbumItem>?>(null)
     /** Shown, not stored. */
@@ -308,10 +333,14 @@ class ThreadViewModel(
         }
     }
 
-    private suspend fun newer() {
+    /** [sent]: just accepted by the site, so the newest own message is it. */
+    private suspend fun newer(sent: Pending? = null) {
         val newest = dao.newest(uid) ?: return reload()
         val fresh = chat.newer(uid, newest)
         error.value = null
+        if (sent != null) fresh.filter { it.senderUid == myUid }.maxByOrNull { it.id }?.let { own ->
+            pending.update { l -> l.map { if (it.id == sent.id) it.copy(postId = own.postId) else it } }
+        }
         dao.upsertMessages(fresh)
         dao.clearUnread(uid)
         val incoming = fresh.filter { it.senderUid != myUid }
@@ -368,8 +397,8 @@ class ThreadViewModel(
                 var failure: String? = null
                 attempt({ failure = it }) {
                     if (p.audio != null) chat.sendAudio(uid, userUid(), p.audio) else chat.send(uid, userUid(), p.text, p.replyTo)
-                    newer()
-                    pending.update { l -> l.filter { it.id != p.id } }
+                    newer(p)
+                    pending.update { l -> l.filter { it.id != p.id || it.postId != null } }
                     p.audio?.delete()
                 }
                 val message = failure ?: return@withLock

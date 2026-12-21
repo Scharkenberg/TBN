@@ -281,8 +281,7 @@ private fun MessageList(
     val cachedRows by vm.rows.collectAsStateWithLifecycle()
     // Until the cache answers, nothing: the first frame then holds every message, so none fades in as if new.
     val rows = cachedRows ?: return Box(modifier.fillMaxWidth())
-    val pending by vm.pending.collectAsStateWithLifecycle()
-    val typing by vm.typing.collectAsStateWithLifecycle()
+    val writing by vm.typing.collectAsStateWithLifecycle()
     val translations by vm.translations.collectAsStateWithLifecycle()
     val name = vm.conversation.collectAsStateWithLifecycle().value?.name.orEmpty()
     // One saver for the list: a menu's own would go when the menu closes, mid-download.
@@ -290,37 +289,33 @@ private fun MessageList(
     val p = LocalPalette.current
     val list = rememberLazyListState()
     OnNearEnd(list, 5, vm::older)
-    val newest = (rows.firstOrNull() as? ChatRow.Msg)?.m
-    LaunchedEffect(pending.size, typing, newest?.postId) {
-        if (list.firstVisibleItemIndex <= pending.size + 2 || newest?.senderUid == vm.myUid) list.scrollToItem(0)
+    val newest = rows.firstOrNull() as? ChatRow.Msg
+    // The dots end with the message they announced, in the same frame: it takes their place.
+    val lastFromThem = remember(rows) { rows.firstNotNullOfOrNull { r -> (r as? ChatRow.Msg)?.takeIf { !it.self }?.key } }
+    val typing = writing && lastFromThem == remember(writing) { lastFromThem }
+    // The list keeps its place when a row comes in below, then glides to it: everything moves as one.
+    val effects = LocalEffects.current
+    val last = remember { arrayOf(newest?.key) }
+    LaunchedEffect(typing, newest?.key) {
+        // At the end until now, however many came in at once: the row that was the newest is the lowest (the next may peek into the padding).
+        val atEnd = list.firstVisibleItemIndex <= 3 || list.layoutInfo.visibleItemsInfo.take(2).any { it.key == last[0] }
+        if (!atEnd && newest?.pending == null) {
+            last[0] = newest?.key
+            return@LaunchedEffect
+        }
+        // Once the new rows are laid out: before, the list believes it is at the end already.
+        withFrameNanos {}
+        if (effects) list.animateScrollToItem(0) else list.scrollToItem(0)
+        last[0] = newest?.key
     }
     LazyColumn(modifier.fillMaxWidth(), state = list, reverseLayout = true, contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.sm)) {
-        items(pending.asReversed(), key = { "p${it.id}" }) { m ->
-            Column(Modifier.fillMaxWidth().listItem(this).padding(top = Space.xxs), horizontalAlignment = Alignment.End) {
-                Row(
-                    Modifier.widthIn(max = 300.dp).bubble(RoundedCornerShape(Radius.bubble), p.bubbleSelf.copy(alpha = if (m.failed) 1f else 0.7f))
-                        .clickable(enabled = m.failed) { vm.retry(m) }.padding(horizontal = 10.dp, vertical = Space.sm),
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    Text(if (m.audio != null) VOICE_MESSAGE else m.text, Modifier.weight(1f, false), style = MaterialTheme.typography.bodyLarge)
-                    Icon(
-                        if (m.failed) Icons.Rounded.ErrorOutline else Icons.Rounded.Schedule, null, Modifier.padding(start = Space.sm).size(13.dp),
-                        tint = if (m.failed) p.error else p.textSecondary,
-                    )
-                }
-                if (m.failed) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Not sent · Retry", style = MaterialTheme.typography.labelSmall, color = p.error)
-                    IconAction(Icons.Rounded.Close, "Discard", { vm.discard(m) }, tint = p.textSecondary)
-                }
-            }
-        }
         if (typing) item(key = "typing") {
             Box(Modifier.listItem(this).padding(top = Space.sm)) {
                 Box(Modifier.bubble(CardShape, p.bubbleOther).padding(horizontal = Space.lg, vertical = 10.dp)) { TypingDots() }
             }
         }
         items(
-            rows, key = { r -> if (r is ChatRow.Msg) r.m.postId else "day${(r as ChatRow.Day).t}" },
+            rows, key = { r -> if (r is ChatRow.Msg) r.key else "day${(r as ChatRow.Day).t}" },
             contentType = { r -> if (r is ChatRow.Msg) if (r.m.mediaRef.isNotEmpty()) 1 else 0 else 2 },
         ) { r ->
             when (r) {
@@ -333,14 +328,14 @@ private fun MessageList(
 
 /** One material for every bubble: fill, a soft sheen at the top and a rim that catches the light. */
 @Composable
-private fun Modifier.bubble(shape: Shape, fill: Color, rim: Color? = null, clip: Boolean = false): Modifier {
+private fun Modifier.bubble(shape: Shape, fill: Color, clip: Boolean = false): Modifier {
     val dark = LocalPalette.current.dark
     // Outline and brushes are built once per size and inputs, then fill, sheen and rim are drawn in one pass.
-    val draw: CacheDrawScope.() -> DrawResult = remember(shape, fill, rim, dark) {
+    val draw: CacheDrawScope.() -> DrawResult = remember(shape, fill, dark) {
         {
             val outline = shape.createOutline(size, layoutDirection, this)
             val sheen = Brush.verticalGradient(0f to Color.White.copy(alpha = if (dark) 0.05f else 0.3f), 0.6f to Color.Transparent)
-            val edge = rim ?: if (dark) Color.White.copy(alpha = 0.1f) else Color.Black.copy(alpha = 0.13f)
+            val edge = if (dark) Color.White.copy(alpha = 0.1f) else Color.Black.copy(alpha = 0.13f)
             val rimBrush = Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.16f else 0.9f), edge))
             val stroke = Stroke(Hairline.toPx())
             onDrawBehind {
@@ -357,9 +352,16 @@ private val ticksContent = mapOf(
     // Sized to the marks plus a small lead; the canvas fills the slot and centres them, so they sit on the time's centre line.
     "read" to InlineTextContent(Placeholder(19.sp, 12.sp, PlaceholderVerticalAlign.TextCenter)) { Ticks(true, Modifier.fillMaxSize().padding(start = 4.dp)) },
     "sent" to InlineTextContent(Placeholder(14.sp, 12.sp, PlaceholderVerticalAlign.TextCenter)) { Ticks(false, Modifier.fillMaxSize().padding(start = 4.dp)) },
+    "sending" to InlineTextContent(Placeholder(14.sp, 12.sp, PlaceholderVerticalAlign.TextCenter)) {
+        Icon(Icons.Rounded.Schedule, null, Modifier.fillMaxSize().padding(start = 4.dp), tint = LocalPalette.current.textSecondary)
+    },
+    "failed" to InlineTextContent(Placeholder(14.sp, 12.sp, PlaceholderVerticalAlign.TextCenter)) {
+        Icon(Icons.Rounded.ErrorOutline, null, Modifier.fillMaxSize().padding(start = 4.dp), tint = LocalPalette.current.error)
+    },
 )
 
-
+/** How far an own message got; also the id of its mark in [ticksContent]. */
+private val ChatRow.Msg.progress get() = if (pending != null) if (pending.failed) "failed" else "sending" else if (m.read) "read" else "sent"
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -399,8 +401,8 @@ private fun Bubble(
     val reply by rememberUpdatedState(onReply)
     Column(
         modifier.fillMaxWidth().padding(top = if (r.firstOfGroup) Space.md else 2.dp)
-            .pointerInput(r.self, m.deleted) {
-                if (m.deleted) return@pointerInput
+            .pointerInput(r.self, m.deleted, r.pending) {
+                if (m.deleted || r.pending != null) return@pointerInput
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val zone = size.width * 0.75f
@@ -435,25 +437,30 @@ private fun Bubble(
                 Modifier
                     .graphicsLayer { translationX = shift }
                     .widthIn(max = 290.dp)
-                    .bubble(shape, if (flash) p.accentSoft else if (r.self) p.bubbleSelf else p.bubbleOther, if (flash) p.accentInk.copy(alpha = 0.6f) else null, clip = media)
+                    .bubble(shape, if (r.self) p.bubbleSelf else p.bubbleOther, clip = media)
                     .semantics(mergeDescendants = true) {
                         contentDescription = listOf(
                             if (r.self) "You" else name, if (flash) "flash" else "", m.kind(), if (m.deleted) "" else m.text.smileysAsText(),
                             if (r.reacted.isEmpty()) "" else "reactions " + r.reacted.joinToString(" "), r.time,
-                            if (r.self) if (m.read) "read" else "sent" else "",
+                            if (r.self) r.progress else "",
                         ).filter { it.isNotEmpty() }.joinToString(", ")
                     }
                     .combinedClickable(
-                        onClickLabel = if (opens) "Open" else "Options",
-                        onClick = { if (opens) onOpen() else menu = true },
-                        onLongClick = {
+                        enabled = r.pending?.failed != false,
+                        onClickLabel = if (r.pending != null) "Retry" else if (opens) "Open" else "Options",
+                        onClick = { if (r.pending != null) vm.retry(r.pending) else if (opens) onOpen() else menu = true },
+                        onLongClick = if (r.pending != null) null else ({
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             menu = true
-                        },
+                        }),
                     )
                     .padding(horizontal = if (media) Space.xs else 10.dp, vertical = if (media) Space.xs else Space.sm),
             ) { BubbleContent(r, name, media, flash, translation, audioSources) }
             BubbleMenu(vm, r, menu, translation, save, { menu = false }, onReply, onDelete)
+        }
+        if (r.pending?.failed == true) Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Not sent · Retry", style = MaterialTheme.typography.labelSmall, color = p.error)
+            IconAction(Icons.Rounded.Close, "Discard", { vm.discard(r.pending) }, tint = p.textSecondary)
         }
         if (r.reacted.isNotEmpty() && !m.deleted) Text(
             r.reacted.joinToString(" "),
@@ -506,16 +513,20 @@ private fun BubbleContent(r: ChatRow.Msg, name: String, media: Boolean, flash: B
         Icon(Icons.Rounded.LocationOn, null, Modifier.size(IconSize.sm), tint = p.accentInk)
         Text(if (noMaps) "No maps app" else "Location", Modifier.padding(start = Space.xs), style = MaterialTheme.typography.bodyMedium, color = p.accentInk)
     }
-    if (flash && !m.deleted) Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Rounded.Bolt, null, Modifier.size(IconSize.sm), tint = p.accentInk)
-        Text("Flash", Modifier.padding(start = Space.xxs), style = MaterialTheme.typography.labelMedium, color = p.accentInk)
+    // A flash says so, also once deleted: a tag of its own, the bubble keeps its sender's colour.
+    if (flash) Row(
+        Modifier.padding(bottom = Space.xs).background(p.accent, CircleShape).padding(start = Space.xs, end = Space.sm, top = Space.xxs, bottom = Space.xxs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.Bolt, null, Modifier.size(14.dp), tint = p.onAccent)
+        Text("Flash", Modifier.padding(start = Space.xxs), style = MaterialTheme.typography.labelMedium, color = p.onAccent)
     }
     val small = MaterialTheme.typography.labelSmall.fontSize
-    val body = remember(m.deleted, m.text, r.time, m.read, p) {
+    val body = remember(m.deleted, m.text, r.time, r.progress, p) {
         buildAnnotatedString {
             if (m.deleted) withStyle(SpanStyle(fontStyle = FontStyle.Italic, color = p.textSecondary)) { append(m.kind()) } else appendWithSmileys(m.text)
             withStyle(SpanStyle(color = p.textSecondary, fontSize = small)) { append("  " + r.time) }
-            if (r.self) appendInlineContent(if (m.read) "read" else "sent", if (m.read) "read" else "sent")
+            if (r.self) appendInlineContent(r.progress, r.progress)
         }
     }
     // Smileys: large when the message is nothing else, as on the site; in line with the words otherwise.
