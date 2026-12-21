@@ -446,7 +446,7 @@ private fun Bubble(
                         ).filter { it.isNotEmpty() }.joinToString(", ")
                     }
                     .combinedClickable(
-                        enabled = r.pending?.failed != false,
+                        enabled = r.pending == null || r.pending.failed,
                         onClickLabel = if (r.pending != null) "Retry" else if (opens) "Open" else "Options",
                         onClick = { if (r.pending != null) vm.retry(r.pending) else if (opens) onOpen() else menu = true },
                         onLongClick = if (r.pending != null) null else ({

@@ -55,12 +55,14 @@ private const val PAGE = 60
 private const val STALE_MS = 15_000L
 private const val PRESENCE_EVERY_MS = 120_000L
 
-/** text, or the voice message file to send. [postId]: accepted by the site as this message, not yet read back from the cache. */
+/** text, or the voice message file to send. [accepted]: the site has it. [postId]: the message it became there, not yet read back from the cache. */
 data class Pending(
-    val id: Long, val text: String, val replyTo: Message?, val audio: File? = null, val failed: Boolean = false, val postId: String? = null,
-    val at: Long = System.currentTimeMillis(),
+    val id: Long, val text: String, val replyTo: Message?, val audio: File? = null, val failed: Boolean = false, val accepted: Boolean = false,
+    val postId: String? = null, val at: Long = 0,
 ) {
     val key get() = "p$id"
+
+    fun became(m: Message) = if (audio != null) m.audio.isNotEmpty() else m.text == text
 
     fun asMessage(uid: String, me: String) = Message(
         0, uid, me, at, if (audio != null) VOICE_MESSAGE else text, "text", false, key, "", replyTo?.run { text.ifEmpty { kind() } }.orEmpty(), false,
@@ -251,13 +253,14 @@ class ThreadViewModel(
     private val sentKeys = HashMap<String, String>()
     /**
      * null until the cache has answered: the thread opens on its cached messages, never on an empty frame first.
-     * What is being sent heads the list; its sent message takes its place in one step, as the same row.
+     * What is being sent stands where it was sent, under what came since; its sent message takes its place in one step, as the same row.
      */
     val rows = window.flatMapLatest { dao.messages(uid, it) }.combine(pending) { cached, sending ->
         val (sent, open) = sending.partition { p -> p.postId != null && cached.any { it.postId == p.postId } }
         sent.forEach { sentKeys[it.postId!!] = it.key }
         if (sent.isNotEmpty()) pending.update { it - sent.toSet() }
-        rows(open.asReversed().map { it.asMessage(uid, myUid) } + cached, myUid, open.associateBy { it.key }, sentKeys)
+        val all = if (open.isEmpty()) cached else (open.asReversed().map { it.asMessage(uid, myUid) } + cached).sortedByDescending { it.date }
+        rows(all, myUid, open.associateBy { it.key }, sentKeys)
     }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     val conversation = dao.conversationFlow(uid).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
@@ -285,7 +288,14 @@ class ThreadViewModel(
 
     init {
         // Also while a page covers the thread: receipts and reactions reach the cache, so coming back needs only the new messages.
-        viewModelScope.launch { chat.events.collect { if (it.userUid == dao.conversation(uid)?.userUid) handle(it) } }
+        viewModelScope.launch {
+            // The row may come only later; once there, whose chat this is never changes.
+            var user: String? = null
+            chat.events.collect { e ->
+                if (user == null) user = dao.conversation(uid)?.userUid
+                if (e.userUid == user) handle(e)
+            }
+        }
         viewModelScope.launch {
             chat.connected.collect {
                 connected = it
@@ -314,7 +324,7 @@ class ThreadViewModel(
         while (true) {
             attempt({}) {
                 // Found by name, in a fraction of the bytes; a member since renamed only in the whole list.
-                listOf(dao.conversation(uid)?.name.orEmpty(), "").firstNotNullOfOrNull { name -> chat.heads(name).firstOrNull { it.uid == uid } }?.let { head ->
+                setOf(dao.conversation(uid)?.name.orEmpty(), "").firstNotNullOfOrNull { name -> chat.heads(name).firstOrNull { it.uid == uid } }?.let { head ->
                     dao.updateHeads(listOf(head))
                     if (head.online) presence.value = Presence.Online else if (presence.value == Presence.Online) presence.value = Presence.Recent
                 }
@@ -337,12 +347,13 @@ class ThreadViewModel(
         }
     }
 
-    private suspend fun reload() {
+    private suspend fun reload(sent: Pending? = null) {
         val held = connected
         val page = chat.base(uid)
         val oldest = page.messages.minByOrNull { it.date }
         // A gap between the cache and the newest page: drop the older cache instead of showing a silent hole.
         if (oldest != null && dao.message(oldest.postId) == null) dao.deleteOlder(uid, oldest.date)
+        adopt(page.messages, sent)
         dao.upsertMessages(page.messages)
         dao.clearUnread(uid)
         hasMore = page.hasMore
@@ -360,14 +371,34 @@ class ThreadViewModel(
         }
     }
 
-    /** [sent]: just accepted by the site, so the newest own message is it. */
+    /**
+     * What the site accepted, and [sent], whose send may have got through all the same, learn which of [messages] they became, before the
+     * cache has those: each goes on as the same row. The site may list a message a moment late, so every fetch asks.
+     */
+    private suspend fun adopt(messages: List<Message>, sent: Pending?) {
+        val open = pending.value.filter { it.postId == null && (it.accepted || it.id == sent?.id) }
+        if (open.isEmpty()) return
+        val own = messages.filter { it.senderUid == myUid && dao.message(it.postId) == null }.sortedByDescending { it.date }.toMutableList()
+        fun take(p: Pending, m: Message?): Boolean {
+            if (m == null) return false
+            own -= m
+            update(p.id) { it.copy(postId = m.postId) }
+            return true
+        }
+        // By their words first; the site may have changed those, so what is left goes by order.
+        open.asReversed().filterNot { p -> take(p, own.firstOrNull(p::became)) }.filter { it.accepted }.forEach { take(it, own.firstOrNull()) }
+    }
+
+    private fun update(id: Long, change: (Pending) -> Pending) = pending.update { l -> l.map { if (it.id == id) change(it) else it } }
+
+    /** Not known yet as a message of the site. */
+    private fun unlisted(p: Pending) = pending.value.any { it.id == p.id && it.postId == null }
+
     private suspend fun newer(sent: Pending? = null) {
-        val newest = dao.newest(uid) ?: return reload()
+        val newest = dao.newest(uid) ?: return reload(sent)
         val fresh = chat.newer(uid, newest)
         error.value = null
-        if (sent != null) fresh.filter { it.senderUid == myUid }.maxByOrNull { it.id }?.let { own ->
-            pending.update { l -> l.map { if (it.id == sent.id) it.copy(postId = own.postId) else it } }
-        }
+        adopt(fresh, sent)
         dao.upsertMessages(fresh)
         dao.clearUnread(uid)
         val incoming = fresh.filter { it.senderUid != myUid }
@@ -417,27 +448,33 @@ class ThreadViewModel(
     }
 
     private fun deliver(p: Pending) {
-        pending.update { l -> l.filter { it.id != p.id } + p }
+        // Never under what it follows, should this phone's clock run behind the site's.
+        val at = maxOf(System.currentTimeMillis(), rows.value?.firstNotNullOfOrNull { (it as? ChatRow.Msg)?.m?.date } ?: 0)
+        pending.update { l -> l.filter { it.id != p.id } + p.copy(at = at) }
         viewModelScope.launch {
             sendLock.withLock {
-                val before = dao.newest(uid)?.postId
+                val before = dao.newestBy(uid, myUid)?.postId
+                val alone = pending.value.none { it.accepted }
                 var failure: String? = null
                 attempt({ failure = it }) {
                     if (p.audio != null) chat.sendAudio(uid, userUid(), p.audio) else chat.send(uid, userUid(), p.text, p.replyTo)
-                    newer(p)
-                    pending.update { l -> l.filter { it.id != p.id || it.postId != null } }
-                    p.audio?.delete()
+                    update(p.id) { it.copy(accepted = true) }
                 }
-                val message = failure ?: return@withLock
-                // A timeout can come after the server accepted the message.
-                var arrived = false
-                attempt({}) {
-                    newer()
-                    arrived = dao.newest(uid)?.let { it.postId != before && it.senderUid == myUid && if (p.audio != null) it.audio.isNotEmpty() else it.text == p.text } == true
-                    if (arrived) p.audio?.delete()
+                // Read back also after a failure: a timeout can come after the server accepted the message.
+                attempt({}) { newer(p) }
+                // Another fetch may have brought it in first.
+                if (unlisted(p)) dao.newestBy(uid, myUid)?.takeIf { it.postId != before && (p.became(it) || failure == null && alone) }?.let { m -> update(p.id) { it.copy(postId = m.postId) } }
+                if (failure != null && unlisted(p)) {
+                    update(p.id) { it.copy(failed = true) }
+                    error.value = failure
+                    return@launch
                 }
-                pending.update { l -> if (arrived) l.filter { it.id != p.id } else l.map { if (it.id == p.id) it.copy(failed = true) else it } }
-                if (!arrived) error.value = message
+            }
+            p.audio?.delete()
+            // Accepted but not listed yet: it stays as sending, asked for twice more, then found by whatever fetch comes next.
+            for (wait in listOf(1_000L, 4_000L)) if (unlisted(p)) {
+                delay(wait)
+                attempt({}) { newer() }
             }
         }
     }
