@@ -342,14 +342,14 @@ private fun AppLockScreen(lock: AppLock, onBack: () -> Unit) {
             if (lock.method != AppLock.Method.Off) {
                 SectionHeader("Lock")
                 ChoiceList(AppLock.When.entries.map { it to it.label }, lock.whenLocked, lock::setWhen)
-                Group {
-                    if (lock.method == AppLock.Method.Pin && context.hasBiometrics()) {
-                        ToggleRow("Biometrics too", lock.biometric, lock::useBiometric)
-                        Divider()
-                    }
-                    if (lock.method == AppLock.Method.Pin) {
+                if (lock.method == AppLock.Method.Pin) {
+                    Spacer(Modifier.height(Space.lg))
+                    Group {
+                        if (context.hasBiometrics()) {
+                            ToggleRow("Biometrics too", lock.biometric, lock::useBiometric)
+                            Divider()
+                        }
                         ListRow("Change PIN", { setting = true })
-                        Divider()
                     }
                 }
             }

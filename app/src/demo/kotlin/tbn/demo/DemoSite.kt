@@ -3,6 +3,7 @@ package tbn.demo
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
+import android.util.Log
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -105,6 +106,7 @@ private class DemoSite(private val context: Context) : Interceptor {
         val form = chain.request().body as? FormBody
         val fields = form?.let { f -> (0 until f.size).groupBy({ f.name(it).removeSuffix("[]") }, { f.value(it) }) }.orEmpty()
         fun field(name: String) = fields[name]?.firstOrNull().orEmpty()
+        if ("/gphoto/" !in path && "/smiley/" !in path) Log.d("TBN-demo", "$path ${field("action")}")
         val (type, body) = when {
             "/gphoto/" in path -> "image/png" to draw(path)
             "/smiley/" in path -> "image/png" to smiley()

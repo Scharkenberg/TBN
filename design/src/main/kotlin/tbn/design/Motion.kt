@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -202,9 +203,13 @@ fun <T : Any> PageStack(stack: List<T>, onBack: () -> Unit, key: (T) -> Any = { 
                     Modifier.fillMaxSize()
                         .graphicsLayer { translationX = size.width * l.offset.value }
                         .pointerInput(Unit) {}.semantics { traversalIndex = -1f }
-                        // Focus goes to the page itself: a field left focused underneath gives up the keyboard, and none on the page takes it.
-                        .background(LocalPalette.current.background).holdFocus(),
-                ) { WithOwnStore { CompositionLocalProvider(LocalBottomInset provides inset, LocalCovered provides (covered || l !== top)) { Shown(l === top || sliding && i == live - 1) { content(l.page) } } } }
+                        .background(LocalPalette.current.background),
+                ) {
+                    // Focus comes here: a field left focused underneath gives up the keyboard, and none on the page takes it.
+                    // Beside the page, not around it: around it, older Androids' back would only leave the page's field.
+                    Box(Modifier.size(1.dp).holdFocus())
+                    WithOwnStore { CompositionLocalProvider(LocalBottomInset provides inset, LocalCovered provides (covered || l !== top)) { Shown(l === top || sliding && i == live - 1) { content(l.page) } } }
+                }
             }
         }
     }

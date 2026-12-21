@@ -332,7 +332,8 @@ fun MapScreen(
     val favorites by vm.favorites.collectAsStateWithLifecycle()
     val first = if (favoritesFirst) favorites else emptySet()
     val currentFirst by rememberUpdatedState(first)
-    LaunchedEffect(filter) { vm.filter(filter) }
+    // Changed on Members: asked for once the map shows.
+    LaunchedEffect(filter, visible) { if (visible) vm.filter(filter) }
     LaunchedEffect(favoritesFirst) { if (favoritesFirst) vm.loadFavorites() }
     val palette = LocalPalette.current
     // The map draws itself, outside Compose: its flights, flings and fading labels follow Effects by this.
@@ -503,7 +504,7 @@ fun MapScreen(
             loading.clear()
             source = src
             mapStyle = style
-            vm.load(map.projection.visibleRegion.latLngBounds, map.cameraPosition.zoom, force = true)
+            vm.load(map.projection.visibleRegion.latLngBounds, map.cameraPosition.zoom)
         } } }
     }
     // Flings and the fading of labels and markers, on each new style and each change of Effects.

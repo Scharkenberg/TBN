@@ -15,6 +15,7 @@ import android.location.LocationManager
 import android.Manifest
 import android.os.Build
 import android.os.Bundle
+import android.view.inputmethod.InputMethodManager
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -263,6 +264,14 @@ class MainActivity : ComponentActivity() {
         val open = app.lock.method == AppLock.Method.Off
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(open)
         else if (open) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    /** Before Android 9 the keyboard of a closed dialog or sheet stays up, for no field. */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && Build.VERSION.SDK_INT < 28) window.decorView.post {
+            if (currentFocus?.onCheckIsTextEditor() != true) getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(window.decorView.windowToken, 0)
+        }
     }
 
     override fun onStop() {
