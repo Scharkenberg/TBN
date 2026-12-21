@@ -2,6 +2,8 @@ package tbn.design
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
@@ -54,6 +56,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
@@ -105,13 +108,14 @@ fun memberOf(uid: String): Member? {
     return produceState<Member?>(null, uid) { value = of(uid) }.value
 }
 
-/** Hosts the member card for profile pictures anywhere in [content] ([Avatar] with a uid opens it). */
+/** Hosts the member card for profile pictures anywhere in [content] ([Avatar] with a uid opens it), until [place] changes. */
 @Composable
 fun MemberCardHost(
     source: MemberCardSource,
     info: suspend (String) -> Member,
     distance: suspend (String) -> String?,
     onProfile: (String) -> Unit,
+    place: Any,
     content: @Composable () -> Unit,
 ) {
     var opened by remember { mutableStateOf<Pair<Member, Rect>?>(null) }
@@ -119,7 +123,8 @@ fun MemberCardHost(
     var far by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val notify = LocalNotify.current
-    // The last tap wins: one while another member is still being looked up replaces that lookup. A failure shows in the notice bar.
+    // The last touch wins: any other while a member is still being looked up drops that lookup, so its card never lands on
+    // what was opened meanwhile. A failure shows in the notice bar.
     val lookup = remember { arrayOfNulls<Job>(1) }
     val open = remember {
         { uid: String, at: Rect ->
@@ -136,6 +141,11 @@ fun MemberCardHost(
             }
             Unit
         }
+    }
+    // Elsewhere, however the user got there (back, a notification): the card belonged to where it was opened.
+    LaunchedEffect(place) {
+        lookup[0]?.cancel()
+        opened = null
     }
     // A fresher copy of the open member (its refresh, a favorite toggled anywhere) replaces the one shown.
     fun update(m: Member) {
@@ -154,7 +164,15 @@ fun MemberCardHost(
         }
     }
     CompositionLocalProvider(LocalOpenCard provides open, LocalMemberOf provides memberOf) {
-        Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier.fillMaxSize().pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    // With the card open, the same job is loading its photos.
+                    if (opened == null) lookup[0]?.cancel()
+                }
+            },
+        ) {
             content()
             BoxWithConstraints(Modifier.matchParentSize()) {
                 val thumb = gridTile(maxWidth)

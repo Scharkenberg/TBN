@@ -101,12 +101,12 @@ private fun Root(app: App, content: @Composable (onSignOut: () -> Unit) -> Unit)
 
 /**
  * What every screen may use: distances and places, chat hints, the press-and-hold preview, the notice bar and the member
- * card. [content] gets the card's source, a member's distance, and the thread's block and report dialogs.
+ * card, which goes when [place] (what the window shows) changes. [content] gets the card's source, a member's distance, and the thread's block and report dialogs.
  */
 @Composable
 fun Shell(
     app: App, navHidden: MutableIntState, bottomInset: Dp, openProfile: (String) -> Unit, openChat: (String) -> Unit, onHashtag: (String) -> Unit,
-    content: @Composable (MemberCardSource, suspend (String) -> String?, MemberPrompt) -> Unit,
+    place: Any = Unit, content: @Composable (MemberCardSource, suspend (String) -> String?, MemberPrompt) -> Unit,
 ) {
     val site = app.site
     val context = LocalContext.current
@@ -167,6 +167,6 @@ fun Shell(
         LocalNavHidden provides navHidden, LocalBottomInset provides bottomInset, LocalOpenProfile provides openProfile, LocalChatHints provides hints,
         LocalMyUid provides myUid, LocalPlaces provides places,
     ) {
-        PeekHost { NoticeHost { MemberCardHost(cardSource, site.map::info, distanceOf, openProfile) { content(cardSource, distanceOf, memberPrompt) } } }
+        PeekHost { NoticeHost { MemberCardHost(cardSource, site.map::info, distanceOf, openProfile, place) { content(cardSource, distanceOf, memberPrompt) } } }
     }
 }

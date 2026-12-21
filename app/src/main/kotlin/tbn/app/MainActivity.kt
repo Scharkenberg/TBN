@@ -425,7 +425,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     // In landscape the tabs sit in a rail on the left, where width is plenty, and the screens keep their full height.
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val rail = if (landscape) RailWidth else 0.dp
-    Shell(app, navHidden, if (landscape) sysNav else NavHeight + sysNav, openProfile, openChat, searchWord) { cardSource, distanceOf, memberPrompt ->
+    Shell(app, navHidden, if (landscape) sysNav else NavHeight + sysNav, openProfile, openChat, searchWord, place = tab to pages.lastOrNull()?.id) { cardSource, distanceOf, memberPrompt ->
         CompositionLocalProvider(LocalChatWindow provides ChatWindow(bubble = rememberBubbleOpener(app))) {
             Box(Modifier.fillMaxSize().background(LocalPalette.current.background).windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal))) {
                 ReactionNotices(app)
