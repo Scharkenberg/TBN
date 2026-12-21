@@ -184,7 +184,7 @@ fun gridTile(width: Dp): Dp {
 }
 
 /** What the chat list tells about members, by member uid: the exact last connection, and unread messages. */
-class ChatHints(val seen: Map<String, Long> = emptyMap(), val unread: Map<String, Int> = emptyMap())
+data class ChatHints(val seen: Map<String, Long> = emptyMap(), val unread: Map<String, Int> = emptyMap())
 
 /** Provided by the app from the chat cache; every card, row and tile reads it. */
 val LocalChatHints = staticCompositionLocalOf<State<ChatHints>> { mutableStateOf(ChatHints()) }

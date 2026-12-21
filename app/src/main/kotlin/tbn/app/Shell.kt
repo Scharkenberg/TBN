@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -160,7 +161,7 @@ fun Shell(
                 list.filter { it.lastSeen > 0 }.associate { it.userUid to it.lastSeen },
                 list.filter { it.unread > 0 }.associate { it.userUid to it.unread },
             )
-        }.flowOn(Dispatchers.Default)
+        }.distinctUntilChanged().flowOn(Dispatchers.Default)
     }.collectAsStateWithLifecycle(ChatHints())
     val myUid by site.session.uid.collectAsState()
     CompositionLocalProvider(

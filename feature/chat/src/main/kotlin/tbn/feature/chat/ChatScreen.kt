@@ -165,7 +165,7 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, open: S
     val items by remember(shown) { if (shown) vm.conversations else emptyFlow() }.collectAsStateWithLifecycle(vm.conversations.value)
     // Each partner's city (else distance): on the first pass what is kept, at once; then what may have changed since.
     val placesOf = LocalPlaces.current
-    val places by produceState(emptyMap<String, String>(), items) {
+    val places by produceState(emptyMap<String, String>(), remember(items) { items?.map { it.c.userUid } }) {
         val now = System.currentTimeMillis()
         val active = items?.associate { it.c.userUid to if (it.c.online) now else it.c.lastSeen } ?: return@produceState
         if (value.isEmpty()) value = placesOf(active, false)
@@ -193,7 +193,11 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, open: S
             ?.sortedByDescending { it.c.uid in pinned }
     }
     // At the top it stays at the top: a chat that a new message moves there is seen, not hidden above.
-    remember(list?.firstOrNull()?.c?.uid) { if (!rows.canScrollBackward) rows.requestScrollToItem(0) }
+    // As it is applied, before the next measure: a LaunchedEffect could come after it, with the row already above.
+    DisposableEffect(list?.firstOrNull()?.c?.uid) {
+        if (!rows.canScrollBackward) rows.requestScrollToItem(0)
+        onDispose {}
+    }
     Column(Modifier.fillMaxSize()) {
         SearchHeader(
             query, { query = it }, {},

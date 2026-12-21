@@ -440,19 +440,19 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                 // The map stays composed underneath so camera and style survive.
                 if (nav.mapVisited) {
                     remember { app.mapReady }
-                    CompositionLocalProvider(LocalTabReselect provides (nav.reselects[Tab.Map] ?: 0), LocalCovered provides (tab != Tab.Map || pages.isNotEmpty())) {
-                        MapScreen(
+                    CompositionLocalProvider(LocalTabReselect provides (nav.reselects[Tab.Map] ?: 0)) {
+                        Shown(tab == Tab.Map && pages.isEmpty()) { MapScreen(
                             site.map, !locationPrefs.system, tab == Tab.Map, openProfile, site::setFixedPosition, mapFocus, trimmed,
                             memberFilter, app.uiPrefs.mapFavoritesFirst.on, membersVm::apply,
                             cardSource, moves, { app.locate() }, visits::intValue, openVisits,
-                        ) { mapFilters = true }
+                        ) { mapFilters = true } }
                     }
                 }
                 val content: @Composable (Tab) -> Unit = { t ->
                     if (t != Tab.Map) Box(Modifier.fillMaxSize().background(LocalPalette.current.background)) {
                         tabState.SaveableStateProvider(t.name) {
-                            CompositionLocalProvider(LocalTabReselect provides (nav.reselects[t] ?: 0), LocalCovered provides (t != tab || pages.isNotEmpty())) {
-                                when (t) {
+                            CompositionLocalProvider(LocalTabReselect provides (nav.reselects[t] ?: 0)) {
+                                Shown(t == tab && pages.isEmpty()) { when (t) {
                                     Tab.Members -> MembersScreen(membersVm, site.profiles::videoUrl, app::mediaSources, openChat, site.profiles::toggleFavorite,
                                         { m, open, dismiss, onBlocked ->
                                             MemberMenu(
@@ -475,7 +475,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                                     )
                                     Tab.Videos -> VideosScreen(site.videos, app::mediaSources, openProfile, showMine)
                                     Tab.Map -> {}
-                                }
+                                } }
                             }
                         }
                     }

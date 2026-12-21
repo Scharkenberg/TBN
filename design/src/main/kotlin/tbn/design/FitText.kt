@@ -58,8 +58,7 @@ fun FitText(text: String, modifier: Modifier = Modifier, style: TextStyle = Loca
     val density = LocalDensity.current
     val effects = LocalEffects.current
     val haptic = LocalHapticFeedback.current
-    LaunchedEffect(text, over > 0) {
-        if (over <= 0 || done) return@LaunchedEffect
+    if (over > 0 && !done) LaunchedEffect(text) {
         if (effects) {
             delay(1_000)
             val glide = (over / with(density) { 32.dp.toPx() } * 1_000).roundToInt().coerceIn(700, 6_000)
@@ -88,15 +87,16 @@ fun FitText(text: String, modifier: Modifier = Modifier, style: TextStyle = Loca
             text,
             Modifier.clipToBounds().layout { m, c ->
                 // Gliding: measured whole and moved under the clip. Done: measured in its room, which ends it in "…".
-                val whole = m.maxIntrinsicWidth(c.maxHeight)
-                val w = whole.coerceIn(c.minWidth, c.maxWidth)
-                over = whole - w
                 val p = m.measure(if (done) c else c.copy(minWidth = 0, maxWidth = Constraints.Infinity))
+                val w = p.width.coerceIn(c.minWidth, c.maxWidth)
+                if (!done) over = p.width - w
                 // A layer of its own only while it glides: a still name is drawn with its row, one render node fewer each.
                 layout(w, p.height) { if (offset.value == 0f) p.place(0, 0) else p.placeWithLayer(-offset.value.roundToInt(), 0) }
             },
             style = style, color = color, maxLines = 1, softWrap = false,
             overflow = if (done) TextOverflow.Ellipsis else TextOverflow.Clip,
+            // Done, only the flyout needs to know whether it was cut.
+            onTextLayout = if (done && hold) { r -> over = if (r.hasVisualOverflow) 1 else 0 } else null,
         )
         if (held) {
             val gap = with(density) { Space.xs.roundToPx() }

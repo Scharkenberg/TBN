@@ -230,7 +230,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             ChatDb.get(app).dao().pruneMessages(System.currentTimeMillis() - PRUNE_AFTER_MS)
             prefs.edit().putInt(PRUNED, today).apply()
         }
-        if (mayCheck(app)) {
+        // Live paused: its alarm (PausedCheck) checks in place of this.
+        if (mayCheck(app) && !(app.live.value && app.thrifty.value != null && app.serviceRunning)) {
             attempt({}) {
                 checkAndNotify(app, notify = true)
             }

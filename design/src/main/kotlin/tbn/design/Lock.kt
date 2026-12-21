@@ -21,9 +21,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableLongStateOf
@@ -39,11 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.LifecycleRegistry
 import androidx.compose.ui.unit.dp
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -210,39 +202,13 @@ fun rememberSystemAuth(lock: AppLock, onResult: (Boolean) -> Unit): (biometricOn
 /** The app with its lock: while locked, an opaque screen over everything that takes every touch and the back key. */
 @Composable
 fun LockGate(lock: AppLock, content: @Composable () -> Unit) {
-    val outer = LocalLifecycleOwner.current.lifecycle
-    val gated = remember(outer) { LockedLifecycle(outer) }
-    DisposableEffect(gated) { onDispose { outer.removeObserver(gated) } }
-    SideEffect { gated.open = !lock.locked }
     Box(Modifier.fillMaxSize()) {
         // Under the lock the screens stay composed (nothing is lost) but act stopped: no fetches, read receipts or cleared
         // notifications, no back handling. TalkBack finds nothing of them.
-        CompositionLocalProvider(LocalLifecycleOwner provides gated) {
+        Shown(!lock.locked) {
             Box(if (lock.locked) Modifier.clearAndSetSemantics {} else Modifier) { content() }
         }
         if (lock.locked) LockScreen(lock)
-    }
-}
-
-/** The window's lifecycle, held at CREATED while not [open]. */
-private class LockedLifecycle(private val outer: Lifecycle) : LifecycleOwner, LifecycleEventObserver {
-    private val registry = LifecycleRegistry(this)
-    override val lifecycle: Lifecycle get() = registry
-    var open = false
-        set(value) {
-            field = value
-            sync()
-        }
-
-    init {
-        outer.addObserver(this)
-    }
-
-    override fun onStateChanged(source: LifecycleOwner, event: Lifecycle.Event) = sync()
-
-    private fun sync() {
-        val s = outer.currentState
-        registry.currentState = if (open || s < Lifecycle.State.STARTED) s else Lifecycle.State.CREATED
     }
 }
 

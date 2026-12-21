@@ -143,7 +143,7 @@ fun AlbumsScreen(albums: Albums, mediaSources: (Boolean) -> MediaSource.Factory,
             resolveVideo = { albums.videoUrl(section[it]) },
             saveUrl = { i ->
                 val it = section[i]
-                if (it.video) albums.videoUrl(it) else (large ?: albums.largePhotos())[it.uid] ?: throw SiteError("Not available")
+                if (it.video) albums.videoUrl(it) else (large ?: albums.largePhotos().also { large = it })[it.uid] ?: throw SiteError("Not available")
             },
         )
     }

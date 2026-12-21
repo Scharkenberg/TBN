@@ -17,6 +17,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
@@ -78,6 +83,42 @@ val RevealOut = shrinkVertically(motion()) + fadeOut(motion())
  * one step at a time.
  */
 val LocalCovered = compositionLocalOf { false }
+
+/**
+ * [content] while not [shown] (under a page, another tab, the lock): its lifecycle held at CREATED, so what repeats on
+ * STARTED rests (fetches, read receipts, refreshes, the map), and marked covered, so its back handlers stand down.
+ */
+@Composable
+fun Shown(shown: Boolean, content: @Composable () -> Unit) {
+    val outer = LocalLifecycleOwner.current.lifecycle
+    val gated = remember(outer) { GatedLifecycle(outer, shown) }
+    DisposableEffect(gated) { onDispose { outer.removeObserver(gated) } }
+    SideEffect { gated.open = shown }
+    CompositionLocalProvider(LocalLifecycleOwner provides gated, LocalCovered provides (LocalCovered.current || !shown), content = content)
+}
+
+/** [outer], held at CREATED while not [open]. */
+private class GatedLifecycle(private val outer: Lifecycle, open: Boolean) : LifecycleOwner, LifecycleEventObserver {
+    private val registry = LifecycleRegistry(this)
+    override val lifecycle: Lifecycle get() = registry
+    var open = open
+        set(value) {
+            field = value
+            sync()
+        }
+
+    init {
+        sync()
+        outer.addObserver(this)
+    }
+
+    override fun onStateChanged(source: LifecycleOwner, event: Lifecycle.Event) = sync()
+
+    private fun sync() {
+        val s = outer.currentState
+        registry.currentState = if (open || s < Lifecycle.State.STARTED) s else Lifecycle.State.CREATED
+    }
+}
 
 /** Back for what this screen shows on top ([enabled]), never while something covers it. */
 @Composable
@@ -151,6 +192,8 @@ fun <T : Any> PageStack(stack: List<T>, onBack: () -> Unit, key: (T) -> Any = { 
     if (top != null && !isWide()) HideNav()
     val inset = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
     val live = layers.indexOf(top)
+    // Sliding, the top page shows the one beneath: that one runs meanwhile, still without back.
+    val sliding by remember(top) { derivedStateOf { top != null && top.offset.value > 0f } }
     Box(Modifier.fillMaxSize()) {
         layers.forEachIndexed { i, l ->
             // The top page, the one beneath it (what back reveals), and any on their way out above them.
@@ -161,7 +204,7 @@ fun <T : Any> PageStack(stack: List<T>, onBack: () -> Unit, key: (T) -> Any = { 
                         .pointerInput(Unit) {}.semantics { traversalIndex = -1f }
                         // Focus goes to the page itself: a field left focused underneath gives up the keyboard, and none on the page takes it.
                         .background(LocalPalette.current.background).holdFocus(),
-                ) { WithOwnStore { CompositionLocalProvider(LocalBottomInset provides inset, LocalCovered provides (covered || l !== top)) { content(l.page) } } }
+                ) { WithOwnStore { CompositionLocalProvider(LocalBottomInset provides inset, LocalCovered provides (covered || l !== top)) { Shown(l === top || sliding && i == live - 1) { content(l.page) } } } }
             }
         }
     }

@@ -55,7 +55,8 @@ class SiteMembers(private val s: Session, private val cache: File) : Members {
             val online = async { siteSearch(filter.copy(mode = MemberMode.Online)) }
             val suggested = siteSearch(filter.copy(mode = MemberMode.Suggested))
             val now = online.await().uids
-            val rest = suggested.uids.filter { it !in now.toSet() }
+            val seen = now.toSet()
+            val rest = suggested.uids.filter { it !in seen }
             Search(filter, SearchResult(now + rest, suggested.has_boosted, suggested.lat, suggested.lng), listOf(now, rest))
         }
         else -> siteSearch(filter).let { Search(filter, it, listOf(it.uids)) }

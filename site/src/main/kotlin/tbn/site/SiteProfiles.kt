@@ -15,6 +15,8 @@ import tbn.core.Profiles
 import tbn.core.SiteError
 
 private val popinLat = Regex("this\\.lat\\s*=\\s*(-?[\\d.]+)")
+private val number = Regex("\\d+")
+private val pseudo = Regex("user_pseudo\\s*=\\s*\"([^\"]*)\"")
 private val popinLng = Regex("this\\.lng\\s*=\\s*(-?[\\d.]+)")
 
 class SiteProfiles(private val s: Session, private val socket: Socket, private val moments: Moments) : Profiles {
@@ -29,7 +31,7 @@ class SiteProfiles(private val s: Session, private val socket: Socket, private v
         val card = Jsoup.parseBodyFragment(s.get("version5/user_profil.php?overlay&uid=$uid&v=1")).selectFirst(".u_card").need("Profile")
         val comments = moments.read { parseComments(card, it) }
         // The heading carries the total ("12 testimonies"): more exist exactly when it exceeds those shown.
-        val total = card.selectFirst(".uc_comments_title")?.ownText()?.let { Regex("\\d+").find(it)?.value?.toIntOrNull() } ?: 0
+        val total = card.selectFirst(".uc_comments_title")?.ownText()?.let { number.find(it)?.value?.toIntOrNull() } ?: 0
         Profile(
             member = parseMember(card).copy(uid = uid),
             // The value without the site's label ("Serology: …").
@@ -81,7 +83,7 @@ class SiteProfiles(private val s: Session, private val socket: Socket, private v
         val js = flashForm(uid, keep = false).select("script").joinToString("\n") { it.data() }
         val tako = Regex("datas\\.tako\\s*=\\s*\"?(\\w+)").need(js, "Flash")
         val toka = Regex("datas\\.toka\\s*=\\s*\"(\\w+)\"").need(js, "Flash")
-        val me = Regex("user_pseudo\\s*=\\s*\"([^\"]*)\"").need(js, "Flash")
+        val me = pseudo.need(js, "Flash")
         val r = s.post("api/chat/send_flash", "action" to "send_flash", "text_id" to textId, "uid" to uid, "tako" to tako, "toka" to toka, "fp" to s.fingerprint())
             .done()
         socket.notify(uid, Event.FLASH, JsonObject(r + mapOf("user_pseudo" to JsonPrimitive(me), "user_uid" to JsonPrimitive(s.uid.value))))

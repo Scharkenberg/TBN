@@ -96,7 +96,7 @@ private const val MAP_TILES = "maptiles.theblowers.com"
 private object StableImageKey : Interceptor {
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
         val key = chain.request.data.toString().substringBefore('?')
-        return chain.withRequest(chain.request.newBuilder().memoryCacheKey(key).diskCacheKey(key).build()).proceed()
+        return chain.withRequest(chain.request.newBuilder().memoryCacheKey(chain.request.memoryCacheKey ?: key).diskCacheKey(key).build()).proceed()
     }
 }
 
@@ -249,6 +249,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
             override fun onStop(owner: LifecycleOwner) {
                 foreground.value = false
                 rememberShown(this@App)
+                scope.launch { site.save() }
                 // Only a visit that touched the chats changes what counts as new; other visits leave it to the periodic check.
                 if (!chatsSeen || !notificationsOn()) return
                 chatsSeen = false

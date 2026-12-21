@@ -243,14 +243,15 @@ fun CountBadge(n: Int, modifier: Modifier = Modifier) {
 /**
  * A picture of people: in discreet mode a 16 px copy, scaled up to mere colours (no layer per image, every Android).
  * The site signs picture links anew with each answer; the copy in memory under the unsigned link stays shown while a
- * re-signed link loads, so a refreshed list or card never blinks empty. Not in discreet mode: that copy may be sharp.
+ * re-signed link loads, so a refreshed list or card never blinks empty. Not in discreet mode: that copy may be sharp,
+ * and would also do for the small one, which has a memory key of its own.
  */
 @Composable
 fun peopleImage(url: String): Any {
     val discreet = LocalUiPrefs.current.discreet.on
     val context = LocalContext.current
     return remember(url, discreet) {
-        ImageRequest.Builder(context).data(url).apply { if (discreet) size(16) else placeholderMemoryCacheKey(url.substringBefore('?')) }.build()
+        ImageRequest.Builder(context).data(url).apply { if (discreet) size(16).memoryCacheKey(url.substringBefore('?') + "#16") else placeholderMemoryCacheKey(url.substringBefore('?')) }.build()
     }
 }
 

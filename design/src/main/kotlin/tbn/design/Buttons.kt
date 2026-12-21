@@ -36,8 +36,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -63,8 +65,6 @@ fun IconAction(
 ) {
     val p = LocalPalette.current
     val interaction = remember { MutableInteractionSource() }
-    val fill by animateColorAsState(if (!filled) Color.Transparent else if (active) p.accentSoft else p.surface3, motion(), label = "fill")
-    val rim by animateColorAsState(if (!filled) Color.Transparent else if (active) p.accentInk.copy(alpha = 0.6f) else p.border, motion(), label = "rim")
     val ink = if (active) p.accentInk else tint
     Box(
         modifier
@@ -72,8 +72,7 @@ fun IconAction(
             .pressScale(interaction)
             .size(if (small) 28.dp else 36.dp)
             .clip(CircleShape)
-            .background(if (filled) sheen(fill, p.text, 0.06f) else SolidColor(Color.Transparent))
-            .border(Hairline, rim, CircleShape)
+            .then(if (filled) Modifier.switching(active) else Modifier)
             .clickable(interaction, ripple(), enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -85,6 +84,24 @@ fun IconAction(
 }
 
 
+/** A chip's fill and rim, easing to the accent's when [on]: drawn from one fraction, nothing recomposed or built per frame. */
+@Composable
+private fun Modifier.switching(on: Boolean): Modifier {
+    val p = LocalPalette.current
+    val at = animateFloatAsState(if (on) 1f else 0f, motion(), label = "switching")
+    val off = sheen(p.surface3, p.text, 0.06f)
+    val lit = sheen(p.accentSoft, p.text, 0.06f)
+    return drawBehind {
+        val f = at.value
+        if (f == 0f) drawRect(off) else if (f == 1f) drawRect(lit) else drawRect(lerp(p.surface3, p.accentSoft, f))
+        val line = Hairline.toPx()
+        drawRoundRect(
+            lerp(p.border, p.accentInk.copy(alpha = 0.6f), f), Offset(line / 2, line / 2), Size(size.width - line, size.height - line),
+            CornerRadius((size.height - line) / 2), Stroke(line),
+        )
+    }
+}
+
 /** Multi-choice chip. */
 @Composable
 fun Pill(selected: Boolean, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -95,8 +112,7 @@ fun Pill(selected: Boolean, label: String, onClick: () -> Unit, modifier: Modifi
             .pressScale(interaction)
             .heightIn(min = 30.dp)
             .clip(CircleShape)
-            .background(sheen(animateColorAsState(if (selected) p.accentSoft else p.surface3, motion(), label = "pill").value, p.text, 0.06f))
-            .border(Hairline, animateColorAsState(if (selected) p.accentInk.copy(alpha = 0.6f) else p.border, motion(), label = "pillRim").value, CircleShape)
+            .switching(selected)
             .toggleable(selected, interaction, ripple(), role = Role.Checkbox) { onClick() }
             .padding(horizontal = 11.dp, vertical = Space.xs),
         verticalAlignment = Alignment.CenterVertically,

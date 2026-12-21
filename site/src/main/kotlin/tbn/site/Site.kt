@@ -89,6 +89,9 @@ class Site(private val dir: File, cacheDir: File) : Account {
         session.post("actions.php", "action" to "unsubscribe", "t" to value("t"), "raison" to reason, "precision" to "", "deleted" to value("deleted")).done()
     }
 
+    /** What is kept in memory between writes; for when the app leaves the screen. */
+    suspend fun save() = moments.save()
+
     override suspend fun logout() = withContext(Dispatchers.IO) {
         try {
             session.get("disconnect?disconnect=1")
@@ -103,6 +106,7 @@ class Site(private val dir: File, cacheDir: File) : Account {
         map.reset()
         people.shown.clear()
         profiles.seen.clear()
+        forgetSeen()
         bodyClasses = null
         uidFile.delete()
         Unit

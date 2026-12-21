@@ -115,20 +115,24 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, t
     private var refreshJob: Job? = null
     private var again = false
     private var lastRefresh = 0L
+    /** Counts what may have changed the list: events, and own messages (no event tells of them); [fetched]: as of the last fetch. */
+    private val changes = MutableStateFlow(0)
+    private var fetched = 0
 
     init {
         refresh()
+        val own = dao.newestDateBy(chat.myUid).distinctUntilChanged().drop(1)
+        viewModelScope.launch { merge(chat.events.filter { it.type in listEvents }, own).collect { changes.value++ } }
     }
 
     /**
-     * Keeps the list current from socket events, own messages (no event tells of them) and reconnects, only while the chat list is on screen (it runs in the
+     * Keeps the list current from [changes] (also those missed meanwhile) and reconnects, only while the chat list is on screen (it runs in the
      * screen's lifecycle): the view model outlives the tab, and the list's two requests per event were spent unseen.
      */
     @OptIn(FlowPreview::class)
     suspend fun live() = coroutineScope {
         refreshIfStale()
-        val own = dao.newestDateBy(chat.myUid).distinctUntilChanged().drop(1)
-        launch { merge(chat.events.filter { it.type in listEvents }, own).debounce(400).collect { refresh() } }
+        launch { changes.debounce(400).collect { if (it != fetched) refresh() } }
         launch { chat.connected.drop(1).filter { it }.collect { refresh() } }
     }
 
@@ -173,6 +177,7 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, t
     }
 
     private suspend fun fetch() {
+        fetched = changes.value
         attempt({ error.value = it }) {
             val heads = chat.heads()
             dao.keepOnly(heads.map { it.uid })
@@ -237,15 +242,14 @@ class ThreadViewModel(
             for (x in trigger) attempt({ error.value = it }) { newer() }
         }
         launch { chat.connected.drop(1).filter { it }.collect { trigger.trySend(Unit) } }
-        // Events only ever say "online": every 2 min the partner's card says what is true now, for the dot and "Seen".
+        // Events only ever say "online": every 2 min the list's head says what is true now, for the dot and "Seen".
         launch {
             while (true) {
                 delay(PRESENCE_EVERY_MS)
                 attempt({}) {
-                    if (cacheCard(chat, dao, uid)) presence.value = when {
-                        dao.conversation(uid)?.online == true -> Presence.Online
-                        presence.value == Presence.Online -> Presence.Recent
-                        else -> presence.value
+                    chat.heads().firstOrNull { it.uid == uid }?.let { head ->
+                        dao.updateHeads(listOf(head))
+                        if (head.online) presence.value = Presence.Online else if (presence.value == Presence.Online) presence.value = Presence.Recent
                     }
                 }
             }

@@ -62,12 +62,12 @@ interface ChatDao {
     @Upsert
     suspend fun upsertConversations(c: List<Conversation>)
 
-    @Query("UPDATE ConversationEntity SET unread = :unread, online = :online, lastDate = :lastDate WHERE uid = :uid AND (unread != :unread OR online != :online OR lastDate != :lastDate)")
-    suspend fun updateHead(uid: String, unread: Int, online: Boolean, lastDate: Long)
+    @Query("UPDATE ConversationEntity SET unread = :unread, online = :online, lastDate = :lastDate, lastSeen = :lastSeen WHERE uid = :uid AND (unread != :unread OR online != :online OR lastDate != :lastDate OR lastSeen != :lastSeen)")
+    suspend fun updateHead(uid: String, unread: Int, online: Boolean, lastDate: Long, lastSeen: Long)
 
     /** One transaction, one observer update. */
     @Transaction
-    suspend fun updateHeads(heads: List<ConversationHead>) = heads.forEach { updateHead(it.uid, it.unread, it.online, it.lastDate) }
+    suspend fun updateHeads(heads: List<ConversationHead>) = heads.forEach { updateHead(it.uid, it.unread, it.online, it.lastDate, it.lastSeen) }
 
     @Query("SELECT uid FROM ConversationEntity")
     suspend fun uids(): List<String>

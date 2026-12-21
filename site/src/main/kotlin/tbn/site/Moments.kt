@@ -42,22 +42,34 @@ fun moment(words: String, now: Long = System.currentTimeMillis()): Moment? {
 class Moments(private val file: File) {
     private val lock = Mutex()
     private var known: LinkedHashMap<String, Moment>? = null
+    private var dirty = false
+    private var written = 0L
 
     /** Runs [parse] with a reader of (id, the site's words), the words read at [now]. */
     suspend fun <T> read(now: Long = System.currentTimeMillis(), parse: ((String, String) -> Moment?) -> T): T = withContext(Dispatchers.IO) {
         lock.withLock {
             val all = known ?: load().also { known = it }
-            var changed = false
             parse { id, words ->
                 moment(words, now)?.let { m ->
-                    (all[id]?.and(m) ?: m).also { if (all.put(id, it) != it) changed = true }
+                    (all[id]?.and(m) ?: m).also { if (all.put(id, it) != it) dirty = true }
                 }
-            }.also { if (changed) file.writeText(all.entries.joinToString("\n") { (id, m) -> "$id ${m.from} ${m.to}" }) }
+            }.also { if (System.currentTimeMillis() - written > 60_000) write() }
         }
+    }
+
+    /** What [read] learned since it last wrote (it writes once a minute at most). */
+    suspend fun save() = withContext(Dispatchers.IO) { lock.withLock { write() } }
+
+    private fun write() {
+        if (!dirty) return
+        file.writeText(known!!.entries.joinToString("\n") { (id, m) -> "$id ${m.from} ${m.to}" })
+        dirty = false
+        written = System.currentTimeMillis()
     }
 
     suspend fun reset() = lock.withLock {
         known = null
+        dirty = false
         file.delete()
     }
 

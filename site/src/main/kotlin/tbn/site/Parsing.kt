@@ -56,6 +56,8 @@ fun Element.presence() = when {
 /** What this session's looks at each member left open of when they were last online. */
 private val seenBefore = ConcurrentHashMap<String, Moment>()
 
+internal fun forgetSeen() = seenBefore.clear()
+
 /**
  * Last online, narrowed by earlier looks while they fit what the site says now: a time once read in minutes stays when the
  * site moves on to hours, and whoever was seen online left no earlier than that.
