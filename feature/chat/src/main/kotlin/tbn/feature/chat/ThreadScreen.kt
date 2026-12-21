@@ -58,6 +58,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -159,7 +160,7 @@ fun ThreadScreen(
     }
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))) {
         // On a phone on its side the keyboard leaves little: the messages get the bar's room while it is up.
-        if (isWide() && WindowInsets.ime.getBottom(LocalDensity.current) > 0) Spacer(Modifier.statusBarsPadding())
+        if (LocalConfiguration.current.screenHeightDp < 480 && WindowInsets.ime.getBottom(LocalDensity.current) > 0) Spacer(Modifier.statusBarsPadding())
         else ThreadTopBar(vm, onBack, onOpenProfile, { showMedia = true }) { prompt = it }
         Notice(error, error = true) { vm.error.value = null }
         Notice(notice) { vm.notice.value = null }

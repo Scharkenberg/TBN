@@ -140,7 +140,7 @@ fun VideosScreen(videos: Videos, mediaSources: (Boolean) -> MediaSource.Factory,
     OnTabReselect { grid.animateScrollToItem(0) }
     OnDiscreetChange { vm.pager.refresh() }
     ScrollTopOnReset(vm.pager) { grid.scrollToItem(0) }
-    OnNearEnd(grid, 9, vm.pager::more)
+    OnNearEnd(grid, 9, vm.pager)
     DisposableEffect(vm) { onDispose { vm.play(null) } }
     Column(Modifier.fillMaxSize()) {
         FilterBar(filter, vm::search)

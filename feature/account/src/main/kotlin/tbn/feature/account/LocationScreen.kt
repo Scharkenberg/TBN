@@ -59,7 +59,7 @@ fun LocationScreen(account: Account, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().background(p.background)) {
         TopBar("Location", onBack, loading = busy)
         Notice(error, error = true)
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = Space.lg, end = Space.lg, bottom = Space.lg + LocalBottomInset.current)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).readable().padding(start = Space.lg, end = Space.lg, bottom = Space.lg + LocalBottomInset.current)) {
             SectionHeader("Source")
             Segmented(listOf(true to "Device", false to "Fixed"), system, { device ->
                 if (device) pickDevice()

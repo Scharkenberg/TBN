@@ -122,14 +122,15 @@ class Pager<T>(
 private fun OnNearEnd(key: Any, last: () -> Int, total: () -> Int, n: Int, action: () -> Unit) {
     val current = rememberUpdatedState(action)
     LaunchedEffect(key) {
-        // A Boolean per layout pass, acted on only when it turns true: no pair per frame, no repeated calls.
-        snapshotFlow { total() > 0 && last() >= total() - n }.distinctUntilChanged().collect { if (it) current.value() }
+        // Once on nearing the end, and again for each page that leaves the end in sight (a tablet shows more than one).
+        snapshotFlow { total().takeIf { it > 0 && last() >= it - n } }.distinctUntilChanged().collect { if (it != null) current.value() }
     }
 }
 
+/** [pager]'s next page near the end of its grid; asked again as each load ends, for a saved list gives way to one of the same length. */
 @Composable
-fun OnNearEnd(state: LazyGridState, n: Int, action: () -> Unit) =
-    OnNearEnd(state, { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }, { state.layoutInfo.totalItemsCount }, n, action)
+fun OnNearEnd(state: LazyGridState, n: Int, pager: Pager<*>) =
+    OnNearEnd(pager.loading.collectAsState().value, { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }, { state.layoutInfo.totalItemsCount }, n, pager::more)
 
 @Composable
 fun OnNearEnd(state: LazyListState, n: Int, action: () -> Unit) =

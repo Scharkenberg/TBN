@@ -70,7 +70,7 @@ fun FormScreen(title: String, load: suspend () -> List<Field>, save: suspend (Ma
             list == null && e != null -> ErrorState(e, { tries++ })
             list == null -> LoadingState()
             else -> Column(
-                Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())
+                Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).readable()
                     .padding(start = Space.lg, end = Space.lg, bottom = Space.lg + LocalBottomInset.current),
             ) {
                 Notice(e, error = true)

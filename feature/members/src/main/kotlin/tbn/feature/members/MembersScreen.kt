@@ -227,7 +227,7 @@ fun MembersScreen(
     OnChange(filter) { opened = null }
     // Scrolling closes the card: it belongs to a spot on screen.
     LaunchedEffect(grid.isScrollInProgress) { if (grid.isScrollInProgress) opened = null }
-    OnNearEnd(grid, 12, vm.pager::more)
+    OnNearEnd(grid, 12, vm.pager)
     // While the list is on screen (tab shown, app in front): status every two minutes, in place.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(vm) {

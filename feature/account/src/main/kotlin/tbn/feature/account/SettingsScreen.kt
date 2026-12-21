@@ -65,7 +65,7 @@ private fun Context.open(url: String) {
 /** A scrolling page body with one left edge for headers and groups. */
 @Composable
 private fun Body(scroll: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) = Column(
-    Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = ReadableWidth).verticalScroll(scroll)
+    Modifier.verticalScroll(scroll).readable()
         .padding(start = Space.lg, end = Space.lg, bottom = Space.lg + LocalBottomInset.current),
     content = content,
 )

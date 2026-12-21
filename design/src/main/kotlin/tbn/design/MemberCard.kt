@@ -175,7 +175,8 @@ fun MemberCardHost(
     }
 }
 
-/** A grid tile's width for [width], as the members grid lays its tiles out (adaptive 116 dp cells, xs gaps and edges). */
+/** A grid tile's width for [width], as the members grid lays its tiles out (adaptive cells, xs gaps and edges). */
+@Composable
 fun gridTile(width: Dp): Dp {
     val available = width - Space.xs * 2
     val cols = ((available + Space.xs) / (Grid.member + Space.xs)).toInt().coerceAtLeast(1)

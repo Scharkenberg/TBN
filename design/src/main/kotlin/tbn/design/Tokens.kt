@@ -1,6 +1,9 @@
 package tbn.design
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** One value per role. */
@@ -46,10 +49,14 @@ object DotSize {
 /** Adaptive grid cells by list: members, videos, albums, a thread's media picker. */
 object Grid {
     val person = 320.dp // rows of people: one column on a phone, two on its side
-    val member = 116.dp
-    val video = 110.dp
-    val album = 104.dp
+    val member @Composable get() = tile(116.dp)
+    val video @Composable get() = tile(110.dp)
+    val album @Composable get() = tile(104.dp)
     val media = 88.dp
+
+    /** Larger on a tablet, which is held further away. */
+    @Composable
+    private fun tile(phone: Dp) = if (LocalConfiguration.current.smallestScreenWidthDp >= 600) phone * 1.4f else phone
 }
 
 object RowHeight {

@@ -204,13 +204,21 @@ private fun ProfileBody(vm: ProfileViewModel, pr: Profile, distance: String?, on
     val p = LocalPalette.current
     val busy by vm.busy.collectAsStateWithLifecycle()
     val pager = rememberPagerState { pr.photos.size.coerceAtLeast(1) }
-    // The photos head the page, or stand beside it on a wide screen.
-    val wide = isWide()
+    // The photos head the page, stand beside it on a screen on its side, or beside the details on an upright tablet.
+    val sideways = isSideways()
+    val tablet = isWide() && !sideways
     Row {
-        if (wide) Photos(pr, pager, Modifier.weight(0.8f).fillMaxHeight(), onView)
+        if (sideways) Photos(pr, pager, Modifier.weight(0.8f).fillMaxHeight(), onView)
         LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(bottom = Space.lg + LocalBottomInset.current)) {
-            if (!wide) item { Photos(pr, pager, Modifier.fillMaxWidth().aspectRatio(1f), onView) }
-            item { Details(pr, distance, onHashtag) }
+            if (tablet) item {
+                Row {
+                    Photos(pr, pager, Modifier.weight(1f).aspectRatio(0.8f), onView)
+                    Box(Modifier.weight(1f)) { Details(pr, distance, onHashtag) }
+                }
+            } else {
+                if (!sideways) item { Photos(pr, pager, Modifier.fillMaxWidth().aspectRatio(1f), onView) }
+                item { Details(pr, distance, onHashtag) }
+            }
             item {
                 TestimonialsHeader(pr.commentCount, if (pr.self) null else fun() {
                     vm.openComment()
@@ -261,7 +269,7 @@ private fun Photos(pr: Profile, pager: PagerState, modifier: Modifier, onView: (
         }
         if (pr.photos.size > 1) Text(
             "${pager.currentPage + 1}/${pr.photos.size}",
-            Modifier.align(Alignment.BottomEnd).padding(bottom = if (isWide()) LocalBottomInset.current else 0.dp).padding(Space.md).mediaTag(),
+            Modifier.align(Alignment.BottomEnd).padding(bottom = if (isSideways()) LocalBottomInset.current else 0.dp).padding(Space.md).mediaTag(),
             color = p.onMedia, style = MaterialTheme.typography.labelSmall,
         )
     }

@@ -56,7 +56,7 @@ fun PeopleScreen(people: People, kind: ListKind, onBack: () -> Unit, onOpen: (St
     val p = LocalPalette.current
     var confirm by remember { mutableStateOf<Listed?>(null) }
     val list = rememberLazyGridState()
-    OnNearEnd(list, 6, vm.pager::more)
+    OnNearEnd(list, 6, vm.pager)
     Column(Modifier.fillMaxSize().background(p.background)) {
         TopBar(kind.label, onBack)
         Notice(error, error = true)

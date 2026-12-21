@@ -332,7 +332,7 @@ private fun LockScreen(lock: AppLock) {
     Box(Modifier.fillMaxSize().background(p.background).pointerInput(Unit) {}.safeDrawingPadding(), contentAlignment = Alignment.Center) {
         when {
             byPhone -> head()
-            isWide() -> Row(verticalAlignment = Alignment.CenterVertically) {
+            isSideways() -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { head() }
                 Box(Modifier.weight(1f)) { keypad() }
             }

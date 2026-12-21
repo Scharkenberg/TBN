@@ -11,9 +11,16 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** Room for two columns side by side: a phone on its side, a tablet. */
+/** Room for two columns side by side: a phone on its side, a tablet either way up. */
 @Composable
-fun isWide(): Boolean = LocalConfiguration.current.run { screenWidthDp >= 600 && screenWidthDp > screenHeightDp }
+fun isWide(): Boolean = isSideways() || LocalConfiguration.current.screenWidthDp >= 720
+
+/** Wide and lower than wide: a picture or video stands beside its text, not above it. */
+@Composable
+fun isSideways(): Boolean = LocalConfiguration.current.run { screenWidthDp >= 600 && screenWidthDp > screenHeightDp }
+
+/** A page's body, centred and no wider than reads well. */
+fun Modifier.readable() = fillMaxWidth().wrapContentWidth().widthIn(max = ReadableWidth).fillMaxWidth()
 
 /** [share] of the screen's width, at most [max]: the parts beside others give way on a small phone. */
 @Composable
@@ -38,12 +45,12 @@ fun <T : Any> ListDetail(open: T?, onBack: () -> Unit, idle: @Composable () -> U
 }
 
 /**
- * [first] beside [second] on a wide screen, above it on a narrow one, taking [share] of the room; in the tree the two stay
+ * [first] beside [second] on a screen on its side, above it on an upright one, taking [share] of the room; in the tree the two stay
  * where they are, so turning the phone keeps what was typed, scrolled and played.
  */
 @Composable
 fun Split(share: Float, modifier: Modifier = Modifier, first: @Composable () -> Unit, second: @Composable () -> Unit) {
-    val wide = isWide()
+    val wide = isSideways()
     Layout({ Box(propagateMinConstraints = true) { first() }; Box(propagateMinConstraints = true) { second() } }, modifier) { (a, b), c ->
         val w = if (wide) (c.maxWidth * share).toInt() else c.maxWidth
         val h = if (wide) c.maxHeight else (c.maxHeight * share).toInt()
