@@ -45,6 +45,7 @@ object DotSize {
 
 /** Adaptive grid cells by list: members, videos, albums, a thread's media picker. */
 object Grid {
+    val person = 320.dp // rows of people: one column on a phone, two on its side
     val member = 116.dp
     val video = 110.dp
     val album = 104.dp
@@ -62,7 +63,7 @@ val Hairline = 1.dp
 val CardShape = RoundedCornerShape(Radius.md)
 val PanelShape = RoundedCornerShape(Radius.lg)
 
-/** Content width on tablets and landscape. */
+/** The widest a card, a preview or a page of settings gets. */
 val ReadableWidth = 720.dp
 
 val NavHeight = 56.dp

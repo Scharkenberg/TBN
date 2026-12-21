@@ -97,7 +97,7 @@ fun TopBar(
 ) {
     Box(Modifier.fillMaxWidth().bar()) {
         Row(
-            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).heightIn(min = 52.dp).padding(horizontal = Space.xs),
+            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).heightIn(min = 56.dp).padding(horizontal = Space.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (onBack != null) IconAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack) else Spacer(Modifier.width(Space.md))
@@ -110,7 +110,7 @@ fun TopBar(
                 Column {
                     // Every page's title one size, a step above section heads and rows: the same ladder on every screen.
                     Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.labelMedium, color = LocalPalette.current.textSecondary, maxLines = 1)
+                    if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.labelMedium, color = LocalPalette.current.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             actions()
@@ -223,7 +223,7 @@ fun TbnDialog(
         Text(title, Modifier.padding(end = Space.md), style = MaterialTheme.typography.titleMedium)
         if (text != null) Text(text, Modifier.padding(top = Space.sm, end = Space.md), style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
         // The body scrolls inside the dialog, so long lists and fields never push the buttons off screen.
-        if (content != null) Column(Modifier.padding(top = Space.lg, end = Space.md).heightIn(max = 460.dp).verticalScroll(rememberScrollState()), content = content)
+        if (content != null) Column(Modifier.weight(1f, false).padding(top = Space.lg, end = Space.md).heightIn(max = 460.dp).verticalScroll(rememberScrollState()), content = content)
         Row(Modifier.fillMaxWidth().padding(top = if (text == null && content == null) Space.md else Space.lg), horizontalArrangement = Arrangement.End) {
             TbnTextButton(onDismiss, color = p.textSecondary) { Text(dismiss) }
             if (confirm != null) TbnTextButton(onConfirm, enabled = confirmEnabled, color = if (destructive) p.error else p.text) {
@@ -278,17 +278,17 @@ fun TbnSheet(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
 /** The side inset of everything in a [HeaderBar]; rows of pills take it as content padding, so they scroll to the edge. */
 val HeaderInset = Space.lg
 
-/** The head of a tab's list (search, filters, pills): one bar under the status bar, one rhythm on every tab. */
+/** The head of a tab's list (search, filters, pills): one bar under the status bar, one rhythm on every tab; as high as a [TopBar] where the two stand side by side. */
 @Composable
 fun HeaderBar(modifier: Modifier = Modifier, inset: Boolean = false, content: @Composable ColumnScope.() -> Unit) = Column(
-    modifier.fillMaxWidth().bar().windowInsetsPadding(WindowInsets.statusBars).padding(vertical = Space.md, horizontal = if (inset) HeaderInset else 0.dp),
+    modifier.fillMaxWidth().bar().windowInsetsPadding(WindowInsets.statusBars).padding(vertical = if (isWide()) Space.xs else Space.md, horizontal = if (inset) HeaderInset else 0.dp),
     verticalArrangement = Arrangement.spacedBy(Space.sm),
     content = content,
 )
 
 /**
  * The head of every searchable tab (Members, Map, Chats, Videos): the search field and its round actions on one line,
- * pills under it, all at the same place, size and insets on each. [onSearch] searches on the keyboard's action; without
+ * pills under it (between the two on a wide screen, where height is short), all at the same place, size and insets on each. [onSearch] searches on the keyboard's action; without
  * it the field filters as typed. [top] is a line above (Chats' "Send to").
  */
 @Composable
@@ -301,16 +301,18 @@ fun SearchHeader(
     pills: (LazyListScope.() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit,
 ) = HeaderBar {
+    val oneLine = pills != null && isWide()
     if (top != null) Box(Modifier.padding(horizontal = HeaderInset)) { top() }
     Row(Modifier.padding(start = HeaderInset, end = Space.xxs), verticalAlignment = Alignment.CenterVertically) {
         CompactField(
-            query, onQuery, "Search", Modifier.weight(1f).padding(end = Space.xs), leading = Icons.Rounded.Search,
+            query, onQuery, "Search", (if (oneLine) Modifier.width(widthShare(0.26f, 240.dp)) else Modifier.weight(1f)).padding(end = Space.xs), leading = Icons.Rounded.Search,
             keyboardOptions = if (onSearch != null) KeyboardOptions(imeAction = ImeAction.Search) else KeyboardOptions.Default,
             onAction = onSearch, onClear = onClear,
         )
+        if (oneLine) LazyRow(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.sm), content = pills!!)
         actions()
     }
-    if (pills != null) LazyRow(contentPadding = PaddingValues(horizontal = HeaderInset), horizontalArrangement = Arrangement.spacedBy(Space.sm), content = pills)
+    if (pills != null && !oneLine) LazyRow(contentPadding = PaddingValues(horizontal = HeaderInset), horizontalArrangement = Arrangement.spacedBy(Space.sm), content = pills)
 }
 
 /** Members' and the map's head, one and the same: keyword, filters, visits, and the modes as pills. */

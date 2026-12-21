@@ -2,6 +2,7 @@ package tbn.feature.account
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.text.InputType
@@ -39,9 +40,10 @@ fun LoginScreen(account: Account, onDone: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val ready = !busy && email.isNotBlank() && password.isNotEmpty()
+    // Read when called: a kept ::submit (the keyboard's Done) would hold an earlier value.
+    fun ready() = !busy && email.isNotBlank() && password.isNotEmpty()
     fun submit() {
-        if (!ready) return
+        if (!ready()) return
         busy = true
         error = null
         scope.launch {
@@ -58,12 +60,12 @@ fun LoginScreen(account: Account, onDone: () -> Unit) {
         }
     }
     Box(Modifier.fillMaxSize().background(p.background).imePadding(), contentAlignment = Alignment.Center) {
-        Column(Modifier.widthIn(max = 380.dp).padding(Space.xxl), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).widthIn(max = 380.dp).padding(Space.xxl), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Sign in", style = MaterialTheme.typography.headlineSmall)
             SiteLoginField({ email = it }, "Email", password = false) {}
             SiteLoginField({ password = it }, "Password", password = true, ::submit)
             error?.let { Text(it, color = p.error, style = MaterialTheme.typography.bodySmall) }
-            PillButton(null, if (busy) "Signing in" else "Sign in", ::submit, filled = true, Modifier.fillMaxWidth(), enabled = ready, height = 48.dp)
+            PillButton(null, if (busy) "Signing in" else "Sign in", ::submit, filled = true, Modifier.fillMaxWidth(), enabled = ready(), height = 48.dp)
             // The site's own recovery, a popin on its sign-in page: opened there in the browser.
             val uri = LocalUriHandler.current
             TbnTextButton({ uri.openUri("$SITE/en/login") }, Modifier.align(Alignment.CenterHorizontally), color = p.textSecondary) { Text("Forgot password?") }
@@ -96,7 +98,10 @@ private fun SiteLoginField(onValue: (String) -> Unit, label: String, password: B
                 textSize = size
                 setOnFocusChangeListener { _, on -> focused = on }
                 inputType = InputType.TYPE_CLASS_TEXT or if (password) InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
-                imeOptions = if (password) EditorInfo.IME_ACTION_DONE else EditorInfo.IME_ACTION_NEXT
+                // A password field turns to a fixed-width font by itself.
+                typeface = Typeface.DEFAULT
+                // On its side the phone would otherwise cover the app with the keyboard's own field.
+                imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN or if (password) EditorInfo.IME_ACTION_DONE else EditorInfo.IME_ACTION_NEXT
                 setOnEditorActionListener { _, action, _ ->
                     if (action == EditorInfo.IME_ACTION_DONE) done.value()
                     false

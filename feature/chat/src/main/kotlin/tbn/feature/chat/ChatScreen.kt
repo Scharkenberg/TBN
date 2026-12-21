@@ -75,7 +75,8 @@ fun ChatScreen(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     // Only while the list itself is in view: under an open thread it would refetch on every message.
-    LaunchedEffect(list, open == null) { if (open == null) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { list.live() } }
+    val listed = open == null || isWide()
+    LaunchedEffect(list, listed) { if (listed) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { list.live() } }
     var initialText by remember { mutableStateOf("") }
     LaunchedEffect(openWith) {
         if (openWith != null) {
@@ -93,12 +94,18 @@ fun ChatScreen(
     // Something shared: the list with "Send to" shows, over no thread; leaving the tab drops it.
     LaunchedEffect(draft) { if (draft != null && open != null) close() }
     DisposableEffect(Unit) { onDispose { onDraftUsed() } }
-    ConversationList(list, open == null, if (draft != null) onDraftUsed else null) {
-        initialText = draft.orEmpty()
-        if (draft != null) onDraftUsed()
-        open = it
-    }
-    Pushed(open, ::close) { current ->
+    ListDetail(open, ::close, {
+        Column {
+            TopBar("")
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { EmptyState("No chat open", icon = Icons.Rounded.ChatBubbleOutline) }
+        }
+    }, {
+        ConversationList(list, listed, open, if (draft != null) onDraftUsed else null) {
+            initialText = draft.orEmpty()
+            if (draft != null) onDraftUsed()
+            open = it
+        }
+    }) { current ->
         ThreadScreen(chat, albums, profiles, mediaSources, dao, current, initialText, onOpenProfile, memberPrompt, ::close)
     }
 }
@@ -149,12 +156,12 @@ fun DayLabel(t: Long) = Text(
 )
 
 /**
- * [shown]: no thread over the list; under one it keeps its last rows and stops watching the table, which every message
+ * [shown]: no thread over the list ([open] may stand beside it); under one it keeps its last rows and stops watching the table, which every message
  * in the thread writes. [onCancelShare]: set while something shared waits for a chat; the header then says so, with a way out.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, onCancelShare: (() -> Unit)?, onOpen: (String) -> Unit) {
+private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, open: String?, onCancelShare: (() -> Unit)?, onOpen: (String) -> Unit) {
     val items by remember(shown) { if (shown) vm.conversations else emptyFlow() }.collectAsStateWithLifecycle(vm.conversations.value)
     // Each partner's city (else distance): on the first pass what is kept, at once; then what may have changed since.
     val placesOf = LocalPlaces.current
@@ -211,7 +218,7 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, onCance
                 }
                 else -> LazyColumn(Modifier.fillMaxSize(), rows, contentPadding = PaddingValues(bottom = Space.md + LocalBottomInset.current)) {
                     if (error != null) item(key = "error") { ErrorState(error!!, { vm.refresh(pull = true) }) }
-                    items(list.orEmpty(), key = { it.c.uid }, contentType = { 0 }) { row -> Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) { ConversationRow(row.c, row.time, places[row.c.userUid], row.c.uid in pinned, { vm.recent(row.c.uid) }, { onOpen(row.c.uid) }, { prefs.pin(row.c.uid, row.c.uid !in pinned) }) { archiving = row.c } } }
+                    items(list.orEmpty(), key = { it.c.uid }, contentType = { 0 }) { row -> Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) { ConversationRow(row.c, row.time, places[row.c.userUid], row.c.uid == open, row.c.uid in pinned, { vm.recent(row.c.uid) }, { onOpen(row.c.uid) }, { prefs.pin(row.c.uid, row.c.uid !in pinned) }) { archiving = row.c } } }
                 }
             }
         }
@@ -228,7 +235,7 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, onCance
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ConversationRow(
-    c: Conversation, time: String, place: String?, pinned: Boolean, recent: () -> Flow<List<Message>>, onOpen: () -> Unit, onPin: () -> Unit, onArchive: () -> Unit,
+    c: Conversation, time: String, place: String?, open: Boolean, pinned: Boolean, recent: () -> Flow<List<Message>>, onOpen: () -> Unit, onPin: () -> Unit, onArchive: () -> Unit,
 ) {
     val p = LocalPalette.current
     val scope = rememberCoroutineScope()
@@ -262,8 +269,8 @@ private fun ConversationRow(
         Column(
             Modifier
                 .fillMaxWidth()
-                // Unread chats washed faintly in the accent: found at a glance, without a heavier row.
-                .background(if (c.unread > 0) lerp(p.background, p.accent, 0.06f) else p.background)
+                // Unread chats washed faintly in the accent, the one open beside the list plainly.
+                .background(if (open) p.accentSoft else if (c.unread > 0) lerp(p.background, p.accent, 0.06f) else p.background)
                 .peek(onOpen) { ConversationPeek(c, recent) }
                 .clearAndSetSemantics {
                     contentDescription = listOf(
@@ -284,7 +291,8 @@ private fun ConversationRow(
                 c.avatar, if (c.online) Presence.Online else Presence.Offline, uid = c.userUid,
                 top = {
                     NameAge(c.name, c.age, Modifier.weight(1f), uid = c.userUid)
-                    if (place != null) Chip(place, Modifier.padding(start = Space.sm).widthIn(max = 120.dp), compact = true)
+                    // Beside an open chat the list is narrow, and the chat's own header tells the place.
+                    if (place != null && !isWide()) Chip(place, Modifier.padding(start = Space.sm).widthIn(max = 120.dp), compact = true)
                     if (pinned) Icon(Icons.Rounded.PushPin, "Pinned", Modifier.padding(start = Space.sm).size(IconSize.xs).rotate(45f), tint = p.textSecondary)
                     Text(
                         time, Modifier.padding(start = Space.md),

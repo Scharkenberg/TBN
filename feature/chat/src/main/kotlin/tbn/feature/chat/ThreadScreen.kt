@@ -1,14 +1,14 @@
 package tbn.feature.chat
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
 import android.location.Location
-import android.Manifest
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
@@ -23,10 +23,10 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.InlineTextContent
-import androidx.compose.material.icons.automirrored.rounded.*
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.rounded.PushPin
@@ -39,23 +39,23 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.CacheDrawScope
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.DrawResult
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -64,18 +64,17 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.*
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.MediaItem
@@ -83,11 +82,11 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.source.MediaSource
 import coil3.compose.AsyncImage
 import java.io.File
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import tbn.core.Albums
 import tbn.core.Chat
@@ -159,7 +158,9 @@ fun ThreadScreen(
         }
     }
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))) {
-        ThreadTopBar(vm, onBack, onOpenProfile, { showMedia = true }) { prompt = it }
+        // On a phone on its side the keyboard leaves little: the messages get the bar's room while it is up.
+        if (isWide() && WindowInsets.ime.getBottom(LocalDensity.current) > 0) Spacer(Modifier.statusBarsPadding())
+        else ThreadTopBar(vm, onBack, onOpenProfile, { showMedia = true }) { prompt = it }
         Notice(error, error = true) { vm.error.value = null }
         Notice(notice) { vm.notice.value = null }
         MessageList(vm, mediaSources, Modifier.weight(1f), ::open, { replyTo = it }) { prompt = Prompt.DeleteMessage(it) }
@@ -584,6 +585,7 @@ private fun Composer(vm: ThreadViewModel, initialText: String, replyTo: Message?
     var showAlbum by remember { mutableStateOf(false) }
     var showPredefined by remember { mutableStateOf(false) }
     var smileys by rememberSaveable { mutableStateOf(false) }
+    Back(smileys) { smileys = false }
     var recording by remember { mutableStateOf(false) }
     var location by remember { mutableStateOf<Location?>(null) }
     var locating by remember { mutableStateOf(false) }
@@ -612,9 +614,9 @@ private fun Composer(vm: ThreadViewModel, initialText: String, replyTo: Message?
                 IconAction(Icons.Rounded.Close, "Cancel reply", onReplyDone)
             }
         }
-        // The site's smileys, two rows of five over the field; one tap sends one, the panel stays for more.
+        // The site's smileys, two rows of five over the field (one row when wide); one tap sends one, the panel stays for more.
         if (smileys) Column(Modifier.fillMaxWidth().padding(bottom = Space.xs)) {
-            SMILEY_IDS.chunked(5).forEach { row ->
+            SMILEY_IDS.chunked(if (isWide()) 10 else 5).forEach { row ->
                 Row {
                     row.forEach { id ->
                         Box(

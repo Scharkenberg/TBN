@@ -2,7 +2,6 @@ package tbn.feature.members
 
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.PersonSearch
-import android.content.res.Configuration
 import androidx.compose.foundation.*
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -34,7 +33,6 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -249,7 +247,6 @@ fun MembersScreen(
         opened = null
         vm.pager.refresh()
     }
-    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val open = LocalOpenProfile.current
     Column(Modifier.fillMaxSize()) {
         MemberHeader(filter, apply, visits, onVisits) { sheet = true }
@@ -264,7 +261,7 @@ fun MembersScreen(
                 l == null -> LoadingState()
                 l.isEmpty() -> EmptyState(if (filter.mode == MemberMode.Favorites) "No favorites" else "No members", Modifier.align(Alignment.Center), if (filter.mode == MemberMode.Favorites) Icons.Rounded.FavoriteBorder else Icons.Rounded.PersonSearch)
                 else -> LazyVerticalGrid(
-                    if (asList) GridCells.Adaptive(if (landscape) 300.dp else 340.dp) else GridCells.Adaptive(Grid.member),
+                    if (asList) GridCells.Adaptive(Grid.person) else GridCells.Adaptive(Grid.member),
                     state = grid,
                     contentPadding = if (asList) PaddingValues(bottom = LocalBottomInset.current)
                     else PaddingValues(start = Space.xs, end = Space.xs, top = Space.xs, bottom = Space.xs + LocalBottomInset.current),
@@ -444,26 +441,39 @@ fun MemberFilterSheet(filter: MemberFilter, onApply: (MemberFilter) -> Unit, sho
                     onApply(f.copy(city = f.city.trim(), username = f.username.trim(), minAge = ages.start.toInt(), maxAge = ages.endInclusive.toInt()))
                 }, tint = p.accentInk)
             }
-            Group {
-                CompactField(f.city, { f = f.copy(city = it) }, "Nearby", Modifier.fillMaxWidth(), label = "City", boxed = false)
-                Divider()
-                CompactField(f.username, { f = f.copy(username = it) }, "Anyone", Modifier.fillMaxWidth(), label = "Username", boxed = false)
+            // Whom, and what they like: under each other, or in two columns on a wide screen.
+            val whom: @Composable () -> Unit = {
+                if (isWide()) SectionHeader("Place and name")
+                Group {
+                    CompactField(f.city, { f = f.copy(city = it) }, "Nearby", Modifier.fillMaxWidth(), label = "City", boxed = false)
+                    Divider()
+                    CompactField(f.username, { f = f.copy(username = it) }, "Anyone", Modifier.fillMaxWidth(), label = "Username", boxed = false)
+                }
+                SectionHeader("Age ${ages.start.toInt()}–${ages.endInclusive.toInt()}${if (ages.endInclusive >= 99f) "+" else ""}")
+                Group { TbnSlider(listOf(ages.start, ages.endInclusive), { ages = it[0]..it[1] }, 18f..99f, Modifier.padding(horizontal = Space.md)) }
+                if (showLayout) {
+                    SectionHeader("Layout")
+                    val prefs = LocalUiPrefs.current
+                    Group { ToggleRow("Show as list", prefs.membersAsList.on, prefs.membersAsList::set) }
+                }
             }
-            SectionHeader("Age ${ages.start.toInt()}–${ages.endInclusive.toInt()}${if (ages.endInclusive >= 99f) "+" else ""}")
-            Group { TbnSlider(listOf(ages.start, ages.endInclusive), { ages = it[0]..it[1] }, 18f..99f, Modifier.padding(horizontal = Space.md)) }
-            SectionHeader("Looking for")
-            // Empty means all: every row checked.
-            MultiChoiceList(lookingFor, f.pumping.ifEmpty { lookingFor.map { it.first }.toSet() }, { v ->
-                f = f.copy(pumping = toggle(f.pumping, v, lookingFor.map { it.first }))
-            })
-            SectionHeader("Mobility")
-            MultiChoiceList(mobilities, f.mobility.ifEmpty { mobilities.map { it.first }.toSet() }, { v ->
-                f = f.copy(mobility = toggle(f.mobility, v, mobilities.map { it.first }))
-            })
-            if (showLayout) {
-                SectionHeader("Layout")
-                val prefs = LocalUiPrefs.current
-                Group { ToggleRow("Show as list", prefs.membersAsList.on, prefs.membersAsList::set) }
+            val likes: @Composable () -> Unit = {
+                SectionHeader("Looking for")
+                // Empty means all: every row checked.
+                MultiChoiceList(lookingFor, f.pumping.ifEmpty { lookingFor.map { it.first }.toSet() }, { v ->
+                    f = f.copy(pumping = toggle(f.pumping, v, lookingFor.map { it.first }))
+                })
+                SectionHeader("Mobility")
+                MultiChoiceList(mobilities, f.mobility.ifEmpty { mobilities.map { it.first }.toSet() }, { v ->
+                    f = f.copy(mobility = toggle(f.mobility, v, mobilities.map { it.first }))
+                })
+            }
+            if (isWide()) Row(horizontalArrangement = Arrangement.spacedBy(Space.xl)) {
+                Column(Modifier.weight(1f)) { whom() }
+                Column(Modifier.weight(1f)) { likes() }
+            } else {
+                whom()
+                likes()
             }
         }
     }

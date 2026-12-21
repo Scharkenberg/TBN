@@ -5,20 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
@@ -331,7 +318,7 @@ fun MemberDetails(
             }
         }
     }
-    Column(Modifier.padding(vertical = Space.md), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+    val head: @Composable () -> Unit = {
         Row(Modifier.padding(horizontal = Space.md)) {
             // The name side takes all the free width, so the last-seen label ends exactly at the card's edge (a spacer
             // sharing the width with the name left part of it unused, short of the edge), on the name's baseline.
@@ -348,13 +335,15 @@ fun MemberDetails(
                 color = if (m.presence == Presence.Online) p.online else p.textSecondary,
             )
         }
-        LazyRow(contentPadding = PaddingValues(horizontal = Space.md), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    }
+    val strip: @Composable (Modifier, Dp) -> Unit = { modifier, tile ->
+        LazyRow(modifier, contentPadding = PaddingValues(horizontal = Space.md), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             val list = photos.ifEmpty { listOf(Photo("avatar", m.avatar, false)) }
             // The first tile keeps its place when the photos arrive, with the avatar (in memory from the grid) beneath the
             // first photo: no blank frame, no tile swapped out, which flickered once on every open.
             itemsIndexed(list, key = { i, ph -> if (i == 0) "lead" else ph.uid }) { i, ph ->
                 Box(
-                    Modifier.width(thumb).aspectRatio(0.8f).clip(CardShape).background(p.surface3)
+                    Modifier.width(tile).aspectRatio(0.8f).clip(CardShape).background(p.surface3)
                         .peek { PeekMedia(ph.url, ph.video, sources) { videoUrl(ph) } },
                 ) {
                     if (i == 0 && ph.url != m.avatar) AsyncImage(peopleImage(m.avatar), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -364,6 +353,8 @@ fun MemberDetails(
                 }
             }
         }
+    }
+    val facts: @Composable ColumnScope.() -> Unit = {
         // The facts and bio give way first when the card has little height: the bio then scrolls within its space.
         Column(Modifier.weight(1f, fill = false).padding(horizontal = Space.md), verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -378,6 +369,8 @@ fun MemberDetails(
                 MaterialTheme.typography.bodyMedium,
             )
         }
+    }
+    val actions: @Composable () -> Unit = {
         Row(Modifier.padding(horizontal = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
             // One's own card: the profile only.
             if (m.uid == LocalMyUid.current) return@Row PillButton(Icons.Rounded.Person, "Profile", onProfile, filled = true, modifier = Modifier.weight(1f))
@@ -407,7 +400,26 @@ fun MemberDetails(
             )
         }
     }
+    // On a wide screen, where height is short, the photos stand beside the rest.
+    if (isWide()) Row(Modifier.padding(vertical = Space.md)) {
+        strip(Modifier.widthIn(max = widthShare(0.38f, WideTile * 2.2f)), WideTile)
+        Column(Modifier.weight(1f).height(WideTile / 0.8f), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                head()
+                facts()
+            }
+            actions()
+        }
+    } else Column(Modifier.padding(vertical = Space.md), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+        head()
+        strip(Modifier, thumb)
+        facts()
+        actions()
+    }
 }
+
+/** A photo in the wide card: with it the card fits between the header and the foot of a phone on its side. */
+private val WideTile = 160.dp
 
 private const val CARD_REFRESH_MS = 60_000L
 

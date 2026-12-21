@@ -46,7 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -422,20 +422,21 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     ForegroundSync(app, { tab }, unread, visits)
     val sysNav = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
     val showNav = navHidden.intValue == 0
-    // In landscape the tabs sit in a rail on the left, where width is plenty, and the screens keep their full height.
-    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val rail = if (landscape) RailWidth else 0.dp
-    Shell(app, navHidden, if (landscape) sysNav else NavHeight + sysNav, openProfile, openChat, searchWord, place = tab to pages.lastOrNull()?.id) { cardSource, distanceOf, memberPrompt ->
+    // On a wide screen the tabs sit in a rail on the left, there on every page (full-screen video apart).
+    val wide = isWide()
+    Shell(app, navHidden, if (wide) sysNav else NavHeight + sysNav, openProfile, openChat, searchWord, place = tab to pages.lastOrNull()?.id) { cardSource, distanceOf, memberPrompt ->
         CompositionLocalProvider(LocalChatWindow provides ChatWindow(bubble = rememberBubbleOpener(app))) {
-            Box(Modifier.fillMaxSize().background(LocalPalette.current.background).windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal))) {
+            // Only full-screen video hides the rail: black around it too.
+            Box(Modifier.fillMaxSize().background(LocalPalette.current.run { if (wide && !showNav) media else background })) {
+                // Before Android 9 a closed page's focus goes to the first that takes it: this, not a text field with its keyboard.
+                Box(Modifier.size(1.dp).focusTarget())
                 ReactionNotices(app)
                 // The site counts the visits as seen once the list opens.
                 val openVisits = {
                     visits.intValue = 0
                     nav.push { ListPage(it, ListKind.Visits) }
                 }
-                // The tabs beside the rail; pages and the rail itself over the whole width.
-                Box(Modifier.fillMaxSize().padding(start = rail)) {
+                Box(Modifier.fillMaxSize().windowInsetsPadding(SideInsets).padding(start = if (wide && showNav) RailWidth else 0.dp)) {
                 // The map stays composed underneath so camera and style survive.
                 if (nav.mapVisited) {
                     remember { app.mapReady }
@@ -486,7 +487,6 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                     membersVm.apply(it)
                     mapFilters = false
                 }) { mapFilters = false }
-                }
                 PageStack(pages.toList(), nav::pop, key = { it.id }) { page ->
                     nav.pageStates.SaveableStateProvider(page.id) {
                         when (page) {
@@ -496,7 +496,10 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                         }
                     }
                 }
-                if (landscape) AnimatedVisibility(showNav, Modifier.align(Alignment.CenterStart), enter = slideInHorizontally(motion()) { -it }, exit = slideOutHorizontally(motion()) { -it }) {
+                }
+                // A cutout or button bar on the other side: under the same surface as the rail.
+                if (wide && showNav) Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().bar(hairlineBottom = false).windowInsetsEndWidth(SideInsets))
+                if (wide) AnimatedVisibility(showNav, Modifier.align(Alignment.CenterStart), enter = slideInHorizontally(motion()) { -it }, exit = slideOutHorizontally(motion()) { -it }) {
                     NavRail(tab, unread::intValue, nav::select)
                 } else AnimatedVisibility(showNav, Modifier.align(Alignment.BottomCenter), enter = slideInVertically(motion()) { it }, exit = slideOutVertically(motion()) { it }) {
                     NavBar(tab, unread::intValue, nav::select)
@@ -562,6 +565,9 @@ private fun ReactionNotices(app: App) {
 
 private val RailWidth = 80.dp
 
+/** What a camera cutout or the navigation buttons take at the sides. */
+private val SideInsets @Composable get() = WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
+
 /** The tabs along the bottom. */
 @Composable
 private fun NavBar(selected: Tab, unreadCount: () -> Int, onSelect: (Tab) -> Unit) {
@@ -571,15 +577,15 @@ private fun NavBar(selected: Tab, unreadCount: () -> Int, onSelect: (Tab) -> Uni
     }
 }
 
-/** The tabs down the left side, in landscape: the same items, centred in the height. */
+/** The tabs down the left side, on a wide screen: the same items sharing the height, the bar reaching under a camera cutout. */
 @Composable
 private fun NavRail(selected: Tab, unreadCount: () -> Int, onSelect: (Tab) -> Unit) {
     val unread = unreadCount()
     Column(
-        Modifier.fillMaxHeight().width(RailWidth).bar(hairlineBottom = false, hairlineEnd = true).windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Vertical)),
+        Modifier.fillMaxHeight().bar(hairlineBottom = false, hairlineEnd = true).windowInsetsPadding(SideInsets.only(WindowInsetsSides.Start).union(WindowInsets.systemBars.only(WindowInsetsSides.Vertical))).width(RailWidth),
         verticalArrangement = Arrangement.spacedBy(Space.xs, Alignment.CenterVertically),
     ) {
-        Tab.entries.forEach { t -> NavItem(t, selected == t, unread, onSelect, Modifier.fillMaxWidth().height(64.dp)) }
+        Tab.entries.forEach { t -> NavItem(t, selected == t, unread, onSelect, Modifier.fillMaxWidth().weight(1f, false).height(64.dp)) }
     }
 }
 

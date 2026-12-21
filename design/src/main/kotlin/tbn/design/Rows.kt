@@ -257,7 +257,7 @@ fun PersonRow(
                 NameAge(name, age, Modifier.weight(1f, false), uid = uid.ifEmpty { null })
                 marks()
             }
-            if (secondary.isNotEmpty()) Text(secondary, style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
+            if (secondary.isNotEmpty()) Text(secondary, style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             body()
         }
         trailing()

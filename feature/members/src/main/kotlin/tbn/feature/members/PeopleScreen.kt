@@ -5,7 +5,7 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -55,7 +55,7 @@ fun PeopleScreen(people: People, kind: ListKind, onBack: () -> Unit, onOpen: (St
     val error by vm.error.collectAsStateWithLifecycle()
     val p = LocalPalette.current
     var confirm by remember { mutableStateOf<Listed?>(null) }
-    val list = rememberLazyListState()
+    val list = rememberLazyGridState()
     OnNearEnd(list, 6, vm.pager::more)
     Column(Modifier.fillMaxSize().background(p.background)) {
         TopBar(kind.label, onBack)
@@ -66,14 +66,14 @@ fun PeopleScreen(people: People, kind: ListKind, onBack: () -> Unit, onOpen: (St
             l == null && e != null -> ErrorState(e, vm.pager::retry)
             l == null -> LoadingState()
             l.isEmpty() -> EmptyState(if (kind == ListKind.Blocked) "No blocked members" else "No visits", Modifier.fillMaxSize(), if (kind == ListKind.Blocked) Icons.Rounded.Block else Icons.Rounded.Visibility)
-            else -> LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(top = Space.xs, bottom = Space.xs + LocalBottomInset.current)) {
+            else -> LazyVerticalGrid(GridCells.Adaptive(Grid.person), Modifier.fillMaxSize(), list, contentPadding = PaddingValues(top = Space.xs, bottom = Space.xs + LocalBottomInset.current)) {
                 items(l, key = { "${it.id}/${it.uid}" }) { m -> Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) {
                     Column {
                         ListedRow(m, kind, { onOpen(m.uid) }) { confirm = m }
                         Divider()
                     }
                 } }
-                if (e != null) item { ErrorState(e, vm.pager::retry) }
+                if (e != null) item(span = { GridItemSpan(maxLineSpan) }) { ErrorState(e, vm.pager::retry) }
             }
         }
     }
@@ -94,7 +94,8 @@ private fun ListedRow(m: Listed, kind: ListKind, onOpen: () -> Unit, onRemove: (
         Modifier.semantics(mergeDescendants = true) {
             contentDescription = listOf(m.name, m.age, m.city, m.presence.label(), m.at?.label().orEmpty()).filter { it.isNotEmpty() }.joinToString(", ")
         },
-        secondary = listOf(m.city, m.at?.label().orEmpty()).filter { it.isNotEmpty() }.joinToString(" · "),
+        // When first: a long city gives way to it.
+        secondary = listOf(m.at?.label().orEmpty(), m.city).filter { it.isNotEmpty() }.joinToString(" · "),
         onClick = onOpen,
         marks = { if (kind == ListKind.Visits && m.unread) Box(Modifier.padding(start = Space.sm).size(DotSize.sm).background(p.accent, CircleShape)) },
         // Its label, not its padding, ends where the rows' text and separators do.

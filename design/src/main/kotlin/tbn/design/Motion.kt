@@ -11,7 +11,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.key
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
@@ -86,8 +85,8 @@ fun Back(enabled: Boolean = true, onBack: () -> Unit) = BackHandler(enabled && !
 
 /** A screen over the current one: a [PageStack] of one. */
 @Composable
-fun <T : Any> Pushed(value: T?, onBack: () -> Unit, fullWidth: Boolean = false, content: @Composable (T) -> Unit) =
-    PageStack(listOfNotNull(value), onBack, fullWidth, content = content)
+fun <T : Any> Pushed(value: T?, onBack: () -> Unit, content: @Composable (T) -> Unit) =
+    PageStack(listOfNotNull(value), onBack, content = content)
 
 /** One page of a [PageStack]: how far it is slid out (0 in place, 1 gone), and whether it is on its way out. */
 private class Layer<T>(val page: T, val key: Any, slid: Float) {
@@ -102,7 +101,7 @@ private class Layer<T>(val page: T, val key: Any, slid: Float) {
  * their saved state when uncovered.
  */
 @Composable
-fun <T : Any> PageStack(stack: List<T>, onBack: () -> Unit, fullWidth: Boolean = false, key: (T) -> Any = { it }, content: @Composable (T) -> Unit) {
+fun <T : Any> PageStack(stack: List<T>, onBack: () -> Unit, key: (T) -> Any = { it }, content: @Composable (T) -> Unit) {
     val effects = LocalEffects.current
     val layers = remember { mutableStateListOf<Layer<T>>() }
     val scope = rememberCoroutineScope()
@@ -147,16 +146,17 @@ fun <T : Any> PageStack(stack: List<T>, onBack: () -> Unit, fullWidth: Boolean =
         }
     }
     if (layers.isEmpty()) return
-    // The nav bar comes back as the last page starts to leave, under it, not after it: nothing pops in late.
-    if (top != null) HideNav()
+    // The nav bar comes back as the last page starts to leave, under it, not after it: nothing pops in late. On a wide
+    // screen the tabs stay, beside the pages.
+    if (top != null && !isWide()) HideNav()
     val inset = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
     val live = layers.indexOf(top)
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize()) {
         layers.forEachIndexed { i, l ->
             // The top page, the one beneath it (what back reveals), and any on their way out above them.
             if (i >= live - 1) key(l.key) {
                 Box(
-                    (if (fullWidth) Modifier.fillMaxSize() else Modifier.widthIn(max = ReadableWidth).fillMaxSize())
+                    Modifier.fillMaxSize()
                         .graphicsLayer { translationX = size.width * l.offset.value }
                         .pointerInput(Unit) {}.semantics { traversalIndex = -1f }
                         // Focus goes to the page itself: a field left focused underneath gives up the keyboard, and none on the page takes it.

@@ -29,6 +29,7 @@ import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.FormBody
 import okhttp3.HttpUrl
+import okhttp3.Interceptor
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -126,6 +127,9 @@ private suspend fun Call.text(until: String? = null): String = suspendCancellabl
 
 private val tokenPair = Regex("\"(\\w+)\":\"([^\"]*)\"")
 
+/** The demo build's: answers every request itself, so none goes out. Set before the first [Session]. */
+var offline: Interceptor? = null
+
 class Session(cookieFile: File, cacheDir: File) {
     val cookies = FileCookieJar(cookieFile)
 
@@ -158,6 +162,7 @@ class Session(cookieFile: File, cacheDir: File) {
             // Server cache headers only.
             .cache(Cache(File(cacheDir, "http"), 8L shl 20))
             .addInterceptor(BrotliInterceptor)
+            .apply { offline?.let(::addInterceptor) }
             .addInterceptor { chain ->
                 val req = chain.request()
                 val b = req.newBuilder().header("User-Agent", USER_AGENT)

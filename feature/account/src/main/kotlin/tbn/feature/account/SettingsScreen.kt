@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.media3.exoplayer.source.MediaSource
@@ -117,93 +118,108 @@ fun SettingsScreen(
         page = null
         scroll.animateScrollTo(0)
     }
-    Column(Modifier.fillMaxSize()) {
-        TopBar("Settings")
-        Notice(error, error = true)
-        Body(scroll) {
-            SectionHeader("Status")
-            Group {
-                ToggleRow("Available now", available, { v -> set(v, { available = it }, account::setAvailableNow) }, icon = Icons.Rounded.Bolt)
+    val me: @Composable () -> Unit = {
+        SectionHeader("Status")
+        Group {
+            ToggleRow("Available now", available, { v -> set(v, { available = it }, account::setAvailableNow) }, icon = Icons.Rounded.Bolt)
+            Divider()
+            ToggleRow("Invisible", invisible, { v -> set(v, { invisible = it }, account::setInvisible) }, icon = Icons.Rounded.VisibilityOff)
+            Divider()
+            ToggleRow("Discreet mode", discreet, { v ->
+                set(v, {
+                    discreet = it
+                    if (it != null) prefs.discreet.set(it)
+                }, account::setDiscreet)
+            }, icon = Icons.Rounded.BlurOn)
+        }
+        SectionHeader("Me")
+        Group {
+            ListRow("My profile", onProfile, end = RowEnd.Push, icon = Icons.Rounded.Person)
+            Divider()
+            ListRow("Edit profile", { page = Page.Edit }, end = RowEnd.Push, icon = Icons.Rounded.Edit)
+            Divider()
+            ListRow("Media", { page = Page.Albums }, end = RowEnd.Push, icon = Icons.Rounded.PhotoLibrary)
+            Divider()
+            ListRow("Location", { page = Page.Location }, end = RowEnd.Push, icon = Icons.Rounded.Place)
+            Divider()
+            // Hiding the age is a premium option: without premium the switch shows the state and stays put.
+            ToggleRow("Show my age", ageShown, { v -> set(v, { ageShown = it }, account::setAgeShown) }, enabled = premium, premium = true, icon = Icons.Rounded.Cake)
+            Divider()
+            ListRow("Blocklist", { onList(ListKind.Blocked) }, end = RowEnd.Push, icon = Icons.Rounded.Block)
+        }
+    }
+    val app: @Composable () -> Unit = {
+        SectionHeader("App")
+        Group {
+            ListRow("Theme", { page = Page.Theme }, value = prefs.choice.label, end = RowEnd.Push, icon = Icons.Rounded.Palette)
+            Divider()
+            ToggleRow("Live messages", live, onLive, icon = Icons.Rounded.NotificationsActive)
+            Divider()
+            ToggleRow("Effects", prefs.effects.on, prefs.effects::set, icon = Icons.Rounded.AutoAwesome)
+            Divider()
+            ToggleRow("Favorites first on the map", prefs.mapFavoritesFirst.on, prefs.mapFavoritesFirst::set, icon = Icons.Rounded.Map)
+            Divider()
+            ListRow("Site settings", { page = Page.SiteSettings }, end = RowEnd.Push, icon = Icons.Rounded.Tune)
+            Divider()
+            ListRow("Storage", { page = Page.Storage }, end = RowEnd.Push, icon = Icons.Rounded.Storage)
+            Divider()
+            ListRow("App lock", { page = Page.Lock }, value = lock.method.label, end = RowEnd.Push, icon = Icons.Rounded.Security)
+            // On demand, one tap away while the lock is set.
+            if (lock.method != AppLock.Method.Off) {
                 Divider()
-                ToggleRow("Invisible", invisible, { v -> set(v, { invisible = it }, account::setInvisible) }, icon = Icons.Rounded.VisibilityOff)
-                Divider()
-                ToggleRow("Discreet mode", discreet, { v ->
-                    set(v, {
-                        discreet = it
-                        if (it != null) prefs.discreet.set(it)
-                    }, account::setDiscreet)
-                }, icon = Icons.Rounded.BlurOn)
+                ListRow("Lock now", lock::lock, icon = Icons.Rounded.Lock)
             }
-            SectionHeader("Me")
-            Group {
-                ListRow("My profile", onProfile, end = RowEnd.Push, icon = Icons.Rounded.Person)
-                Divider()
-                ListRow("Edit profile", { page = Page.Edit }, end = RowEnd.Push, icon = Icons.Rounded.Edit)
-                Divider()
-                ListRow("Media", { page = Page.Albums }, end = RowEnd.Push, icon = Icons.Rounded.PhotoLibrary)
-                Divider()
-                ListRow("Location", { page = Page.Location }, end = RowEnd.Push, icon = Icons.Rounded.Place)
-                Divider()
-                // Hiding the age is a premium option: without premium the switch shows the state and stays put.
-                ToggleRow("Show my age", ageShown, { v -> set(v, { ageShown = it }, account::setAgeShown) }, enabled = premium, premium = true, icon = Icons.Rounded.Cake)
-                Divider()
-                ListRow("Blocklist", { onList(ListKind.Blocked) }, end = RowEnd.Push, icon = Icons.Rounded.Block)
-            }
-            SectionHeader("App")
-            Group {
-                ListRow("Theme", { page = Page.Theme }, value = prefs.choice.label, end = RowEnd.Push, icon = Icons.Rounded.Palette)
-                Divider()
-                ToggleRow("Live messages", live, onLive, icon = Icons.Rounded.NotificationsActive)
-                Divider()
-                ToggleRow("Effects", prefs.effects.on, prefs.effects::set, icon = Icons.Rounded.AutoAwesome)
-                Divider()
-                ToggleRow("Favorites first on the map", prefs.mapFavoritesFirst.on, prefs.mapFavoritesFirst::set, icon = Icons.Rounded.Map)
-                Divider()
-                ListRow("Site settings", { page = Page.SiteSettings }, end = RowEnd.Push, icon = Icons.Rounded.Tune)
-                Divider()
-                ListRow("Storage", { page = Page.Storage }, end = RowEnd.Push, icon = Icons.Rounded.Storage)
-                Divider()
-                ListRow("App lock", { page = Page.Lock }, value = lock.method.label, end = RowEnd.Push, icon = Icons.Rounded.Security)
-                // On demand, one tap away while the lock is set.
-                if (lock.method != AppLock.Method.Off) {
-                    Divider()
-                    ListRow("Lock now", lock::lock, icon = Icons.Rounded.Lock)
-                }
-            }
-            SectionHeader("About")
-            Group {
-                ListRow("Help and contact", { context.open("$SITE/en/help-contact") }, end = RowEnd.External, icon = Icons.Rounded.SupportAgent)
-                Divider()
-                ListRow("Terms of use", { context.open("$SITE/en/infos-cgu") }, end = RowEnd.External, icon = Icons.Rounded.Description)
-            }
-            SectionHeader("Account")
-            Group {
-                ListRow("Export data", { context.open("$SITE/en/export-datas") }, end = RowEnd.External, icon = Icons.Rounded.Download)
-                Divider()
-                ListRow("Sign out", { signOut = true }, icon = Icons.AutoMirrored.Rounded.Logout)
-            }
-            Spacer(Modifier.height(Space.xl))
-            Group { ListRow("Delete account", { page = Page.Delete }, color = p.error, end = RowEnd.Push, icon = Icons.Rounded.DeleteForever) }
-            // The version opens the credits beneath it.
-            var credits by rememberSaveable { mutableStateOf(false) }
-            Text(
-                stringResource(R.string.app_name) + " $version", Modifier.fillMaxWidth().padding(top = Space.lg).clip(CardShape).clickable(onClickLabel = if (credits) "Hide credits" else "Credits") { credits = !credits }
-                    .padding(vertical = Space.xs),
-                style = MaterialTheme.typography.labelSmall, color = p.textSecondary, textAlign = TextAlign.Center,
-            )
-            AnimatedVisibility(credits, enter = RevealIn, exit = RevealOut) {
-                // LGPL notice for the bundled encoder; its licence ships in the APK (assets/licenses/LAME-COPYING.txt).
-                TbnTextButton({ context.open("https://lame.sourceforge.io") }, Modifier.fillMaxWidth(), color = p.textSecondary) {
-                    Text("Voice messages: LAME 3.100, LGPL 2", style = MaterialTheme.typography.labelSmall)
-                }
+        }
+        SectionHeader("About")
+        Group {
+            ListRow("Help and contact", { context.open("$SITE/en/help-contact") }, end = RowEnd.External, icon = Icons.Rounded.SupportAgent)
+            Divider()
+            ListRow("Terms of use", { context.open("$SITE/en/infos-cgu") }, end = RowEnd.External, icon = Icons.Rounded.Description)
+        }
+        SectionHeader("Account")
+        Group {
+            ListRow("Export data", { context.open("$SITE/en/export-datas") }, end = RowEnd.External, icon = Icons.Rounded.Download)
+            Divider()
+            ListRow("Sign out", { signOut = true }, icon = Icons.AutoMirrored.Rounded.Logout)
+        }
+        Spacer(Modifier.height(Space.xl))
+        Group { ListRow("Delete account", { page = Page.Delete }, color = p.error, end = RowEnd.Push, icon = Icons.Rounded.DeleteForever) }
+        // The version opens the credits beneath it.
+        var credits by rememberSaveable { mutableStateOf(false) }
+        Text(
+            stringResource(R.string.app_name) + " $version", Modifier.fillMaxWidth().padding(top = Space.lg).clip(CardShape).clickable(onClickLabel = if (credits) "Hide credits" else "Credits") { credits = !credits }
+                .padding(vertical = Space.xs),
+            style = MaterialTheme.typography.labelSmall, color = p.textSecondary, textAlign = TextAlign.Center,
+        )
+        AnimatedVisibility(credits, enter = RevealIn, exit = RevealOut) {
+            // LGPL notice for the bundled encoder; its licence ships in the APK (assets/licenses/LAME-COPYING.txt).
+            TbnTextButton({ context.open("https://lame.sourceforge.io") }, Modifier.fillMaxWidth(), color = p.textSecondary) {
+                Text("Voice messages: LAME 3.100, LGPL 2", style = MaterialTheme.typography.labelSmall)
             }
         }
     }
+    // On a wide screen the sections take both columns, and a page opens over the second.
+    val wide = isWide()
+    val more = rememberScrollState()
     if (signOut) TbnDialog("Sign out?", { signOut = false }, confirm = "Sign out", onConfirm = {
         signOut = false
         onSignOut()
     })
-    Pushed(page, { page = null }) { pg ->
+    ListDetail(page, { page = null }, {
+        Column {
+            TopBar("")
+            Body(more) { app() }
+        }
+    }, {
+        Column(Modifier.fillMaxSize()) {
+            TopBar("Settings")
+            Notice(error, error = true)
+            Body(scroll) {
+                me()
+                if (!wide) app()
+            }
+        }
+    }) { pg ->
         when (pg) {
             Page.Edit -> FormScreen("Edit profile", account::profileForm, account::saveProfile) { page = null }
             Page.SiteSettings -> FormScreen("Site settings", account::settingsForm, account::saveSettings, { v ->
@@ -353,7 +369,7 @@ private fun PinSetup(lock: AppLock, onDone: () -> Unit) {
         lock.setPin(first)
         onDone()
     }) {
-        CompactField(first, { first = it.filter(Char::isDigit).take(8) }, "4 to 8 digits", Modifier.fillMaxWidth(), secret = true, keyboardOptions = digits)
+        CompactField(first, { first = it.filter(Char::isDigit).take(8) }, "4 to 8 digits", Modifier.fillMaxWidth(), secret = true, keyboardOptions = digits.copy(imeAction = ImeAction.Next))
         Spacer(Modifier.height(Space.sm))
         CompactField(second, { second = it.filter(Char::isDigit).take(8) }, "Again", Modifier.fillMaxWidth(), secret = true, keyboardOptions = digits)
         if (second.length >= 4 && first != second) Text("The two differ", Modifier.padding(top = Space.xs), color = LocalPalette.current.error, style = MaterialTheme.typography.bodySmall)

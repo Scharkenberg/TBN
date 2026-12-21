@@ -11,16 +11,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.Icons
@@ -282,58 +273,77 @@ private fun LockScreen(lock: AppLock) {
         entered += d
         if (entered.length == lock.pinLength) scope.launch { if (!lock.tryPin(entered)) wrong = true }
     }
-    Column(
-        Modifier.fillMaxSize().background(p.background).pointerInput(Unit) {}.padding(Space.xl),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Icon(Icons.Rounded.Lock, null, Modifier.size(40.dp), tint = p.accentInk)
-        Spacer(Modifier.height(Space.md))
-        Text(stringResource(R.string.app_name) + " is locked", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(Space.xl))
-        // The phone's screen lock was removed since: nothing can check it, and the phone is open anyway. The lock goes off.
-        if (byPhone && !context.hasPhoneLock()) {
-            Text("The phone has no screen lock any more", color = p.textSecondary, style = MaterialTheme.typography.bodySmall)
-            TbnTextButton(lock::off) { Text("Unlock and turn the app lock off", style = MaterialTheme.typography.labelLarge, color = p.accentInk) }
-            return@Column
-        }
-        if (byPhone) {
-            TbnTextButton({ auth(false) }) { Text("Unlock", style = MaterialTheme.typography.labelLarge, color = p.accentInk) }
-            return@Column
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(Space.md)) {
-            repeat(lock.pinLength) { i ->
-                Box(Modifier.size(12.dp).clip(CircleShape).background(if (wrong) p.error else if (i < entered.length) p.accent else p.surface3))
+    // The name and the dots, and the keys: under each other, or side by side on a wide screen.
+    val head: @Composable () -> Unit = {
+        Centred {
+            Icon(Icons.Rounded.Lock, null, Modifier.size(40.dp), tint = p.accentInk)
+            Spacer(Modifier.height(Space.md))
+            Text(stringResource(R.string.app_name) + " is locked", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(Space.xl))
+            // The phone's screen lock was removed since: nothing can check it, and the phone is open anyway. The lock goes off.
+            if (byPhone && !context.hasPhoneLock()) {
+                Text("The phone has no screen lock any more", color = p.textSecondary, style = MaterialTheme.typography.bodySmall)
+                TbnTextButton(lock::off) { Text("Unlock and turn the app lock off", style = MaterialTheme.typography.labelLarge, color = p.accentInk) }
+                return@Centred
             }
+            if (byPhone) {
+                TbnTextButton({ auth(false) }) { Text("Unlock", style = MaterialTheme.typography.labelLarge, color = p.accentInk) }
+                return@Centred
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.md)) {
+                repeat(lock.pinLength) { i ->
+                    Box(Modifier.size(12.dp).clip(CircleShape).background(if (wrong) p.error else if (i < entered.length) p.accent else p.border))
+                }
+            }
+            // The line goes when the wait is over, not at the next tap.
+            LaunchedEffect(lock.waitUntil) {
+                now = System.currentTimeMillis()
+                if (lock.waitUntil > now) {
+                    delay(lock.waitUntil - now)
+                    now = System.currentTimeMillis()
+                }
+            }
+            if (now < lock.waitUntil) Text("Too many tries: wait half a minute", Modifier.padding(top = Space.md), color = p.error, style = MaterialTheme.typography.bodySmall)
         }
-        Spacer(Modifier.height(Space.xl))
-        val keys = listOf("123", "456", "789", "b0<")
-        keys.forEach { row ->
-            Row(Modifier.padding(vertical = Space.xs), horizontalArrangement = Arrangement.spacedBy(Space.lg)) {
-                row.forEach { k ->
-                    val m = Modifier.size(68.dp).clip(CircleShape)
-                    when (k) {
-                        'b' -> if (bio) Box(m.tap(label = "Biometrics") { auth(true) }, contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.Fingerprint, "Unlock with biometrics", Modifier.size(28.dp), tint = p.accentInk)
-                        } else Spacer(m)
-                        '<' -> Box(m.tap { entered = entered.dropLast(1) }, contentAlignment = Alignment.Center) {
-                            Icon(Icons.AutoMirrored.Rounded.Backspace, "Delete", Modifier.size(24.dp), tint = p.textSecondary)
-                        }
-                        else -> Box(m.background(p.surface3).tap { type(k) }, contentAlignment = Alignment.Center) {
-                            Text(k.toString(), style = MaterialTheme.typography.headlineSmall)
+    }
+    val keypad: @Composable () -> Unit = {
+        Centred {
+            val keys = listOf("123", "456", "789", "b0<")
+            keys.forEach { row ->
+                Row(Modifier.padding(vertical = Space.xs), horizontalArrangement = Arrangement.spacedBy(Space.lg)) {
+                    row.forEach { k ->
+                        val m = Modifier.size(68.dp).clip(CircleShape)
+                        when (k) {
+                            'b' -> if (bio) Box(m.tap(label = "Biometrics") { auth(true) }, contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.Fingerprint, "Unlock with biometrics", Modifier.size(28.dp), tint = p.accentInk)
+                            } else Spacer(m)
+                            '<' -> Box(m.tap { entered = entered.dropLast(1) }, contentAlignment = Alignment.Center) {
+                                Icon(Icons.AutoMirrored.Rounded.Backspace, "Delete", Modifier.size(24.dp), tint = p.textSecondary)
+                            }
+                            else -> Box(m.background(p.surface3).tap { type(k) }, contentAlignment = Alignment.Center) {
+                                Text(k.toString(), style = MaterialTheme.typography.headlineSmall)
+                            }
                         }
                     }
                 }
             }
         }
-        // The line goes when the wait is over, not at the next tap.
-        LaunchedEffect(lock.waitUntil) {
-            now = System.currentTimeMillis()
-            if (lock.waitUntil > now) {
-                delay(lock.waitUntil - now)
-                now = System.currentTimeMillis()
+    }
+    Box(Modifier.fillMaxSize().background(p.background).pointerInput(Unit) {}.safeDrawingPadding(), contentAlignment = Alignment.Center) {
+        when {
+            byPhone -> head()
+            isWide() -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { head() }
+                Box(Modifier.weight(1f)) { keypad() }
+            }
+            else -> Column {
+                head()
+                keypad()
             }
         }
-        if (now < lock.waitUntil) Text("Too many tries: wait half a minute", Modifier.padding(top = Space.md), color = p.error, style = MaterialTheme.typography.bodySmall)
     }
 }
+
+@Composable
+private fun Centred(content: @Composable ColumnScope.() -> Unit) =
+    Column(Modifier.fillMaxWidth().padding(Space.md), horizontalAlignment = Alignment.CenterHorizontally, content = content)

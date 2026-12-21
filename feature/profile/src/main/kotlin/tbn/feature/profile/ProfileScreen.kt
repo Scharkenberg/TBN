@@ -9,6 +9,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.automirrored.rounded.Chat
@@ -202,40 +203,45 @@ private fun ProfileBody(vm: ProfileViewModel, pr: Profile, distance: String?, on
     if (pr.self) ClearNotification(NotificationTag.COMMENTS)
     val p = LocalPalette.current
     val busy by vm.busy.collectAsStateWithLifecycle()
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Space.lg + LocalBottomInset.current)) {
-        item { Photos(pr, onView) }
-        item { Details(pr, distance, onHashtag) }
-        item {
-            TestimonialsHeader(pr.commentCount, if (pr.self) null else fun() {
-                vm.openComment()
-                onPrompt(Prompt.Write)
-            })
-        }
-        if (pr.comments.isEmpty()) item {
-            Text(
-                if (pr.self) "No testimonials yet" else "No testimonials yet: be the first to write one",
-                Modifier.padding(horizontal = Space.md).fillMaxWidth().layer(Level.Card).padding(Space.lg),
-                style = MaterialTheme.typography.bodyMedium, color = p.textSecondary, textAlign = TextAlign.Center,
-            )
-        }
-        items(pr.comments, key = { it.id }) { c ->
-            CommentCard(c, Modifier.padding(horizontal = Space.md, vertical = Space.xs)) { onPrompt(Prompt.DeleteComment(c)) }
-        }
-        if (pr.moreComments) item {
-            Box(Modifier.fillMaxWidth().padding(top = Space.sm), contentAlignment = Alignment.Center) {
-                PillButton(Icons.Rounded.ExpandMore, "More testimonials", vm::more, filled = false, enabled = !busy)
+    val pager = rememberPagerState { pr.photos.size.coerceAtLeast(1) }
+    // The photos head the page, or stand beside it on a wide screen.
+    val wide = isWide()
+    Row {
+        if (wide) Photos(pr, pager, Modifier.weight(0.8f).fillMaxHeight(), onView)
+        LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(bottom = Space.lg + LocalBottomInset.current)) {
+            if (!wide) item { Photos(pr, pager, Modifier.fillMaxWidth().aspectRatio(1f), onView) }
+            item { Details(pr, distance, onHashtag) }
+            item {
+                TestimonialsHeader(pr.commentCount, if (pr.self) null else fun() {
+                    vm.openComment()
+                    onPrompt(Prompt.Write)
+                })
+            }
+            if (pr.comments.isEmpty()) item {
+                Text(
+                    if (pr.self) "No testimonials yet" else "No testimonials yet: be the first to write one",
+                    Modifier.padding(horizontal = Space.md).fillMaxWidth().layer(Level.Card).padding(Space.lg),
+                    style = MaterialTheme.typography.bodyMedium, color = p.textSecondary, textAlign = TextAlign.Center,
+                )
+            }
+            items(pr.comments, key = { it.id }) { c ->
+                CommentCard(c, Modifier.padding(horizontal = Space.md, vertical = Space.xs)) { onPrompt(Prompt.DeleteComment(c)) }
+            }
+            if (pr.moreComments) item {
+                Box(Modifier.fillMaxWidth().padding(top = Space.sm), contentAlignment = Alignment.Center) {
+                    PillButton(Icons.Rounded.ExpandMore, "More testimonials", vm::more, filled = false, enabled = !busy)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun Photos(pr: Profile, onView: (Int) -> Unit) {
+private fun Photos(pr: Profile, pager: PagerState, modifier: Modifier, onView: (Int) -> Unit) {
     val p = LocalPalette.current
-    val pager = rememberPagerState { pr.photos.size.coerceAtLeast(1) }
     // The photos melt into the page at their foot (the counter stays clear): one gradient, built once per size.
     val fade = p.background
-    Box(Modifier.fillMaxWidth().aspectRatio(1f).background(p.media)) {
+    Box(modifier.background(p.media)) {
         HorizontalPager(pager, Modifier.fillMaxSize().drawWithCache {
             val h = size.height * 0.22f
             val brush = Brush.verticalGradient(listOf(Color.Transparent, fade), startY = size.height - h, endY = size.height)
@@ -255,7 +261,7 @@ private fun Photos(pr: Profile, onView: (Int) -> Unit) {
         }
         if (pr.photos.size > 1) Text(
             "${pager.currentPage + 1}/${pr.photos.size}",
-            Modifier.align(Alignment.BottomEnd).padding(Space.md).mediaTag(),
+            Modifier.align(Alignment.BottomEnd).padding(bottom = if (isWide()) LocalBottomInset.current else 0.dp).padding(Space.md).mediaTag(),
             color = p.onMedia, style = MaterialTheme.typography.labelSmall,
         )
     }

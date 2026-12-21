@@ -26,6 +26,12 @@ android {
             optimization { enable = true }
             signingConfig = signingConfigs.getByName("debug")
         }
+        // Made-up data, no network, beside the real app: ./gradlew assembleDemo.
+        create("demo") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".demo"
+            matchingFallbacks += "release"
+        }
     }
 
     splits {

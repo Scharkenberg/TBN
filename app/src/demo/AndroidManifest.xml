@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app on made-up members and drawn pictures, for looking at screens: no network at all, its own app and data. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+
+    <application android:label="Demo" tools:replace="android:label">
+        <!-- Providers start before the app itself: the replies are in place before its first request. -->
+        <provider android:name="tbn.demo.DemoStart" android:authorities="${applicationId}.start" android:exported="false" />
+    </application>
+</manifest>

@@ -166,7 +166,7 @@ fun VideosScreen(videos: Videos, mediaSources: (Boolean) -> MediaSource.Factory,
             }
         }
     }
-    Pushed(playing, { vm.play(null) }, fullWidth = true) { v -> key(v.uid) { PlayerScreen(vm, v, mediaSources(true), onOpenProfile) } }
+    Pushed(playing, { vm.play(null) }) { v -> key(v.uid) { PlayerScreen(vm, v, mediaSources(true), onOpenProfile) } }
 }
 
 private fun statsLine(stats: String, posted: Moment?) = listOfNotNull(stats.ifEmpty { null }, posted?.label()).joinToString(" • ")
@@ -256,6 +256,7 @@ private fun PlayerScreen(vm: VideosViewModel, v: Video, sources: MediaSource.Fac
     val p = LocalPalette.current
     val player = source?.let { url -> rememberPlayer(url, sources, autoplay = false) { MediaItem.Builder().setUri(url).setCustomCacheKey(v.uuid).build() } }
     FullScreen(full)
+    if (full) HideNav()
     fun openProfile() {
         player?.pause()
         onOpenProfile(v.userUid)
@@ -273,33 +274,35 @@ private fun PlayerScreen(vm: VideosViewModel, v: Video, sources: MediaSource.Fac
         }
         Notice(notice) { vm.notice.value = null }
         Notice(error, error = true)
-        Box(Modifier.fillMaxWidth().weight(1.2f).background(p.media), contentAlignment = Alignment.Center) {
-            val e = playerError
-            when {
-                player != null -> VideoView(player, Modifier.fillMaxSize()) { full = true }
-                e != null -> ErrorState(e, vm::retry)
-                else -> Progress(color = p.onMedia)
-            }
-        }
-        LazyColumn(
-            Modifier.fillMaxWidth().weight(1f),
-            contentPadding = PaddingValues(start = Space.md, end = Space.md, top = Space.md, bottom = Space.md + LocalBottomInset.current),
-            verticalArrangement = Arrangement.spacedBy(Space.md),
-        ) {
-            item {
-                // The uploader as a person everywhere is: picture (its card on a tap), presence, name and age (the profile).
-                // The video pauses for the profile; the card opens over it.
-                val open = LocalOpenProfile.current
-                val uploader = memberOf(v.userUid)
-                CompositionLocalProvider(LocalOpenProfile provides { _: String -> openProfile() }.takeIf { open != null }) {
-                    PersonRow(uploader?.avatar.orEmpty(), uploader?.presence, v.userName, v.userAge, v.userUid, avatarSize = AvatarSize.sm, secondary = statsLine(details?.stats ?: v.stats, details?.posted ?: v.posted))
+        Split(0.55f, Modifier.weight(1f), {
+            Box(Modifier.background(p.media), contentAlignment = Alignment.Center) {
+                val e = playerError
+                when {
+                    player != null -> VideoView(player, Modifier.fillMaxSize()) { full = true }
+                    e != null -> ErrorState(e, vm::retry)
+                    else -> Progress(color = p.onMedia)
                 }
             }
-            item { RateForm(vm, details?.mine ?: 0, details?.myComment.orEmpty()) }
-            item { FromUploader(vm, v, sources) }
-            details?.let { d ->
-                item { Text(d.commentsTitle, Modifier.padding(top = Space.xs), style = MaterialTheme.typography.titleMedium) }
-                items(d.comments, key = { it.id }) { CommentCard(it) }
+        }) {
+            LazyColumn(
+                contentPadding = PaddingValues(start = Space.md, end = Space.md, top = Space.md, bottom = Space.md + LocalBottomInset.current),
+                verticalArrangement = Arrangement.spacedBy(Space.md),
+            ) {
+                item {
+                    // The uploader as a person everywhere is: picture (its card on a tap), presence, name and age (the profile).
+                    // The video pauses for the profile; the card opens over it.
+                    val open = LocalOpenProfile.current
+                    val uploader = memberOf(v.userUid)
+                    CompositionLocalProvider(LocalOpenProfile provides { _: String -> openProfile() }.takeIf { open != null }) {
+                        PersonRow(uploader?.avatar.orEmpty(), uploader?.presence, v.userName, v.userAge, v.userUid, avatarSize = AvatarSize.sm, secondary = statsLine(details?.stats ?: v.stats, details?.posted ?: v.posted))
+                    }
+                }
+                item { RateForm(vm, details?.mine ?: 0, details?.myComment.orEmpty()) }
+                item { FromUploader(vm, v, sources) }
+                details?.let { d ->
+                    item { Text(d.commentsTitle, Modifier.padding(top = Space.xs), style = MaterialTheme.typography.titleMedium) }
+                    items(d.comments, key = { it.id }) { CommentCard(it) }
+                }
             }
         }
     }
@@ -357,15 +360,16 @@ private fun RateForm(vm: VideosViewModel, mine: Int, myComment: String) {
     var note by rememberSaveable(mine) { mutableIntStateOf(mine) }
     var text by rememberSaveable(myComment) { mutableStateOf(myComment) }
     Column(Modifier.fillMaxWidth().layer(Level.Card).padding(Space.xs)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row {
             (1..5).forEach { i ->
                 IconAction(if (i <= note) Icons.Rounded.Star else Icons.Rounded.StarOutline, "$i of 5", { note = i }, tint = if (i <= note) p.recent else p.textSecondary)
             }
-            Spacer(Modifier.weight(1f))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CompactField(text, { text = it.take(150) }, "Comment", Modifier.weight(1f).padding(Space.xs))
             IconAction(Icons.AutoMirrored.Rounded.Send, "Rate", {
                 vm.rate(note, text.trim())
             }, tint = p.accentInk, enabled = note > 0)
         }
-        CompactField(text, { text = it.take(150) }, "Comment", Modifier.fillMaxWidth().padding(Space.xs))
     }
 }
