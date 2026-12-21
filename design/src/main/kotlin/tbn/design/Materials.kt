@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.material3.ripple
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -50,12 +51,12 @@ fun Modifier.layer(level: Level, shape: Shape = CardShape, border: Boolean = tru
 fun sheen(base: Color, light: Color, amount: Float): Brush =
     remember(base, light, amount) { if (base == Color.Black) SolidColor(base) else Brush.verticalGradient(listOf(lerp(base, light, amount), base)) }
 
-/** Top and bottom bars: opaque surface with hairlines; AMOLED: pure black. */
+/** Top and bottom bars: opaque surface with hairlines; AMOLED: pure black. Opaque to touches too, between and below its buttons. */
 @Composable
 fun Modifier.bar(shape: Shape = RectangleShape, hairlineTop: Boolean = false, hairlineBottom: Boolean = true, hairlineEnd: Boolean = false): Modifier {
     val p = LocalPalette.current
     val base = if (p.background == Color.Black) p.background else p.surface2
-    return this
+    return pointerInput(Unit) {}
         // A breath of the accent from the top: the bars carry the theme's colour without a coloured block.
         .background(sheen(base, p.accent, 0.08f), shape)
         .drawBehind {
