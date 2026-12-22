@@ -51,20 +51,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.merge
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import tbn.core.ChatEvent
-import tbn.core.Event
 import tbn.core.reactions
 import tbn.design.attempt
 import tbn.design.smileysAsText
@@ -73,6 +68,7 @@ import tbn.design.inView
 import tbn.design.launchAccent
 import tbn.design.NotificationTag
 import tbn.feature.chat.ChatDb
+import tbn.feature.chat.latestWith
 import tbn.core.Conversation
 import tbn.feature.chat.summary
 
@@ -90,7 +86,8 @@ private const val PERIODIC = "periodic"
 private const val LIVE_ID = 1
 private const val PRUNE_AFTER_MS = 30L * 86_400_000
 private val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).setRequiresBatteryNotLow(true).build()
-private val checking = Mutex()
+/** One reckoning of what is new at a time. */
+val checking = Mutex()
 
 /** Which periodic check is scheduled, and when the app was last in the foreground. */
 private const val WORK_PREFS = "work"
@@ -264,9 +261,7 @@ suspend fun checkAndNotify(app: App, notify: Boolean, restore: Boolean = false) 
     // With the app open its toast is what catches the eye: the notification only joins the shade.
     val open = app.mainFront.value
     if (notify && fresh.isNotEmpty()) {
-        val cards = site.chat.cards(site.chat.heads().filter { it.uid in fresh })
-        ChatDb.get(app).dao().upsertConversations(cards)
-        cards.forEach { showMessage(app, it, fresh.getValue(it.uid), restore || open) }
+        chatsOf(app, fresh.keys).forEach { showMessage(app, it, fresh.getValue(it.uid), restore || open) }
     }
     // The count notifications: the tag is also the prefs key of the last count seen.
     val counts = listOf(
@@ -283,6 +278,15 @@ suspend fun checkAndNotify(app: App, notify: Boolean, restore: Boolean = false) 
     fresh.isNotEmpty()
 }
 
+/** [uids]' chats as the site has them now, into the cache: a few each by name, a fraction of the whole list's bytes. */
+private suspend fun chatsOf(app: App, uids: Set<String>): List<Conversation> {
+    val chat = app.site.chat
+    val dao = ChatDb.get(app).dao()
+    val users = if (uids.size > 4) listOf(null) else uids.map { dao.conversation(it)?.userUid }
+    return if (null in users) chat.cards(chat.heads().filter { it.uid in uids }).also { dao.upsertConversations(it) }
+    else users.mapNotNull { latestWith(chat, dao, it!!) }
+}
+
 private fun shownTags(context: Context) =
     context.getSystemService(NotificationManager::class.java).activeNotifications.mapNotNull { it.tag }.toSet()
 
@@ -291,22 +295,6 @@ fun rememberShown(context: Context) {
     val prefs = context.prefs(WORK_PREFS)
     val tags = shownTags(context)
     if (prefs.getStringSet(SHOWN, null) != tags) prefs.edit().putStringSet(SHOWN, tags).apply()
-}
-
-/**
- * A reaction by the other member to one of the user's messages, in words ("Rafa reacted 🔥 to "See you""), with its
- * conversation; null for anything else. The cache takes the new reactions either way, open thread or not.
- */
-suspend fun reactionNews(app: App, e: ChatEvent): Pair<Conversation, String>? {
-    if (e.type != Event.REACT || e.postId.isEmpty()) return null
-    val dao = ChatDb.get(app).dao()
-    dao.setReacts(e.postId, e.reacts.takeIf { it != "0,0" }.orEmpty())
-    val m = dao.message(e.postId) ?: return null
-    if (m.senderUid != app.site.session.uid.value) return null
-    // "sender,receiver": on the user's own message, the other member's reaction is the second.
-    val emoji = reactions.firstOrNull { it.first == e.reacts.split(',').getOrNull(1)?.toIntOrNull() }?.second ?: return null
-    val c = dao.conversation(m.conversationUid) ?: return null
-    return c to "${c.name} reacted $emoji to “${m.summary().take(40)}”"
 }
 
 /** A reaction as a notification in the chats' group; it goes when the chat is opened. */
@@ -415,7 +403,7 @@ suspend fun showMessage(context: Context, c: Conversation, count: Int, quiet: Bo
         pushShortcut(context, c, sender, initial?.takeIf { expand || mayBubble(context, c.uid) } ?: icon)
         fun broadcast(action: String, mutable: Boolean) = PendingIntent.getBroadcast(
             context, id + action.hashCode(),
-            Intent(context, ChatActionReceiver::class.java).setAction(action).putExtra("conversation", c.uid).putExtra("user", c.userUid),
+            Intent(context, ChatActionReceiver::class.java).setAction(action).putExtra("conversation", c.uid).putExtra("user", c.userUid).putExtra("after", c.lastDate),
             PendingIntent.FLAG_UPDATE_CURRENT or if (mutable) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE,
         )
         // Every unread message when this phone has them all, else the newest; the count only when that many are shown.
@@ -517,7 +505,7 @@ class ChatActionReceiver : BroadcastReceiver() {
         val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(KEY_REPLY)?.toString()
         // The shade shows the reply at once instead of a spinner until the send finishes.
         if (text != null) repost(context, conversation) { setRemoteInputHistory(arrayOf(text)) }
-        val data = workDataOf("conversation" to conversation, "user" to intent.getStringExtra("user"), "text" to text)
+        val data = workDataOf("conversation" to conversation, "user" to intent.getStringExtra("user"), "text" to text, "after" to intent.getLongExtra("after", 0))
         WorkManager.getInstance(context).enqueue(
             OneTimeWorkRequestBuilder<ReplyWorker>().setInputData(data)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
@@ -545,9 +533,11 @@ class ReplyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
             if (site.session.uid.value.isEmpty() && !(site.cachedUid() && site.resume(active = false))) return notSent()
             // With the socket, as the app would: the partner's ticks and live message ride on its emits.
             app.withSocket {
-                val incoming = site.chat.base(conversation).messages.filter { it.senderUid != site.session.uid.value }
+                val (own, incoming) = site.chat.base(conversation).messages.partition { it.senderUid == site.session.uid.value }
+                // Tried before: an attempt can fail after the site took the reply.
+                val sent = runAttemptCount > 0 && own.any { it.text == text?.trim() && it.date >= inputData.getLong("after", 0) }
                 if (incoming.isNotEmpty()) site.chat.markRead(user, incoming.maxOf { it.id })
-                if (text != null) site.chat.send(conversation, user, text, null)
+                if (text != null && !sent) site.chat.send(conversation, user, text, null)
             }
             clearNotification(app, conversation)
             checkAndNotify(app, notify = false)
@@ -561,29 +551,6 @@ class ReplyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
     }
 
     override suspend fun getForegroundInfo() = ForegroundInfo(LIVE_ID + 1, base(applicationContext, CH_LIVE, "Sending", null).setContentTitle("Sending").build())
-}
-
-/**
- * What the socket hears becomes notifications while the app's own window is not in front: with Live in the background, or
- * with only a chat's bubble open. The chat in that bubble stays out of them. With "Notify while the app is open", in front too.
- */
-@OptIn(FlowPreview::class)
-fun watchEvents(app: App) {
-    fun behind() = !app.mainFront.value && NotificationManagerCompat.from(app).areNotificationsEnabled()
-    // Reactions change no count, so only the socket hears them. In front the app takes it (one write, a line in its notice bar).
-    app.scope.launch {
-        app.site.chat.events.filter { it.type == Event.REACT && behind() }.collect { e ->
-            attempt({}) { reactionNews(app, e)?.let { (c, text) -> if (c.uid !in app.bubblesOpen) showReaction(app, c, text) } }
-        }
-    }
-    fun wanted() = behind() || app.mainFront.value && app.uiPrefs.notifyOpen.on && NotificationManagerCompat.from(app).areNotificationsEnabled()
-    val events = setOf(Event.MESSAGE, Event.FLASH, Event.VISIT, Event.COMMENT, Event.VIDEO_COMMENT)
-    app.scope.launch {
-        // Socket events, and every reconnect so nothing sent during a gap is missed. Leaving the app rewrites the baseline.
-        merge(app.site.chat.events.filter { it.type in events }.map { }, app.site.socket.connected.drop(1).filter { it }.map { })
-            .debounce(1500)
-            .collect { if (wanted()) attempt({}) { checkAndNotify(app, notify = true) } }
-    }
 }
 
 class LiveService : Service() {

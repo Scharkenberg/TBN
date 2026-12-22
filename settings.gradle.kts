@@ -23,5 +23,5 @@ dependencyResolutionManagement {
 rootProject.name = "TBN"
 include(
     ":core", ":site", ":design", ":app",
-    ":feature:members", ":feature:profile", ":feature:chat", ":feature:map", ":feature:videos", ":feature:account",
+    ":feature:shared", ":feature:members", ":feature:profile", ":feature:chat", ":feature:map", ":feature:videos", ":feature:account",
 )

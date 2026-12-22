@@ -1,12 +1,12 @@
 package tbn.feature.account
 
+import tbn.feature.shared.deviceLocation
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
 import android.Manifest
 import androidx.core.content.ContextCompat
 import tbn.core.Account
-import tbn.design.deviceLocation
 
 private const val FIX_MAX_AGE_MS = 10 * 60_000L
 private const val SYNC_EVERY_MS = 15 * 60_000L

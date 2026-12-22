@@ -6,6 +6,6 @@ plugins {
 android { namespace = "tbn.feature.account" }
 
 dependencies {
-    implementation(project(":design"))
+    implementation(project(":feature:shared"))
     implementation(libs.core.ktx)
 }

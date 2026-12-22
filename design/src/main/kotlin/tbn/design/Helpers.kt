@@ -23,6 +23,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import android.util.Log
+import java.io.IOException
+import tbn.core.SessionExpired
+import tbn.core.SiteError
 import tbn.core.friendly
 import tbn.core.Member
 
@@ -33,6 +37,8 @@ suspend fun attempt(onError: (String) -> Unit, block: suspend () -> Unit) {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
+        // A fault of the app's own: where it was, never its message (a parser's quotes the site's answer).
+        if (e !is IOException && e !is SiteError && e !is SessionExpired) Log.w("TBN", e.stackTrace.take(12).joinToString("\n", e.javaClass.name + "\n"))
         onError(e.friendly())
     }
 }

@@ -67,6 +67,7 @@ dependencies {
     implementation(project(":core"))
     implementation(project(":site"))
     implementation(project(":design"))
+    implementation(project(":feature:shared"))
     implementation(project(":feature:members"))
     implementation(project(":feature:profile"))
     implementation(project(":feature:chat"))

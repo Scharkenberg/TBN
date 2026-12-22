@@ -62,7 +62,7 @@ class SiteMembers(private val s: Session, private val cache: File) : Members {
         else -> siteSearch(filter).let { Search(filter, it, listOf(it.uids)) }
     }
 
-    private suspend fun siteSearch(filter: MemberFilter): SearchResult =
+    private suspend fun siteSearch(filter: MemberFilter): SearchResult = parsing {
         s.post(
             "api/search/users",
             "action" to "user_search4", "minAge" to filter.minAge, "maxAge" to filter.maxAge, "city" to filter.city, "country" to COUNTRY,
@@ -71,6 +71,7 @@ class SiteMembers(private val s: Session, private val cache: File) : Members {
             "mobility" to (filter.mobility.singleOrNull() ?: "both"), "keyword" to filter.keyword,
             "pseudo" to filter.username, "online" to filter.mode.value!!, "trips" to "", "count" to 1, "display" to "mosaic",
         ).decode<SearchResult>().also { r -> if (filter.city.isEmpty()) r.at?.let { centre = it } }
+    }
 
     override suspend fun cards(uids: List<String>, keep: Boolean): List<Member> {
         // Without a search (the map's card) the site needs no list context.

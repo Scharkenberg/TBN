@@ -1,5 +1,6 @@
-package tbn.design
+package tbn.feature.shared
 
+import tbn.design.*
 import android.annotation.SuppressLint
 import android.Manifest
 import android.content.Context

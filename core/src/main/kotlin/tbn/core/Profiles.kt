@@ -24,6 +24,8 @@ data class Comment(
 data class Profile(
     val member: Member,
     val serology: String,
+    /** The site tells them on the profile page only; cards show those of profiles opened before. */
+    val socials: List<Social>,
     val photos: List<Photo>,
     val comments: List<Comment>,
     val moreComments: Boolean,

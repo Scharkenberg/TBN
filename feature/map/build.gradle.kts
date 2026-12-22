@@ -6,6 +6,6 @@ plugins {
 android { namespace = "tbn.feature.map" }
 
 dependencies {
-    implementation(project(":design"))
+    implementation(project(":feature:shared"))
     implementation(libs.maplibre)
 }

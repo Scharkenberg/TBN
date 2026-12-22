@@ -1,5 +1,6 @@
-package tbn.design
+package tbn.feature.account
 
+import tbn.design.*
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.Context
@@ -167,7 +168,7 @@ fun rememberSystemAuth(lock: AppLock, onResult: (Boolean) -> Unit): (biometricOn
         { biometricOnly ->
             lock.authenticating = true
             if (Build.VERSION.SDK_INT >= 29) {
-                val b = BiometricPrompt.Builder(context).setTitle(context.getString(R.string.unlock_app, context.getString(R.string.app_name)))
+                val b = BiometricPrompt.Builder(context).setTitle(context.getString(tbn.design.R.string.unlock_app, context.getString(tbn.design.R.string.app_name)))
                 if (Build.VERSION.SDK_INT >= 30) b.setAllowedAuthenticators(
                     if (biometricOnly) BiometricManager.Authenticators.BIOMETRIC_WEAK
                     else BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL,
@@ -189,7 +190,7 @@ fun rememberSystemAuth(lock: AppLock, onResult: (Boolean) -> Unit): (biometricOn
                 })
             } else {
                 @Suppress("DEPRECATION")
-                val intent = context.getSystemService(KeyguardManager::class.java).createConfirmDeviceCredentialIntent(context.getString(R.string.unlock_app, context.getString(R.string.app_name)), null)
+                val intent = context.getSystemService(KeyguardManager::class.java).createConfirmDeviceCredentialIntent(context.getString(tbn.design.R.string.unlock_app, context.getString(tbn.design.R.string.app_name)), null)
                 if (intent == null) {
                     lock.authenticating = false
                     result(false)
@@ -244,7 +245,7 @@ private fun LockScreen(lock: AppLock) {
         Centred {
             Icon(Icons.Rounded.Lock, null, Modifier.size(40.dp), tint = p.accentInk)
             Spacer(Modifier.height(Space.md))
-            Text(stringResource(R.string.app_name) + " is locked", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(tbn.design.R.string.app_name) + " is locked", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(Space.xl))
             // The phone's screen lock was removed since: nothing can check it, and the phone is open anyway. The lock goes off.
             if (byPhone && !context.hasPhoneLock()) {

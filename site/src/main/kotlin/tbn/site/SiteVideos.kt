@@ -2,7 +2,6 @@ package tbn.site
 
 import java.io.File
 import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -29,12 +28,13 @@ class SiteVideos(private val s: Session, private val socket: Socket, private val
 
     override suspend fun search(filter: VideoFilter): List<String> = find(filter).also { last = filter to it.firstOrNull().orEmpty() }
 
-    private suspend fun find(filter: VideoFilter): List<String> =
+    private suspend fun find(filter: VideoFilter): List<String> = parsing {
         s.post(
             "api/videos/search",
             "action" to "user_videos_search", "keyword" to filter.keyword, "order" to filter.order, "visited" to filter.visited,
             "minAge" to filter.minAge, "maxAge" to filter.maxAge,
         ).getValue("videos_list").decode<List<String>>()
+    }
 
     /** The first page of the last search for [filter], as kept on disk; empty when another search was kept or none. */
     override suspend fun cached(filter: VideoFilter): List<Video> = withContext(Dispatchers.IO) {
@@ -58,8 +58,9 @@ class SiteVideos(private val s: Session, private val socket: Socket, private val
         return cards.toVideos()
     }
 
-    private suspend fun fetch(uids: List<String>): List<Card> =
+    private suspend fun fetch(uids: List<String>): List<Card> = parsing {
         s.post("api/videos/get_cards", "action" to "user_videos_getCards", "uids" to uids, "week_uid" to "").getValue("cards").decode()
+    }
 
     private suspend fun List<Card>.toVideos(now: Long = System.currentTimeMillis()): List<Video> = moments.read(now) { at ->
         filter { it.html.isNotEmpty() }
@@ -106,7 +107,7 @@ class SiteVideos(private val s: Session, private val socket: Socket, private val
     }
 
     /** The comments, and the own grade from the video's popin (its rating form starts at the grade given), fetched together. */
-    override suspend fun details(uid: String): VideoDetails = coroutineScope {
+    override suspend fun details(uid: String): VideoDetails = parsing {
         val form = async { Jsoup.parse(s.get("version5/popins/user_video.php?overlay&uid=$uid&v=1")).selectFirst("#user_video_popin_form") }
         val r = s.post("api/videos/get_comments", "action" to "user_video_get_comments", "uid" to uid)
         val f = form.await()

@@ -1,5 +1,8 @@
 package tbn.app
 
+import tbn.feature.shared.MemberCardSource
+import tbn.feature.shared.MemberCardHost
+import tbn.feature.account.LockGate
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -11,6 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -156,10 +160,12 @@ fun Shell(
     // From the chat cache: each partner's exact last connection and unread count, for cards, rows and tiles.
     // A State, read only where shown: a chat write recomposes those marks, not this screen.
     val hints = remember {
-        ChatDb.get(context).dao().conversations().map { list ->
+        val dao = ChatDb.get(context).dao()
+        dao.conversations().combine(dao.socials()) { list, socials ->
             ChatHints(
                 list.filter { it.lastSeen > 0 }.associate { it.userUid to it.lastSeen },
                 list.filter { it.unread > 0 }.associate { it.userUid to it.unread },
+                socials.groupBy({ it.userUid }, { it.social }),
             )
         }.distinctUntilChanged().flowOn(Dispatchers.Default)
     }.collectAsStateWithLifecycle(ChatHints())

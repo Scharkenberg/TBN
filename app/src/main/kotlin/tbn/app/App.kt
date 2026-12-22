@@ -1,5 +1,6 @@
 package tbn.app
 
+import tbn.feature.account.AppLock
 import android.app.Application
 import android.content.BroadcastReceiver
 import android.content.ContentValues
@@ -59,6 +60,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -78,7 +80,6 @@ import org.maplibre.android.module.http.HttpRequestUtil
 import org.maplibre.android.offline.OfflineManager
 import tbn.core.Storage
 import tbn.core.StorageItem
-import tbn.design.AppLock
 import tbn.design.attempt
 import tbn.design.MediaKind
 import tbn.design.UiPrefs
@@ -106,6 +107,8 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
     val foreground = MutableStateFlow(false)
     /** The app's own window is on screen; [foreground] also counts a chat's bubble. */
     val mainFront = MutableStateFlow(false)
+    /** What [watchNews] has to show over the open app. */
+    val toasts = MutableSharedFlow<News>(extraBufferCapacity = 8)
     /** Conversations open in a bubble on screen. */
     val bubblesOpen: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
@@ -228,12 +231,16 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
 
     override fun onCreate() {
         super.onCreate()
-        site = Site(filesDir, cacheDir)
+        site = Site(filesDir, cacheDir) { uid, socials -> ChatDb.get(this).dao().keepSocials(uid, socials) }
         if (BuildConfig.DEBUG) site.session.log = { Log.d(LOG_TAG, it) }
         // TLS setup for the client happens here, not on the first frame.
         scope.launch(Dispatchers.Default) { site.session.client }
         // View-once copies never outlive the session that opened them, even when the process died with the viewer open.
-        scope.launch(Dispatchers.IO) { File(cacheDir, ONCE_DIR).deleteRecursively() }
+        scope.launch(Dispatchers.IO) {
+            File(cacheDir, ONCE_DIR).deleteRecursively()
+            // Where an earlier build kept the linked accounts, now in the database.
+            File(filesDir, "socials.txt").delete()
+        }
         live.value = uiPrefs.live.on
         createChannels(this)
         scheduleSync(this)
@@ -274,7 +281,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
                 network.value = false
             }
         })
-        watchEvents(this)
+        watchNews(this)
         // Locked: Reply and Mark read leave the shade, also those left from before a new start.
         scope.launch { snapshotFlow { lock.locked }.filter { it }.collect { dropChatActions(this@App) } }
         // Live paused: checks at the wake-ups Android allows take the socket's place; none with notifications off, which

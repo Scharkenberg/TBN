@@ -1,5 +1,7 @@
 package tbn.feature.members
 
+import tbn.feature.shared.DetailsOverlay
+import tbn.feature.shared.MemberDetails
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.PersonSearch
 import androidx.compose.foundation.*

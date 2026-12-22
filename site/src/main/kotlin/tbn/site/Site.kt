@@ -9,6 +9,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.jsoup.Jsoup
+import tbn.core.Social
 import tbn.core.Account
 import tbn.core.distanceKm
 import tbn.core.Field
@@ -43,19 +44,17 @@ private suspend fun readForm(html: String, selector: String): List<Field> = with
         }
 }
 
-class Site(private val dir: File, cacheDir: File) : Account {
+/** [keepSocials]: takes the linked accounts of each profile opened. */
+class Site(private val dir: File, cacheDir: File, keepSocials: suspend (uid: String, List<Social>) -> Unit = { _, _ -> }) : Account {
     private val cookieFile = File(dir, COOKIES)
     private val uidFile = File(dir, UID)
     val session = Session(cookieFile, cacheDir)
     val socket = Socket(session)
-    init {
-        KnownSocials.file = File(dir, "socials.txt")
-    }
     private val moments = Moments(File(dir, "moments.txt"))
     val members = SiteMembers(session, File(cacheDir, "members.html"))
     val chat = SiteChat(session, socket, members)
     val videos = SiteVideos(session, socket, File(cacheDir, "videos.json"), moments)
-    val profiles = SiteProfiles(session, socket, moments)
+    val profiles = SiteProfiles(session, socket, moments, keepSocials)
     val map = SiteMap(session, cacheDir, members, profiles)
     val people = SitePeople(session, moments)
     val albums = SiteAlbums(session)
@@ -110,7 +109,6 @@ class Site(private val dir: File, cacheDir: File) : Account {
         people.shown.clear()
         profiles.seen.clear()
         forgetSeen()
-        KnownSocials.reset()
         bodyClasses = null
         uidFile.delete()
         Unit

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
+import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.MapColumn
 import androidx.room.PrimaryKey
@@ -13,6 +14,7 @@ import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
+import tbn.core.Social
 import tbn.core.Conversation
 import tbn.core.ConversationHead
 import tbn.core.Message
@@ -21,6 +23,10 @@ import tbn.design.smileysAsText
 /** A chat partner's city from their member card ("" without one), and when it was read. Apart, like [OpenedEntity]. */
 @Entity
 data class PlaceEntity(@PrimaryKey val userUid: String, val city: String, val at: Long)
+
+/** A member's linked account, from their profile page when it was opened. */
+@Entity(primaryKeys = ["userUid", "network"])
+data class SocialEntity(val userUid: String, @Embedded val social: Social)
 
 /** Kept apart so server upserts of the conversation row do not reset it. */
 @Entity
@@ -115,6 +121,21 @@ interface ChatDao {
     @Upsert
     suspend fun upsertPlaces(p: List<PlaceEntity>)
 
+    @Query("SELECT * FROM SocialEntity")
+    fun socials(): Flow<List<SocialEntity>>
+
+    @Query("DELETE FROM SocialEntity WHERE userUid = :userUid")
+    suspend fun forgetSocials(userUid: String)
+
+    @Upsert
+    suspend fun upsertSocials(s: List<SocialEntity>)
+
+    @Transaction
+    suspend fun keepSocials(userUid: String, socials: List<Social>) {
+        forgetSocials(userUid)
+        upsertSocials(socials.map { SocialEntity(userUid, it) })
+    }
+
     /** Drops cached messages of threads not opened since [before]; the conversation list stays. */
     @Query("DELETE FROM MessageEntity WHERE conversationUid NOT IN (SELECT uid FROM OpenedEntity WHERE at >= :before)")
     suspend fun pruneMessages(before: Long)
@@ -135,9 +156,6 @@ interface ChatDao {
 
     @Query("SELECT * FROM MessageEntity WHERE conversationUid = :uid AND senderUid = :sender ORDER BY date DESC, id DESC LIMIT 1")
     suspend fun newestBy(uid: String, sender: String): Message?
-
-    @Query("SELECT MAX(date) FROM MessageEntity WHERE senderUid = :sender AND deleted = 0")
-    fun newestDateBy(sender: String): Flow<Long?>
 
     @Query("SELECT * FROM MessageEntity WHERE conversationUid = :uid ORDER BY id ASC LIMIT 1")
     suspend fun oldest(uid: String): Message?
@@ -180,8 +198,8 @@ interface ChatDao {
  * update keeps the cache. Versions before 9 had no exported schema: they alone are dropped, once.
  */
 @Database(
-    entities = [Conversation::class, Message::class, OpenedEntity::class, PlaceEntity::class], version = 10, exportSchema = true,
-    autoMigrations = [AutoMigration(from = 9, to = 10)],
+    entities = [Conversation::class, Message::class, OpenedEntity::class, PlaceEntity::class, SocialEntity::class], version = 11, exportSchema = true,
+    autoMigrations = [AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11)],
 )
 abstract class ChatDb : RoomDatabase() {
     abstract fun dao(): ChatDao

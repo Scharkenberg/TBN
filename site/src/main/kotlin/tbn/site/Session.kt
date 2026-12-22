@@ -7,6 +7,8 @@ import java.util.concurrent.TimeUnit
 import java.util.TimeZone
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlin.math.abs
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -76,7 +78,13 @@ class FileCookieJar(private val file: File) : CookieJar {
     @Synchronized
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
         val now = System.currentTimeMillis()
-        cookies.forEach { this.cookies[key(it)] = it }
+        // Most answers only set the same cookies again, a moment longer: not worth a write until a tenth of their time is gained.
+        val changed = cookies.filter { c ->
+            val old = this.cookies[key(c)]
+            if (old == null) c.expiresAt > now else old.value != c.value || abs(c.expiresAt - old.expiresAt) * 10 > c.expiresAt - now
+        }
+        if (changed.isEmpty()) return
+        changed.forEach { this.cookies[key(it)] = it }
         this.cookies.values.removeAll { it.expiresAt <= now }
         val tmp = File(file.path + ".tmp")
         tmp.writeText(this.cookies.values.joinToString("\n") { "$it; domain=${it.domain}" })
@@ -125,6 +133,11 @@ private suspend fun Call.text(until: String? = null): String = suspendCancellabl
     })
 }
 
+private const val CSRF = "X-CSRF-TOKEN"
+
+/** Off the caller's thread, which is the one that draws: answers are read and taken apart here. */
+internal suspend fun <T> parsing(block: suspend CoroutineScope.() -> T): T = withContext(Dispatchers.Default, block)
+
 private val tokenPair = Regex("\"(\\w+)\":\"([^\"]*)\"")
 
 /** The demo build's: answers every request itself, so none goes out. Set before the first [Session]. */
@@ -169,7 +182,7 @@ class Session(cookieFile: File, cacheDir: File) {
                 if (req.url.host == BASE.host) {
                     b.header("Origin", ORIGIN).header("Referer", "$ORIGIN/")
                     if (req.method == "POST" || req.url.encodedPath.startsWith("/version5/popins/")) b.header("X-Requested-With", "XMLHttpRequest")
-                    if (csrf.isNotEmpty()) b.header("X-CSRF-TOKEN", csrf)
+                    if (req.header(CSRF) == null && csrf.isNotEmpty()) b.header(CSRF, csrf)
                 }
                 val res = chain.proceed(b.build())
                 log?.let { log ->
@@ -205,17 +218,17 @@ class Session(cookieFile: File, cacheDir: File) {
     }.build()
 
     /** The raw reply to a POST of [body] (upload chunks, the runner). */
-    suspend fun send(path: String, body: RequestBody) =
-        newCall(Request.Builder().url(BASE.resolve(path)!!).post(body).build()).text()
+    suspend fun send(path: String, body: RequestBody, token: String = csrf) =
+        newCall(Request.Builder().url(BASE.resolve(path)!!).header(CSRF, token).post(body).build()).text()
 
-    private suspend fun call(path: String, body: RequestBody): JsonObject {
+    private suspend fun call(path: String, body: RequestBody): JsonObject = parsing {
         if (csrf.isEmpty()) refreshTokens()
-        return try {
-            results(path, send(path, body))
+        val token = csrf
+        try {
+            results(path, send(path, body, token))
         } catch (e: SessionExpired) {
-            // A rotated CSRF token also answers connection_needed: renew it once before giving up.
-            csrf = ""
-            refreshTokens()
+            // A rotated CSRF token also answers connection_needed: renewed once before giving up, unless another call did so already.
+            refreshTokens(token)
             try {
                 results(path, send(path, body))
             } catch (e: SessionExpired) {
@@ -244,9 +257,9 @@ class Session(cookieFile: File, cacheDir: File) {
     private suspend fun tokens(): Map<String, String> =
         tokenPair.findAll(get("runtime_tokens?v=3", network = true)).associate { it.groupValues[1] to it.groupValues[2] }
 
-    /** Concurrent callers share one fetch. */
-    suspend fun refreshTokens() = tokenLock.withLock {
-        if (csrf.isNotEmpty() && System.currentTimeMillis() - tokensAt < 5_000) return@withLock
+    /** Concurrent callers share one fetch. [refused]: the token the site turned down; any other is newer and stays. */
+    suspend fun refreshTokens(refused: String? = null) = tokenLock.withLock {
+        if (csrf.isNotEmpty() && if (refused != null) csrf != refused else System.currentTimeMillis() - tokensAt < 5_000) return@withLock
         csrf = tokens()["csrf_token"] ?: throw SiteError("No token")
         tokensAt = System.currentTimeMillis()
     }

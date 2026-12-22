@@ -71,7 +71,7 @@ fun ChatScreen(
     val list = viewModel { ConversationsViewModel(chat, dao) { Moment(it, it).label(short = true) } }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var open by rememberSaveable { mutableStateOf<String?>(null) }
-    // Only while the list itself is in view: under an open thread it would refetch on every message.
+    // Only while the list itself is in view.
     val listed = open == null || isWide()
     LaunchedEffect(list, listed) { if (listed) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { list.live() } }
     if (listed) InView(NotificationTag.CHATS)
@@ -86,7 +86,6 @@ fun ChatScreen(
     }
     fun close() {
         open = null
-        if (!listed) list.refresh()
     }
     OnTabReselect { if (open != null) close() }
     // Something shared: the list with "Send to" shows, over no thread; leaving the tab drops it.

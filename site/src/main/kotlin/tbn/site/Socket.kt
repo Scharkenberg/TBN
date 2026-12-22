@@ -26,11 +26,14 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import tbn.core.ChatEvent
+import tbn.core.Event
 
 private const val SITE_NAME = "lespompeurs"
 
 class Socket(private val s: Session) {
     val events = MutableSharedFlow<ChatEvent>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    /** Whose chat an own message, flash or removal changed. */
+    val touched = MutableSharedFlow<String>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val connected = MutableStateFlow(false)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val tokenLock = Mutex()
@@ -70,6 +73,7 @@ class Socket(private val s: Session) {
 
     /** Best effort: the HTTP call already did the work. */
     suspend fun notify(userUid: String, type: String, vars: JsonElement = JsonNull) {
+        if (type == Event.MESSAGE || type == Event.FLASH || type == Event.DELETED) touched.tryEmit(userUid)
         tryEmit("notificationsUpdated", userUid, mapOf("type" to JsonPrimitive(type), "vars" to vars))
     }
 

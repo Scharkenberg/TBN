@@ -92,6 +92,8 @@ class Unread(val chat: Int, val visits: Int, val byConversation: Map<String, Int
 interface Chat {
     val myUid: String
     val events: Flow<ChatEvent>
+    /** Members whose chat was changed from here (a message, a flash, a removal): no event tells of those. */
+    val touched: Flow<String>
     val connected: Flow<Boolean>
     /** [name]: only the conversations with members so named, a fraction of the whole list. */
     suspend fun heads(name: String = ""): List<ConversationHead>

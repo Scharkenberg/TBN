@@ -53,13 +53,13 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
 
     override fun knownCenter() = members.knownCenter()
 
-    override suspend fun users(south: Double, west: Double, north: Double, east: Double, filter: MemberFilter): List<MapUser> {
+    override suspend fun users(south: Double, west: Double, north: Double, east: Double, filter: MemberFilter): List<MapUser> = parsing {
         val online = when (filter.mode) {
             MemberMode.Online -> 1
             MemberMode.New -> 4
             else -> 0
         }
-        return s.post(
+        s.post(
             "api/map/bound_users",
             "action" to "map_bound_users2", "south_lat" to south, "south_lng" to west, "north_lat" to north, "north_lng" to east,
             "online" to online, "minAge" to filter.minAge, "maxAge" to filter.maxAge,
@@ -111,7 +111,7 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
     private val positionsLock = Mutex()
 
     /** Distances by uid; rings are learned while members of [wanted] are unplaced, kept until the own location moves 5 km. */
-    override suspend fun distances(refresh: Boolean, wanted: Collection<String>, quick: Boolean): Map<String, Double> = positionsLock.withLock {
+    override suspend fun distances(refresh: Boolean, wanted: Collection<String>, quick: Boolean): Map<String, Double> = parsing { positionsLock.withLock {
         val (lat, lng) = center() ?: return@withLock emptyMap()
         if (coveredAround == null && !refresh) restore(lat, lng)
         val moved = coveredAround?.let { (a, b) -> distanceKm(a, b, lat, lng) > 5 } ?: false
@@ -159,7 +159,7 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
         }
         // The user is at the own location: 0, whatever the map shows (an approximate position is set off on purpose).
         positions.mapValues { (uid, at) -> if (uid == s.uid.value) 0.0 else distanceKm(lat, lng, at.first, at.second) } + (s.uid.value to 0.0)
-    }
+    } }
 
     // user_position.php only shows a small map (its script makes no request): asking it leaves no trace with the member.
     private suspend fun locationOf(uid: String) = try {

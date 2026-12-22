@@ -22,7 +22,7 @@ android {
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
 dependencies {
-    implementation(project(":design"))
+    implementation(project(":feature:shared"))
     implementation(libs.core.ktx)
     implementation(libs.room.runtime)
     ksp(libs.room.compiler)

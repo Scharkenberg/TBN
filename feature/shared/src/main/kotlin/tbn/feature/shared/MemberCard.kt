@@ -1,5 +1,6 @@
-package tbn.design
+package tbn.feature.shared
 
+import tbn.design.*
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -27,12 +28,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.State
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -81,19 +80,6 @@ class MemberCardSource(
     val onMessage: (String) -> Unit,
     val onHashtag: (String) -> Unit,
 )
-
-/** Opens the member card over the screen for a member's uid and the bounds of what was tapped (a profile picture). */
-val LocalOpenCard = staticCompositionLocalOf<((String, Rect) -> Unit)?> { null }
-
-/** A member by uid where only the uid is known (a video's uploader): picture and presence, as the card's lookup has them. */
-val LocalMemberOf = staticCompositionLocalOf<suspend (String) -> Member?> { { null } }
-
-/** The member for [uid], null until looked up (or when the lookup fails). */
-@Composable
-fun memberOf(uid: String): Member? {
-    val of = LocalMemberOf.current
-    return produceState<Member?>(null, uid) { value = of(uid) }.value
-}
 
 /** Hosts the member card for profile pictures anywhere in [content] ([Avatar] with a uid opens it), until [place] changes. */
 @Composable
@@ -172,41 +158,6 @@ fun MemberCardHost(
                 }
             }
         }
-    }
-}
-
-/** A grid tile's width for [width], as the members grid lays its tiles out (adaptive cells, xs gaps and edges). */
-@Composable
-fun gridTile(width: Dp): Dp {
-    val available = width - Space.xs * 2
-    val cols = ((available + Space.xs) / (Grid.member + Space.xs)).toInt().coerceAtLeast(1)
-    return (available - Space.xs * (cols - 1)) / cols
-}
-
-/** What the chat list tells about members, by member uid: the exact last connection, and unread messages. */
-data class ChatHints(val seen: Map<String, Long> = emptyMap(), val unread: Map<String, Int> = emptyMap())
-
-/** Provided by the app from the chat cache; every card, row and tile reads it. */
-val LocalChatHints = staticCompositionLocalOf<State<ChatHints>> { mutableStateOf(ChatHints()) }
-
-/** Read where shown: a chat write then recomposes the marks that use it, not the screens around them. */
-@Composable
-fun chatHints() = LocalChatHints.current.value
-
-/** "Now" (available now) or "New", right after the age: on the tile, the row and the card alike. */
-@Composable
-fun NowNew(m: Member, modifier: Modifier = Modifier) {
-    val p = LocalPalette.current
-    if (m.availableNow || m.isNew) Chip(if (m.availableNow) "Now" else "New", modifier, compact = true, fill = if (m.availableNow) p.online else p.accent)
-}
-
-/** Verified, premium, favorite: the marks a member carries, in one order everywhere. */
-@Composable
-fun Marks(m: Member, modifier: Modifier = Modifier) {
-    if (m.certified || m.premium || m.favorite) Row(modifier, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        if (m.certified) VerifiedBadge()
-        if (m.premium) PremiumBadge()
-        if (m.favorite) FavoriteBadge()
     }
 }
 
@@ -365,7 +316,7 @@ fun MemberDetails(
                     style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            SocialAccounts(m.socials, Modifier.padding(vertical = Space.xxs))
+            SocialAccounts(chatHints().socials[m.uid].orEmpty(), Modifier.padding(vertical = Space.xxs))
             if (m.presentation.isNotEmpty()) HashtagText(
                 m.presentation, onTag, Modifier.weight(1f, fill = false).heightIn(max = 132.dp).verticalScroll(rememberScrollState()),
                 MaterialTheme.typography.bodyMedium,

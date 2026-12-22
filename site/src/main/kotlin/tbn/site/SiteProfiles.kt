@@ -1,13 +1,11 @@
 package tbn.site
 
 import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
+import tbn.core.Social
 import tbn.core.Comment
 import tbn.core.Event
 import tbn.core.favoriteChanged
@@ -21,22 +19,30 @@ private val number = Regex("\\d+")
 private val pseudo = Regex("user_pseudo\\s*=\\s*\"([^\"]*)\"")
 private val popinLng = Regex("this\\.lng\\s*=\\s*(-?[\\d.]+)")
 
-class SiteProfiles(private val s: Session, private val socket: Socket, private val moments: Moments) : Profiles {
+private val networks = mapOf(
+    "uc_twitter_name" to Social.Network.X, "uc_instagram_name" to Social.Network.Instagram, "uc_snapchat_name" to Social.Network.Snapchat,
+)
+
+class SiteProfiles(
+    private val s: Session, private val socket: Socket, private val moments: Moments, private val keepSocials: suspend (String, List<Social>) -> Unit,
+) : Profiles {
     override val seen = object : LinkedHashMap<String, Profile>(32, 0.75f, true) {
         override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Profile>) = size > 24
     }
 
-    override suspend fun profile(uid: String): Profile = coroutineScope {
+    override suspend fun profile(uid: String): Profile = parsing {
         // The list has the profile picture only small and cut; the gallery starts with its original, under its own uid.
         val gallery = async { largePhotos(s, "uid=$uid") }
         val photos = async { memberPhotos(s, uid) }
         val card = Jsoup.parseBodyFragment(s.get("version5/user_profil.php?overlay&uid=$uid&v=1")).selectFirst(".u_card").need("Profile")
         val comments = moments.read { parseComments(card, it) }
-        val socials = parseSocials(card).also { withContext(Dispatchers.IO) { KnownSocials.keep(uid, it) } }
+        val socials = card.select(".uc_sns a[href^=https://]").mapNotNull { a -> networks[a.className()]?.let { Social(it, a.text(), a.attr("href")) } }
+        keepSocials(uid, socials)
         // The heading carries the total ("12 testimonies"): more exist exactly when it exceeds those shown.
         val total = card.selectFirst(".uc_comments_title")?.ownText()?.let { number.find(it)?.value?.toIntOrNull() } ?: 0
         Profile(
-            member = parseMember(card).copy(uid = uid, socials = socials),
+            member = parseMember(card).copy(uid = uid),
+            socials = socials,
             // The value without the site's label ("Serology: …").
             serology = card.select(".uc_pref.serologie").text().substringAfter(": "),
             photos = photos.await().let { list ->
@@ -63,18 +69,19 @@ class SiteProfiles(private val s: Session, private val socket: Socket, private v
         s.post("api/users/get_comments_form", "action" to "ucard_loadCommentsForm", "user_uid" to uid).str("can_comment") == "1"
 
     override suspend fun comment(uid: String, text: String) {
-        s.post("actions.php", "action" to "addComment", "uid" to uid, "message" to text).done()
+        val r = s.post("actions.php", "action" to "addComment", "uid" to uid, "message" to text).done()
+        // As the site's page does: the member hears of it at once.
+        socket.notify(uid, Event.COMMENT, JsonObject(r.filterKeys { it.endsWith("_notify") }))
     }
 
     override suspend fun videoUrl(photo: Photo): String = videoSource(s, videoUuid(photo.url).ifEmpty { throw SiteError("Video not available") })
-
 
     /** The flash popin read for the texts, kept for the send that follows (its one-time values are still unused). */
     private val flashForms = HashMap<String, Pair<Long, Document>>()
 
     private suspend fun flashForm(uid: String, keep: Boolean): Document {
         val kept = synchronized(flashForms) { flashForms.remove(uid) }
-        val form = kept?.takeIf { System.currentTimeMillis() - it.first < 60_000 }?.second ?: Jsoup.parse(s.get("version5/popins/confirm_flash.php?uid=$uid"))
+        val form = kept?.takeIf { System.currentTimeMillis() - it.first < 60_000 }?.second ?: parsing { Jsoup.parse(s.get("version5/popins/confirm_flash.php?uid=$uid")) }
         if (keep) synchronized(flashForms) { flashForms[uid] = System.currentTimeMillis() to form }
         return form
     }

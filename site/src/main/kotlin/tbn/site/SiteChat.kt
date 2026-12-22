@@ -1,9 +1,9 @@
 package tbn.site
 
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
@@ -38,6 +38,7 @@ private val onceKinds = setOf("short", "shortVideo")
 class SiteChat(private val s: Session, private val socket: Socket, private val members: SiteMembers) : Chat {
     override val myUid get() = s.uid.value
     override val events get() = socket.events
+    override val touched get() = socket.touched
     override val connected get() = socket.connected
 
     @Serializable
@@ -67,7 +68,7 @@ class SiteChat(private val s: Session, private val socket: Socket, private val m
         val comments_notify: Int = 0, val videos_comments_notify: Int = 0,
     )
 
-    override suspend fun heads(name: String): List<ConversationHead> =
+    override suspend fun heads(name: String): List<ConversationHead> = parsing {
         s.post("api/chat/get_conversations", "action" to "get_conversations", "order" to "date", "keyword" to name).getValue("conversations").decode<List<Head>>()
             .map {
                 ConversationHead(
@@ -75,9 +76,10 @@ class SiteChat(private val s: Session, private val socket: Socket, private val m
                     it.is_online == 1, if (it.last_connection.isEmpty()) 0 else serverTime(it.last_connection),
                 )
             }
+    }
 
     // Batches fetched side by side (each its own request); results keep the heads' order.
-    override suspend fun cards(heads: List<ConversationHead>): List<Conversation> = coroutineScope {
+    override suspend fun cards(heads: List<ConversationHead>): List<Conversation> = parsing {
         val (empty, begun) = heads.partition { it.lastMessageUid.isEmpty() }
         (begun.chunked(CARD_BATCH).map { async { cardsOf(it) } } + empty.chunked(CARD_BATCH).map { async { withoutMessages(it) } }).awaitAll().flatten()
     }
@@ -159,19 +161,28 @@ class SiteChat(private val s: Session, private val socket: Socket, private val m
         )
     }
 
-    override suspend fun base(conversationUid: String) =
+    override suspend fun base(conversationUid: String) = parsing {
         s.post("api/chat/load_base_messages", "uid" to conversationUid, "base" to 1).decode<Messages>().page(conversationUid)
+    }
 
-    override suspend fun previous(conversationUid: String, oldest: Message) =
+    override suspend fun previous(conversationUid: String, oldest: Message) = parsing {
         s.post("api/chat/load_previous_messages", "uid" to conversationUid, "previous" to 1, "last_message_id" to oldest.id, "last_message_post_id" to oldest.postId)
             .decode<Messages>().page(conversationUid)
+    }
 
-    override suspend fun newer(conversationUid: String, newest: Message) =
+    override suspend fun newer(conversationUid: String, newest: Message) = parsing {
         s.post("api/chat/load_new_messages", "uid" to conversationUid, "new" to 1, "last_message_id" to newest.id).decode<Messages>().page(conversationUid).messages
+    }
 
     override suspend fun send(conversationUid: String, userUid: String, text: String, replyTo: Message?) {
         val message = if (replyTo == null) text else "[q=${replyTo.postId}]$text"
-        s.post("api/chat/send_message", "uid" to conversationUid, "message" to message, "type" to "text", "post_id" to 0).done()
+        try {
+            s.post("api/chat/send_message", "uid" to conversationUid, "message" to message, "type" to "text", "post_id" to 0).done()
+        } catch (e: IOException) {
+            // The site may have taken it all the same: the list looks.
+            socket.touched.tryEmit(userUid)
+            throw e
+        }
         socket.notify(userUid, Event.MESSAGE)
     }
 
@@ -193,7 +204,7 @@ class SiteChat(private val s: Session, private val socket: Socket, private val m
             "version5/popins/user_galerie.php?conversation_uid=$conversationUid&file_id=${message.postId}&files_uids=$fileUid" +
                 "&shorts=${if (message.expiring) 1 else 0}&ids=${message.postId}&self=$self"
         )
-        return Jsoup.parse(html).selectFirst("[data-post_id=${message.postId}][data-filePath]").need("Photo").attr("data-filePath")
+        return parsing { Jsoup.parse(html).selectFirst("[data-post_id=${message.postId}][data-filePath]").need("Photo").attr("data-filePath") }
     }
 
     override suspend fun markViewed(userUid: String, message: Message) {
@@ -212,8 +223,9 @@ class SiteChat(private val s: Session, private val socket: Socket, private val m
         s.post("actions.php", "action" to "conversation_archive", "uid" to conversationUid).done()
     }
 
-    override suspend fun openWith(userUid: String): String =
+    override suspend fun openWith(userUid: String): String = parsing {
         Jsoup.parse(s.get("version5/chat_conversation.php?overlay&vars=0|$userUid")).selectFirst("form.chat_conversation_form").need("Chat").attr("data-uid")
+    }
 
     override suspend fun unread(active: Boolean): Unread {
         val st = s.status(first = false, active = active).decode<Status>()
@@ -238,9 +250,11 @@ class SiteChat(private val s: Session, private val socket: Socket, private val m
         s.post("actions.php", "action" to "translate", "post_id" to message.postId, "uid" to conversationUid, "mess" to message.text, "self" to if (self) 1 else 0)
             .str("translation")
 
-    override suspend fun predefined() = s.post("actions.php", "action" to "getPredefMessages").getValue("messages").jsonArray.map {
-        val o = it.jsonObject
-        o.str("id") to Jsoup.parseBodyFragment(o.str("texte")).text()
+    override suspend fun predefined() = parsing {
+        s.post("actions.php", "action" to "getPredefMessages").getValue("messages").jsonArray.map {
+            val o = it.jsonObject
+            o.str("id") to Jsoup.parseBodyFragment(o.str("texte")).text()
+        }
     }
 
     override suspend fun usePredefined(id: String, userUid: String): String =

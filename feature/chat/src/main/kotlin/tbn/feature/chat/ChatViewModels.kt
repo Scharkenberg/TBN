@@ -10,20 +10,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -52,7 +48,8 @@ import tbn.design.hhmm
 import tbn.design.task
 
 private const val PAGE = 60
-private const val STALE_MS = 15_000L
+/** Who is online moves on without a word: the list is read again when shown after this long. */
+private const val STALE_MS = 120_000L
 private const val PRESENCE_EVERY_MS = 120_000L
 
 /** text, or the voice message file to send. [accepted]: the site has it. [postId]: the message it became there, not yet read back from the cache. */
@@ -106,7 +103,8 @@ private fun rows(messages: List<Message>, me: String, pending: Map<String, Pendi
 /** A conversation with its list time formatted once, off the main thread. */
 data class ChatItem(val c: Conversation, val time: String)
 
-private val listEvents = setOf(Event.MESSAGE, Event.FLASH, Event.DELETED)
+/** What changes a chat's row in the list. */
+val listEvents = setOf(Event.MESSAGE, Event.FLASH, Event.DELETED)
 
 /** The conversation uid with [userUid]: from the cache, else opened on the site and cached. */
 suspend fun resolveConversation(chat: Chat, dao: ChatDao, userUid: String): String {
@@ -139,9 +137,6 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, t
     private var refreshJob: Job? = null
     private var again = false
     private var lastRefresh = 0L
-    /** Counts what may have changed the list: events, and own messages (no event tells of them); [fetched]: as of the last fetch. */
-    private val changes = MutableStateFlow(0)
-    private var fetched = 0
     /** Read receipts may have been missed (no connection, or one came during a fetch): only the cards tell of them, so the next fetch reads those again. */
     private var missed = true
     private var connected = false
@@ -154,27 +149,24 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, t
             }
         }
         refresh()
-        // Any chat's, its thread open or not.
+        // Any chat's, its thread open or not. New messages reach the list through the cache (the app reads each changed chat again);
+        // what comes during a fetch may be older there than in the cache, so it is fetched once more.
         viewModelScope.launch {
-            chat.events.filter { it.type == Event.READ }.collect {
-                dao.markListRead(it.userUid)
+            chat.events.filter { it.type == Event.READ || it.type in listEvents }.collect {
+                if (it.type == Event.READ) dao.markListRead(it.userUid)
                 if (refreshJob?.isActive == true) {
                     missed = true
                     again = true
                 }
             }
         }
-        val own = dao.newestDateBy(chat.myUid).distinctUntilChanged().drop(1)
-        viewModelScope.launch { merge(chat.events.filter { it.type in listEvents }, own).collect { changes.value++ } }
     }
 
     /**
-     * Keeps the list current from [changes] (also those missed meanwhile) and reconnects, only while the chat list is on screen (it runs in the
-     * screen's lifecycle): the view model outlives the tab, and the list's two requests per event were spent unseen.
+     * The whole list, read again after a gap in the connection or a while unseen, only while it is on screen (it runs in the screen's
+     * lifecycle): the view model outlives the tab.
      */
-    @OptIn(FlowPreview::class)
     suspend fun live() = coroutineScope {
-        launch { changes.debounce(400).collect { if (it != fetched) refresh() } }
         // Back in the app the connection is a moment away: one fetch once it stands, not one before and one after.
         withTimeoutOrNull(1_500) { chat.connected.first { it } }
         if (missed) refresh() else refreshIfStale()
@@ -233,7 +225,6 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, t
     }
 
     private suspend fun fetch() {
-        fetched = changes.value
         val catchUp = missed
         missed = !connected
         attempt({

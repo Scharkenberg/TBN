@@ -304,7 +304,7 @@ private fun Details(pr: Profile, distance: String?, onHashtag: (String) -> Unit)
                 Chip(it)
             }
         }
-        SocialAccounts(m.socials, Modifier.padding(top = Space.xs), links = true)
+        SocialAccounts(pr.socials, Modifier.padding(top = Space.xs), links = true)
         if (m.presentation.isNotEmpty()) HashtagText(m.presentation, onHashtag, Modifier.padding(top = Space.xs), MaterialTheme.typography.bodyMedium)
     }
 }

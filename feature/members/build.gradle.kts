@@ -6,5 +6,5 @@ plugins {
 android { namespace = "tbn.feature.members" }
 
 dependencies {
-    implementation(project(":design"))
+    implementation(project(":feature:shared"))
 }
