@@ -320,7 +320,7 @@ private fun ConversationRow(
 /** The end of a chat, as the chat itself shows it, in a card. */
 @Composable
 private fun ConversationPeek(c: Conversation, place: String?, recent: () -> Flow<List<ChatRow>>) {
-    val rows by remember(c.uid) { recent() }.collectAsState(emptyList())
+    val rows by remember(c) { recent() }.collectAsState(emptyList())
     val presence = if (c.online) Presence.Online else Presence.Offline
     // Not at the top of the screen: the bar needs no room for the status bar.
     Column(Modifier.fillMaxWidth().consumeWindowInsets(WindowInsets.statusBars).heightIn(max = 520.dp).layer(Level.Overlay, CardShape).background(LocalPalette.current.background)) {
