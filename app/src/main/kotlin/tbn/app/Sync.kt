@@ -69,6 +69,7 @@ import tbn.core.reactions
 import tbn.design.attempt
 import tbn.design.smileysAsText
 import tbn.design.dayOf
+import tbn.design.inView
 import tbn.design.launchAccent
 import tbn.design.NotificationTag
 import tbn.feature.chat.ChatDb
@@ -257,13 +258,15 @@ suspend fun checkAndNotify(app: App, notify: Boolean, restore: Boolean = false) 
     val fresh = when {
         first -> emptyMap()
         restore -> unread.byConversation.filter { (uid, n) -> n > 0 && uid in before && uid !in shown }
-        // A chat open in its bubble is being read.
-        else -> unread.byConversation.filter { (uid, n) -> n > prefs.getInt(uid, 0) && uid !in app.bubblesOpen }
+        // A chat on screen, in its bubble or in the app, is being read.
+        else -> unread.byConversation.filter { (uid, n) -> n > prefs.getInt(uid, 0) && uid !in app.bubblesOpen && uid !in inView }
     }
+    // With the app open its toast is what catches the eye: the notification only joins the shade.
+    val open = app.mainFront.value
     if (notify && fresh.isNotEmpty()) {
         val cards = site.chat.cards(site.chat.heads().filter { it.uid in fresh })
         ChatDb.get(app).dao().upsertConversations(cards)
-        cards.forEach { showMessage(app, it, fresh.getValue(it.uid), restore) }
+        cards.forEach { showMessage(app, it, fresh.getValue(it.uid), restore || open) }
     }
     // The count notifications: the tag is also the prefs key of the last count seen.
     val counts = listOf(
@@ -271,11 +274,11 @@ suspend fun checkAndNotify(app: App, notify: Boolean, restore: Boolean = false) 
         Count(NotificationTag.COMMENTS, unread.comments, "testimonial", "testimonials"),
         Count(NotificationTag.VIDEO_COMMENTS, unread.videoComments, "video comment", "video comments"),
     )
-    if (notify && !first) counts.filter { if (restore) it.n > 0 && it.tag in before && it.tag !in shown else it.n > prefs.getInt(it.tag, 0) }.forEach { showCount(app, it.tag, it.n, it.title, restore) }
+    if (notify && !first) counts.filter { if (restore) it.n > 0 && it.tag in before && it.tag !in shown else it.n > prefs.getInt(it.tag, 0) && it.tag !in inView }.forEach { showCount(app, it.tag, it.n, it.title, restore || open) }
     prefs.edit().clear().putBoolean("init", true)
         .apply { counts.forEach { putInt(it.tag, it.n) } }
-        .apply { unread.byConversation.forEach { (uid, n) -> putInt(uid, n) } }.apply()
-    if (notify && fresh.isNotEmpty() && !app.serviceRunning) scheduleBurst(app, restart = false)
+        .apply { unread.byConversation.forEach { (uid, n) -> putInt(uid, if (uid in inView) 0 else n) } }.apply()
+    if (notify && fresh.isNotEmpty() && !app.serviceRunning && !open) scheduleBurst(app, restart = false)
     rememberShown(app)
     fresh.isNotEmpty()
 }
@@ -307,11 +310,11 @@ suspend fun reactionNews(app: App, e: ChatEvent): Pair<Conversation, String>? {
 }
 
 /** A reaction as a notification in the chats' group; it goes when the chat is opened. */
-fun showReaction(context: Context, c: Conversation, text: String) {
+fun showReaction(context: Context, c: Conversation, text: String, quiet: Boolean = false) {
     val open = tapTo(context, ("react" + c.uid).hashCode(), openChat(context, c.userUid))
     NotificationManagerCompat.from(context).notify(
         REACT_TAG + c.uid, 0,
-        base(context, CH_MESSAGES, "New reaction", System.currentTimeMillis())
+        base(context, CH_MESSAGES, "New reaction", System.currentTimeMillis(), quiet = quiet)
             .setContentTitle(c.name).setContentText(text).setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setGroup(GROUP_CHATS).addExtras(bundleOf(COUNT to 0)).setContentIntent(open).build(),
     )
@@ -328,7 +331,8 @@ fun clearNotification(context: Context, tag: String) {
         ShortcutManagerCompat.removeDynamicShortcuts(context, listOf(tag))
     }
     updateSummary(context)
-    if (tag == NotificationTag.VISITS) context.prefs(SYNC_PREFS).edit().putInt(tag, 0).apply()
+    // A chat opened is read as well.
+    if (tag != NotificationTag.COMMENTS && tag != NotificationTag.VIDEO_COMMENTS) context.prefs(SYNC_PREFS).edit().putInt(tag, 0).apply()
 }
 
 private class Count(val tag: String, val n: Int, one: String, many: String) {
@@ -561,7 +565,7 @@ class ReplyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
 
 /**
  * What the socket hears becomes notifications while the app's own window is not in front: with Live in the background, or
- * with only a chat's bubble open. The chat in that bubble stays out of them.
+ * with only a chat's bubble open. The chat in that bubble stays out of them. With "Notify while the app is open", in front too.
  */
 @OptIn(FlowPreview::class)
 fun watchEvents(app: App) {
@@ -572,12 +576,13 @@ fun watchEvents(app: App) {
             attempt({}) { reactionNews(app, e)?.let { (c, text) -> if (c.uid !in app.bubblesOpen) showReaction(app, c, text) } }
         }
     }
+    fun wanted() = behind() || app.mainFront.value && app.uiPrefs.notifyOpen.on && NotificationManagerCompat.from(app).areNotificationsEnabled()
     val events = setOf(Event.MESSAGE, Event.FLASH, Event.VISIT, Event.COMMENT, Event.VIDEO_COMMENT)
     app.scope.launch {
         // Socket events, and every reconnect so nothing sent during a gap is missed. Leaving the app rewrites the baseline.
         merge(app.site.chat.events.filter { it.type in events }.map { }, app.site.socket.connected.drop(1).filter { it }.map { })
             .debounce(1500)
-            .collect { if (behind()) attempt({}) { checkAndNotify(app, notify = true) } }
+            .collect { if (wanted()) attempt({}) { checkAndNotify(app, notify = true) } }
     }
 }
 

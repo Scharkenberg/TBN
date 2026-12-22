@@ -344,7 +344,7 @@ fun MemberDetails(
             // first photo: no blank frame, no tile swapped out, which flickered once on every open.
             itemsIndexed(list, key = { i, ph -> if (i == 0) "lead" else ph.uid }) { i, ph ->
                 Box(
-                    Modifier.width(tile).aspectRatio(0.8f).clip(CardShape).background(p.surface3)
+                    Modifier.size(tile).clip(CardShape).background(p.surface3)
                         .peek { PeekMedia(ph.url, ph.video, sources) { videoUrl(ph) } },
                 ) {
                     if (i == 0 && ph.url != m.avatar) AsyncImage(peopleImage(m.avatar), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -365,6 +365,7 @@ fun MemberDetails(
                     style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
+            SocialAccounts(m.socials, Modifier.padding(vertical = Space.xxs))
             if (m.presentation.isNotEmpty()) HashtagText(
                 m.presentation, onTag, Modifier.weight(1f, fill = false).heightIn(max = 132.dp).verticalScroll(rememberScrollState()),
                 MaterialTheme.typography.bodyMedium,
@@ -403,8 +404,8 @@ fun MemberDetails(
     }
     // On a wide screen, where height is short, the photos stand beside the rest.
     if (isWide()) Row(Modifier.padding(vertical = Space.md)) {
-        strip(Modifier.widthIn(max = widthShare(0.38f, WideTile * 2.2f)), WideTile)
-        Column(Modifier.weight(1f).height(WideTile / 0.8f), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+        strip(Modifier.widthIn(max = widthShare(0.38f, WideTile * 1.75f)), WideTile)
+        Column(Modifier.weight(1f).height(WideTile), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
                 head()
                 facts()
@@ -420,7 +421,7 @@ fun MemberDetails(
 }
 
 /** A photo in the wide card: with it the card fits between the header and the foot of a phone on its side. */
-private val WideTile = 160.dp
+private val WideTile = 200.dp
 
 private const val CARD_REFRESH_MS = 60_000L
 

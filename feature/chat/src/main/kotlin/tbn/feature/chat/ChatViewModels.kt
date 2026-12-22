@@ -118,6 +118,12 @@ suspend fun resolveConversation(chat: Chat, dao: ChatDao, userUid: String): Stri
     return uid
 }
 
+/** The chat with [userUid] as the site has it now, into the cache; null when it lists none. Found by name, in a fraction of the list's bytes. */
+suspend fun latestWith(chat: Chat, dao: ChatDao, userUid: String): Conversation? {
+    val head = setOf(dao.conversationWith(userUid)?.name.orEmpty(), "").firstNotNullOfOrNull { name -> chat.heads(name).firstOrNull { it.userUid == userUid } }
+    return head?.let { chat.cards(listOf(it)).firstOrNull() }?.also { dao.upsertConversations(listOf(it)) }
+}
+
 /** One conversation's card into the cache; false when the site lists no such conversation. */
 private suspend fun cacheCard(chat: Chat, dao: ChatDao, uid: String): Boolean {
     val head = chat.heads().firstOrNull { it.uid == uid } ?: return false

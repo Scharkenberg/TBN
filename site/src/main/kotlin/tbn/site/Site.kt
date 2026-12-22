@@ -48,6 +48,9 @@ class Site(private val dir: File, cacheDir: File) : Account {
     private val uidFile = File(dir, UID)
     val session = Session(cookieFile, cacheDir)
     val socket = Socket(session)
+    init {
+        KnownSocials.file = File(dir, "socials.txt")
+    }
     private val moments = Moments(File(dir, "moments.txt"))
     val members = SiteMembers(session, File(cacheDir, "members.html"))
     val chat = SiteChat(session, socket, members)
@@ -107,6 +110,7 @@ class Site(private val dir: File, cacheDir: File) : Account {
         people.shown.clear()
         profiles.seen.clear()
         forgetSeen()
+        KnownSocials.reset()
         bodyClasses = null
         uidFile.delete()
         Unit

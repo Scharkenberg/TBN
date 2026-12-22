@@ -56,6 +56,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
@@ -66,20 +67,25 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import tbn.core.ChatEvent
 import tbn.core.Event
 import tbn.core.ListKind
 import tbn.design.*
 import tbn.design.AppLock
-import tbn.design.LocalNotify
+import tbn.design.smileysAsText
 import tbn.design.locationOn
 import tbn.design.PipState
 import tbn.feature.account.LocationPrefs
 import tbn.feature.account.SettingsScreen
 import tbn.feature.chat.ChatScreen
+import tbn.feature.chat.ChatDb
 import tbn.feature.chat.ChatWindow
 import tbn.feature.chat.ChatWith
+import tbn.feature.chat.latestWith
 import tbn.feature.chat.LocalChatWindow
 import tbn.feature.chat.OpenChat
 import tbn.feature.map.MapFocus
@@ -251,6 +257,9 @@ class MainActivity : ComponentActivity() {
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         pip.inPip = isInPictureInPictureMode
+        // In that small window no toast shows: news are notifications again, counted from what is unread now.
+        app.mainFront.value = !isInPictureInPictureMode && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        if (isInPictureInPictureMode) app.scope.launch { attempt({}) { checkAndNotify(app, notify = false) } }
     }
 
     override fun onStart() {
@@ -439,7 +448,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
             Box(Modifier.fillMaxSize().background(LocalPalette.current.run { if (wide && !showNav) media else background })) {
                 // Before Android 9 a closed page's focus goes to the first that takes it: this, not a text field with its keyboard.
                 Box(Modifier.size(1.dp).focusTarget())
-                ReactionNotices(app)
+                Arrivals(app, openChat) { pendingOpen.value = it }
                 // The site counts the visits as seen once the list opens.
                 val openVisits = {
                     visits.intValue = 0
@@ -476,6 +485,10 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                                         onLive = {
                                             if (it) askNotificationsOnce(force = true)
                                             app.setLive(it)
+                                        },
+                                        onNotifyOpen = {
+                                            if (it) askNotificationsOnce(force = true)
+                                            app.uiPrefs.notifyOpen.set(it)
                                         },
                                         onProfile = { openProfile(site.session.uid.value) },
                                         onSignOut = onSignOut,
@@ -560,14 +573,50 @@ private fun ForegroundSync(app: App, tab: () -> Tab, unread: MutableIntState, vi
     }
 }
 
-/** In front: another member's reaction to one of the user's messages, as a line in the notice bar. */
+private val announced = setOf(Event.MESSAGE, Event.FLASH, Event.COMMENT, Event.VIDEO_COMMENT, Event.REACT)
+
+/** In front: messages, flashes, testimonials, comments and reactions as toasts. Behind, [watchEvents] makes notifications of them. */
 @Composable
-private fun ReactionNotices(app: App) {
-    val notify = LocalNotify.current
+private fun Arrivals(app: App, openChat: (String) -> Unit, open: (String) -> Unit) {
+    val show = LocalToast.current
     LaunchedEffect(Unit) {
-        // Behind, [watchEvents] takes it: one write per reaction.
-        app.site.chat.events.filter { it.type == Event.REACT && app.mainFront.value }.collect { e ->
-            attempt({}) { reactionNews(app, e)?.let { (_, text) -> notify(text) } }
+        val due = HashMap<String, Job>()
+        app.site.chat.events.filter { it.type in announced && app.mainFront.value }.collect { e ->
+            // Several in a row from one member make one toast; the site also needs a moment to list what it announced.
+            val key = e.type + e.userUid + if (e.type == Event.REACT) e.postId else ""
+            due.remove(key)?.cancel()
+            due[key] = launch {
+                delay(800)
+                attempt({}) { arrival(app, e, openChat, open)?.let { if (app.mainFront.value && !app.lock.locked) show(it) } }
+            }
+        }
+    }
+}
+
+/** [e] as a toast; null when its place is in view, or it was read elsewhere meanwhile. */
+private suspend fun arrival(app: App, e: ChatEvent, openChat: (String) -> Unit, open: (String) -> Unit): Toast? {
+    // Discreet mode: only what kind it is, as in the notifications.
+    fun toast(tag: String, icon: ImageVector, kind: String, name: String, text: String, avatar: String, count: Int = 1, onOpen: () -> Unit) =
+        if (app.uiPrefs.discreet.on) Toast(tag, icon, kind, "", null, 1, onOpen) else Toast(tag, icon, name, text, avatar, count, onOpen)
+    return when (e.type) {
+        Event.REACT -> reactionNews(app, e)?.let { (c, text) ->
+            if (app.uiPrefs.notifyOpen.on && NotificationManagerCompat.from(app).areNotificationsEnabled() && c.uid !in inView) showReaction(app, c, text, quiet = true)
+            toast(c.uid, Icons.Rounded.AddReaction, "New reaction", c.name, text.removePrefix(c.name).trim().replaceFirstChar { it.uppercase() }, c.avatar) { openChat(c.userUid) }
+        }
+        Event.COMMENT, Event.VIDEO_COMMENT -> {
+            val video = e.type == Event.VIDEO_COMMENT
+            val tag = if (video) NotificationTag.VIDEO_COMMENTS else NotificationTag.COMMENTS
+            val m = app.site.map.info(e.userUid)
+            toast(tag, Icons.Rounded.FormatQuote, if (video) "New video comment" else "New testimonial", m.name, if (video) "Commented on your video" else "Wrote you a testimonial", m.avatar) { open(tag) }
+        }
+        else -> {
+            val dao = ChatDb.get(app).dao()
+            if (NotificationTag.CHATS in inView || dao.conversationWith(e.userUid)?.uid in inView) return null
+            val c = latestWith(app.site.chat, dao, e.userUid)?.takeIf { it.unread > 0 } ?: return null
+            toast(
+                c.uid, if (c.flash) Icons.Rounded.Bolt else Icons.AutoMirrored.Rounded.Chat, if (c.flash) "New flash" else "New message",
+                c.name, c.preview.smileysAsText(), c.avatar, c.unread,
+            ) { openChat(c.userUid) }
         }
     }
 }

@@ -74,6 +74,7 @@ fun ChatScreen(
     // Only while the list itself is in view: under an open thread it would refetch on every message.
     val listed = open == null || isWide()
     LaunchedEffect(list, listed) { if (listed) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { list.live() } }
+    if (listed) InView(NotificationTag.CHATS)
     var initialText by remember { mutableStateOf("") }
     LaunchedEffect(openWith) {
         if (openWith != null) {

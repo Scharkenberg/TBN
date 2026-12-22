@@ -343,15 +343,18 @@ fun MemberHeader(filter: MemberFilter, onApply: (MemberFilter) -> Unit, visitCou
 /** Shows a short line ("Flash sent") in the app-wide notice bar; for actions taken where no screen has its own. */
 val LocalNotify = staticCompositionLocalOf<(String) -> Unit> { {} }
 
-/** The app-wide notice bar, at the top over [content], gone after a few seconds: the same [Notice] as on every screen. */
+/** The app-wide notice bar and the toasts, at the top over [content], gone after a few seconds: the same [Notice] as on every screen. */
 @Composable
 fun NoticeHost(content: @Composable () -> Unit) {
     var text by remember { mutableStateOf<String?>(null) }
     val notify = remember { { t: String -> text = t } }
-    CompositionLocalProvider(LocalNotify provides notify) {
+    var toast by remember { mutableStateOf<Toast?>(null) }
+    val show = remember { { t: Toast -> toast = t } }
+    CompositionLocalProvider(LocalNotify provides notify, LocalToast provides show) {
         Box(Modifier.fillMaxSize()) {
             content()
             Box(Modifier.align(Alignment.TopCenter).statusBarsPadding()) { Notice(text) { text = null } }
+            ToastArea(toast, Modifier.align(Alignment.TopCenter)) { toast = null }
         }
     }
 }

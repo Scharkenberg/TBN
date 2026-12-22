@@ -132,7 +132,7 @@ private class DemoSite(private val context: Context) : Interceptor {
             <select name="chat_sound"><option value="1" selected>On</option><option value="0">Off</option></select></div><div class="line"><label>Language</label>
             <select name="lang_id"><option value="1" selected>English</option><option value="2">German</option></select></div></form>"""
         path.endsWith("mapSelfDisplaySetting.php") -> """<div class="map_display_option real selected"></div>"""
-        path.endsWith("user_profil.php") -> person(uid).run { card("u_card", """<div class="uc_comments_title">${i % 4} testimonies</div>""" + comments(i % 4, "comment")) }
+        path.endsWith("user_profil.php") -> person(uid).run { card("u_card", (if (i % 3 != 0) "" else """<span class="uc_sns"><a href="https://x.com/demo_$i" class="uc_twitter_name">demo_$i</a><a href="https://www.instagram.com/demo_$i/" class="uc_instagram_name">demo_$i</a></span>""") + """<div class="uc_comments_title">${i % 4} testimonies</div>""" + comments(i % 4, "comment")) }
         path.endsWith("user_galerie.php") -> (listOf(-1) + (1 until person(uid).photos)).joinToString("") {
             """<div data-uid="${if (it < 0) "first" else "ph$it"}" data-filePath="${picture("public-photo", person(uid).i * 10 + maxOf(it, 0), "large")}"></div>"""
         }

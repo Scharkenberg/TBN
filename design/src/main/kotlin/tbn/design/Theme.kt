@@ -260,6 +260,8 @@ class UiPrefs(context: Context) {
     val discreet = Flag("discreet", false)
     /** Live messages kept running in the background. */
     val live = Flag("live", false)
+    /** Android notifications also while the app is open, silently, beside its own toasts. */
+    val notifyOpen = Flag("notify_open", false)
     /** Members (and so map) filter, videos filter and the chats' unread-only switch, kept over restarts. */
     val memberFilter = Line("member_filter")
     val videoFilter = Line("video_filter")

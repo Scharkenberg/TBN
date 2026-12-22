@@ -331,7 +331,7 @@ private fun MemberTile(m: Member, distance: String?, open: Boolean, onLongPress:
     Box(
         Modifier
             .onPlaced { at[0] = it }
-            .aspectRatio(0.8f)
+            .aspectRatio(1f)
             .pressScale(interaction)
             .clip(CardShape)
             .background(p.surface3)

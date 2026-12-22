@@ -2,6 +2,8 @@ package tbn.site
 
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.jsoup.Jsoup
@@ -30,10 +32,11 @@ class SiteProfiles(private val s: Session, private val socket: Socket, private v
         val photos = async { memberPhotos(s, uid) }
         val card = Jsoup.parseBodyFragment(s.get("version5/user_profil.php?overlay&uid=$uid&v=1")).selectFirst(".u_card").need("Profile")
         val comments = moments.read { parseComments(card, it) }
+        val socials = parseSocials(card).also { withContext(Dispatchers.IO) { KnownSocials.keep(uid, it) } }
         // The heading carries the total ("12 testimonies"): more exist exactly when it exceeds those shown.
         val total = card.selectFirst(".uc_comments_title")?.ownText()?.let { number.find(it)?.value?.toIntOrNull() } ?: 0
         Profile(
-            member = parseMember(card).copy(uid = uid),
+            member = parseMember(card).copy(uid = uid, socials = socials),
             // The value without the site's label ("Serology: …").
             serology = card.select(".uc_pref.serologie").text().substringAfter(": "),
             photos = photos.await().let { list ->

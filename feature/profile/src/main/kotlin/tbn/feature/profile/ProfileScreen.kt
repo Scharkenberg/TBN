@@ -208,11 +208,11 @@ private fun ProfileBody(vm: ProfileViewModel, pr: Profile, distance: String?, on
     val sideways = isSideways()
     val tablet = isWide() && !sideways
     Row {
-        if (sideways) Photos(pr, pager, Modifier.weight(0.8f).fillMaxHeight(), onView)
+        if (sideways) Photos(pr, pager, Modifier.widthIn(max = widthShare(0.45f, 720.dp)).aspectRatio(1f, matchHeightConstraintsFirst = true), onView)
         LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(bottom = Space.lg + LocalBottomInset.current)) {
             if (tablet) item {
                 Row {
-                    Photos(pr, pager, Modifier.weight(1f).aspectRatio(0.8f), onView)
+                    Photos(pr, pager, Modifier.weight(1f).aspectRatio(1f), onView)
                     Box(Modifier.weight(1f)) { Details(pr, distance, onHashtag) }
                 }
             } else {
@@ -304,6 +304,7 @@ private fun Details(pr: Profile, distance: String?, onHashtag: (String) -> Unit)
                 Chip(it)
             }
         }
+        SocialAccounts(m.socials, Modifier.padding(top = Space.xs), links = true)
         if (m.presentation.isNotEmpty()) HashtagText(m.presentation, onHashtag, Modifier.padding(top = Space.xs), MaterialTheme.typography.bodyMedium)
     }
 }

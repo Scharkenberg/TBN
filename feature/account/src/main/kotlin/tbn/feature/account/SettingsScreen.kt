@@ -10,6 +10,7 @@ import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Cake
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.NotificationAdd
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Map
@@ -79,6 +80,7 @@ fun SettingsScreen(
     version: String,
     live: Boolean,
     onLive: (Boolean) -> Unit,
+    onNotifyOpen: (Boolean) -> Unit,
     onProfile: () -> Unit,
     onSignOut: () -> Unit,
     onList: (ListKind) -> Unit,
@@ -154,6 +156,8 @@ fun SettingsScreen(
             ListRow("Theme", { page = Page.Theme }, value = prefs.choice.label, end = RowEnd.Push, icon = Icons.Rounded.Palette)
             Divider()
             ToggleRow("Live messages", live, onLive, icon = Icons.Rounded.NotificationsActive)
+            Divider()
+            ToggleRow("Notify while the app is open", prefs.notifyOpen.on, onNotifyOpen, icon = Icons.Rounded.NotificationAdd)
             Divider()
             ToggleRow("Effects", prefs.effects.on, prefs.effects::set, icon = Icons.Rounded.AutoAwesome)
             Divider()

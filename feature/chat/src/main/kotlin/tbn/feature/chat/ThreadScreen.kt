@@ -17,6 +17,9 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.*
@@ -56,6 +59,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
@@ -387,6 +391,12 @@ private val ticksContent = mapOf(
 /** How far an own message got; also the id of its mark in [ticksContent]. */
 private val ChatRow.Msg.progress get() = if (pending != null) if (pending.failed) "failed" else "sending" else if (m.read) "read" else "sent"
 
+/** A bubble goes as far as 86 % of its row, short of a stripe too long to read on a wide screen. */
+private val BubbleWidth = Modifier.layout { m, c ->
+    val bubble = m.measure(c.copy(maxWidth = minOf((c.maxWidth * 0.86f).toInt(), 520.dp.roundToPx())))
+    layout(bubble.width, bubble.height) { bubble.place(0, 0) }
+}
+
 /** A message as a chat shows it. [act]: what it does when touched; [audioSources] null: a voice message does not play. */
 @Composable
 private fun MessageBubble(
@@ -403,7 +413,7 @@ private fun MessageBubble(
     else RoundedCornerShape(joinTop, Radius.bubble, Radius.bubble, joinBottom)
     Column(
         modifier
-            .widthIn(max = 290.dp)
+            .then(BubbleWidth)
             .bubble(shape, if (r.self) p.bubbleSelf else p.bubbleOther, clip = media)
             .semantics(mergeDescendants = true) {
                 contentDescription = listOf(
@@ -722,19 +732,23 @@ private fun Composer(vm: ThreadViewModel, initialText: String, replyTo: Message?
                 text = it
                 vm.onInput()
             }, "Message", Modifier.weight(1f).padding(vertical = Space.xs), singleLine = false, maxLines = 6)
+            // Always there: a quiet disc with nothing to send, lit in the accent and grown to full size with text.
+            val ready = text.isNotBlank()
+            val fill by animateColorAsState(if (ready) p.accent else p.surface3, motion(), label = "send")
+            val rim by animateColorAsState(if (ready) p.accent else p.border, motion(), label = "send rim")
+            val ink by animateColorAsState(if (ready) p.onAccent else p.textSecondary, motion(), label = "send ink")
+            val grown = animateFloatAsState(if (ready) 1f else 0.88f, pop(), label = "send size")
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                // Written out: the Box scope has no AnimatedVisibility of its own, but the RowScope around it does.
-                androidx.compose.animation.AnimatedVisibility(visible = text.isNotBlank(), enter = PopIn, exit = PopOut) {
-                    Box(
-                        Modifier.size(36.dp).clip(CircleShape).background(p.accent).tap {
+                Box(
+                    Modifier.graphicsLayer { scaleX = grown.value; scaleY = grown.value }.size(36.dp).clip(CircleShape).background(fill).border(Hairline, rim, CircleShape)
+                        .tap(enabled = ready) {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                             vm.send(text.trim(), replyTo)
                             text = ""
                             onReplyDone()
                         },
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.AutoMirrored.Rounded.Send, "Send", Modifier.size(IconSize.sm), tint = p.onAccent) }
-                }
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.AutoMirrored.Rounded.Send, "Send", Modifier.size(IconSize.sm), tint = ink) }
             }
         }
     }

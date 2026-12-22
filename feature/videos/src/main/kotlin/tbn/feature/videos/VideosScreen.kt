@@ -212,7 +212,7 @@ private fun VideoTile(v: Video, sources: MediaSource.Factory, source: suspend ()
             },
     ) {
         Box(Modifier.clip(CardShape)) {
-            AsyncImage(peopleImage(v.thumb), null, Modifier.fillMaxWidth().aspectRatio(0.72f).background(p.media), contentScale = ContentScale.Crop)
+            AsyncImage(peopleImage(v.thumb), null, Modifier.fillMaxWidth().aspectRatio(1f).background(p.media), contentScale = ContentScale.Crop)
             Text(
                 v.duration,
                 Modifier.align(Alignment.BottomEnd).padding(Space.xs).mediaTag(),

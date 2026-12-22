@@ -24,7 +24,7 @@ fun Modifier.readable() = fillMaxWidth().wrapContentWidth().widthIn(max = Readab
 
 /** [share] of the screen's width, at most [max]: the parts beside others give way on a small phone. */
 @Composable
-internal fun widthShare(share: Float, max: Dp): Dp = (LocalConfiguration.current.screenWidthDp * share).dp.coerceAtMost(max)
+fun widthShare(share: Float, max: Dp): Dp = (LocalConfiguration.current.screenWidthDp * share).dp.coerceAtMost(max)
 
 /**
  * A list and what is [open] from it: pushed over the list on a narrow screen, beside it on a wide one, where [idle] holds

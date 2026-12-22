@@ -1,5 +1,10 @@
 package tbn.core
 
+/** An account elsewhere that a member shows on their profile; [url] as the site links it. */
+data class Social(val network: Network, val name: String, val url: String) {
+    enum class Network(val label: String) { X("X"), Instagram("Instagram"), Snapchat("Snapchat") }
+}
+
 enum class Presence { Online, Recent, Offline }
 
 data class Member(
@@ -19,6 +24,8 @@ data class Member(
     val isNew: Boolean,
     /** Last online; null while online or when the site does not say. */
     val seen: Moment? = null,
+    /** From the profile page alone: on cards, known once the profile was opened. */
+    val socials: List<Social> = emptyList(),
 )
 
 /** [value]: the search's `online` parameter; null where the app builds the list (Active) or asks elsewhere (Favorites). */

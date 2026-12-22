@@ -94,6 +94,7 @@ fun parseMember(e: Element, now: Long = System.currentTimeMillis()): Member {
         availableNow = e.hasClass("dispo_now"),
         isNew = e.hasClass("is_new"),
         seen = lastSeen(e, now),
+        socials = KnownSocials.of(e.attr("data-user-uid")),
     )
 }
 
