@@ -196,8 +196,11 @@ class SiteChat(private val s: Session, private val socket: Socket, private val m
         return Jsoup.parse(html).selectFirst("[data-post_id=${message.postId}][data-filePath]").need("Photo").attr("data-filePath")
     }
 
-    override suspend fun markViewed(userUid: String, message: Message) =
+    override suspend fun markViewed(userUid: String, message: Message) {
+        // Kept by the site first: told of it, the sender's page reads the message again.
+        s.post("api/chat/set_short_read", "conversation_uid" to message.conversationUid, "post_id" to message.postId)
         socket.notify(userUid, Event.SHORT_READ, buildJsonObject { put("post_id", message.postId) })
+    }
 
     override suspend fun delete(conversationUid: String, userUid: String, message: Message) {
         val uri = message.photoUrl.substringAfter("chat-photo/").substringBefore('/').replaceFirst('_', '/')
