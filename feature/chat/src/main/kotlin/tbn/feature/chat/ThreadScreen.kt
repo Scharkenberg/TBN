@@ -47,8 +47,8 @@ import tbn.core.Presence
 import tbn.core.Profiles
 import tbn.design.*
 
-/** The member's block or report dialog ([report] false: block), provided by the app; [onBlocked] after a block. */
-typealias MemberPrompt = @Composable (uid: String, name: String, report: Boolean, onDone: () -> Unit, onBlocked: () -> Unit) -> Unit
+/** The member's block or report dialog ([report] false: block), provided by the app. */
+typealias MemberPrompt = @Composable (uid: String, name: String, report: Boolean, onDone: () -> Unit) -> Unit
 
 /** What the window around a thread offers: [bubble] opens the chat as one (null: not here), [toApp] leaves a bubble for the app. */
 class ChatWindow(val bubble: ((conversation: String) -> Unit)? = null, val toApp: (() -> Unit)? = null)
@@ -81,6 +81,21 @@ fun ThreadScreen(
     ClearNotification(uid)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(vm) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.live() } }
+    // Its chat gone, deleted or blocked, here or by the other member: it closes.
+    val back by rememberUpdatedState(onBack)
+    val forget = LocalForgetChat.current
+    var there by remember { mutableStateOf(false) }
+    LaunchedEffect(vm) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            vm.conversation.collect {
+                if (there && it == null) {
+                    forget(uid)
+                    back()
+                }
+                there = it != null
+            }
+        }
+    }
     val error by vm.error.collectAsStateWithLifecycle()
     val notice by vm.notice.collectAsStateWithLifecycle()
     var replyTo by remember { mutableStateOf<Message?>(null) }
@@ -118,7 +133,7 @@ fun ThreadScreen(
         MessageList(vm, mediaSources, Modifier.weight(1f), ::open, { replyTo = it }) { prompt = Prompt.DeleteMessage(it) }
         Composer(vm, initialText, replyTo) { replyTo = null }
     }
-    ThreadPrompts(vm, prompt, memberPrompt, onBack) { prompt = null }
+    ThreadPrompts(vm, prompt, memberPrompt) { prompt = null }
     if (showMedia) MediaList(vm, { showMedia = false }) {
         showMedia = false
         open(it)
@@ -142,7 +157,6 @@ private fun ThreadTopBar(vm: ThreadViewModel, opening: Boolean, onBack: () -> Un
     val presence by vm.presence.collectAsStateWithLifecycle()
     val typing by vm.typing.collectAsStateWithLifecycle()
     val loading by vm.loading.collectAsStateWithLifecycle()
-    val favorite by vm.favorite.collectAsStateWithLifecycle()
     var menu by remember { mutableStateOf(false) }
     val conversation = c
     // Where the other member is: their city, else how far, as on the chat list.
@@ -178,7 +192,7 @@ private fun ThreadTopBar(vm: ThreadViewModel, opening: Boolean, onBack: () -> Un
             CompactMenu(menu, { menu = false }) {
                 MenuItem("Media", Icons.Rounded.PhotoLibrary, pick(onMedia))
                 window.bubble?.let { open -> MenuItem("Open as bubble", Icons.Rounded.ChatBubbleOutline, pick { open(conversation.uid) }) }
-                MenuItem(if (favorite == true) "Remove from favorites" else "Add to favorites", if (favorite == true) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, pick(vm::toggleFavorite))
+                MenuItem(if (conversation.favorite) "Remove from favorites" else "Add to favorites", if (conversation.favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, pick(vm::toggleFavorite))
                 MenuItem("Block", Icons.Rounded.Block, pick { onPrompt(Prompt.Block) }, destructive = true)
                 MenuItem("Report", Icons.Rounded.Flag, pick { onPrompt(Prompt.Report) })
                 MenuItem("Delete chat", Icons.Rounded.Delete, pick { onPrompt(Prompt.Archive) }, destructive = true)
@@ -188,21 +202,13 @@ private fun ThreadTopBar(vm: ThreadViewModel, opening: Boolean, onBack: () -> Un
 }
 
 @Composable
-private fun ThreadPrompts(vm: ThreadViewModel, prompt: Prompt?, memberPrompt: MemberPrompt, onBack: () -> Unit, onDone: () -> Unit) {
+private fun ThreadPrompts(vm: ThreadViewModel, prompt: Prompt?, memberPrompt: MemberPrompt, onDone: () -> Unit) {
     val c by vm.conversation.collectAsStateWithLifecycle()
-    val forget = LocalForgetChat.current
     when (prompt) {
-        Prompt.Block, Prompt.Report -> memberPrompt(c!!.userUid, c!!.name, prompt == Prompt.Report, onDone) {
-            c?.let { forget(it.uid) }
-            onBack()
-        }
+        Prompt.Block, Prompt.Report -> c?.let { memberPrompt(it.userUid, it.name, prompt == Prompt.Report, onDone) }
         Prompt.Archive -> TbnDialog("Delete chat?", onDone, confirm = "Delete", destructive = true, onConfirm = {
             onDone()
-            val uid = c!!.uid
-            vm.archive {
-                forget(uid)
-                onBack()
-            }
+            vm.archive()
         })
         is Prompt.DeleteMessage -> TbnDialog("Delete message?", onDone, confirm = "Delete", destructive = true, onConfirm = {
             onDone()

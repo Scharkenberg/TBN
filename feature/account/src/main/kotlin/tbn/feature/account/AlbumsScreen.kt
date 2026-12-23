@@ -113,7 +113,7 @@ fun AlbumsScreen(albums: Albums, mediaSources: (Boolean) -> MediaSource.Factory,
                                         menu = item
                                     }) { viewingUid = item.uid },
                             ) {
-                                AsyncImage(thumb(item), if (item.video) "Video" else "Photo", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                AsyncImage(peopleImage(thumb(item)), if (item.video) "Video" else "Photo", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                                 if (item.video) PlayMark(Modifier.align(Alignment.Center))
                                 if (item.uid == d.avatarUid) Text(
                                     "Profile", Modifier.align(Alignment.BottomStart).padding(Space.xs).tag(p.accent),

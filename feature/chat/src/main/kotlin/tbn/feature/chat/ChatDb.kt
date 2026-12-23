@@ -6,7 +6,6 @@ import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Embedded
 import androidx.room.Entity
-import androidx.room.MapColumn
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
@@ -56,9 +55,11 @@ interface ChatDao {
     @Query("SELECT * FROM ConversationEntity WHERE uid = :uid")
     fun conversationFlow(uid: String): Flow<Conversation?>
 
-    // A row without a preview counts as changed, so its card is read again (a smiley-only message once read as blank).
-    @Query("SELECT uid, CASE WHEN preview = '' THEN '' ELSE lastMessageUid END AS lastMessageUid FROM ConversationEntity")
-    suspend fun lastMessageUids(): Map<@MapColumn("uid") String, @MapColumn("lastMessageUid") String>
+    @Query("SELECT * FROM ConversationEntity")
+    suspend fun all(): List<Conversation>
+
+    @Query("SELECT COALESCE(SUM(unread), 0) FROM ConversationEntity")
+    fun unreadTotal(): Flow<Int>
 
     @Query("SELECT * FROM ConversationEntity WHERE uid = :uid")
     suspend fun conversation(uid: String): Conversation?
@@ -76,9 +77,6 @@ interface ChatDao {
     @Transaction
     suspend fun updateHeads(heads: List<ConversationHead>) = heads.forEach { updateHead(it.uid, it.unread, it.online, it.lastDate, it.lastSeen) }
 
-    @Query("SELECT uid FROM ConversationEntity")
-    suspend fun uids(): List<String>
-
     @Query("DELETE FROM ConversationEntity WHERE uid = :uid")
     suspend fun deleteConversationRow(uid: String)
 
@@ -95,10 +93,11 @@ interface ChatDao {
         deleteOpened(uid)
     }
 
-    /** Drops conversations the server no longer lists. */
     @Transaction
-    // The difference is taken in Kotlin: NOT IN (:keep) binds one variable each and fails past 999 on Android 10 and older.
-    suspend fun keepOnly(keep: List<String>) = (uids() - keep.toSet()).forEach { deleteConversation(it) }
+    suspend fun deleteConversations(uids: Collection<String>) = uids.forEach { deleteConversation(it) }
+
+    @Query("UPDATE ConversationEntity SET favorite = :on WHERE userUid = :userUid AND favorite != :on")
+    suspend fun setFavorite(userUid: String, on: Boolean)
 
     // Every UPDATE matches only rows it changes: an unchanged write would still invalidate the table and re-run the open
     // thread's and the list's queries.
@@ -107,10 +106,6 @@ interface ChatDao {
 
     @Query("UPDATE ConversationEntity SET lastRead = 1 WHERE userUid = :userUid AND lastRead = 0")
     suspend fun markListRead(userUid: String)
-
-    /** Chats whose last message is the user's own, not known to be read. */
-    @Query("SELECT uid FROM ConversationEntity WHERE lastFromMe = 1 AND lastRead = 0")
-    suspend fun awaitingRead(): List<String>
 
     @Upsert
     suspend fun opened(o: OpenedEntity)
@@ -151,6 +146,9 @@ interface ChatDao {
     @Query("SELECT COUNT(*) FROM MessageEntity WHERE conversationUid = :uid")
     suspend fun count(uid: String): Int
 
+    @Query("SELECT MAX(date) FROM MessageEntity WHERE conversationUid = :uid")
+    suspend fun newestDate(uid: String): Long?
+
     @Query("SELECT * FROM MessageEntity WHERE conversationUid = :uid ORDER BY id DESC LIMIT 1")
     suspend fun newest(uid: String): Message?
 
@@ -179,8 +177,8 @@ interface ChatDao {
         upsertRaw(m.map { if (it.postId in viewed) it.copy(viewed = true) else it })
     }
 
-    @Query("UPDATE MessageEntity SET read = 1 WHERE conversationUid = :uid AND senderUid = :sender AND id <= :upTo AND read = 0")
-    suspend fun markRead(uid: String, sender: String, upTo: Long)
+    @Query("UPDATE MessageEntity SET read = 1, readAt = :at WHERE conversationUid = :uid AND senderUid = :sender AND id <= :upTo AND read = 0")
+    suspend fun markRead(uid: String, sender: String, upTo: Long, at: Long)
 
     @Query("UPDATE MessageEntity SET viewed = 1 WHERE postId = :postId AND viewed = 0")
     suspend fun markViewed(postId: String)
@@ -198,8 +196,8 @@ interface ChatDao {
  * update keeps the cache. Versions before 9 had no exported schema: they alone are dropped, once.
  */
 @Database(
-    entities = [Conversation::class, Message::class, OpenedEntity::class, PlaceEntity::class, SocialEntity::class], version = 11, exportSchema = true,
-    autoMigrations = [AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11)],
+    entities = [Conversation::class, Message::class, OpenedEntity::class, PlaceEntity::class, SocialEntity::class], version = 12, exportSchema = true,
+    autoMigrations = [AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12)],
 )
 abstract class ChatDb : RoomDatabase() {
     abstract fun dao(): ChatDao

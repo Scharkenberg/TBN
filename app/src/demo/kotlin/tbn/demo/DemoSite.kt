@@ -43,6 +43,8 @@ class DemoStart : ContentProvider() {
 
 private const val HOST = "https://www.theblowers.com"
 private const val ME = "u0"
+/** Marks a message of the other member among those that came since the start. */
+private const val THEIRS = "<"
 private const val LAT = 51.05
 private const val LNG = 13.74
 
@@ -97,6 +99,33 @@ private class DemoSite(private val context: Context) : Interceptor {
     /** Chats opened with members beyond the first 40: listed without a message, and without a card, until one is sent. */
     private val opened = sortedSetOf<Int>()
     private val unread = HashMap<String, Int>().apply { for (i in 1..40) if (i % 3 == 0) put("c$i", i % 5 + 1) }
+    private val sentAt = HashMap<String, Long>()
+    /** One message comes after a minute, without an event: the demo has no socket, so only the status tells of it. */
+    private var came = false
+
+    private fun arrive() {
+        if (came || System.currentTimeMillis() - start < 60_000) return
+        came = true
+        add("c5", THEIRS + "Are you coming along on Sunday?")
+        unread["c5"] = 1
+    }
+
+    private fun add(c: String, text: String) {
+        sent.getOrPut(c) { mutableListOf() } += text
+        sentAt[c] = System.currentTimeMillis()
+    }
+
+    private fun mine(c: String) = sent[c]?.run { !last().startsWith(THEIRS) } ?: (c.drop(1).toInt() % 3 == 1)
+    private fun lastDate(c: String) = date(sentAt[c] ?: c.drop(1).toInt().let { start - it * it * 1_900_000L })
+    private fun lastSeen(c: String) = date(start - c.drop(1).toInt() * 2_700_000L)
+
+    private fun chatCard(c: String): String {
+        val p = person("u" + c.drop(1))
+        val receipt = if (mine(c)) """<span class="dic_read_infos ${if (c in sent || p.i % 2 == 0) "not_read" else ""}"></span>""" else ""
+        return """<div class="di_card ${p.state} ${if (p.favorite) "is_favorite" else ""} ${if (mine(c)) "self" else ""}" data-uid="$c" data-user-uid="${p.uid}" data-lastMessageDate="${lastDate(c)}" data-lastConnection="${lastSeen(c)}">
+            ${unread[c]?.let { """<div class="dic_notifs">$it</div>""" }.orEmpty()}<div class="dic_avatar" style="background-image:url(${picture("avatar", p.i * 10, "medium")})"></div>
+            <span class="pseudo">${p.name}</span><span class="age">${p.age}</span><div class="dic_message">$receipt${sent[c]?.last()?.removePrefix(THEIRS) ?: lines[(p.i + 7) % 7]}</div></div>"""
+    }
 
     private fun person(uid: String) = people[uid.drop(1).toIntOrNull()?.coerceIn(people.indices) ?: 0]
     private fun list(items: Iterable<Any?>) = JSONArray(items.toList())
@@ -157,8 +186,8 @@ private class DemoSite(private val context: Context) : Interceptor {
     private fun reply(path: String, action: String, fields: Map<String, List<String>>, field: (String) -> String): JSONObject = when {
         path.endsWith("users/login") -> obj().also { signedIn = true }
         !signedIn -> obj("error" to 1)
-        path.endsWith("users/update_status") -> obj("user_uid" to ME, "dispo_now" to 0, "visits_notify" to 4, "chat_notify_total" to unread.values.sum(),
-            "conversations" to list(unread.map { (c, n) -> obj("uid" to c, "notifications" to n) }))
+        path.endsWith("users/update_status") -> arrive().run { obj("user_uid" to ME, "dispo_now" to 0, "visits_notify" to 4,
+            "conversations" to list(unread.map { (c, n) -> obj("uid" to c, "other_user_uid" to "u" + c.drop(1), "notifications" to n, "lastMessage_date" to lastDate(c)) })) }
         path.endsWith("search/users") -> obj("lat" to "$LAT", "lng" to "$LNG", "has_boosted" to 0, "uids" to list(people.filter { p ->
             (field("keyword").isEmpty() || field("keyword") in p.bio) && field("pseudo").lowercase() in p.name.lowercase() && (field("online") != "1" || p.state == "online")
         }.map { it.uid }))
@@ -175,21 +204,20 @@ private class DemoSite(private val context: Context) : Interceptor {
         }
         path.endsWith("chat/get_conversations") -> obj("conversations" to list(((1..40) + opened).filter { field("keyword") in people[it].name }.map { i ->
             val p = people[i]
-            obj("uid" to "c$i", "other_user_uid" to p.uid, "lastMessageUid" to if (i > 40 && "c$i" !in sent) "" else "m$i-${sent["c$i"]?.size ?: 0}", "lastMessageSenderUid" to if (i % 3 == 1 || "c$i" in sent) ME else p.uid, "lastMessageDate" to date(if ("c$i" in sent) System.currentTimeMillis() else start - i * i * 1_900_000L),
-                "notifications" to (unread["c$i"] ?: 0), "is_online" to if (p.state == "online") 1 else 0, "last_connection" to date(start - i * 2_700_000L))
+            obj("uid" to "c$i", "other_user_uid" to p.uid, "lastMessageUid" to if (i > 40 && "c$i" !in sent) "" else "m$i-${sent["c$i"]?.size ?: 0}", "lastMessageSenderUid" to if (mine("c$i")) ME else p.uid, "lastMessageDate" to lastDate("c$i"),
+                "notifications" to (unread["c$i"] ?: 0), "is_online" to if (p.state == "online") 1 else 0, "last_connection" to lastSeen("c$i"))
         }))
-        path.endsWith("get_conversations_cards") -> obj("cards" to list(fields["uids"].orEmpty().filterIndexed { n, _ -> fields["messages_uids"].orEmpty()[n].isNotEmpty() }.map { c ->
-            val p = person("u" + c.drop(1))
-            obj("uid" to c, "html" to """<div class="di_card"><div class="dic_avatar" style="background-image:url(${picture("avatar", p.i * 10, "medium")})"></div><span class="pseudo">${p.name}</span><span class="age">${p.age}</span>
-                <div class="dic_message">${if (p.i % 3 == 1) """<span class="dic_read_infos ${if (p.i % 2 == 0) "not_read" else ""}"></span>""" else ""}${sent[c]?.last() ?: lines[(p.i + 7) % 7]}</div></div>""")
-        }))
+        path.endsWith("get_conversations_cards") -> obj("cards" to list(fields["uids"].orEmpty().filterIndexed { n, _ -> fields["messages_uids"].orEmpty()[n].isNotEmpty() }.map { c -> obj("uid" to c, "html" to chatCard(c)) }))
+        path.endsWith("get_conversations_card") -> field("uid").ifEmpty { "c" + field("user_uid").drop(1) }.let { c ->
+            obj("conv_uid" to c, "card_html" to if (c.drop(1).toInt() in 1..40 || c in sent) chatCard(c) else "")
+        }
         path.endsWith("load_base_messages") -> field("uid").let { c ->
             unread.remove(c)
             obj("haveMoreMessage" to 0, "other_user_status" to "24h_online", "messages_list" to list(messages(c)))
         }
         path.endsWith("load_new_messages") -> obj("messages_list" to list(messages(field("uid")).filter { it.getLong("id") > field("last_message_id").toLong() }))
         path.endsWith("load_previous_messages") -> obj("messages_list" to JSONArray())
-        path.endsWith("send_message") -> obj().also { sent.getOrPut(field("uid")) { mutableListOf() } += field("message") }
+        path.endsWith("send_message") -> obj().also { add(field("uid"), field("message")) }
         path.endsWith("notify/get_list") -> obj("items_list" to list((1..35).map { "$it" }))
         path.endsWith("notify/get_cards") -> obj("html" to fields["ids"].orEmpty().joinToString("") { listed(it.toInt(), "${it.toInt() * 2} ${if (it.toInt() < 4) "minutes" else "hours"} ago") })
         path.endsWith("videos/search") -> obj("videos_list" to list((1..48).map { "v$it" }))
@@ -222,9 +250,9 @@ private class DemoSite(private val context: Context) : Interceptor {
         val all = List(old) { lines[(i + it) % lines.size] } + sent[c].orEmpty()
         return all.mapIndexed { at, text ->
             val n = at + 14 - old
-            val mine = n >= 14 || n % 3 == 1
-            obj("id" to i * 1000L + n, "post_id" to "$c-$n", "user_uid" to if (mine) ME else "u$i", "date" to date(if (n < 14) start - (14 - n) * 9_000_000L else start + n * 1_000L), "message" to if (n == 5) "[photo:x|f$n]" else text,
-                "type" to if (n in 9..10 || n == 12) "flash" else "text", "deleted" to if (n == 9) 1 else 0, "read" to if (n < 12) 1 else 0, "photo_url" to if (n == 5) picture("chat-photo", i, "censored") else "")
+            val mine = if (n >= 14) !text.startsWith(THEIRS) else n % 3 == 1
+            obj("id" to i * 1000L + n, "post_id" to "$c-$n", "user_uid" to if (mine) ME else "u$i", "date" to date(if (n < 14) start - (14 - n) * 9_000_000L else start + n * 1_000L), "message" to if (n == 5) "[photo:x|f$n]" else text.removePrefix(THEIRS),
+                "type" to if (n in 9..10 || n == 12) "flash" else "text", "deleted" to if (n == 9) 1 else 0, "read" to if (n < 12) 1 else 0, "read_date" to date(start - (13 - n) * 9_000_000L), "is_live" to if (n == 5) 1 else 0, "photo_url" to if (n == 5) picture("chat-photo", i, "censored") else "")
         }
     }
 

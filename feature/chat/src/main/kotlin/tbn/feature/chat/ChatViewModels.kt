@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -34,7 +35,6 @@ import tbn.core.Message
 import tbn.core.ChatEvent
 import tbn.core.ConversationHead
 import tbn.core.Event
-import tbn.core.favoriteChanged
 import tbn.core.myReaction
 import tbn.core.Presence
 import tbn.core.Profiles
@@ -48,8 +48,9 @@ import tbn.design.hhmm
 import tbn.design.task
 
 private const val PAGE = 60
-/** Who is online moves on without a word: the list is read again when shown after this long. */
+/** Who is online moves on without a word: the list is read again when shown after this long, and now and then while it shows. */
 private const val STALE_MS = 120_000L
+private const val REREAD_MS = 300_000L
 private const val PRESENCE_EVERY_MS = 120_000L
 
 /** text, or the voice message file to send. [accepted]: the site has it. [postId]: the message it became there, not yet read back from the cache. */
@@ -104,7 +105,7 @@ private fun rows(messages: List<Message>, me: String, pending: Map<String, Pendi
 data class ChatItem(val c: Conversation, val time: String)
 
 /** What changes a chat's row in the list. */
-val listEvents = setOf(Event.MESSAGE, Event.FLASH, Event.DELETED)
+val listEvents = setOf(Event.MESSAGE, Event.FLASH, Event.DELETED, Event.READ)
 
 /** The conversation uid with [userUid]: from the cache, else opened on the site and cached. */
 suspend fun resolveConversation(chat: Chat, dao: ChatDao, userUid: String): String {
@@ -116,22 +117,9 @@ suspend fun resolveConversation(chat: Chat, dao: ChatDao, userUid: String): Stri
     return uid
 }
 
-/** The chat [match] finds among those with a member called [name], in a fraction of the list's bytes; renamed since, only in the whole list ([wide]). */
-private suspend fun headOf(chat: Chat, name: String, wide: Boolean = true, match: (ConversationHead) -> Boolean) =
-    (if (name.isEmpty()) null else chat.heads(name).firstOrNull(match)) ?: if (wide) chat.heads().firstOrNull(match) else null
-
-/** The chat with [userUid] as the site has it now, into the cache; null when it lists none. */
-suspend fun latestWith(chat: Chat, dao: ChatDao, userUid: String): Conversation? {
-    val head = headOf(chat, dao.conversationWith(userUid)?.name.orEmpty()) { it.userUid == userUid }
-    return head?.let { chat.cards(listOf(it)).firstOrNull() }?.also { dao.upsertConversations(listOf(it)) }
-}
-
-/** One conversation's card into the cache, which knows no name to look for; false when the site lists no such conversation. */
-private suspend fun cacheCard(chat: Chat, dao: ChatDao, uid: String): Boolean {
-    val head = headOf(chat, "") { it.uid == uid } ?: return false
-    dao.upsertConversations(chat.cards(listOf(head)))
-    return true
-}
+/** One chat, by its member or its own uid, as the site has it now, into the cache; null when it has no messages. */
+suspend fun latest(chat: Chat, dao: ChatDao, userUid: String = "", uid: String = ""): Conversation? =
+    chat.card(userUid, uid)?.also { dao.upsertConversations(listOf(it)) }
 
 class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, time: (Long) -> String) : ViewModel() {
     val conversations = dao.conversations().map { l -> l.map { ChatItem(it, time(it.lastDate)) } }.flowOn(Dispatchers.Default)
@@ -142,27 +130,15 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, t
     private var refreshJob: Job? = null
     private var again = false
     private var lastRefresh = 0L
-    /** Read receipts may have been missed (no connection, or one came during a fetch): only the cards tell of them, so the next fetch reads those again. */
+    /** The connection was down since the last fetch: the next showing reads the list, however short that was. */
     private var missed = true
-    private var connected = false
 
     init {
-        viewModelScope.launch {
-            chat.connected.collect {
-                connected = it
-                if (!it) missed = true
-            }
-        }
+        viewModelScope.launch { chat.connected.filter { !it }.collect { missed = true } }
         // Any chat's, its thread open or not. New messages reach the list through the cache (the app reads each changed chat again);
         // what comes during a fetch may be older there than in the cache, so it is fetched once more.
         viewModelScope.launch {
-            chat.events.filter { it.type == Event.READ || it.type in listEvents }.collect {
-                if (it.type == Event.READ) dao.markListRead(it.userUid)
-                if (refreshJob?.isActive == true) {
-                    missed = true
-                    again = true
-                }
-            }
+            chat.events.filter { it.type in listEvents }.collect { if (refreshJob?.isActive == true) again = true }
         }
     }
 
@@ -174,7 +150,10 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, t
         // Back in the app the connection is a moment away: one fetch once it stands, not one before and one after.
         withTimeoutOrNull(1_500) { chat.connected.first { it } }
         if (missed) refresh() else refreshIfStale()
-        chat.connected.drop(1).filter { it }.collect { refresh() }
+        while (true) {
+            withTimeoutOrNull(REREAD_MS) { chat.connected.drop(1).first { it } }
+            refresh()
+        }
     }
 
     /**
@@ -229,25 +208,29 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, t
     }
 
     private suspend fun fetch() {
-        val catchUp = missed
-        missed = !connected
+        missed = false
         attempt({
             error.value = it
-            missed = missed || catchUp
+            missed = true
         }) {
+            val cached = dao.all().associateBy { it.uid }
             val heads = chat.heads()
-            dao.keepOnly(heads.map { it.uid })
-            val cached = dao.lastMessageUids()
-            // Who was not online since the message cannot have read it.
-            val awaiting = if (catchUp) dao.awaitingRead().toSet() else emptySet()
-            val (same, changed) = if (full) emptyList<ConversationHead>() to heads
-            else heads.partition { cached[it.uid] == it.lastMessageUid && !(it.uid in awaiting && (it.online || it.lastSeen >= it.lastDate)) }
+            // Those the site no longer lists; a chat begun meanwhile is not one of them.
+            dao.deleteConversations(cached.keys - heads.mapTo(HashSet()) { it.uid })
+            val (same, changed) = if (full) emptyList<ConversationHead>() to heads else heads.partition { h -> cached[h.uid]?.let { unchanged(it, h) } == true }
             full = false
             dao.updateHeads(same)
             if (changed.isNotEmpty()) dao.upsertConversations(chat.cards(changed))
             error.value = null
         }
     }
+
+    /**
+     * Whether [c]'s card still says what [h] does. Only cards tell a read receipt: with one due, whoever has been online since the last look
+     * may have given it. A card without a preview is read again (a smiley-only message once read as blank).
+     */
+    private fun unchanged(c: Conversation, h: ConversationHead) = c.lastDate == h.lastDate && (c.preview.isNotEmpty() || h.lastMessageUid.isEmpty()) &&
+        (!c.lastFromMe || c.lastRead || !h.online && h.lastSeen <= c.lastSeen)
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -286,7 +269,6 @@ class ThreadViewModel(
     /** Shown, not stored. */
     val translations = MutableStateFlow<Map<String, String>>(emptyMap())
     val predefined = MutableStateFlow<List<Pair<String, String>>?>(null)
-    val favorite = MutableStateFlow<Boolean?>(null)
     private var hasMore = false
     private var loadingOlder = false
     private var synced = false
@@ -326,12 +308,10 @@ class ThreadViewModel(
     suspend fun live() = coroutineScope {
         dao.opened(OpenedEntity(uid, System.currentTimeMillis()))
         attempt({ error.value = it }) {
-            if (dao.conversation(uid) == null && !cacheCard(chat, dao, uid)) throw SiteError("Chat not found")
+            if (dao.conversation(uid) == null) latest(chat, dao, uid = uid) ?: throw SiteError("Chat not found")
             trigger.trySend(Unit)
         }
         val user = dao.conversation(uid)?.userUid ?: return@coroutineScope
-        // Toggled here or anywhere else (the card, the profile): the menu says what it now is.
-        launch { favoriteChanged.collect { (who, on) -> if (who == user) favorite.value = on } }
         launch {
             for (x in trigger) {
                 loading.value = !synced
@@ -343,18 +323,25 @@ class ThreadViewModel(
                 }
             }
         }
-        // Events only ever say "online": on opening and every 2 min the list's head says what is true now, for the dot and "Seen".
-        var wide = true
+        // The first is what was there on opening.
+        launch { dao.conversationFlow(uid).drop(1).filterNotNull().collect(::follow) }
+        // Events only ever say "online": on opening and every 2 min the chat's card says what is true now, for the dot and "Seen".
         while (true) {
             attempt({}) {
-                // The whole list once at most: a chat it does not find by name is not worth that every time.
-                headOf(chat, dao.conversation(uid)?.name.orEmpty(), wide) { it.uid == uid }.also { wide = false }?.let { head ->
-                    dao.updateHeads(listOf(head))
-                    if (head.online) presence.value = Presence.Online else if (presence.value == Presence.Online) presence.value = Presence.Recent
+                latest(chat, dao, user)?.let { c ->
+                    if (c.online) presence.value = Presence.Online else if (presence.value == Presence.Online) presence.value = Presence.Recent
                 }
             }
             delay(PRESENCE_EVERY_MS)
         }
+    }
+
+    /** What the chat's row knows and no event told here: a message the thread lacks (sent without a connection, or by the user elsewhere), or a receipt. */
+    private suspend fun follow(c: Conversation) {
+        val own = dao.newestBy(uid, myUid)
+        if (c.lastFromMe && c.lastRead && own != null && !own.read && own.date <= c.lastDate) whole = false
+        else if (c.unread == 0 && c.lastDate <= (dao.newestDate(uid) ?: 0)) return
+        trigger.trySend(Unit)
     }
 
     private suspend fun sync() = if (whole) newer() else reload()
@@ -363,9 +350,10 @@ class ThreadViewModel(
         presence.value = Presence.Online
         when (e.type) {
             Event.WRITING -> showTyping()
-            Event.READ -> dao.markRead(uid, myUid, if (e.lastMessageId == 0L) Long.MAX_VALUE else e.lastMessageId)
+            Event.READ -> dao.markRead(uid, myUid, if (e.lastMessageId == 0L) Long.MAX_VALUE else e.lastMessageId, System.currentTimeMillis())
             Event.SHORT_READ -> dao.markViewed(e.postId)
             Event.REACT -> if (e.postId.isNotEmpty()) dao.setReacts(e.postId, e.reacts.takeIf { it != "0,0" }.orEmpty())
+            Event.TRANSLATION -> if (e.translation.isNotEmpty()) translations.update { it + (e.postId to e.translation) }
             Event.DELETED -> if (e.postId.isNotEmpty()) dao.setDeleted(e.postId) else trigger.trySend(Unit)
             Event.MESSAGE, Event.FLASH -> trigger.trySend(Unit)
         }
@@ -519,10 +507,9 @@ class ThreadViewModel(
         dao.setDeleted(m.postId)
     }
 
-    fun archive(onDone: () -> Unit) = guarded(error) {
+    fun archive() = guarded(error) {
         chat.archive(uid)
         dao.deleteConversation(uid)
-        onDone()
     }
 
     suspend fun media() = dao.media(uid)
@@ -539,7 +526,7 @@ class ThreadViewModel(
     }
 
     fun translate(m: Message) = guarded(error) {
-        val t = chat.translate(uid, m, m.senderUid == myUid)
+        val t = chat.translate(uid, userUid(), m, m.senderUid == myUid)
         translations.update { it + (m.postId to t) }
     }
 

@@ -1,5 +1,6 @@
 package tbn.core
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -35,6 +36,7 @@ data class Conversation(
     val lastRead: Boolean,
     val flash: Boolean,
     val lastSeen: Long = 0,
+    @ColumnInfo(defaultValue = "0") val favorite: Boolean = false,
 )
 
 // By id for paging (what the site pages by), by date for showing (ids do not always follow time).
@@ -60,6 +62,10 @@ data class Message(
     val reacts: String,
     /** "lat,lng" */
     val location: String,
+    /** When the other member read it; 0 when not, or not told. */
+    @ColumnInfo(defaultValue = "0") val readAt: Long = 0,
+    /** Taken with the camera as it was sent. */
+    @ColumnInfo(defaultValue = "0") val live: Boolean = false,
 )
 
 /** The site's eight reactions, by id. */
@@ -79,15 +85,25 @@ object Event {
     const val WRITING = "chat_writing"
     const val SHORT_READ = "chat_short_read"
     const val REACT = "chat_new_react"
+    const val TRANSLATION = "chat_new_translation"
+    const val BLOCKED = "blocked"
+    const val UNBLOCKED = "unblocked"
     const val VISIT = "visit"
     const val COMMENT = "comment_sent"
     const val VIDEO_COMMENT = "video_comment_sent"
 }
 
-/** reacts: the new reacts string of [postId] for [Event.REACT]. */
-data class ChatEvent(val type: String, val userUid: String, val lastMessageId: Long, val postId: String, val reacts: String)
+/** reacts, translation: the new ones of [postId], for [Event.REACT] and [Event.TRANSLATION]. */
+data class ChatEvent(
+    val type: String, val userUid: String, val lastMessageId: Long = 0, val postId: String = "", val reacts: String = "", val translation: String = "",
+)
 
-class Unread(val chat: Int, val visits: Int, val byConversation: Map<String, Int>, val comments: Int, val videoComments: Int)
+class UnreadChat(val uid: String, val userUid: String, val n: Int, val lastDate: Long)
+
+/** [chats]: every one with something unread. */
+class Unread(val visits: Int, val chats: List<UnreadChat>, val comments: Int, val videoComments: Int) {
+    val byConversation get() = chats.associate { it.uid to it.n }
+}
 
 interface Chat {
     val myUid: String
@@ -95,9 +111,10 @@ interface Chat {
     /** Members whose chat was changed from here (a message, a flash, a removal): no event tells of those. */
     val touched: Flow<String>
     val connected: Flow<Boolean>
-    /** [name]: only the conversations with members so named, a fraction of the whole list. */
-    suspend fun heads(name: String = ""): List<ConversationHead>
+    suspend fun heads(): List<ConversationHead>
     suspend fun cards(heads: List<ConversationHead>): List<Conversation>
+    /** One chat as it is now, by its member or its own uid; null without messages. Under 1 KB, where [heads] is the whole list. */
+    suspend fun card(userUid: String = "", uid: String = ""): Conversation?
     suspend fun base(conversationUid: String): MessagePage
     suspend fun previous(conversationUid: String, oldest: Message): MessagePage
     suspend fun newer(conversationUid: String, newest: Message): List<Message>
@@ -113,7 +130,8 @@ interface Chat {
     suspend fun unread(active: Boolean): Unread
     /** reactId 0 takes the reaction back; returns the new reacts string. */
     suspend fun react(conversationUid: String, userUid: String, message: Message, reactId: Int): String
-    suspend fun translate(conversationUid: String, message: Message, self: Boolean): String
+    /** Of an own message ([self]) the other member is shown it too. */
+    suspend fun translate(conversationUid: String, userUid: String, message: Message, self: Boolean): String
     /** Quick replies, id to text. */
     suspend fun predefined(): List<Pair<String, String>>
     suspend fun usePredefined(id: String, userUid: String): String
@@ -121,4 +139,6 @@ interface Chat {
     suspend fun sendAudio(conversationUid: String, userUid: String, file: File)
     suspend fun typing(userUid: String)
     suspend fun markRead(userUid: String, lastMessageId: Long)
+    /** Someone blocked or unblocked the user: the site reads its list again. */
+    suspend fun refreshBlocked()
 }

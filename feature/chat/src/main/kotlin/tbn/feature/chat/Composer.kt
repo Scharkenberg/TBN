@@ -217,7 +217,7 @@ private fun AlbumPicker(vm: ThreadViewModel, onDismiss: () -> Unit, onSend: (Lis
         TileGrid(list, { it.uid }) { item ->
             val on = item.uid in selected
             AsyncImage(
-                item.thumb, if (item.video) "Video" else "Photo",
+                peopleImage(item.thumb), if (item.video) "Video" else "Photo",
                 Modifier.matchParentSize().border(if (on) 3.dp else 0.dp, p.accentInk, CardShape).clickable { if (on) selected.remove(item.uid) else selected.add(item.uid) },
                 contentScale = ContentScale.Crop,
             )

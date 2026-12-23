@@ -51,7 +51,7 @@ private suspend fun run(site: Site, cmd: String, rest: List<String>, dir: File) 
             }
             if (t.hasMore) site.chat.previous(rest[0], t.messages.last()).messages.forEach { println("old ${it.id} ${it.text.take(40)}") }
         }
-        "unread" -> site.chat.unread(active = false).let { println("chat=${it.chat} visits=${it.visits} convs=${it.byConversation.size}") }
+        "unread" -> site.chat.unread(active = false).let { println("chat=${it.chats.sumOf { c -> c.n }} visits=${it.visits} convs=${it.chats.size}") }
         "socket" -> {
             site.socket.start()
             println("waiting for notificationsUpdated")

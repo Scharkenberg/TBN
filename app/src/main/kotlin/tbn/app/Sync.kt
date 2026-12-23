@@ -68,7 +68,7 @@ import tbn.design.inView
 import tbn.design.launchAccent
 import tbn.design.NotificationTag
 import tbn.feature.chat.ChatDb
-import tbn.feature.chat.latestWith
+import tbn.feature.chat.latest
 import tbn.core.Conversation
 import tbn.feature.chat.summary
 
@@ -187,9 +187,9 @@ fun scheduleBurst(context: Context, restart: Boolean = true) {
     WorkManager.getInstance(context).beginUniqueWork(BURST, if (restart) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP, step(2)).then(step(4)).then(step(8)).enqueue()
 }
 
-/** A check is due: notifications on, the app's own window not in front, no live socket, an account. */
+/** A check is due: notifications on, the app's own window not in front, an account. Also beside a live socket: some senders' devices tell it nothing. */
 fun mayCheck(app: App) = NotificationManagerCompat.from(app).areNotificationsEnabled() && !app.mainFront.value && !app.site.session.expired.value &&
-    !(app.serviceRunning.value && app.site.socket.connected.value) && (app.site.session.uid.value.isNotEmpty() || app.site.cachedUid())
+    (app.site.session.uid.value.isNotEmpty() || app.site.cachedUid())
 
 /**
  * Live paused (battery saver, deep sleep): no socket, but a check at the wake-ups Android allows even in Doze, every 10 min,
@@ -278,13 +278,12 @@ suspend fun checkAndNotify(app: App, notify: Boolean, restore: Boolean = false) 
     fresh.isNotEmpty()
 }
 
-/** [uids]' chats as the site has them now, into the cache: a few each by name, a fraction of the whole list's bytes. */
-private suspend fun chatsOf(app: App, uids: Set<String>): List<Conversation> {
+/** [uids]' chats as the site has them now, into the cache: a few each by its own card, a fraction of the whole list's bytes. */
+suspend fun chatsOf(app: App, uids: Set<String>): List<Conversation> {
     val chat = app.site.chat
     val dao = ChatDb.get(app).dao()
-    val users = if (uids.size > 4) listOf(null) else uids.map { dao.conversation(it)?.userUid }
-    return if (null in users) chat.cards(chat.heads().filter { it.uid in uids }).also { dao.upsertConversations(it) }
-    else users.mapNotNull { latestWith(chat, dao, it!!) }
+    return if (uids.size > 4) chat.cards(chat.heads().filter { it.uid in uids }).also { dao.upsertConversations(it) }
+    else uids.mapNotNull { latest(chat, dao, uid = it) }
 }
 
 private fun shownTags(context: Context) =

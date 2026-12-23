@@ -63,7 +63,12 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import coil3.compose.AsyncImage
+import android.graphics.Bitmap
+import androidx.core.graphics.scale
 import coil3.request.ImageRequest
+import coil3.request.transformations
+import coil3.size.Size
+import coil3.transform.Transformation
 import kotlin.math.PI
 import kotlin.math.sin
 import tbn.core.Presence
@@ -240,8 +245,40 @@ fun CountBadge(n: Int, modifier: Modifier = Modifier) {
 }
 
 
+/** A 16 px copy smoothed at 48 px: as soft across the whole screen as on an avatar, where 16 px alone show their grid. */
+private object Haze : Transformation() {
+    override val cacheKey = "haze"
+
+    override suspend fun transform(input: Bitmap, size: Size): Bitmap {
+        val w = 48
+        val h = (w * input.height / input.width).coerceIn(16, 144)
+        var from = IntArray(w * h)
+        var to = IntArray(w * h)
+        input.scale(w, h).getPixels(from, 0, w, 0, 0, w, h)
+        // The mean of 7 pixels, twice each way: close to a Gaussian.
+        repeat(4) { pass ->
+            val across = pass % 2 == 0
+            for (y in 0 until h) for (x in 0 until w) {
+                var r = 0
+                var g = 0
+                var b = 0
+                for (d in -3..3) {
+                    val c = if (across) from[y * w + (x + d).coerceIn(0, w - 1)] else from[(y + d).coerceIn(0, h - 1) * w + x]
+                    r += c shr 16 and 255
+                    g += c shr 8 and 255
+                    b += c and 255
+                }
+                to[y * w + x] = (255 shl 24) or (r / 7 shl 16) or (g / 7 shl 8) or b / 7
+            }
+            from = to.also { to = from }
+        }
+        return Bitmap.createBitmap(from, w, h, Bitmap.Config.ARGB_8888)
+    }
+}
+
 /**
- * A picture of people: in discreet mode a 16 px copy, scaled up to mere colours (no layer per image, every Android).
+ * A picture of people: in discreet mode its [Haze], mere colours (no layer per image, every Android), the same everywhere: the site's
+ * own censored files are pixelated instead.
  * The site signs picture links anew with each answer; the copy in memory under the unsigned link stays shown while a
  * re-signed link loads, so a refreshed list or card never blinks empty. Not in discreet mode: that copy may be sharp,
  * and would also do for the small one, which has a memory key of its own.
@@ -251,7 +288,7 @@ fun peopleImage(url: String): Any {
     val discreet = LocalUiPrefs.current.discreet.on
     val context = LocalContext.current
     return remember(url, discreet) {
-        ImageRequest.Builder(context).data(url).apply { if (discreet) size(16).memoryCacheKey(url.substringBefore('?') + "#16") else placeholderMemoryCacheKey(url.substringBefore('?')) }.build()
+        ImageRequest.Builder(context).data(url).apply { if (discreet) size(16).transformations(Haze).memoryCacheKey(url.substringBefore('?') + "#16") else placeholderMemoryCacheKey(url.substringBefore('?')) }.build()
     }
 }
 

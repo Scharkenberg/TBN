@@ -24,6 +24,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -137,6 +138,14 @@ fun ChatWith(
     }
 }
 
+/** Which chats the list shows, as on the site. */
+private enum class ChatFilter(val label: String, val icon: ImageVector, val none: String, val has: (Conversation) -> Boolean) {
+    All("All chats", Icons.Rounded.FilterList, "No chats", { true }),
+    Unread("Unread", Icons.Rounded.MarkChatUnread, "No unread chats", { it.unread > 0 }),
+    Online("Online", Icons.Rounded.Circle, "No one online", { it.online }),
+    Favorites("Favorites", Icons.Rounded.Favorite, "No favorites", { it.favorite }),
+}
+
 @Composable
 fun DayLabel(t: Long) = Text(
     dayLabel(t),
@@ -165,7 +174,8 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, open: S
     val p = LocalPalette.current
     var query by rememberSaveable { mutableStateOf("") }
     val prefs = LocalUiPrefs.current
-    val unreadOnly = prefs.unreadOnly.on
+    val filter = ChatFilter.entries.firstOrNull { it.name == prefs.chatFilter.value } ?: ChatFilter.All
+    var choosing by remember { mutableStateOf(false) }
     var archiving by remember { mutableStateOf<Conversation?>(null) }
     val forget = LocalForgetChat.current
     val rows = rememberLazyListState()
@@ -180,8 +190,8 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, open: S
         onDispose {}
     }
     // Pinned chats first; the sort is stable, so each group keeps the newest-first order.
-    val list = remember(items, query, unreadOnly, pinned) {
-        items?.filter { (query.isBlank() || it.c.name.contains(query.trim(), ignoreCase = true)) && (!unreadOnly || it.c.unread > 0) }
+    val list = remember(items, query, filter, pinned) {
+        items?.filter { (query.isBlank() || it.c.name.contains(query.trim(), ignoreCase = true)) && filter.has(it.c) }
             ?.sortedByDescending { it.c.uid in pinned }
     }
     // At the top it stays at the top: a chat that a new message moves there is seen, not hidden above.
@@ -202,7 +212,12 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, open: S
                 }
             },
         ) {
-            IconAction(Icons.Rounded.MarkChatUnread, if (unreadOnly) "Unread only, on" else "Unread only", { prefs.unreadOnly.set(!unreadOnly) }, active = unreadOnly, filled = true)
+            Box {
+                IconAction(filter.icon, "Show: ${filter.label}", { choosing = true }, active = filter != ChatFilter.All, filled = true)
+                CompactMenu(choosing, { choosing = false }) {
+                    ChatFilter.entries.forEach { f -> MenuItem(f.label, f.icon, closing({ choosing = false }) { prefs.chatFilter.set(f.name) }, selected = f == filter) }
+                }
+            }
         }
         Notice(error.takeIf { !list.isNullOrEmpty() }, error = true) { vm.error.value = null }
         // One spinner: the pull indicator over a list, the page spinner when there is none.
@@ -213,7 +228,7 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, open: S
                     ErrorState(error!!, { vm.refresh(pull = true) })
                 }
                 list.isNullOrEmpty() -> Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
-                    EmptyState(if (unreadOnly) "No unread chats" else "No chats", icon = Icons.Rounded.ChatBubbleOutline)
+                    EmptyState(filter.none, icon = Icons.Rounded.ChatBubbleOutline)
                 }
                 else -> LazyColumn(Modifier.fillMaxSize(), rows, contentPadding = PaddingValues(bottom = Space.md + LocalBottomInset.current)) {
                     items(list.orEmpty(), key = { it.c.uid }, contentType = { 0 }) { row -> Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) { ConversationRow(row.c, row.time, places[row.c.userUid], row.c.uid == open, row.c.uid in pinned, { vm.recent(row.c) }, { onOpen(row.c.uid) }, { prefs.pin(row.c.uid, row.c.uid !in pinned) }) { archiving = row.c } } }

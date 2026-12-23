@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import tbn.core.Social
+import tbn.core.ChatEvent
 import tbn.core.Comment
 import tbn.core.Event
 import tbn.core.favoriteChanged
@@ -101,6 +102,9 @@ class SiteProfiles(
 
     override suspend fun block(uid: String) {
         s.post("actions.php", "action" to "send_block", "to_user_uid" to uid, "length" to 12).done()
+        socket.notify(uid, Event.BLOCKED)
+        // The same for the app itself: their chat goes from either side.
+        socket.events.tryEmit(ChatEvent(Event.BLOCKED, uid))
     }
 
     override suspend fun report(uid: String, type: String, message: String, photosAreMine: Boolean?) = sendAlert(s, uid, type, message, photosAreMine, null)

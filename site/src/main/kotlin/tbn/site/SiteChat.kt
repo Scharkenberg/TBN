@@ -13,6 +13,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.Serializable
 import org.jsoup.Jsoup
 import org.jsoup.select.Elements
+import org.jsoup.nodes.Element
 import org.jsoup.nodes.TextNode
 import tbn.core.Chat
 import tbn.core.Conversation
@@ -22,6 +23,7 @@ import tbn.core.Message
 import tbn.core.MessagePage
 import tbn.core.Presence
 import tbn.core.Unread
+import tbn.core.UnreadChat
 
 const val CARD_BATCH = 30
 
@@ -54,22 +56,23 @@ class SiteChat(private val s: Session, private val socket: Socket, private val m
     private class Msg(
         val id: Long, val user_uid: String, val date: String, val message: String = "", val type: String = "", val read: Int = 0,
         val post_id: String = "", val photo_url: String = "", val deleted: Int = 0, val status: String = "", val reacts: String = "",
+        val read_date: String = "", val is_live: Int = 0,
     )
 
     @Serializable
     private class Messages(val messages_list: List<Msg>, val haveMoreMessage: Int = 0, val other_user_status: String = "")
 
     @Serializable
-    private class StatusConv(val uid: String, val notifications: Int = 0)
+    private class StatusConv(val uid: String, val other_user_uid: String = "", val notifications: Int = 0, val lastMessage_date: String = "")
 
     @Serializable
     private class Status(
-        val visits_notify: Int = 0, val chat_notify_total: Int = 0, val conversations: List<StatusConv> = emptyList(),
+        val visits_notify: Int = 0, val conversations: List<StatusConv> = emptyList(),
         val comments_notify: Int = 0, val videos_comments_notify: Int = 0,
     )
 
-    override suspend fun heads(name: String): List<ConversationHead> = parsing {
-        s.post("api/chat/get_conversations", "action" to "get_conversations", "order" to "date", "keyword" to name).getValue("conversations").decode<List<Head>>()
+    override suspend fun heads(): List<ConversationHead> = parsing {
+        s.post("api/chat/get_conversations", "action" to "get_conversations", "order" to "date", "keyword" to "").getValue("conversations").decode<List<Head>>()
             .map {
                 ConversationHead(
                     it.uid, it.other_user_uid, it.lastMessageUid, it.lastMessageSenderUid, serverTime(it.lastMessageDate), it.notifications,
@@ -107,26 +110,37 @@ class SiteChat(private val s: Session, private val socket: Socket, private val m
         return withContext(Dispatchers.Default) {
             cards.mapNotNull { card ->
                 val h = byUid[card.uid] ?: return@mapNotNull null
-                val e = Jsoup.parseBodyFragment(card.html).selectFirst(".di_card") ?: return@mapNotNull null
-                val receipt = e.select(".dic_read_infos")
-                Conversation(
-                    uid = h.uid,
-                    userUid = h.userUid,
-                    name = e.select(".pseudo").label(),
-                    age = e.select(".age").text(),
-                    avatar = backgroundUrl(e.select(".dic_avatar").attr("style")),
-                    preview = e.select(".dic_message").apply { select(".dic_read_infos").remove(); smileyCodes() }.label(),
-                    lastMessageUid = h.lastMessageUid,
-                    lastDate = h.lastDate,
-                    unread = h.unread,
-                    online = h.online,
-                    lastFromMe = h.lastSenderUid == s.uid.value,
-                    lastRead = receipt.isNotEmpty() && !receipt.hasClass("not_read"),
-                    flash = e.select(".dic_message .m_type_flash").isNotEmpty(),
-                    lastSeen = h.lastSeen,
-                )
+                parseCard(card.html)?.copy(lastMessageUid = h.lastMessageUid)
             }
         }
+    }
+
+    override suspend fun card(userUid: String, uid: String): Conversation? = parsing {
+        parseCard(s.post("api/chat/get_conversations_card", "action" to "chat_get_discutions_card", "uid" to uid, "user_uid" to userUid).str("card_html"))
+    }
+
+    /** The card names the last message by its date only, which here stands for its uid: all that asks is whether there is one. */
+    private fun parseCard(html: String): Conversation? {
+        val e = Jsoup.parseBodyFragment(html).selectFirst(".di_card") ?: return null
+        val receipt = e.select(".dic_read_infos")
+        val date = e.attr("data-lastMessageDate")
+        return Conversation(
+            uid = e.attr("data-uid"),
+            userUid = e.attr("data-user-uid"),
+            name = e.select(".pseudo").label(),
+            age = e.select(".age").text(),
+            avatar = backgroundUrl(e.select(".dic_avatar").attr("style")),
+            preview = e.select(".dic_message").apply { select(".dic_read_infos").remove(); smileyCodes() }.label(),
+            lastMessageUid = date,
+            lastDate = serverTime(date),
+            unread = e.select(".dic_notifs").text().toIntOrNull() ?: 0,
+            online = e.hasClass("online"),
+            lastFromMe = e.hasClass("self"),
+            lastRead = receipt.isNotEmpty() && !receipt.hasClass("not_read"),
+            flash = e.select(".dic_message .m_type_flash").isNotEmpty(),
+            lastSeen = serverTime(e.attr("data-lastConnection")),
+            favorite = e.hasClass("is_favorite"),
+        )
     }
 
     private fun Msg.toMessage(conversationUid: String): Message {
@@ -147,6 +161,8 @@ class SiteChat(private val s: Session, private val socket: Socket, private val m
             audio = audioMarkup.find(message)?.let { "$ORIGIN/files/chat_audio_messages/${it.groupValues[1]}.mp3" }.orEmpty(),
             reacts = reacts.takeIf { it != "0,0" }.orEmpty(),
             location = location?.let { "${it.groupValues[1]},${it.groupValues[2]}" }.orEmpty(),
+            readAt = if (read == 1 && !read_date.startsWith("0")) serverTime(read_date) else 0,
+            live = is_live == 1,
         )
     }
 
@@ -229,10 +245,14 @@ class SiteChat(private val s: Session, private val socket: Socket, private val m
 
     override suspend fun unread(active: Boolean): Unread {
         val st = s.status(first = false, active = active).decode<Status>()
-        return Unread(st.chat_notify_total, st.visits_notify, st.conversations.associate { it.uid to it.notifications }, st.comments_notify, st.videos_comments_notify)
+        return Unread(
+            st.visits_notify, st.conversations.map { UnreadChat(it.uid, it.other_user_uid, it.notifications, serverTime(it.lastMessage_date)) },
+            st.comments_notify, st.videos_comments_notify,
+        )
     }
 
     override suspend fun react(conversationUid: String, userUid: String, message: Message, reactId: Int): String {
+        val me = myName()
         val r = s.post("actions.php", "action" to "chat_sendReact", "post_id" to message.postId, "react_id" to reactId, "conv_uid" to conversationUid).done()
         val reacts = r.str("newReacts")
         socket.notify(userUid, Event.REACT, buildJsonObject {
@@ -240,15 +260,28 @@ class SiteChat(private val s: Session, private val socket: Socket, private val m
             put("react_id", reactId)
             put("conv_uid", conversationUid)
             put("newReacts", reacts)
+            put("other_user_pseudo", me)
             put("destination", if (message.senderUid == s.uid.value) "self" else "other")
-            put("type", "message")
+            put("type", if (message.mediaRef.isEmpty()) "message" else if (message.video) "video" else "photo")
         })
         return reacts
     }
 
-    override suspend fun translate(conversationUid: String, message: Message, self: Boolean): String =
-        s.post("actions.php", "action" to "translate", "post_id" to message.postId, "uid" to conversationUid, "mess" to message.text, "self" to if (self) 1 else 0)
+    /** The other member's page names who reacted by it; read once per account. */
+    private suspend fun myName(): String = name?.takeIf { it.first == myUid }?.second ?: members.card(myUid).name.also { name = myUid to it }
+
+    @Volatile private var name: Pair<String, String>? = null
+
+    override suspend fun translate(conversationUid: String, userUid: String, message: Message, self: Boolean): String {
+        val text = s.post("actions.php", "action" to "translate", "post_id" to message.postId, "uid" to conversationUid, "mess" to message.text, "self" to if (self) 1 else 0)
             .str("translation")
+        if (self && text.isNotEmpty() && text != message.text) socket.notify(userUid, Event.TRANSLATION, buildJsonObject {
+            put("conv_uid", conversationUid)
+            put("post_id", message.postId)
+            put("translation", text)
+        })
+        return text
+    }
 
     override suspend fun predefined() = parsing {
         s.post("actions.php", "action" to "getPredefMessages").getValue("messages").jsonArray.map {
@@ -276,6 +309,10 @@ class SiteChat(private val s: Session, private val socket: Socket, private val m
 
     override suspend fun markRead(userUid: String, lastMessageId: Long) =
         socket.notify(userUid, Event.READ, buildJsonObject { put("last_message_id", lastMessageId) })
+
+    override suspend fun refreshBlocked() {
+        s.post("api/users/refresh_blocked", "action" to "refreshBlockedUsers")
+    }
 }
 
 /** The site draws smileys as <span class="smiley smileyN">; back to the [e:N] the message holds. */

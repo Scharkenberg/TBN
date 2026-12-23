@@ -271,6 +271,7 @@ private fun BubbleMedia(r: ChatRow.Msg) {
             Icon(if (m.viewed) Icons.Rounded.VisibilityOff else Icons.Rounded.Timer, null, Modifier.size(12.dp), tint = p.onMedia)
             Text(if (m.viewed) " Viewed" else " View once", style = MaterialTheme.typography.labelSmall, color = p.onMedia)
         }
+        if (m.live) MediaChip("Live", Modifier.align(Alignment.TopEnd).padding(Space.sm))
     }
 }
 
@@ -347,7 +348,10 @@ private fun BubbleMenu(
     val scope = rememberCoroutineScope()
     fun pick(action: () -> Unit) = closing({ onDismiss() }, action)
     CompactMenu(open, onDismiss) {
-        Text(dateTime(m.date), Modifier.padding(horizontal = Space.row, vertical = Space.sm), style = MaterialTheme.typography.labelSmall, color = p.textSecondary)
+        Text(
+            dateTime(m.date) + if (r.self && m.readAt > 0) "\nRead " + dateTime(m.readAt) else "",
+            Modifier.padding(horizontal = Space.row, vertical = Space.sm), style = MaterialTheme.typography.labelSmall, color = p.textSecondary,
+        )
         if (m.deleted) return@CompactMenu
         Row(Modifier.padding(horizontal = Space.sm)) {
             reactions.forEach { (id, emoji) ->

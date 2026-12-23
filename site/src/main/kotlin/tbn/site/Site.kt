@@ -56,7 +56,7 @@ class Site(private val dir: File, cacheDir: File, keepSocials: suspend (uid: Str
     val videos = SiteVideos(session, socket, File(cacheDir, "videos.json"), moments)
     val profiles = SiteProfiles(session, socket, moments, keepSocials)
     val map = SiteMap(session, cacheDir, members, profiles)
-    val people = SitePeople(session, moments)
+    val people = SitePeople(session, socket, moments)
     val albums = SiteAlbums(session)
 
     /** Lets the UI paint from cache first. */

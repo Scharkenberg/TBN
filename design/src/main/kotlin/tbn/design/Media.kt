@@ -383,8 +383,9 @@ private fun ZoomableImage(url: String, preview: String, cache: Boolean, label: S
         // 1.5× the viewport: sharp into the zoom at about half the memory of twice; never the original size. No crossfade: it began
         // from nothing while the copy beneath went in the same frame, a dip on every first load; the full size simply
         // takes the copy's place, the same picture sharper.
+        // Discreet mode holds here too, but for view-once media, which opens only this once.
         if (box != IntSize.Zero) key(tries) { AsyncImage(
-            ImageRequest.Builder(LocalContext.current).data(url).size(box.width * 3 / 2, box.height * 3 / 2).apply {
+            if (cache && LocalUiPrefs.current.discreet.on) peopleImage(url) else ImageRequest.Builder(LocalContext.current).data(url).size(box.width * 3 / 2, box.height * 3 / 2).apply {
                 if (!cache) diskCachePolicy(CachePolicy.DISABLED).memoryCachePolicy(CachePolicy.DISABLED)
             }.build(),
             label ?: "Photo",

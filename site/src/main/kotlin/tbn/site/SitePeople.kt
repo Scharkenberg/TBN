@@ -1,11 +1,12 @@
 package tbn.site
 
 import org.jsoup.Jsoup
+import tbn.core.Event
 import tbn.core.ListKind
 import tbn.core.Listed
 import tbn.core.People
 
-class SitePeople(private val s: Session, private val moments: Moments) : People {
+class SitePeople(private val s: Session, private val socket: Socket, private val moments: Moments) : People {
     override val shown = HashMap<ListKind, List<Listed>>()
 
     override suspend fun ids(kind: ListKind): List<String> = when (kind) {
@@ -38,6 +39,7 @@ class SitePeople(private val s: Session, private val moments: Moments) : People 
             ListKind.Visits -> s.post("actions.php", "action" to "notify_remove_item", "type" to "visits", "id" to item.id)
             ListKind.Blocked -> s.post("actions.php", "action" to "user_deblacklist", "uid" to item.uid)
         }.done()
+        if (kind == ListKind.Blocked) socket.notify(item.uid, Event.UNBLOCKED)
     }
 
     override suspend fun markSeen(kind: ListKind) {

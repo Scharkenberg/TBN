@@ -262,10 +262,10 @@ class UiPrefs(context: Context) {
     val live = Flag("live", false)
     /** Android notifications also while the app is open, silently, beside its own toasts. */
     val notifyOpen = Flag("notify_open", false)
-    /** Members (and so map) filter, videos filter and the chats' unread-only switch, kept over restarts. */
+    /** Members (and so map) filter, videos filter and which chats are listed, kept over restarts. */
     val memberFilter = Line("member_filter")
     val videoFilter = Line("video_filter")
-    val unreadOnly = Flag("chats_unread_only", false)
+    val chatFilter = Line("chat_filter")
     /** Chats pinned on this phone only (conversation uids): they head the list, newest first among them. */
     private val pinnedChats = Line("pinned_chats")
     // Parsed once per change, not per read: read in composition and keyed on.

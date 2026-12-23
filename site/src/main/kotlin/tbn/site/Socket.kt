@@ -118,7 +118,7 @@ class Socket(private val s: Session) {
                 val type = d.str("type").ifEmpty { return }
                 val vars = d["vars"] as? JsonObject
                 events.tryEmit(
-                    ChatEvent(type, d.str("memberUID"), vars?.str("last_message_id")?.toLongOrNull() ?: 0, vars?.str("post_id").orEmpty(), vars?.str("newReacts").orEmpty())
+                    ChatEvent(type, d.str("memberUID"), vars?.str("last_message_id")?.toLongOrNull() ?: 0, vars?.str("post_id").orEmpty(), vars?.str("newReacts").orEmpty(), vars?.str("translation").orEmpty())
                 )
             }
         }

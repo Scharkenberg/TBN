@@ -39,14 +39,16 @@ import kotlinx.coroutines.sync.withLock
 import tbn.core.ChatEvent
 import tbn.core.Conversation
 import tbn.core.Event
+import tbn.core.favoriteChanged
 import tbn.core.reactions
+import tbn.core.Unread
 import tbn.design.*
 import tbn.design.attempt
 import tbn.design.inView
 import tbn.design.NotificationTag
 import tbn.design.smileysAsText
 import tbn.feature.chat.ChatDb
-import tbn.feature.chat.latestWith
+import tbn.feature.chat.latest
 import tbn.feature.chat.listEvents
 import tbn.feature.chat.summary
 
@@ -54,7 +56,7 @@ import tbn.feature.chat.summary
 typealias News = (openChat: (String) -> Unit, open: (String) -> Unit) -> Toast
 
 /**
- * What the socket hears, and what is sent from here, once for everyone. A changed chat is read again, that one alone, into the
+ * What the socket hears, what the status found ([App.missed]) and what is sent from here, once for everyone. A changed chat is read again, that one alone, into the
  * cache the list and the marks show. What is new becomes a toast in front, a notification behind; with "Notify while the app is
  * open" both. Reconnects and the counts (visits, comments) go through [checkAndNotify], so nothing sent during a gap is missed.
  */
@@ -65,16 +67,29 @@ fun watchNews(app: App) {
     val due = HashMap<String, Job>()
     val unseen = HashSet<String>()
     scope.launch {
-        merge(chat.events.filter { it.type in listEvents }.map { it.userUid to (it.type != Event.DELETED) }, chat.touched.map { it to false }).collect { (user, new) ->
+        merge(chat.events.filter { it.type in listEvents }.map { it.userUid to (it.type == Event.MESSAGE || it.type == Event.FLASH) }, chat.touched.map { it to false }, app.missed).collect { (user, new) ->
             if (new) unseen += user
             // Several in a row make one; the site also needs a moment to list what it announced.
             due.remove(user)?.cancel()
             due[user] = launch {
-                for (wait in listOf(800L, 5_000L, 30_000L)) {
+                for (wait in listOf(300L, 1_500L, 5_000L, 30_000L)) {
                     delay(wait)
                     if (chatChanged(app, user, unseen)) break
                 }
             }
+        }
+    }
+    // At once; the card read again then has the last word.
+    scope.launch { chat.events.filter { it.type == Event.READ }.collect { ChatDb.get(app).dao().markListRead(it.userUid) } }
+    scope.launch { favoriteChanged.collect { (user, on) -> ChatDb.get(app).dao().setFavorite(user, on) } }
+    scope.launch {
+        chat.events.filter { it.type == Event.BLOCKED || it.type == Event.UNBLOCKED }.collect { e ->
+            val dao = ChatDb.get(app).dao()
+            if (e.type == Event.BLOCKED) dao.conversationWith(e.userUid)?.let {
+                dao.deleteConversation(it.uid)
+                forgetChat(app, it.uid)
+            }
+            attempt({}) { chat.refreshBlocked() }
         }
     }
     scope.launch { chat.events.filter { it.type == Event.REACT }.collect { e -> attempt({}) { reactionNews(app, e)?.let { (c, text) -> reacted(app, c, text) } } } }
@@ -99,10 +114,10 @@ private suspend fun chatChanged(app: App, user: String, unseen: MutableSet<Strin
     var done = false
     attempt({}) {
         val dao = ChatDb.get(app).dao()
-        val before = dao.conversationWith(user)?.lastMessageUid
-        val c = latestWith(app.site.chat, dao, user)
+        val before = dao.conversationWith(user)?.lastDate
+        val c = latest(app.site.chat, dao, user)
         // Announced, but not listed yet.
-        if (user in unseen && c != null && c.unread == 0 && c.lastMessageUid == before) return@attempt
+        if (user in unseen && (c == null || c.unread == 0 && c.lastDate == before)) return@attempt
         done = true
         if (c != null && c.uid in inView) dao.clearUnread(c.uid)
         if (unseen.remove(user) && c != null && c.unread > 0 && c.uid !in inView) messaged(app, c)
@@ -161,6 +176,20 @@ private suspend fun reactionNews(app: App, e: ChatEvent): Pair<Conversation, Str
     return c to "${c.name} reacted $emoji to “${m.summary().take(40)}”"
 }
 
+/**
+ * What the status says and no event told: a message sent without a connection, a chat read or written in elsewhere. A few chats are read again and
+ * announced like any news; many, or the [first] look on coming to the front, quietly.
+ */
+private suspend fun compare(app: App, status: Unread, first: Boolean) {
+    val dao = ChatDb.get(app).dao()
+    val known = dao.all().associateBy { it.uid }
+    val unread = status.chats.mapTo(HashSet()) { it.uid }
+    known.values.forEach { if (it.unread > 0 && it.uid !in unread) dao.clearUnread(it.uid) }
+    val changed = status.chats.filter { s -> known[s.uid].let { it == null || it.lastDate != s.lastDate || it.unread != s.n } }
+    if (first || changed.size > 4) chatsOf(app, changed.mapTo(HashSet()) { it.uid })
+    else changed.forEach { app.missed.emit(it.userUid to (it.lastDate > (known[it.uid]?.lastDate ?: 0))) }
+}
+
 /** While the app is in front: unread counts, the device's position, and the position again when location is switched on. */
 @OptIn(FlowPreview::class)
 @Composable
@@ -172,13 +201,14 @@ internal fun ForegroundSync(app: App, tab: () -> Tab, unread: MutableIntState, v
     val opened = remember { booleanArrayOf(true) }
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            suspend fun refreshUnread() {
-                attempt({}) {
-                    val u = site.chat.unread(active = true)
-                    unread.intValue = u.chat
-                    visits.intValue = u.visits
-                }
+            var first = true
+            suspend fun look() = attempt({}) {
+                val u = site.chat.unread(active = true)
+                visits.intValue = u.visits
+                compare(app, u, first)
+                first = false
             }
+            launch { ChatDb.get(context).dao().unreadTotal().collect { unread.intValue = it } }
             launch { app.locate(force = opened[0]) }
             opened[0] = false
             // The phone's location switched on while the app is open: the position is sent at once, freshly.
@@ -196,12 +226,16 @@ internal fun ForegroundSync(app: App, tab: () -> Tab, unread: MutableIntState, v
                 }
             }
             launch { snapshotFlow { tab() }.collect { if (it == Tab.Chats) app.chatsSeen = true } }
-            launch { site.chat.events.filter { it.type == Event.MESSAGE || it.type == Event.FLASH || it.type == Event.VISIT }.debounce(1_000).collect { refreshUnread() } }
-            // Coming to the front once the connection stands, a moment away, not before it and after it; then at every reconnect.
-            // The keeper reconnects the socket when the network returns, so no poll is needed.
+            launch { site.chat.events.filter { it.type == Event.VISIT }.debounce(1_000).collect { look() } }
+            // Coming to the front once the connection stands, a moment away, not before it and after it; then at every reconnect, and
+            // as the site's own page does every 2 min, 35 s without the connection: events come from the sender's device, which may
+            // send none, and the site shows the user online only while it is asked.
             withTimeoutOrNull(1_500) { site.socket.connected.first { it } }
-            refreshUnread()
-            site.socket.connected.drop(1).filter { it }.collect { refreshUnread() }
+            while (true) {
+                app.online.first { it }
+                look()
+                withTimeoutOrNull(if (site.socket.connected.value) 120_000L else 35_000L) { site.socket.connected.drop(1).first { it } }
+            }
         }
     }
 }

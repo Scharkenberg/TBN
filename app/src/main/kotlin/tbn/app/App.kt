@@ -162,6 +162,9 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
             else -> null
         }
     }
+    /** Members whose chat changed without an event, and whether by a new message: what the status found. */
+    val missed = MutableSharedFlow<Pair<String, Boolean>>()
+
     /** Bumped when the system trims memory; the map drops its avatars. */
     val trimmed = MutableStateFlow(0)
     /** Set while the Chats tab showed in this foreground session; gates the baseline rewrite and the burst. */
