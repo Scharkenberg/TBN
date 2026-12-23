@@ -1,5 +1,8 @@
 package tbn.design
 
+import kotlinx.coroutines.currentCoroutineContext
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -63,7 +66,12 @@ class Pager<T>(
     /** null until the first page arrives. */
     val items = MutableStateFlow<List<T>?>(null)
     val loading = MutableStateFlow(false)
+    /** [loading] a fresh list, not a further page: what pull-to-refresh shows. */
+    val refreshing = MutableStateFlow(false)
     val error = MutableStateFlow<String?>(null)
+    /** What [error] is about: the fresh list (else a further page). */
+    var refreshFailed = false
+        private set
     /** Counts finished fresh loads: a list that replaces the shown one starts at its top. */
     val resets = MutableStateFlow(0)
     private var uids = emptyList<String>()
@@ -84,7 +92,7 @@ class Pager<T>(
 
     fun retry() {
         error.value = null
-        if (uids.isEmpty()) refresh() else more()
+        if (refreshFailed || uids.isEmpty()) refresh() else more()
     }
 
     /** Reorders the ids not loaded yet: what is shown never moves. */
@@ -98,9 +106,13 @@ class Pager<T>(
 
     private suspend fun load(reset: Boolean) {
         loading.value = true
+        refreshing.value = reset
         error.value = null
         try {
-            attempt({ error.value = it }) {
+            attempt({
+                refreshFailed = reset
+                error.value = it
+            }) {
                 if (reset) {
                     uids = ids()
                     next = 0
@@ -118,9 +130,26 @@ class Pager<T>(
                 if (reset) resets.value++
             }
         } finally {
-            loading.value = false
+            // Not when cut off by a newer load, which has these set.
+            if (currentCoroutineContext()[Job] === job) {
+                loading.value = false
+                refreshing.value = false
+            }
         }
     }
+}
+
+/** A failed further page, as the last item of [pager]'s grid. */
+fun LazyGridScope.pageError(pager: Pager<*>, error: String?) {
+    if (error != null && !pager.refreshFailed) item(span = { GridItemSpan(maxLineSpan) }) { ErrorState(error, pager::retry) }
+}
+
+/** A failed refresh over the list it leaves standing, under the header; a tap, or the connection's return, tries again. */
+@Composable
+fun RefreshError(pager: Pager<*>, error: String?) {
+    val shown = error.takeIf { pager.refreshFailed && pager.items.value != null }
+    Notice(shown, error = true, onDone = pager::retry)
+    if (shown != null) OnBackOnline(pager::retry)
 }
 
 /** Calls [action] when the last visible item is within [n] of the end. */

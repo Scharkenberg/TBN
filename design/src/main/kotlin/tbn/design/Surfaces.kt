@@ -1,5 +1,7 @@
 package tbn.design
 
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -62,7 +64,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -122,7 +123,6 @@ fun TopBar(
     }
 }
 
-
 /**
  * A sheet or dialog is its own window, and Android focuses its first focusable node, which shows the keyboard for a text field.
  * The window's frame takes that focus instead, so fields gain it only when tapped.
@@ -134,32 +134,28 @@ fun Modifier.holdFocus(): Modifier {
     return focusRequester(hold).focusable()
 }
 
-
 /** Whether a network is up; an error with Retry retries once by itself when it comes back. */
 val LocalOnline = staticCompositionLocalOf { true }
 
+/** Only the offline → online edge, never the first composition: a server-side error must not loop. */
+@Composable
+internal fun OnBackOnline(action: () -> Unit) {
+    val online = LocalOnline.current
+    OnChange(online) { if (online) action() }
+}
 
 @Composable
 fun ErrorState(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
-    val online = LocalOnline.current
-    var was by remember { mutableStateOf(online) }
-    val retry by rememberUpdatedState(onRetry)
-    // Only the offline → online edge, never the first composition: a server-side error must not loop.
-    LaunchedEffect(online) {
-        if (online && !was) retry()
-        was = online
-    }
+    OnBackOnline(onRetry)
     Row(modifier.padding(horizontal = Space.xl, vertical = Space.md), verticalAlignment = Alignment.CenterVertically) {
         Text(message, Modifier.weight(1f, false), style = MaterialTheme.typography.bodyMedium, color = LocalPalette.current.textSecondary)
         TbnTextButton(onRetry, Modifier.padding(start = Space.md)) { Text("Retry") }
     }
 }
 
-
 /** A page still loading: one centred spinner, the only one on screen. */
 @Composable
 fun LoadingState(modifier: Modifier = Modifier) = Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Progress() }
-
 
 /** Nothing to show: a soft round mark with [icon] over the line, centred where it is placed. */
 @Composable
@@ -169,10 +165,9 @@ fun EmptyState(text: String, modifier: Modifier = Modifier, icon: ImageVector = 
         Box(Modifier.size(64.dp).background(p.accent.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
             Icon(icon, null, Modifier.size(30.dp), tint = p.accentInk)
         }
-        Text(text, style = MaterialTheme.typography.bodyLarge, color = p.textSecondary)
+        Text(text, style = MaterialTheme.typography.bodyLarge, color = p.textSecondary, textAlign = TextAlign.Center)
     }
 }
-
 
 /**
  * Status line pinned under a top bar. With [onDone], a notice clears itself after 3 s. An error stays until tapped, on
@@ -204,8 +199,7 @@ fun Notice(text: String?, error: Boolean = false, onDone: (() -> Unit)? = null) 
     }
 }
 
-
-/** Title, optional text, optional content, then Cancel and the action at the end; without a body the buttons sit 12 dp under the title. */
+/** [modal]: a tap beside it does nothing, for what would be lost by one. Title, optional text, optional content, then Cancel and the action at the end; without a body the buttons sit 12 dp under the title. */
 @Composable
 fun TbnDialog(
     title: String,
@@ -216,10 +210,11 @@ fun TbnDialog(
     destructive: Boolean = false,
     confirmEnabled: Boolean = true,
     dismiss: String = "Cancel",
+    modal: Boolean = false,
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val p = LocalPalette.current
-    DialogFrame(onDismiss, PaddingValues(start = 20.dp, end = Space.lg, top = Space.xl, bottom = Space.md)) {
+    DialogFrame(onDismiss, modal, PaddingValues(start = 20.dp, end = Space.lg, top = Space.xl, bottom = Space.md)) {
         Text(title, Modifier.padding(end = Space.md), style = MaterialTheme.typography.titleMedium)
         if (text != null) Text(text, Modifier.padding(top = Space.sm, end = Space.md), style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
         // The body scrolls inside the dialog, so long lists and fields never push the buttons off screen.
@@ -233,10 +228,9 @@ fun TbnDialog(
     }
 }
 
-
 /** The one dialog window: initial focus on the frame, overlay surface, panel shape, width. */
 @Composable
-private fun DialogFrame(onDismiss: () -> Unit, padding: PaddingValues, content: @Composable ColumnScope.() -> Unit) = Dialog(onDismiss) {
+private fun DialogFrame(onDismiss: () -> Unit, modal: Boolean, padding: PaddingValues, content: @Composable ColumnScope.() -> Unit) = Dialog(onDismiss, DialogProperties(dismissOnClickOutside = !modal)) {
     DialogWindowEffects()
     // Settles in from slightly smaller, with the window's own fade.
     val effects = LocalEffects.current
@@ -248,11 +242,9 @@ private fun DialogFrame(onDismiss: () -> Unit, padding: PaddingValues, content: 
     )
 }
 
-
 @Composable
 fun Progress(modifier: Modifier = Modifier, small: Boolean = false, color: Color = LocalPalette.current.accentInk) =
     CircularProgressIndicator(modifier.size(if (small) 20.dp else 28.dp), color = color, strokeWidth = if (small) 2.dp else 2.5.dp, trackColor = Color.Transparent)
-
 
 @Composable
 fun Progress(progress: () -> Float, modifier: Modifier = Modifier) =
@@ -275,16 +267,8 @@ fun TbnSheet(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
     }
 }
 
-/** The side inset of everything in a [HeaderBar]; rows of pills take it as content padding, so they scroll to the edge. */
-val HeaderInset = Space.lg
-
-/** The head of a tab's list (search, filters, pills): one bar under the status bar, one rhythm on every tab; as high as a [TopBar] where the two stand side by side. */
-@Composable
-fun HeaderBar(modifier: Modifier = Modifier, inset: Boolean = false, content: @Composable ColumnScope.() -> Unit) = Column(
-    modifier.fillMaxWidth().bar().windowInsetsPadding(WindowInsets.statusBars).padding(vertical = if (isWide()) Space.xs else Space.md, horizontal = if (inset) HeaderInset else 0.dp),
-    verticalArrangement = Arrangement.spacedBy(Space.sm),
-    content = content,
-)
+/** The side inset of everything in a [SearchHeader]; rows of pills take it as content padding, so they scroll to the edge. */
+private val HeaderInset = Space.lg
 
 /**
  * The head of every searchable tab (Members, Map, Chats, Videos): the search field and its round actions on one line,
@@ -300,25 +284,30 @@ fun SearchHeader(
     top: (@Composable () -> Unit)? = null,
     pills: (LazyListScope.() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit,
-) = HeaderBar {
+) {
     val oneLine = pills != null && isWide()
-    if (top != null) Box(Modifier.padding(horizontal = HeaderInset)) { top() }
-    Row(Modifier.padding(start = HeaderInset, end = Space.xxs), verticalAlignment = Alignment.CenterVertically) {
-        CompactField(
-            query, onQuery, "Search", (if (oneLine) Modifier.width(widthShare(0.26f, 240.dp)) else Modifier.weight(1f)).padding(end = Space.xs), leading = Icons.Rounded.Search,
-            keyboardOptions = if (onSearch != null) KeyboardOptions(imeAction = ImeAction.Search) else KeyboardOptions.Default,
-            onAction = onSearch, onClear = onClear,
-        )
-        if (oneLine) LazyRow(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.sm), content = pills!!)
-        actions()
+    val inset = if (isWide()) Space.xs else Space.md
+    // As high as a [TopBar] where the two stand side by side. The pills' touch size reaches past what they draw: that room is the gap above and below them.
+    val below = pills != null && !oneLine
+    Column(Modifier.fillMaxWidth().bar().windowInsetsPadding(WindowInsets.statusBars).padding(top = inset, bottom = if (below) 3.dp else inset)) {
+        if (top != null) Box(Modifier.padding(start = HeaderInset, end = HeaderInset, bottom = Space.sm)) { top() }
+        Row(Modifier.padding(start = HeaderInset, end = Space.xxs), verticalAlignment = Alignment.CenterVertically) {
+            CompactField(
+                query, onQuery, "Search", (if (oneLine) Modifier.width(widthShare(0.26f, 240.dp)) else Modifier.weight(1f)).padding(end = Space.xs), leading = Icons.Rounded.Search,
+                keyboardOptions = if (onSearch != null) KeyboardOptions(imeAction = ImeAction.Search) else KeyboardOptions.Default,
+                onAction = onSearch, onClear = onClear,
+            )
+            if (oneLine) LazyRow(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.sm), content = pills!!)
+            actions()
+        }
+        if (below) LazyRow(contentPadding = PaddingValues(horizontal = HeaderInset), horizontalArrangement = Arrangement.spacedBy(Space.sm), content = pills!!)
     }
-    if (pills != null && !oneLine) LazyRow(contentPadding = PaddingValues(horizontal = HeaderInset), horizontalArrangement = Arrangement.spacedBy(Space.sm), content = pills)
 }
 
 /** Members' and the map's head, one and the same: keyword, filters, visits, and the modes as pills. */
 @Composable
 fun MemberHeader(filter: MemberFilter, onApply: (MemberFilter) -> Unit, visitCount: () -> Int, onVisits: () -> Unit, onFilters: () -> Unit) {
-    var keyword by remember(filter) { mutableStateOf(filter.keyword) }
+    var keyword by remember(filter.keyword) { mutableStateOf(filter.keyword) }
     SearchHeader(
         keyword, { keyword = it }, { onApply(filter.copy(keyword = "")) }, { onApply(filter.copy(keyword = keyword.trim())) },
         pills = {
@@ -343,17 +332,22 @@ fun MemberHeader(filter: MemberFilter, onApply: (MemberFilter) -> Unit, visitCou
 /** Shows a short line ("Flash sent") in the app-wide notice bar; for actions taken where no screen has its own. */
 val LocalNotify = staticCompositionLocalOf<(String) -> Unit> { {} }
 
+/** A failure in the same bar: red, and there until tapped. */
+val LocalNotifyError = staticCompositionLocalOf<(String) -> Unit> { {} }
+
 /** The app-wide notice bar and the toasts, at the top over [content], gone after a few seconds: the same [Notice] as on every screen. */
 @Composable
 fun NoticeHost(content: @Composable () -> Unit) {
     var text by remember { mutableStateOf<String?>(null) }
-    val notify = remember { { t: String -> text = t } }
+    var error by remember { mutableStateOf(false) }
+    val notify = remember { { t: String -> error = false; text = t } }
+    val fail = remember { { t: String -> error = true; text = t } }
     var toast by remember { mutableStateOf<Toast?>(null) }
     val show = remember { { t: Toast -> toast = t } }
-    CompositionLocalProvider(LocalNotify provides notify, LocalToast provides show) {
+    CompositionLocalProvider(LocalNotify provides notify, LocalNotifyError provides fail, LocalToast provides show) {
         Box(Modifier.fillMaxSize()) {
             content()
-            Box(Modifier.align(Alignment.TopCenter).statusBarsPadding()) { Notice(text) { text = null } }
+            Box(Modifier.align(Alignment.TopCenter).statusBarsPadding().bar(hairlineBottom = false)) { Notice(text, error) { text = null } }
             ToastArea(toast, Modifier.align(Alignment.TopCenter)) { toast = null }
         }
     }

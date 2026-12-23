@@ -1,5 +1,13 @@
 package tbn.feature.chat
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.EmojiEmotions
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import tbn.feature.shared.rememberLocationPermission
 import tbn.feature.shared.deviceLocation
 import android.location.Location
@@ -53,13 +61,17 @@ import tbn.design.CloseOnLoadError
 
 private val Tile = Grid.media
 
+/** What was typed and not sent, by conversation: it outlives the page, in the tab, a page or a bubble alike. Cleared at sign-out. */
+val drafts = HashMap<String, String>()
+
 @Composable
 internal fun Composer(vm: ThreadViewModel, initialText: String, replyTo: Message?, onReplyDone: () -> Unit) {
     val p = LocalPalette.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
-    var text by rememberSaveable { mutableStateOf(initialText) }
+    var text by rememberSaveable { mutableStateOf(initialText.ifEmpty { drafts[vm.uid].orEmpty() }) }
+    LaunchedEffect(text) { if (text.isEmpty()) drafts.remove(vm.uid) else drafts[vm.uid] = text }
     val busy by vm.busy.collectAsStateWithLifecycle()
     val progress by vm.progress.collectAsStateWithLifecycle()
     var attach by remember { mutableStateOf(false) }
@@ -123,21 +135,21 @@ internal fun Composer(vm: ThreadViewModel, initialText: String, replyTo: Message
                     tint = if (expiring) p.accentInk else p.textSecondary,
                 )
                 CompactMenu(attach, { attach = false }) {
-                    MenuItem("Gallery", null, pick { pickDevice.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) })
-                    MenuItem("Private album", null, pick {
+                    MenuItem("Gallery", Icons.Rounded.PhotoLibrary, pick { pickDevice.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) })
+                    MenuItem("Private album", Icons.Rounded.Lock, pick {
                         vm.loadAlbum()
                         showAlbum = true
                     })
-                    MenuItem("Voice message", null, pick { mic { recording = true } })
-                    MenuItem("Send location", null, pick {
+                    MenuItem("Voice message", Icons.Rounded.Mic, pick { mic { recording = true } })
+                    MenuItem("Location", Icons.Rounded.LocationOn, pick {
                         access { locate() }
                     })
-                    MenuItem("Quick replies", null, pick {
+                    MenuItem("Quick replies", Icons.AutoMirrored.Rounded.Notes, pick {
                         vm.loadPredefined()
                         showPredefined = true
                     })
-                    MenuItem("Smileys", null, pick { smileys = !smileys }, selected = smileys)
-                    MenuItem("View once", null, { expiring = !expiring }, selected = expiring)
+                    MenuItem("Smileys", Icons.Rounded.EmojiEmotions, pick { smileys = !smileys }, selected = smileys)
+                    MenuItem("View once", Icons.Rounded.Timer, { expiring = !expiring }, selected = expiring)
                 }
             }
             CompactField(text, {
@@ -150,15 +162,17 @@ internal fun Composer(vm: ThreadViewModel, initialText: String, replyTo: Message
             val rim by animateColorAsState(if (ready) p.accent else p.border, motion(), label = "send rim")
             val ink by animateColorAsState(if (ready) p.onAccent else p.textSecondary, motion(), label = "send ink")
             val grown = animateFloatAsState(if (ready) 1f else 0.88f, pop(), label = "send size")
-            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.size(48.dp).clip(CircleShape).tap(enabled = ready) {
+                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                    vm.send(text.trim(), replyTo)
+                    text = ""
+                    onReplyDone()
+                },
+                contentAlignment = Alignment.Center,
+            ) {
                 Box(
-                    Modifier.graphicsLayer { scaleX = grown.value; scaleY = grown.value }.size(36.dp).clip(CircleShape).background(fill).border(Hairline, rim, CircleShape)
-                        .tap(enabled = ready) {
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            vm.send(text.trim(), replyTo)
-                            text = ""
-                            onReplyDone()
-                        },
+                    Modifier.graphicsLayer { scaleX = grown.value; scaleY = grown.value }.size(36.dp).clip(CircleShape).background(fill).border(Hairline, rim, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.AutoMirrored.Rounded.Send, "Send", Modifier.size(IconSize.sm), tint = ink) }
             }
@@ -251,6 +265,7 @@ private fun Recorder(vm: ThreadViewModel, onDismiss: () -> Unit) {
     TbnDialog(
         title = "Voice message",
         onDismiss = onDismiss,
+        modal = true,
         confirm = "Send",
         confirmEnabled = recorder != null && !finishing && seconds >= 1,
         onConfirm = {

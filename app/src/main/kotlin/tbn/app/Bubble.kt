@@ -1,5 +1,6 @@
 package tbn.app
 
+import tbn.design.LocalNotifyError
 import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationManager
@@ -257,6 +258,7 @@ fun popBubbles(context: Context) {
 @Composable
 fun rememberBubbleOpener(app: App): ((String) -> Unit)? {
     val notify = LocalNotify.current
+    val fail = LocalNotifyError.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     if (Build.VERSION.SDK_INT < 30 || !bubblesSupported(app) || app.uiPrefs.discreet.on) return null
@@ -265,12 +267,12 @@ fun rememberBubbleOpener(app: App): ((String) -> Unit)? {
             scope.launch {
                 // Gone between the menu and the tap (removed, blocked): said, nothing else.
                 val c = ChatDb.get(app).dao().conversation(conversation) ?: return@launch notify("This chat is gone")
-                if (mayBubble(app, conversation)) attempt(notify) {
+                if (mayBubble(app, conversation)) attempt(fail) {
                     showMessage(app, c, 1, quiet = true, expand = true)
                     delay(2_000)
                     if (shown(app, conversation)?.isBubble == false) {
                         NotificationManagerCompat.from(app).cancel(conversation, 0)
-                        notify("This phone shows no bubbles")
+                        notify("No bubbles on this phone")
                     }
                 } else {
                     // Only chosen chats may bubble: this one's own page has the switch, once Android knows the chat. Else the app's.
@@ -281,9 +283,9 @@ fun rememberBubbleOpener(app: App): ((String) -> Unit)? {
                             Intent(if (choose) Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS else Settings.ACTION_APP_NOTIFICATION_BUBBLE_SETTINGS)
                                 .putExtra(Settings.EXTRA_APP_PACKAGE, app.packageName).putExtra(Settings.EXTRA_CHANNEL_ID, CH_MESSAGES).putExtra(Settings.EXTRA_CONVERSATION_ID, conversation)
                         )
-                        Toast.makeText(context, if (choose) "Let this chat bubble, then try again" else "Allow bubbles here, then try again", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, "Allow bubbles, then try again", Toast.LENGTH_LONG).show()
                     } catch (e: ActivityNotFoundException) {
-                        notify("This phone has no bubbles")
+                        notify("No bubbles on this phone")
                     }
                 }
             }

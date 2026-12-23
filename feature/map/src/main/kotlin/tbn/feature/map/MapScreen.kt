@@ -1,5 +1,8 @@
 package tbn.feature.map
 
+import androidx.compose.material.icons.rounded.Map
+import tbn.design.LoadingState
+import tbn.design.EmptyState
 import tbn.feature.shared.DetailsOverlay
 import tbn.feature.shared.MemberDetails
 import tbn.feature.shared.MemberCardSource
@@ -56,7 +59,6 @@ import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.TransitionOptions
-import org.maplibre.android.style.expressions.Expression.color
 import org.maplibre.android.style.expressions.Expression.has
 import org.maplibre.android.style.expressions.Expression.not
 import org.maplibre.android.style.expressions.Expression.zoom
@@ -108,9 +110,7 @@ fun MapScreen(
     val context = LocalContext.current
     val gles3 = remember { context.getSystemService(ActivityManager::class.java).deviceConfigurationInfo.reqGlEsVersion >= 0x30000 }
     if (!gles3) {
-        Box(Modifier.fillMaxSize().padding(Space.xxl), contentAlignment = Alignment.Center) {
-            Text("The map needs OpenGL ES 3", style = MaterialTheme.typography.bodyMedium, color = LocalPalette.current.textSecondary)
-        }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { EmptyState("No map on this phone", icon = Icons.Rounded.Map) }
         return
     }
     // Where the tapped marker sat, in root coordinates: the member card grows out of it.
@@ -365,13 +365,14 @@ fun MapScreen(
             Modifier.fillMaxSize().onPlaced { val o = it.positionInRoot(); origin[0] = o.x; origin[1] = o.y },
             update = { it.visibility = if (shown || visible) View.VISIBLE else View.GONE },
         )
+        if (mapStyle == null && error == null) LoadingState()
         // The same head as Members (the filter is one): search, filters, visits and modes, in the same place.
         Column(Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
             MemberHeader(filter, onFilter, visits, onVisits, onFilters)
             Notice(error, error = true)
             Notice(placed) { placed = null }
             if (loaded && center == null) Text(
-                if (canPlace) "Long press the map to set your location" else "Set your location",
+                if (canPlace) "Long press the map to set your location" else "No location yet",
                 Modifier.align(Alignment.CenterHorizontally).padding(Space.md).background(palette.surface3, CardShape).border(Hairline, palette.border, CardShape).padding(horizontal = 10.dp, vertical = Space.sm),
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -386,6 +387,7 @@ fun MapScreen(
                 if (!locating) scope.launch {
                     locating = true
                     val l = try { locate() } finally { locating = false }
+                    if (l == null && me == null) vm.error.value = "No location yet"
                     val fix = l?.let { LatLng(it.latitude, it.longitude) } ?: return@launch
                     if (me == null || me.distanceTo(fix) > 50) mapView.getMapAsync { it.fly(effects, CameraUpdateFactory.newLatLngZoom(fix, 14.0)) }
                 }
@@ -417,7 +419,7 @@ fun MapScreen(
         placing?.let { pos ->
             TbnDialog("Set your location here?", { placing = null }, confirm = "Set", onConfirm = {
                 placing = null
-                scope.launch { attempt({ placed = it }) { placed = onPlace(pos.latitude, pos.longitude) } }
+                scope.launch { attempt({ vm.error.value = it }) { placed = onPlace(pos.latitude, pos.longitude) } }
             })
         }
     }

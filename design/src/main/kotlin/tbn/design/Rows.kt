@@ -66,7 +66,7 @@ fun MenuItem(label: String, icon: ImageVector?, onClick: () -> Unit, destructive
     val p = LocalPalette.current
     val color = if (destructive) p.error else p.text
     Row(
-        Modifier.heightIn(min = RowHeight.compact).fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Space.row),
+        Modifier.heightIn(min = RowHeight.list).fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Space.row),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
@@ -165,7 +165,7 @@ fun ToggleRow(label: String, checked: Boolean?, onChange: (Boolean) -> Unit, ena
     ) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) RowIcon(icon)
-            Text(label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (premium) PremiumBadge(modifier = Modifier.padding(start = Space.sm))
         }
         Toggle(checked)

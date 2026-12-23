@@ -1,5 +1,6 @@
 package tbn.feature.profile
 
+import tbn.design.LocalNotifyError
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
@@ -40,8 +41,9 @@ fun MemberMenu(
     val scope = rememberCoroutineScope()
     var ask by remember { mutableStateOf<MemberAsk?>(null) }
     val say = LocalNotify.current
+    val fail = LocalNotifyError.current
     fun act(block: suspend () -> Unit) {
-        scope.launch { attempt(say) { block() } }
+        scope.launch { attempt(fail) { block() } }
     }
     val actions = remember(m.uid) { MemberActions(profiles, m.uid, ::act, say) }
     fun pick(action: () -> Unit) = closing({ onDismiss() }, action)

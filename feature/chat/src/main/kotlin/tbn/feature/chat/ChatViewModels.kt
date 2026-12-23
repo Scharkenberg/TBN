@@ -256,7 +256,7 @@ class ThreadViewModel(
     private val albums: Albums,
     private val profiles: Profiles,
     private val dao: ChatDao,
-    private val uid: String,
+    val uid: String,
 ) : ViewModel() {
     val myUid = chat.myUid
     private val window = MutableStateFlow(PAGE)
@@ -289,6 +289,9 @@ class ThreadViewModel(
     val favorite = MutableStateFlow<Boolean?>(null)
     private var hasMore = false
     private var loadingOlder = false
+    private var synced = false
+    /** The first sync, or older messages on their way. */
+    val loading = MutableStateFlow(false)
     private var typingReset: Job? = null
     private var lastTypingSent = 0L
     private val sendLock = Mutex()
@@ -330,7 +333,15 @@ class ThreadViewModel(
         // Toggled here or anywhere else (the card, the profile): the menu says what it now is.
         launch { favoriteChanged.collect { (who, on) -> if (who == user) favorite.value = on } }
         launch {
-            for (x in trigger) attempt({ error.value = it }) { sync() }
+            for (x in trigger) {
+                loading.value = !synced
+                try {
+                    attempt({ error.value = it }) { sync() }
+                } finally {
+                    synced = true
+                    loading.value = false
+                }
+            }
         }
         // Events only ever say "online": on opening and every 2 min the list's head says what is true now, for the dot and "Seen".
         var wide = true
@@ -439,6 +450,7 @@ class ThreadViewModel(
                 if (dao.count(uid) <= window.value) {
                     if (!hasMore) return@guarded
                     val oldest = dao.oldest(uid) ?: return@guarded
+                    loading.value = true
                     val page = chat.previous(uid, oldest)
                     dao.upsertMessages(page.messages)
                     hasMore = page.hasMore
@@ -446,6 +458,7 @@ class ThreadViewModel(
                 window.value += PAGE
             } finally {
                 loadingOlder = false
+                loading.value = false
             }
         }
     }

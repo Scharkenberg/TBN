@@ -1,9 +1,9 @@
 package tbn.feature.chat
 
+import tbn.design.Notice
+import tbn.design.dayLabel
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
-import android.content.Context
-import android.text.format.DateUtils
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -49,7 +49,6 @@ import tbn.core.Moment
 import tbn.core.Presence
 import tbn.core.Profiles
 import tbn.design.*
-import tbn.design.dayOf
 
 /** A request to open the chat with [userUid]; a new instance each time. */
 class OpenChat(val userUid: String)
@@ -138,16 +137,9 @@ fun ChatWith(
     }
 }
 
-private fun Context.dayLabel(t: Long): String = when (dayOf(System.currentTimeMillis()) - dayOf(t)) {
-    0 -> "Today"
-    1 -> "Yesterday"
-    in 2..6 -> DateUtils.formatDateTime(this, t, DateUtils.FORMAT_SHOW_WEEKDAY)
-    else -> DateUtils.formatDateTime(this, t, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH)
-}
-
 @Composable
 fun DayLabel(t: Long) = Text(
-    LocalContext.current.dayLabel(t),
+    dayLabel(t),
     Modifier.bar(CircleShape, hairlineBottom = false).padding(horizontal = 10.dp, vertical = Space.xxs),
     style = MaterialTheme.typography.labelSmall, color = LocalPalette.current.textSecondary,
 )
@@ -209,6 +201,7 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, open: S
         ) {
             IconAction(Icons.Rounded.MarkChatUnread, if (unreadOnly) "Unread only, on" else "Unread only", { prefs.unreadOnly.set(!unreadOnly) }, active = unreadOnly, filled = true)
         }
+        Notice(error.takeIf { !list.isNullOrEmpty() }, error = true) { vm.error.value = null }
         // One spinner: the pull indicator over a list, the page spinner when there is none.
         PullToRefreshBox(refreshing && list != null, { vm.refresh(pull = true) }, Modifier.fillMaxSize()) {
             when {
@@ -220,7 +213,6 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, open: S
                     EmptyState(if (unreadOnly) "No unread chats" else "No chats", icon = Icons.Rounded.ChatBubbleOutline)
                 }
                 else -> LazyColumn(Modifier.fillMaxSize(), rows, contentPadding = PaddingValues(bottom = Space.md + LocalBottomInset.current)) {
-                    if (error != null) item(key = "error") { ErrorState(error!!, { vm.refresh(pull = true) }) }
                     items(list.orEmpty(), key = { it.c.uid }, contentType = { 0 }) { row -> Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) { ConversationRow(row.c, row.time, places[row.c.userUid], row.c.uid == open, row.c.uid in pinned, { vm.recent(row.c) }, { onOpen(row.c.uid) }, { prefs.pin(row.c.uid, row.c.uid !in pinned) }) { archiving = row.c } } }
                 }
             }

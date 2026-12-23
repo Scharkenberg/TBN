@@ -163,7 +163,7 @@ fun SettingsScreen(
             Divider()
             ToggleRow("Live messages", live, onLive, icon = Icons.Rounded.NotificationsActive)
             Divider()
-            ToggleRow("Notify while the app is open", prefs.notifyOpen.on, onNotifyOpen, icon = Icons.Rounded.NotificationAdd)
+            ToggleRow("Notify while open", prefs.notifyOpen.on, onNotifyOpen, icon = Icons.Rounded.NotificationAdd)
             Divider()
             ToggleRow("Effects", prefs.effects.on, prefs.effects::set, icon = Icons.Rounded.AutoAwesome)
             Divider()
@@ -257,7 +257,7 @@ private fun ThemeScreen(onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().background(p.background)) {
         TopBar("Theme", onBack)
         Body {
-            SectionHeader("Theme")
+            Spacer(Modifier.height(Space.lg))
             ChoiceList(ThemeChoice.entries.map { it to it.label }, prefs.choice, prefs::choose)
         }
     }
@@ -312,8 +312,8 @@ private fun StorageScreen(storage: Storage, onBack: () -> Unit) {
         Notice(task.error, error = true) { task.error = null }
         Body {
             SectionHeader("On this device")
-            Group {
-                items?.forEachIndexed { i, s ->
+            items?.let { list -> Group {
+                list.forEachIndexed { i, s ->
                     if (i > 0) Divider()
                     val clear = s.clear
                     ListRow(s.name, null, value = Formatter.formatShortFileSize(context, s.bytes), trailing = {
@@ -325,7 +325,7 @@ private fun StorageScreen(storage: Storage, onBack: () -> Unit) {
                         }, Modifier.padding(start = Space.sm), color = p.accentInk) { Text("Clear") }
                     })
                 }
-            }
+            } }
         }
     }
 }
@@ -378,13 +378,13 @@ private fun PinSetup(lock: AppLock, onDone: () -> Unit) {
     var second by remember { mutableStateOf("") }
     val digits = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
     val valid = first.length in 4..8 && first == second
-    TbnDialog("Set a PIN", onDone, confirm = "Set", confirmEnabled = valid, onConfirm = {
+    TbnDialog("Set a PIN", onDone, modal = true, confirm = "Set", confirmEnabled = valid, onConfirm = {
         lock.setPin(first)
         onDone()
     }) {
         CompactField(first, { first = it.filter(Char::isDigit).take(8) }, "4 to 8 digits", Modifier.fillMaxWidth(), secret = true, keyboardOptions = digits.copy(imeAction = ImeAction.Next))
         Spacer(Modifier.height(Space.sm))
         CompactField(second, { second = it.filter(Char::isDigit).take(8) }, "Again", Modifier.fillMaxWidth(), secret = true, keyboardOptions = digits)
-        if (second.length >= 4 && first != second) Text("The two differ", Modifier.padding(top = Space.xs), color = LocalPalette.current.error, style = MaterialTheme.typography.bodySmall)
+        if (second.length >= 4 && first != second) Text("PINs differ", Modifier.padding(top = Space.xs), color = LocalPalette.current.error, style = MaterialTheme.typography.bodySmall)
     }
 }

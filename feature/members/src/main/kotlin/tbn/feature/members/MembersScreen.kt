@@ -1,5 +1,8 @@
 package tbn.feature.members
 
+import tbn.design.TbnTextButton
+import tbn.design.pageError
+import tbn.design.RefreshError
 import kotlinx.coroutines.async
 import tbn.feature.shared.DetailsOverlay
 import tbn.feature.shared.MemberDetails
@@ -210,7 +213,7 @@ fun MembersScreen(
 ) {
     val far by vm.distances.collectAsStateWithLifecycle()
     val items by vm.pager.items.collectAsStateWithLifecycle()
-    val loading by vm.pager.loading.collectAsStateWithLifecycle()
+    val refreshing by vm.pager.refreshing.collectAsStateWithLifecycle()
     val error by vm.pager.error.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
     val photos by vm.photos.collectAsStateWithLifecycle()
@@ -257,10 +260,10 @@ fun MembersScreen(
         MemberHeader(filter, apply, visits, onVisits) { sheet = true }
         val l = items
         val e = error
-        if (l != null && e != null) ErrorState(e, vm.pager::retry)
+        RefreshError(vm.pager, e)
         // One spinner: the pull indicator over a list, the page spinner when there is none.
         // The indicator also shows while a new search loads over the shown grid.
-        PullToRefreshBox(loading && l != null, vm::pull, Modifier.fillMaxSize()) {
+        PullToRefreshBox(refreshing && l != null, vm::pull, Modifier.fillMaxSize()) {
             when {
                 l == null && e != null -> ErrorState(e, vm.pager::retry, Modifier.align(Alignment.Center))
                 l == null -> LoadingState()
@@ -289,6 +292,7 @@ fun MembersScreen(
                             if (menuFor == m.uid) memberMenu(m, menuOpen, { menuOpen = false }) { vm.pager.remove(m) }
                         }
                     }
+                    pageError(vm.pager, e)
                 }
             }
             // Over the grid, which never moves: the card morphs out of the tapped tile and back into it.
@@ -399,7 +403,7 @@ private fun MemberRow(m: Member, distance: String?, open: Boolean, onLongPress: 
                 .memberSemantics(m, open, { at[0]?.let { onClick(it.boundsInRoot()) } }, onLongPress),
             top = {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    NameAge(m.name, m.age, Modifier.weight(1f, false), uid = m.uid)
+                    NameAge(m.name, m.age, Modifier.weight(1f, false))
                     // Now/New and the marks as on the tile and the card.
                     NowNew(m, Modifier.padding(start = Space.xs))
                     Marks(m, Modifier.padding(start = Space.xs))
@@ -434,14 +438,10 @@ fun MemberFilterSheet(filter: MemberFilter, onApply: (MemberFilter) -> Unit, sho
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = Space.lg, end = Space.lg, bottom = Space.md)) {
             Row(Modifier.fillMaxWidth().padding(top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
                 Text("Filters", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Reset",
-                    Modifier.clip(CardShape).tap {
-                        f = MemberFilter(keyword = filter.keyword, mode = filter.mode, favoritesOf = filter.favoritesOf)
-                        ages = 18f..99f
-                    }.padding(10.dp),
-                    color = p.accentInk, style = MaterialTheme.typography.labelLarge,
-                )
+                TbnTextButton({
+                    f = MemberFilter(keyword = filter.keyword, mode = filter.mode, favoritesOf = filter.favoritesOf)
+                    ages = 18f..99f
+                }, color = p.accentInk) { Text("Reset") }
                 IconAction(Icons.Rounded.Check, "Apply", {
                     onApply(f.copy(city = f.city.trim(), username = f.username.trim(), minAge = ages.start.toInt(), maxAge = ages.endInclusive.toInt()))
                 }, tint = p.accentInk)

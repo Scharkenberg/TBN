@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
@@ -83,7 +82,6 @@ fun IconAction(
     }
 }
 
-
 /** A chip's fill and rim, easing to the accent's when [on]: drawn from one fraction, nothing recomposed or built per frame. */
 @Composable
 private fun Modifier.switching(on: Boolean): Modifier {
@@ -102,18 +100,19 @@ private fun Modifier.switching(on: Boolean): Modifier {
     }
 }
 
-/** Multi-choice chip. */
+/** One of a row to choose from. */
 @Composable
 fun Pill(selected: Boolean, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
     val interaction = remember { MutableInteractionSource() }
     Row(
         modifier
+            .minimumInteractiveComponentSize()
             .pressScale(interaction)
             .heightIn(min = 30.dp)
             .clip(CircleShape)
             .switching(selected)
-            .toggleable(selected, interaction, ripple(), role = Role.Checkbox) { onClick() }
+            .selectable(selected, interaction, ripple(), role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 11.dp, vertical = Space.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -121,20 +120,19 @@ fun Pill(selected: Boolean, label: String, onClick: () -> Unit, modifier: Modifi
     }
 }
 
-
 /** Single choice: one outlined row split into equal segments. */
 @Composable
 fun <T> Segmented(options: List<Pair<T, String>>, selected: T?, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
     val shape = RoundedCornerShape(Radius.sm)
-    Row(modifier.fillMaxWidth().heightIn(min = 36.dp).clip(shape).border(Hairline, p.border, shape)) {
+    Row(modifier.fillMaxWidth().heightIn(min = RowHeight.list).clip(shape).border(Hairline, p.border, shape)) {
         options.forEachIndexed { i, (value, label) ->
-            if (i > 0) Box(Modifier.width(Hairline).heightIn(min = 36.dp).background(p.border))
+            if (i > 0) Box(Modifier.width(Hairline).heightIn(min = RowHeight.list).background(p.border))
             val on = value == selected
             // Eased like the pills, not snapped.
             val fill by animateColorAsState(if (on) p.accentSoft else p.accentSoft.copy(alpha = 0f), motion(), label = "segment")
             Box(
-                Modifier.weight(1f).heightIn(min = 36.dp).background(fill)
+                Modifier.weight(1f).heightIn(min = RowHeight.list).background(fill)
                     .selectable(on, role = Role.RadioButton) { onSelect(value) }.padding(horizontal = Space.sm),
                 contentAlignment = Alignment.Center,
             ) {
@@ -146,7 +144,6 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T?, onSelect: (T) ->
         }
     }
 }
-
 
 /** Drawn only; the row owns the click. */
 @Composable
@@ -162,7 +159,6 @@ fun Toggle(checked: Boolean?) {
         drawCircle(lerp(p.offline, p.onAccent, pos).copy(alpha = alpha), r, Offset(size.height / 2 + (size.width - size.height) * pos, size.height / 2))
     }
 }
-
 
 @Composable
 fun TbnTextButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, color: Color = LocalPalette.current.text, content: @Composable RowScope.() -> Unit) {
@@ -183,8 +179,9 @@ fun PillButton(
     val interaction = remember { MutableInteractionSource() }
     Row(
         modifier
+            .minimumInteractiveComponentSize()
             .pressScale(interaction)
-            .height(height)
+            .heightIn(min = height)
             .clip(CircleShape)
             // The main choice lit from the top like the surfaces, a touch brighter than the accent.
             .background(if (filled && enabled) sheen(p.accent, Color.White, 0.16f) else SolidColor(if (filled) p.surface3 else Color.Transparent))

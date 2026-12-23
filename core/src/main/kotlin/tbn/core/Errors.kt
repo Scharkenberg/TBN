@@ -16,5 +16,5 @@ fun Throwable.friendly(): String = when (this) {
     is SiteError -> message!!
     is FileNotFoundException, is SecurityException -> "Storage access needed"
     is IOException -> "No connection"
-    else -> "Failed"
+    else -> "Something went wrong"
 }

@@ -1,12 +1,19 @@
 package tbn.feature.account
 
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.automirrored.rounded.RotateRight
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import tbn.design.PlayMark
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
@@ -34,6 +41,7 @@ import tbn.design.*
 fun AlbumsScreen(albums: Albums, mediaSources: (Boolean) -> MediaSource.Factory, onBack: () -> Unit) {
     val p = LocalPalette.current
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     var data by remember { mutableStateOf<AlbumData?>(null) }
     val task = rememberTask(single = true)
     var error by task::error
@@ -68,8 +76,7 @@ fun AlbumsScreen(albums: Albums, mediaSources: (Boolean) -> MediaSource.Factory,
     }
     fun thumb(item: AlbumItem) = item.thumb + (rotated[item.uid]?.let { "#r$it" } ?: "")
     Column(Modifier.fillMaxSize().background(p.background)) {
-        TopBar("Media", onBack, loading = busy && progress == null)
-        progress?.let { f -> Progress({ f }, Modifier.padding(horizontal = Space.lg)) }
+        TopBar("Media", onBack, loading = busy && progress == null) { progress?.let { f -> Progress({ f }, Modifier.padding(end = Space.lg)) } }
         val d = data
         val e = error
         when {
@@ -101,25 +108,28 @@ fun AlbumsScreen(albums: Albums, mediaSources: (Boolean) -> MediaSource.Factory,
                         items(d.items.filter { it.private == private }, key = { it.uid }) { item ->
                             Box(
                                 Modifier.aspectRatio(1f).background(p.media, CardShape)
-                                    .combinedClickable(onClick = { viewingUid = item.uid }, onLongClick = { menu = item }),
+                                    .combinedClickable(onLongClickLabel = "More", onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        menu = item
+                                    }) { viewingUid = item.uid },
                             ) {
                                 AsyncImage(thumb(item), if (item.video) "Video" else "Photo", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                                if (item.video) Icon(Icons.Rounded.PlayArrow, null, Modifier.align(Alignment.Center).background(p.scrim, CircleShape), tint = p.onMedia)
+                                if (item.video) PlayMark(Modifier.align(Alignment.Center))
                                 if (item.uid == d.avatarUid) Text(
                                     "Profile", Modifier.align(Alignment.BottomStart).padding(Space.xs).tag(p.accent),
                                     color = p.onAccent, style = MaterialTheme.typography.labelSmall,
                                 )
                                 CompactMenu(menu == item, { menu = null }) {
                                     fun pickItem(action: () -> Unit) = closing({ menu = null }, action)
-                                    if (!item.private && !item.video) MenuItem("Use as profile photo", null, pickItem { run { albums.setAvatar(item) } })
-                                    MenuItem(if (item.private) "Make public" else "Make private", null, pickItem { run { albums.move(item) } })
-                                    if (!item.video) MenuItem("Rotate", null, pickItem {
+                                    if (!item.private && !item.video) MenuItem("Use as profile photo", Icons.Rounded.Person, pickItem { run { albums.setAvatar(item) } })
+                                    MenuItem(if (item.private) "Make public" else "Make private", if (item.private) Icons.Rounded.LockOpen else Icons.Rounded.Lock, pickItem { run { albums.move(item) } })
+                                    if (!item.video) MenuItem("Rotate", Icons.AutoMirrored.Rounded.RotateRight, pickItem {
                                         run {
                                             albums.rotate(item)
                                             rotated = rotated + (item.uid to System.currentTimeMillis())
                                         }
                                     })
-                                    MenuItem("Delete", null, pickItem { deleting = item }, destructive = true)
+                                    MenuItem("Delete", Icons.Rounded.Delete, pickItem { deleting = item }, destructive = true)
                                 }
                             }
                         }

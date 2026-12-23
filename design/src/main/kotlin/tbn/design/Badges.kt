@@ -141,9 +141,9 @@ fun Avatar(url: String, presence: Presence?, size: Dp, modifier: Modifier = Modi
     val at = remember { arrayOfNulls<LayoutCoordinates>(1) }
     // No clip on the frame: the presence dot sits on its edge. The ripple is drawn round, unbounded, at the picture's size.
     val tap = if (uid == null || card == null) Modifier else Modifier.onPlaced { at[0] = it }
-        .clickable(remember { MutableInteractionSource() }, ripple(bounded = false, radius = size / 2), onClickLabel = "Profile card", role = Role.Button) {
+        .clickable(remember { MutableInteractionSource() }, ripple(bounded = false, radius = size / 2), role = Role.Button) {
             at[0]?.let { card(uid, it.boundsInRoot()) }
-        }
+        }.semantics { contentDescription = "Profile card" }
     Box(modifier.size(size).then(tap)) {
         AsyncImage(peopleImage(url), null, Modifier.size(size).clip(CircleShape).background(p.surface3).border(Hairline, p.border.copy(alpha = 0.7f), CircleShape), contentScale = ContentScale.Crop)
         if (presence != null) PresenceBadge(presence, Modifier.align(Alignment.BottomEnd), if (size > 40.dp) DotSize.md else DotSize.sm)

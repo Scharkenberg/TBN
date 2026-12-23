@@ -1,5 +1,12 @@
 package tbn.feature.profile
 
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.Bolt
+import tbn.design.CloseOnLoadError
+import tbn.design.PlayMark
+import tbn.design.Marks
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
@@ -77,8 +84,12 @@ class ProfileViewModel(private val profiles: Profiles, private val uid: String) 
         profile.update { it!!.copy(comments = it.comments + list, moreComments = more) }
     }
 
-    fun toggleFavorite() = action {
-        profiles.toggleFavorite(uid)
+    /** Flips at once, and back when the site refuses. */
+    fun toggleFavorite() {
+        if (busy.value) return
+        fun flip() = profile.update { it?.copy(member = it.member.copy(favorite = !it.member.favorite)) }
+        flip()
+        work.run(::flip) { profiles.toggleFavorite(uid) }
     }
 
     fun openComment() {
@@ -178,19 +189,19 @@ private fun ProfileTopBar(
             val fav = pr.member.favorite
             IconAction(
                 if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (fav) "Remove from favorites" else "Add to favorites",
-                vm::toggleFavorite, tint = if (fav) p.accentInk else p.text, enabled = !busy,
+                vm::toggleFavorite, tint = if (fav) p.accentInk else p.text,
             )
             IconAction(Icons.AutoMirrored.Rounded.Chat, "Message", { onMessage(pr.member.uid) })
             Box {
                 IconAction(Icons.Rounded.MoreVert, "More", { menu = true })
                 CompactMenu(menu, { menu = false }) {
-                    MenuItem("Send a flash", null, pick {
+                    MenuItem("Send a flash", Icons.Rounded.Bolt, pick {
                         vm.loadFlashTexts()
                         onPrompt(Prompt.Member(MemberAsk.Flash))
                     })
-                    MenuItem("Show on map", null, pick { vm.member.showOnMap(onShowOnMap) })
-                    MenuItem("Block", null, pick { onPrompt(Prompt.Member(MemberAsk.Block)) }, destructive = true)
-                    MenuItem("Report", null, pick { onPrompt(Prompt.Member(MemberAsk.Report)) })
+                    MenuItem("Show on map", Icons.Rounded.Map, pick { vm.member.showOnMap(onShowOnMap) })
+                    MenuItem("Block", Icons.Rounded.Block, pick { onPrompt(Prompt.Member(MemberAsk.Block)) }, destructive = true)
+                    MenuItem("Report", Icons.Rounded.Flag, pick { onPrompt(Prompt.Member(MemberAsk.Report)) })
                 }
             }
         }
@@ -227,7 +238,7 @@ private fun ProfileBody(vm: ProfileViewModel, pr: Profile, distance: String?, on
             }
             if (pr.comments.isEmpty()) item {
                 Text(
-                    if (pr.self) "No testimonials yet" else "No testimonials yet: be the first to write one",
+                    "No testimonials yet",
                     Modifier.padding(horizontal = Space.md).fillMaxWidth().layer(Level.Card).padding(Space.lg),
                     style = MaterialTheme.typography.bodyMedium, color = p.textSecondary, textAlign = TextAlign.Center,
                 )
@@ -261,10 +272,8 @@ private fun Photos(pr: Profile, pager: PagerState, modifier: Modifier, onView: (
             val photo = pr.photos.getOrNull(i)
             Box(Modifier.clickable(enabled = photo != null) { onView(i) }) {
                 // The viewer opens on these same copies.
-                SitePhoto(photo?.url ?: pr.member.avatar, "Photo ${i + 1} of ${pr.photos.size}", Modifier.fillMaxSize(), ContentScale.Crop)
-                if (photo?.video == true) Icon(
-                    Icons.Rounded.PlayArrow, "Video", Modifier.align(Alignment.Center).size(44.dp).background(p.scrim, CircleShape).padding(Space.sm), tint = p.onMedia,
-                )
+                SitePhoto(photo?.url ?: pr.member.avatar, if (photo == null) null else "Photo ${i + 1} of ${pr.photos.size}", Modifier.fillMaxSize(), ContentScale.Crop)
+                if (photo?.video == true) PlayMark(Modifier.align(Alignment.Center), 44.dp, "Video")
             }
         }
         if (pr.photos.size > 1) Text(
@@ -283,7 +292,7 @@ private fun Details(pr: Profile, distance: String?, onHashtag: (String) -> Unit)
     Column(Modifier.padding(horizontal = Space.row, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             NameAge(m.name, m.age, Modifier.weight(1f, false), MaterialTheme.typography.titleLarge)
-            if (m.certified) Icon(Icons.Rounded.Verified, "Certified", Modifier.padding(start = Space.sm).size(IconSize.sm), tint = p.online)
+            Marks(m.copy(favorite = false), Modifier.padding(start = Space.sm))
         }
         val status = listOf(if (invisible) "Invisible" else seenLabel(m).ifEmpty { m.presence.label() }, m.city).filter { it.isNotEmpty() }
         Row(
@@ -337,8 +346,9 @@ private fun WriteDialog(vm: ProfileViewModel, onDone: () -> Unit) {
     val busy by vm.busy.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     var text by rememberSaveable { mutableStateOf("") }
+    CloseOnLoadError(error, can != null, onDone)
     TbnDialog(
-        "Testimonial", onDone,
+        "Testimonial", onDone, modal = true, dismiss = if (can == false) "Close" else "Cancel",
         confirm = if (can == true) "Publish" else null,
         confirmEnabled = text.isNotBlank() && !busy,
         onConfirm = { vm.comment(text.trim(), onDone) },
@@ -347,7 +357,7 @@ private fun WriteDialog(vm: ProfileViewModel, onDone: () -> Unit) {
         when (can) {
             null -> LoadingState(Modifier.height(120.dp))
             true -> {
-                CompactField(text, { text = it }, "Testimonial", singleLine = false, maxLines = 6)
+                CompactField(text, { text = it }, "Your words", singleLine = false, maxLines = 6)
                 error?.let { Text(it, Modifier.padding(top = Space.xs), color = LocalPalette.current.error, style = MaterialTheme.typography.bodySmall) }
             }
             false -> {}

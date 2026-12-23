@@ -52,8 +52,8 @@ import kotlinx.coroutines.withContext
  * screen lock), and when it locks (at launch, or every time the app is left). The PIN is kept as a salted PBKDF2 hash.
  */
 class AppLock(context: Context) {
-    enum class Method(val label: String) { Off("Off"), Pin("PIN for this app"), Phone("Phone's screen lock") }
-    enum class When(val label: String) { Launch("At launch"), Leave("Every time you leave the app") }
+    enum class Method(val label: String) { Off("Off"), Pin("PIN"), Phone("Screen lock") }
+    enum class When(val label: String) { Launch("At launch"), Leave("On leaving") }
 
     private val prefs = context.getSharedPreferences("app_lock", Context.MODE_PRIVATE)
     // Unknown stored names (an enum renamed in an update) fall back instead of crashing at start.
@@ -249,8 +249,8 @@ private fun LockScreen(lock: AppLock) {
             Spacer(Modifier.height(Space.xl))
             // The phone's screen lock was removed since: nothing can check it, and the phone is open anyway. The lock goes off.
             if (byPhone && !context.hasPhoneLock()) {
-                Text("The phone has no screen lock any more", color = p.textSecondary, style = MaterialTheme.typography.bodySmall)
-                TbnTextButton(lock::off) { Text("Unlock and turn the app lock off", style = MaterialTheme.typography.labelLarge, color = p.accentInk) }
+                Text("No screen lock on the phone", color = p.textSecondary, style = MaterialTheme.typography.bodySmall)
+                TbnTextButton(lock::off) { Text("Turn app lock off", style = MaterialTheme.typography.labelLarge, color = p.accentInk) }
                 return@Centred
             }
             if (byPhone) {
@@ -270,7 +270,7 @@ private fun LockScreen(lock: AppLock) {
                     now = System.currentTimeMillis()
                 }
             }
-            if (now < lock.waitUntil) Text("Too many tries: wait half a minute", Modifier.padding(top = Space.md), color = p.error, style = MaterialTheme.typography.bodySmall)
+            if (now < lock.waitUntil) Text("Too many tries: wait 30 s", Modifier.padding(top = Space.md), color = p.error, style = MaterialTheme.typography.bodySmall)
         }
     }
     val keypad: @Composable () -> Unit = {

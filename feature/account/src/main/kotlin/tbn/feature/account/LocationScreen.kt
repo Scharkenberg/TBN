@@ -41,8 +41,8 @@ fun LocationScreen(account: Account, onBack: () -> Unit) {
             prefs.system = true
             when {
                 !context.locationOn() -> error = "Location is off on the phone"
-                prefs.display == "ghost" -> error = "Hidden on the map: not sent"
-                syncDeviceLocation(context, account, force = true) == null -> error = "No fix yet: try again outdoors or in a moment"
+                prefs.display == "ghost" -> error = "Hidden: not sent"
+                syncDeviceLocation(context, account, force = true) == null -> error = "No location yet"
             }
             city = prefs.city
             sent = prefs.updated
@@ -76,15 +76,13 @@ fun LocationScreen(account: Account, onBack: () -> Unit) {
                     }) { account.disableGeoloc() }
                 }
             })
-            Text(
-                listOfNotNull(
-                    if (system) "Sent when you open the app or refresh" else "Long press the map to set it", city.ifEmpty { null },
+            Column(Modifier.padding(horizontal = Space.row, vertical = Space.sm)) {
+                listOf(
                     // Approximate access: Android refreshes the position itself, at most every 10 min.
-                    if (system && !context.preciseLocation()) "approximate, renewed every 10 min" else null,
-                    if (system && sent > 0) listOfNotNull(hhmm(sent), fix.ifEmpty { null }).joinToString(" · ") else null,
-                ).joinToString(" · "),
-                Modifier.padding(horizontal = Space.row, vertical = Space.sm), style = MaterialTheme.typography.bodySmall, color = p.textSecondary,
-            )
+                    if (!system) "Long press the map to set it" else if (context.preciseLocation()) "Sent on open and refresh" else "Approximate, every 10 min",
+                    listOfNotNull(city, if (system && sent > 0) hhmm(sent) else null, if (system && sent > 0) fix else null).filter { it.isNotEmpty() }.joinToString(" · "),
+                ).filter { it.isNotEmpty() }.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = p.textSecondary) }
+            }
             if (system) Group { ListRow("Update now", { pickDevice() }) }
             SectionHeader("Shown on the map")
             Segmented(locationModes.map { it to labels.getValue(it) }, display, { mode ->

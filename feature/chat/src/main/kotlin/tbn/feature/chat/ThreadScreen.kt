@@ -1,5 +1,14 @@
 package tbn.feature.chat
 
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import tbn.design.PlayMark
+import tbn.design.seen
 import android.net.Uri
 import androidx.compose.animation.*
 import androidx.compose.animation.core.spring
@@ -103,7 +112,7 @@ fun ThreadScreen(
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars.union(ime))) {
         // On a phone on its side the keyboard leaves little: the messages get the bar's room while it is up.
         if (LocalConfiguration.current.screenHeightDp < 480 && typing) Spacer(Modifier.statusBarsPadding())
-        else ThreadTopBar(vm, onBack, onOpenProfile, { showMedia = true }) { prompt = it }
+        else ThreadTopBar(vm, opening, onBack, onOpenProfile, { showMedia = true }) { prompt = it }
         Notice(error, error = true) { vm.error.value = null }
         Notice(notice) { vm.notice.value = null }
         MessageList(vm, mediaSources, Modifier.weight(1f), ::open, { replyTo = it }) { prompt = Prompt.DeleteMessage(it) }
@@ -124,14 +133,15 @@ fun ThreadScreen(
 
 /** Under a chat's name: when last online, exact where the chat list told it ("Seen yesterday 23:10" rather than "Active today"), and where. */
 internal fun whereabouts(c: Conversation?, presence: Presence, place: String?) = listOfNotNull(
-    if (presence != Presence.Online && c != null && c.lastSeen > 0) "Seen " + seenTime(c.lastSeen) else presence.label(), place,
+    if (presence != Presence.Online && c != null && c.lastSeen > 0) seen(seenTime(c.lastSeen)) else presence.label(), place,
 ).joinToString(" · ")
 
 @Composable
-private fun ThreadTopBar(vm: ThreadViewModel, onBack: () -> Unit, onOpenProfile: (String) -> Unit, onMedia: () -> Unit, onPrompt: (Prompt) -> Unit) {
+private fun ThreadTopBar(vm: ThreadViewModel, opening: Boolean, onBack: () -> Unit, onOpenProfile: (String) -> Unit, onMedia: () -> Unit, onPrompt: (Prompt) -> Unit) {
     val c by vm.conversation.collectAsStateWithLifecycle()
     val presence by vm.presence.collectAsStateWithLifecycle()
     val typing by vm.typing.collectAsStateWithLifecycle()
+    val loading by vm.loading.collectAsStateWithLifecycle()
     val favorite by vm.favorite.collectAsStateWithLifecycle()
     var menu by remember { mutableStateOf(false) }
     val conversation = c
@@ -150,6 +160,7 @@ private fun ThreadTopBar(vm: ThreadViewModel, onBack: () -> Unit, onOpenProfile:
         subtitle = if (typing) null else whereabouts(conversation, presence, place),
         leading = { if (conversation != null) Avatar(conversation.avatar, presence, AvatarSize.sm, uid = conversation.userUid) },
         onTitleClick = { if (conversation != null) onOpenProfile(conversation.userUid) },
+        loading = loading || opening,
     ) {
         if (conversation != null) {
             // Pinned on this phone: the chat heads the list. Filled pin when on.
@@ -165,12 +176,12 @@ private fun ThreadTopBar(vm: ThreadViewModel, onBack: () -> Unit, onOpenProfile:
         if (conversation != null) Box {
             IconAction(Icons.Rounded.MoreVert, "More", { menu = true })
             CompactMenu(menu, { menu = false }) {
-                MenuItem("Media", null, pick(onMedia))
-                window.bubble?.let { open -> MenuItem("Open as bubble", null, pick { open(conversation.uid) }) }
-                MenuItem(if (favorite == true) "Remove from favorites" else "Add to favorites", null, pick(vm::toggleFavorite))
-                MenuItem("Block", null, pick { onPrompt(Prompt.Block) }, destructive = true)
-                MenuItem("Report", null, pick { onPrompt(Prompt.Report) })
-                MenuItem("Delete chat", null, pick { onPrompt(Prompt.Archive) }, destructive = true)
+                MenuItem("Media", Icons.Rounded.PhotoLibrary, pick(onMedia))
+                window.bubble?.let { open -> MenuItem("Open as bubble", Icons.Rounded.ChatBubbleOutline, pick { open(conversation.uid) }) }
+                MenuItem(if (favorite == true) "Remove from favorites" else "Add to favorites", if (favorite == true) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, pick(vm::toggleFavorite))
+                MenuItem("Block", Icons.Rounded.Block, pick { onPrompt(Prompt.Block) }, destructive = true)
+                MenuItem("Report", Icons.Rounded.Flag, pick { onPrompt(Prompt.Report) })
+                MenuItem("Delete chat", Icons.Rounded.Delete, pick { onPrompt(Prompt.Archive) }, destructive = true)
             }
         }
     }
@@ -293,10 +304,8 @@ private fun MediaList(vm: ThreadViewModel, onDismiss: () -> Unit, onOpen: (Messa
             val hidden = m.expiring && m.senderUid != vm.myUid
             Box(Modifier.matchParentSize().background(p.media).clickable { onOpen(m) })
             if (!hidden) AsyncImage(peopleImage(m.photoUrl), if (m.video) "Video" else "Photo", Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-            if (m.video || hidden) Icon(
-                if (hidden) Icons.Rounded.Timer else Icons.Rounded.PlayArrow, if (hidden) "View once" else null,
-                Modifier.align(Alignment.Center).size(28.dp), tint = p.onMedia,
-            )
+            if (hidden) Icon(Icons.Rounded.Timer, "View once", Modifier.align(Alignment.Center).size(28.dp), tint = p.onMedia)
+            else if (m.video) PlayMark(Modifier.align(Alignment.Center))
         }
     }
 }

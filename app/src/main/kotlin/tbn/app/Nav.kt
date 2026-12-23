@@ -1,9 +1,9 @@
 package tbn.app
 
+import tbn.design.motion
 import android.graphics.drawable.Icon
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -173,8 +173,8 @@ internal fun NavRail(selected: Tab, unreadCount: () -> Int, onSelect: (Tab) -> U
 @Composable
 private fun NavItem(t: Tab, on: Boolean, unread: Int, onSelect: (Tab) -> Unit, modifier: Modifier) {
     val p = LocalPalette.current
-    val tint by animateColorAsState(if (on) p.accentInk else p.textSecondary, tween(100), label = "tint")
-    val pill by animateColorAsState(if (on) p.accentSoft else p.accentSoft.copy(alpha = 0f), tween(100), label = "pill")
+    val tint by animateColorAsState(if (on) p.accentInk else p.textSecondary, motion(120), label = "tint")
+    val pill by animateColorAsState(if (on) p.accentSoft else p.accentSoft.copy(alpha = 0f), motion(120), label = "pill")
     // The chosen tab's icon pops a little as it lights up.
     val grow by animateFloatAsState(if (on) 1f else 0.9f, pop(), label = "grow")
     Column(

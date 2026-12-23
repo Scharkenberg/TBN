@@ -1,5 +1,6 @@
 package tbn.app
 
+import tbn.design.LocalNotifyError
 import tbn.core.SessionExpired
 import tbn.feature.shared.MemberCardSource
 import tbn.feature.shared.MemberCardHost
@@ -127,8 +128,9 @@ fun Shell(
     // The thread's block and report: the member actions of the profile module, results in the notice bar.
     val memberPrompt: MemberPrompt = { uid, name, report, onDone, onBlocked ->
         val notify = LocalNotify.current
+        val fail = LocalNotifyError.current
         val scope = rememberCoroutineScope()
-        val actions = remember(uid) { MemberActions(site.profiles, uid, { block -> scope.launch { attempt(notify) { block() } } }, notify) }
+        val actions = remember(uid) { MemberActions(site.profiles, uid, { block -> scope.launch { attempt(fail) { block() } } }, notify) }
         MemberPrompts(actions, name, if (report) MemberAsk.Report else MemberAsk.Block, onDone, onBlocked)
     }
     // The member card, from the map's markers and from profile pictures anywhere: one source for both.

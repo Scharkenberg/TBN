@@ -1,5 +1,7 @@
 package tbn.app
 
+import tbn.feature.chat.drafts
+import tbn.core.SiteError
 import tbn.feature.account.AppLock
 import android.app.Application
 import android.content.BroadcastReceiver
@@ -416,7 +418,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
             })
         }
         response.use { r ->
-            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+            if (!r.isSuccessful) throw SiteError("Server error")
             use(r.body!!)
         }
     }
@@ -456,6 +458,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
     /** Signed out or expired: nothing of the previous account stays. */
     suspend fun wipe() {
         setLive(false)
+        drafts.clear()
         site.logout()
         withContext(Dispatchers.IO) {
             ChatDb.get(this@App).clearAllTables()

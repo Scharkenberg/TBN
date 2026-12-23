@@ -37,7 +37,7 @@ fun FormScreen(title: String, load: suspend () -> List<Field>, save: suspend (Ma
     fun submit() {
         val list = fields ?: return
         if (list.filter { it.secret }.any { values[it.name].orEmpty() != values[it.name + CONFIRM].orEmpty() }) {
-            error = "Passwords do not match"
+            error = "Passwords differ"
             return
         }
         busy = true
@@ -69,30 +69,34 @@ fun FormScreen(title: String, load: suspend () -> List<Field>, save: suspend (Ma
         when {
             list == null && e != null -> ErrorState(e, { tries++ })
             list == null -> LoadingState()
-            else -> Column(
-                Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).readable()
-                    .padding(start = Space.lg, end = Space.lg, bottom = Space.lg + LocalBottomInset.current),
-            ) {
+            else -> Column(Modifier.fillMaxSize()) {
                 Notice(e, error = true)
                 Notice(if (saved) "Saved" else null) { saved = false }
-                val (texts, selects) = list.filter { it.editable }.partition { it.options.isEmpty() }
-                if (texts.isNotEmpty()) SectionHeader("Details")
-                if (texts.isNotEmpty()) Group {
-                    texts.forEachIndexed { i, f ->
-                        if (i > 0) Divider()
-                        Input(f, values.getValue(f.name)) { values[f.name] = it }
-                        if (f.secret && values[f.name].orEmpty().isNotEmpty()) {
-                            Divider()
-                            Input(f.copy(label = "Repeat new password"), values[f.name + CONFIRM].orEmpty()) { values[f.name + CONFIRM] = it }
+                Column(
+                    Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).readable()
+                        .padding(start = Space.lg, end = Space.lg, bottom = Space.lg + LocalBottomInset.current),
+                ) {
+                    val (texts, selects) = list.filter { it.editable }.partition { it.options.isEmpty() }
+                    // One group needs no name.
+                    val named = texts.isNotEmpty() && selects.isNotEmpty()
+                    if (named) SectionHeader("Details") else Spacer(Modifier.height(Space.lg))
+                    if (texts.isNotEmpty()) Group {
+                        texts.forEachIndexed { i, f ->
+                            if (i > 0) Divider()
+                            Input(f, values.getValue(f.name)) { values[f.name] = it }
+                            if (f.secret && values[f.name].orEmpty().isNotEmpty()) {
+                                Divider()
+                                Input(f.copy(label = "Repeat new password"), values[f.name + CONFIRM].orEmpty()) { values[f.name + CONFIRM] = it }
+                            }
                         }
                     }
-                }
-                if (selects.isNotEmpty()) {
-                    SectionHeader("Options")
-                    Group {
-                        selects.forEachIndexed { i, f ->
-                            if (i > 0) Divider()
-                            Select(f, values.getValue(f.name)) { values[f.name] = it }
+                    if (selects.isNotEmpty()) {
+                        if (named) SectionHeader("Options")
+                        Group {
+                            selects.forEachIndexed { i, f ->
+                                if (i > 0) Divider()
+                                Select(f, values.getValue(f.name)) { values[f.name] = it }
+                            }
                         }
                     }
                 }

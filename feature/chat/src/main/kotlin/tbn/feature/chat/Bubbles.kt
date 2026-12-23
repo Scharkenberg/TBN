@@ -1,5 +1,9 @@
 package tbn.feature.chat
 
+import androidx.compose.foundation.clickable
+import tbn.design.RowHeight
+import tbn.design.PlayMark
+import android.os.Build
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
@@ -242,7 +246,7 @@ internal fun Bubble(
             BubbleMenu(vm, r, menu, translation, save, { menu = false }, onReply, onDelete)
         }
         if (r.pending?.failed == true) Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Not sent · Retry", style = MaterialTheme.typography.labelSmall, color = p.error)
+            Text("Not sent · Retry", Modifier.clip(RoundedCornerShape(Radius.xs)).clickable { vm.retry(r.pending) }.padding(vertical = Space.sm), style = MaterialTheme.typography.labelSmall, color = p.error)
             IconAction(Icons.Rounded.Close, "Discard", { vm.discard(r.pending) }, tint = p.textSecondary)
         }
         Reactions(r)
@@ -259,7 +263,7 @@ private fun BubbleMedia(r: ChatRow.Msg) {
     }
     else Box {
         AsyncImage(peopleImage(m.photoUrl), null, Modifier.size(210.dp).clip(CardShape).background(p.media), contentScale = ContentScale.Crop)
-        if (m.video) Icon(Icons.Rounded.PlayArrow, null, Modifier.align(Alignment.Center).size(40.dp).background(p.scrim, CircleShape).padding(Space.sm), tint = p.onMedia)
+        if (m.video) PlayMark(Modifier.align(Alignment.Center), 44.dp)
         if (m.expiring) Row(
             Modifier.align(Alignment.TopStart).padding(Space.sm).mediaTag(),
             verticalAlignment = Alignment.CenterVertically,
@@ -339,25 +343,29 @@ private fun BubbleMenu(
 ) {
     val p = LocalPalette.current
     val m = r.m
-    val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     fun pick(action: () -> Unit) = closing({ onDismiss() }, action)
     CompactMenu(open, onDismiss) {
-        Text(dateTime(context, m.date), Modifier.padding(horizontal = Space.row, vertical = Space.sm), style = MaterialTheme.typography.labelSmall, color = p.textSecondary)
+        Text(dateTime(m.date), Modifier.padding(horizontal = Space.row, vertical = Space.sm), style = MaterialTheme.typography.labelSmall, color = p.textSecondary)
         if (m.deleted) return@CompactMenu
         Row(Modifier.padding(horizontal = Space.sm)) {
             reactions.forEach { (id, emoji) ->
-                Text(
-                    emoji,
-                    Modifier.clip(CircleShape).background(if (id == r.myReaction) p.accentSoft else Color.Transparent)
-                        .tap(label = "React", onClick = pick { vm.react(m, id, r.myReaction) }).padding(Space.xs),
-                    style = MaterialTheme.typography.titleLarge,
-                )
+                // As wide as the menu lets eight be, as high as a finger needs.
+                Box(Modifier.weight(1f).height(RowHeight.list).tap(label = "React", onClick = pick { vm.react(m, id, r.myReaction) }), contentAlignment = Alignment.Center) {
+                    Text(
+                        emoji, Modifier.background(if (id == r.myReaction) p.accentSoft else Color.Transparent, CircleShape).padding(Space.xs),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                }
             }
         }
         MenuItem("Reply", Icons.AutoMirrored.Rounded.Reply, pick(onReply))
-        if (m.text.isNotEmpty()) MenuItem("Copy", Icons.Rounded.ContentCopy, pick { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("message", m.text))) } })
+        if (m.text.isNotEmpty()) MenuItem("Copy", Icons.Rounded.ContentCopy, pick { scope.launch {
+            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("message", m.text)))
+            // Android 13 and later show it themselves.
+            if (Build.VERSION.SDK_INT < 33) vm.notice.value = "Copied"
+        } })
         if (m.text.isNotEmpty() && translation == null) MenuItem("Translate", Icons.Rounded.Translate, pick { vm.translate(m) })
         // View-once media of the other member is saved from the viewer's private copy only.
         if (m.mediaRef.isNotEmpty() && !(m.expiring && !r.self)) MenuItem("Save to gallery", Icons.Rounded.Download, pick { save(if (m.video) MediaKind.Video else MediaKind.Image) { vm.mediaUrl(m) } })
@@ -376,7 +384,13 @@ private fun AudioClip(url: String, sources: MediaSource.Factory?) {
             Text(VOICE_MESSAGE, style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
             return@Row
         }
-        val player = rememberPlayer(url, sources, video = false) { MediaItem.fromUri(url) } ?: return@Row Progress(small = true)
+        val player = rememberPlayer(url, sources, video = false) { MediaItem.fromUri(url) }
+        if (player == null) {
+            // In the button's place, so the row stands still.
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Progress(small = true) }
+            Text(VOICE_MESSAGE, style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
+            return@Row
+        }
         var playing by remember { mutableStateOf(true) }
         PlayerEvents(player) { object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {

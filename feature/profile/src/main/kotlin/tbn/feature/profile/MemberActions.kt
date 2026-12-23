@@ -1,5 +1,6 @@
 package tbn.feature.profile
 
+import tbn.design.LocalNotify
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,6 +60,8 @@ class MemberActions(private val profiles: Profiles, private val uid: String, pri
 /** The flash, block and report dialogs, the same wherever they open. */
 @Composable
 fun MemberPrompts(actions: MemberActions, name: String, ask: MemberAsk?, onDone: () -> Unit, onBlocked: () -> Unit) {
+    // In the app's bar: the profile or chat it was done from closes.
+    val notify = LocalNotify.current
     when (ask) {
         MemberAsk.Flash -> {
             LaunchedEffect(actions.textsFailed) { if (actions.textsFailed) onDone() }
@@ -66,7 +69,10 @@ fun MemberPrompts(actions: MemberActions, name: String, ask: MemberAsk?, onDone:
         }
         MemberAsk.Block -> TbnDialog("Block $name?", onDone, confirm = "Block", destructive = true, onConfirm = {
             onDone()
-            actions.block(onBlocked)
+            actions.block {
+                notify("Blocked")
+                onBlocked()
+            }
         })
         MemberAsk.Report -> ReportDialog(onDone) { type, message, mine ->
             onDone()

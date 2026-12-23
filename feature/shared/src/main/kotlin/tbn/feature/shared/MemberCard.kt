@@ -1,5 +1,7 @@
 package tbn.feature.shared
 
+import androidx.compose.ui.unit.IntOffset
+import tbn.design.LocalNotifyError
 import tbn.design.*
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
@@ -10,15 +12,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -95,7 +94,9 @@ fun MemberCardHost(
     var photos by remember { mutableStateOf(emptyList<Photo>()) }
     var far by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    val notify = LocalNotify.current
+    val fail = LocalNotifyError.current
+    // Where a member is being looked up: a spinner there until the card grows out of it.
+    var asking by remember { mutableStateOf<Rect?>(null) }
     // The last touch wins: any other while a member is still being looked up drops that lookup, so its card never lands on
     // what was opened meanwhile. A failure shows in the notice bar.
     val lookup = remember { arrayOfNulls<Job>(1) }
@@ -103,8 +104,13 @@ fun MemberCardHost(
         { uid: String, at: Rect ->
             lookup[0]?.cancel()
             lookup[0] = scope.launch {
-                attempt(notify) {
-                    val m = info(uid)
+                attempt(fail) {
+                    asking = at
+                    val m = try {
+                        info(uid)
+                    } finally {
+                        if (asking === at) asking = null
+                    }
                     photos = emptyList()
                     far = null
                     opened = m to at
@@ -147,6 +153,7 @@ fun MemberCardHost(
             },
         ) {
             content()
+            asking?.let { at -> Progress(Modifier.offset { IntOffset((at.center.x - 10.dp.toPx()).toInt(), (at.center.y - 10.dp.toPx()).toInt()) }, small = true) }
             BoxWithConstraints(Modifier.matchParentSize()) {
                 val thumb = gridTile(maxWidth)
                 DetailsOverlay(opened, { opened = null }) { m ->
@@ -301,7 +308,7 @@ fun MemberDetails(
                     if (i == 0 && ph.url != m.avatar) AsyncImage(peopleImage(m.avatar), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     // Whole medium copies, cut only by the tile: the press-and-hold preview starts from this one, in memory.
                     AsyncImage(peopleImage(photoFile(ph.url, "medium")), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    if (ph.video) Icon(Icons.Rounded.PlayArrow, null, Modifier.align(Alignment.Center).size(28.dp).background(p.scrim, CircleShape), tint = p.onMedia)
+                    if (ph.video) PlayMark(Modifier.align(Alignment.Center))
                 }
             }
         }
@@ -334,7 +341,7 @@ fun MemberDetails(
             // the last answer sets the heart. A failure flips it back and says why.
             var fav by remember(m.uid, m.favorite) { mutableStateOf(m.favorite) }
             val scope = LocalLifecycleOwner.current.lifecycleScope
-            val notify = LocalNotify.current
+            val fail = LocalNotifyError.current
             val queue = remember { Mutex() }
             val pending = remember { intArrayOf(0) }
             PillButton(
@@ -343,7 +350,7 @@ fun MemberDetails(
                     pending[0]++
                     scope.launch {
                         queue.withLock {
-                            attempt({ fav = !fav; notify(it) }) { onFavorite(m.uid).let { if (pending[0] == 1) fav = it } }
+                            attempt({ fav = !fav; fail(it) }) { onFavorite(m.uid).let { if (pending[0] == 1) fav = it } }
                             pending[0]--
                         }
                     }

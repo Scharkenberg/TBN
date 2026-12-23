@@ -1,5 +1,7 @@
 package tbn.design
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.runtime.key
 import android.content.Context
 import android.os.Build
 import androidx.compose.animation.*
@@ -144,6 +146,7 @@ fun VideoView(player: ExoPlayer, modifier: Modifier = Modifier, fullscreen: Bool
     val presentation = rememberPresentationState(player)
     var controls by remember { mutableStateOf(true) }
     var playing by remember { mutableStateOf(player.isPlaying || player.playWhenReady) }
+    var buffering by remember { mutableStateOf(player.playbackState == Player.STATE_BUFFERING) }
     var error by remember { mutableStateOf<String?>(null) }
     var seeking by remember { mutableStateOf<Float?>(null) }
     PlayerEvents(player) { object : Player.Listener {
@@ -152,6 +155,7 @@ fun VideoView(player: ExoPlayer, modifier: Modifier = Modifier, fullscreen: Bool
         }
 
         override fun onPlaybackStateChanged(state: Int) {
+            buffering = state == Player.STATE_BUFFERING
             if (state == Player.STATE_ENDED) controls = true
         }
 
@@ -175,6 +179,8 @@ fun VideoView(player: ExoPlayer, modifier: Modifier = Modifier, fullscreen: Bool
             player, Modifier.resizeWithContentScale(ContentScale.Fit, presentation.videoSizeDp),
             surfaceType = if (Build.VERSION.SDK_INT >= 26) SURFACE_TYPE_SURFACE_VIEW else SURFACE_TYPE_TEXTURE_VIEW,
         )
+        // Around the pause button while that shows.
+        if (buffering && playing) Progress(Modifier.size(68.dp), color = p.onMedia)
         AnimatedVisibility(controls && !inPip, Modifier.fillMaxSize(), enter = fadeIn(motion(120)), exit = fadeOut(motion(120))) {
             Box(Modifier.fillMaxSize().background(p.scrim.copy(alpha = 0.35f))) {
                 Icon(
@@ -210,6 +216,12 @@ fun VideoView(player: ExoPlayer, modifier: Modifier = Modifier, fullscreen: Bool
         }
     }
 }
+
+/** The one mark of a video on its picture: small on a tile, 44 dp on a large one. */
+@Composable
+fun PlayMark(modifier: Modifier = Modifier, size: Dp = 28.dp, description: String? = null) = Icon(
+    Icons.Rounded.PlayArrow, description, modifier.size(size).background(LocalPalette.current.scrim, CircleShape).padding(size / 5), tint = LocalPalette.current.onMedia,
+)
 
 /** [preview]: a smaller copy already at hand (the thumbnail), shown until [url] has loaded. */
 class MediaPage(val url: String, val video: Boolean, val preview: String = "")
@@ -294,7 +306,7 @@ fun MediaViewer(
                 } else ZoomableImage(page.url, page.preview, cache, label, onShown, onZoom = { zoomed = it })
             }
             if (pages.size > 1) Text(
-                "${pager.currentPage + 1} / ${pages.size}",
+                "${pager.currentPage + 1}/${pages.size}",
                 Modifier.align(Alignment.TopCenter).padding(top = Space.row),
                 color = p.onMedia, style = MaterialTheme.typography.labelLarge,
             )
@@ -348,7 +360,9 @@ private fun ZoomableImage(url: String, preview: String, cache: Boolean, label: S
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var box by remember { mutableStateOf(IntSize.Zero) }
-    var state by remember(url) { mutableStateOf(Load.Loading) }
+    var tries by remember { mutableIntStateOf(0) }
+    var state by remember(url, tries) { mutableStateOf(Load.Loading) }
+    var error by remember { mutableStateOf("") }
     fun clamp(o: Offset): Offset {
         val maxX = box.width * (scale - 1) / 2
         val maxY = box.height * (scale - 1) / 2
@@ -369,7 +383,7 @@ private fun ZoomableImage(url: String, preview: String, cache: Boolean, label: S
         // 1.5× the viewport: sharp into the zoom at about half the memory of twice; never the original size. No crossfade: it began
         // from nothing while the copy beneath went in the same frame, a dip on every first load; the full size simply
         // takes the copy's place, the same picture sharper.
-        if (box != IntSize.Zero) AsyncImage(
+        if (box != IntSize.Zero) key(tries) { AsyncImage(
             ImageRequest.Builder(LocalContext.current).data(url).size(box.width * 3 / 2, box.height * 3 / 2).apply {
                 if (!cache) diskCachePolicy(CachePolicy.DISABLED).memoryCachePolicy(CachePolicy.DISABLED)
             }.build(),
@@ -395,11 +409,14 @@ private fun ZoomableImage(url: String, preview: String, cache: Boolean, label: S
                 state = Load.Shown
                 onShown()
             },
-            onError = { state = Load.Failed },
-        )
+            onError = {
+                error = it.result.throwable.friendly()
+                state = Load.Failed
+            },
+        ) }
         when (state) {
             Load.Loading -> if (preview.isEmpty()) Progress(color = p.onMedia)
-            Load.Failed -> Text("Failed", color = p.onMedia, style = MaterialTheme.typography.bodyMedium)
+            Load.Failed -> Box(Modifier.background(p.surface3, CardShape)) { ErrorState(error, { tries++ }) }
             Load.Shown -> {}
         }
     }

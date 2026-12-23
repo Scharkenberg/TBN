@@ -28,7 +28,7 @@ fun Stars(rating: Int, modifier: Modifier = Modifier) {
 
 /** A testimonial or a video's comment as a card: who wrote it and when, then the words behind an accent bar, as a quote. */
 @Composable
-fun CommentCard(c: Comment, modifier: Modifier = Modifier, onDelete: () -> Unit = {}) {
+fun CommentCard(c: Comment, modifier: Modifier = Modifier, onDelete: (() -> Unit)? = null) {
     val p = LocalPalette.current
     Column(modifier.fillMaxWidth().layer(Level.Card).padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -38,7 +38,7 @@ fun CommentCard(c: Comment, modifier: Modifier = Modifier, onDelete: () -> Unit 
                 c.at?.let { Text(it.label(), style = MaterialTheme.typography.labelSmall, color = p.textSecondary) }
             }
             if (c.rating > 0) Stars(c.rating, Modifier.padding(start = Space.sm))
-            if (c.deletable) IconAction(Icons.Rounded.Delete, "Delete", onDelete, tint = p.textSecondary)
+            if (c.deletable && onDelete != null) IconAction(Icons.Rounded.Delete, "Delete", onDelete, tint = p.textSecondary)
         }
         if (c.text.isNotEmpty()) Row(Modifier.height(IntrinsicSize.Min)) {
             Box(Modifier.width(3.dp).fillMaxHeight().background(p.accent.copy(alpha = 0.5f), CircleShape))

@@ -18,6 +18,7 @@ fun ReportDialog(onDismiss: () -> Unit, onSend: (String, String, Boolean?) -> Un
         confirm = "Send",
         onConfirm = { onSend(type!!, message.trim(), mine) },
         confirmEnabled = type != null && message.isNotBlank() && (type != STOLEN_PHOTOS || mine != null),
+        modal = true,
         text = "Serious cases only. False reports can get you banned.",
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(Space.md)) {

@@ -1,5 +1,9 @@
 package tbn.feature.videos
 
+import tbn.design.task
+import tbn.design.TbnTextButton
+import tbn.design.pageError
+import tbn.design.RefreshError
 import androidx.compose.material.icons.rounded.VideoLibrary
 import android.app.Activity
 import android.content.pm.ActivityInfo
@@ -7,7 +11,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -65,6 +68,10 @@ class VideosViewModel(private val videos: Videos, private val stored: UiPrefs.Li
     val fromUploader = MutableStateFlow<List<Video>?>(null)
     val error = MutableStateFlow<String?>(null)
     val notice = MutableStateFlow<String?>(null)
+    val rating = MutableStateFlow(false)
+    val loadingUploader = MutableStateFlow(false)
+    private val rater = task(error, rating)
+    private val uploader = task(error, loadingUploader)
     private var play: Job? = null
 
     init {
@@ -105,7 +112,7 @@ class VideosViewModel(private val videos: Videos, private val stored: UiPrefs.Li
     fun retry() = play(playing.value)
 
     // An answer that comes after another video was opened is not that one's.
-    fun loadUploader() = guarded(error) {
+    fun loadUploader() = uploader.run {
         val v = playing.value!!
         videos.byUploader(v).let { if (playing.value == v) fromUploader.value = it }
     }
@@ -115,9 +122,10 @@ class VideosViewModel(private val videos: Videos, private val stored: UiPrefs.Li
         notice.value = "Report sent"
     }
 
-    fun rate(note: Int, comment: String) = guarded(error) {
+    fun rate(note: Int, comment: String) = rater.run {
         val v = playing.value!!
         videos.rate(v, note, comment)
+        if (playing.value == v) notice.value = "Rated"
         videos.details(v.uid).let { if (playing.value == v) details.value = it }
     }
 }
@@ -154,10 +162,10 @@ fun VideosScreen(videos: Videos, mediaSources: (Boolean) -> MediaSource.Factory,
         FilterBar(filter, vm::search)
         val l = items
         val e = error
-        if (l != null && e != null) ErrorState(e, vm.pager::retry)
-        val loading by vm.pager.loading.collectAsStateWithLifecycle()
+        RefreshError(vm.pager, e)
+        val refreshing by vm.pager.refreshing.collectAsStateWithLifecycle()
         // Pull to refresh, as on Members and Chats; its indicator also shows while a filter change loads over the grid.
-        PullToRefreshBox(loading && l != null, vm.pager::refresh, Modifier.weight(1f).fillMaxWidth()) {
+        PullToRefreshBox(refreshing && l != null, vm.pager::refresh, Modifier.weight(1f).fillMaxWidth()) {
             when {
                 l == null && e != null -> ErrorState(e, vm.pager::retry, Modifier.align(Alignment.Center))
                 l == null -> LoadingState()
@@ -170,6 +178,7 @@ fun VideosScreen(videos: Videos, mediaSources: (Boolean) -> MediaSource.Factory,
                     verticalArrangement = Arrangement.spacedBy(Space.md),
                 ) {
                     items(l, key = { it.uid }) { v -> Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) { VideoTile(v, mediaSources(true), { vm.sourceOf(v) }) { vm.play(v) } } }
+                    pageError(vm.pager, e)
                 }
             }
         }
@@ -177,7 +186,7 @@ fun VideosScreen(videos: Videos, mediaSources: (Boolean) -> MediaSource.Factory,
     Pushed(playing, { vm.play(null) }) { v -> key(v.uid) { PlayerScreen(vm, v, mediaSources(true), onOpenProfile) } }
 }
 
-private fun statsLine(stats: String, posted: Moment?) = listOfNotNull(stats.ifEmpty { null }, posted?.label()).joinToString(" • ")
+private fun statsLine(stats: String, posted: Moment?) = listOfNotNull(stats.ifEmpty { null }, posted?.label()).joinToString(" · ")
 
 /** The press-and-hold preview of a video: it plays muted, with its title, uploader, stars and the site's stats beneath. */
 @Composable
@@ -235,7 +244,7 @@ private val visits = listOf("all" to "All", "not_visited" to "Unseen", "visited"
 
 @Composable
 private fun FilterBar(filter: VideoFilter, onSearch: (VideoFilter) -> Unit) {
-    var keyword by remember(filter) { mutableStateOf(filter.keyword) }
+    var keyword by remember(filter.keyword) { mutableStateOf(filter.keyword) }
     val mine = filter.visited == MY_VIDEOS
     SearchHeader(
         keyword, { keyword = it }, { onSearch(filter.copy(keyword = "")) }, { onSearch(filter.copy(keyword = keyword.trim())) },
@@ -347,10 +356,10 @@ private fun FromUploader(vm: VideosViewModel, v: Video, sources: MediaSource.Fac
     val list by vm.fromUploader.collectAsStateWithLifecycle()
     val l = list
     when {
-        l == null -> Text(
-            "More from ${v.userName}", Modifier.clip(RoundedCornerShape(Radius.sm)).tap(onClick = vm::loadUploader).padding(vertical = Space.xs),
-            color = p.accentInk, style = MaterialTheme.typography.labelLarge,
-        )
+        l == null -> TbnTextButton({ vm.loadUploader() }, color = p.accentInk) {
+            Text("More from ${v.userName}")
+            if (vm.loadingUploader.collectAsStateWithLifecycle().value) Progress(Modifier.padding(start = Space.sm), small = true)
+        }
         l.isEmpty() -> Text("No other videos", style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
         else -> Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
             Text("More from ${v.userName}", style = MaterialTheme.typography.titleMedium)
@@ -364,6 +373,7 @@ private fun FromUploader(vm: VideosViewModel, v: Video, sources: MediaSource.Fac
 @Composable
 private fun RateForm(vm: VideosViewModel, mine: Int, myComment: String) {
     val p = LocalPalette.current
+    val rating by vm.rating.collectAsStateWithLifecycle()
     // Starts at the grade already given, as on the site; sending again changes it.
     var note by rememberSaveable(mine) { mutableIntStateOf(mine) }
     var text by rememberSaveable(myComment) { mutableStateOf(myComment) }
@@ -375,9 +385,11 @@ private fun RateForm(vm: VideosViewModel, mine: Int, myComment: String) {
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             CompactField(text, { text = it.take(150) }, "Comment", Modifier.weight(1f).padding(Space.xs))
+            // The site takes 150 characters.
+            if (text.length > 120) Text("${text.length}/150", style = MaterialTheme.typography.labelSmall, color = p.textSecondary)
             IconAction(Icons.AutoMirrored.Rounded.Send, "Rate", {
                 vm.rate(note, text.trim())
-            }, tint = p.accentInk, enabled = note > 0)
+            }, tint = p.accentInk, enabled = note > 0 && !rating)
         }
     }
 }

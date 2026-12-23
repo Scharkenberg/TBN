@@ -1,5 +1,11 @@
 package tbn.feature.members
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import tbn.design.pageError
+import tbn.design.RefreshError
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.Icons
@@ -46,12 +52,14 @@ class PeopleViewModel(private val people: People, val kind: ListKind) : ViewMode
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PeopleScreen(people: People, kind: ListKind, onBack: () -> Unit, onOpen: (String) -> Unit) {
     val vm = viewModel(key = "people${kind.name}") { PeopleViewModel(people, kind) }
     if (kind == ListKind.Visits) ClearNotification(NotificationTag.VISITS)
     val items by vm.pager.items.collectAsStateWithLifecycle()
     val loadError by vm.pager.error.collectAsStateWithLifecycle()
+    val refreshing by vm.pager.refreshing.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val p = LocalPalette.current
     var confirm by remember { mutableStateOf<Listed?>(null) }
@@ -60,26 +68,28 @@ fun PeopleScreen(people: People, kind: ListKind, onBack: () -> Unit, onOpen: (St
     Column(Modifier.fillMaxSize().background(p.background)) {
         TopBar(kind.label, onBack)
         Notice(error, error = true)
+        RefreshError(vm.pager, loadError)
         val l = items
         val e = loadError
         when {
             l == null && e != null -> ErrorState(e, vm.pager::retry)
             l == null -> LoadingState()
-            l.isEmpty() -> EmptyState(if (kind == ListKind.Blocked) "No blocked members" else "No visits", Modifier.fillMaxSize(), if (kind == ListKind.Blocked) Icons.Rounded.Block else Icons.Rounded.Visibility)
-            else -> LazyVerticalGrid(GridCells.Adaptive(Grid.person), Modifier.fillMaxSize(), list, contentPadding = PaddingValues(top = Space.xs, bottom = Space.xs + LocalBottomInset.current)) {
+            else -> PullToRefreshBox(refreshing, vm.pager::refresh, Modifier.fillMaxSize()) { if (l.isEmpty()) Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
+                EmptyState(if (kind == ListKind.Blocked) "No blocked members" else "No visits", icon = if (kind == ListKind.Blocked) Icons.Rounded.Block else Icons.Rounded.Visibility)
+            } else LazyVerticalGrid(GridCells.Adaptive(Grid.person), Modifier.fillMaxSize(), list, contentPadding = PaddingValues(top = Space.xs, bottom = Space.xs + LocalBottomInset.current)) {
                 items(l, key = { "${it.id}/${it.uid}" }) { m -> Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) {
                     Column {
-                        ListedRow(m, kind, { onOpen(m.uid) }) { confirm = m }
+                        // Unblocking is undone by blocking again: only a visit goes for good.
+                        ListedRow(m, kind, { onOpen(m.uid) }) { if (kind == ListKind.Visits) confirm = m else vm.remove(m) }
                         Divider()
                     }
                 } }
-                if (e != null) item(span = { GridItemSpan(maxLineSpan) }) { ErrorState(e, vm.pager::retry) }
-            }
+                pageError(vm.pager, e)
+            } }
         }
     }
     confirm?.let { m ->
-        val blocked = kind == ListKind.Blocked
-        TbnDialog(if (blocked) "Unblock ${m.name}?" else "Remove ${m.name}?", { confirm = null }, confirm = if (blocked) "Unblock" else "Remove", onConfirm = {
+        TbnDialog("Remove visit?", { confirm = null }, confirm = "Remove", onConfirm = {
             vm.remove(m)
             confirm = null
         })

@@ -1,7 +1,5 @@
 package tbn.design
 
-import android.content.Context
-import android.text.format.DateUtils
 import androidx.compose.runtime.Composable
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -22,18 +20,24 @@ fun hhmm(t: Long): String {
 /** The local day number of [t]. */
 fun dayOf(t: Long) = ((t + TimeZone.getDefault().getOffset(t)) / 86_400_000L).toInt()
 
-/** The day in words: "today", "yesterday", "Mon", "14 Dec", "14 Dec 2025". */
-private fun day(t: Long): String {
+/** The day in words: "Today", "Yesterday", "Mon", "14 Dec", "14 Dec 2025". */
+private fun day(t: Long, weekday: String = "EEE"): String {
     val now = System.currentTimeMillis()
     return when (dayOf(now) - dayOf(t)) {
-        0 -> "today"
-        1 -> "yesterday"
-        in 2..6 -> format("EEE", t)
+        0 -> "Today"
+        1 -> "Yesterday"
+        in 2..6 -> format(weekday, t)
         else -> format(if (year(now) == year(t)) "d MMM" else "d MMM yyyy", t)
     }
 }
 
-/** Day and time: "today 13:27", "yesterday 23:10", "Mon 09:12", "14 Dec 09:12", "14 Dec 2025 09:12". */
+/** A day on its own, the weekday in full. */
+fun dayLabel(t: Long) = day(t, "EEEE")
+
+/** [at] in a sentence: "Seen today 13:27". */
+fun seen(at: String) = "Seen " + at.replace("Today", "today").replace("Yesterday", "yesterday")
+
+/** Day and time: "Today 13:27", "Yesterday 23:10", "Mon 09:12", "14 Dec 09:12", "14 Dec 2025 09:12". */
 fun seenTime(t: Long) = "${day(t)} ${hhmm(t)}"
 
 /**
@@ -51,13 +55,10 @@ fun Moment.label(short: Boolean = false): String {
     }
 }
 
-/** Date formats by pattern, one per thread and locale (not thread-safe, costly to build). */
+/** Date formats by pattern, one per thread (not thread-safe, costly to build); in English, as every other word of the app. */
 private val formats = ThreadLocal.withInitial { HashMap<String, SimpleDateFormat>() }
 
-private fun format(pattern: String, t: Long): String {
-    val locale = Locale.getDefault()
-    return formats.get()!!.getOrPut("$pattern|$locale") { SimpleDateFormat(pattern, locale) }.format(t)
-}
+private fun format(pattern: String, t: Long): String = formats.get()!!.getOrPut(pattern) { SimpleDateFormat(pattern, Locale.ENGLISH) }.format(t)
 
 private val calendars = ThreadLocal.withInitial { Calendar.getInstance() }
 
@@ -77,11 +78,10 @@ private fun seenAt(m: Member, chatSeen: Long?): Moment? {
 @Composable
 fun seenLabel(m: Member, short: Boolean = false): String {
     val at = seenAt(m, chatHints().seen[m.uid]) ?: return if (m.presence == Presence.Online) "Online" else ""
-    return (if (short) "" else "Seen ") + at.label(short)
+    return if (short) at.label(true) else seen(at.label())
 }
 
-fun dateTime(context: Context, t: Long): String =
-    DateUtils.formatDateTime(context, t, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_SHOW_WEEKDAY) + ", " + hhmm(t)
+fun dateTime(t: Long) = format("EEE d MMM yyyy", t) + ", " + hhmm(t)
 
 fun formatTime(ms: Long): String {
     val s = ms / 1000

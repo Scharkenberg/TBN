@@ -60,8 +60,8 @@ object Grid {
 }
 
 object RowHeight {
-    val compact = 40.dp // menu items, fields
-    val list = 48.dp // settings rows, list rows with a control
+    val compact = 40.dp // fields
+    val list = 48.dp // settings and menu rows, segments, list rows with a control
 }
 
 /** The one border width for cards, fields, overlays and dividers. */

@@ -79,18 +79,18 @@ fun PeekHost(content: @Composable () -> Unit) {
     }
 }
 
-/** A tap runs [onClick]; pressing and holding shows [preview] until release. Nothing is sent anywhere by a preview. */
+/** A tap runs [onClick] (none: a tap shows and does nothing); pressing and holding shows [preview] until release. Nothing is sent anywhere by a preview. */
 @Composable
-fun Modifier.peek(onClick: () -> Unit = {}, preview: @Composable () -> Unit): Modifier {
+fun Modifier.peek(onClick: (() -> Unit)? = null, preview: @Composable () -> Unit): Modifier {
     val host = LocalPeek.current
     val haptic = LocalHapticFeedback.current
     val click by rememberUpdatedState(onClick)
     val shown by rememberUpdatedState(preview)
     // A ripple like every row and tile: the press is reported to the indication by hand.
     val interaction = remember { MutableInteractionSource() }
-    return indication(interaction, ripple()).pointerInput(Unit) {
+    return (if (onClick == null) this else indication(interaction, ripple())).pointerInput(Unit) {
         detectTapGestures(
-            onTap = { click() },
+            onTap = { click?.invoke() },
             onLongPress = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 host.value = { shown() }
