@@ -1,15 +1,9 @@
 package tbn.feature.members
 
-import tbn.design.TbnTextButton
-import tbn.design.pageError
-import tbn.design.RefreshError
 import kotlinx.coroutines.async
 import tbn.feature.shared.DetailsOverlay
 import tbn.feature.shared.MemberDetails
-import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.PersonSearch
 import androidx.compose.foundation.*
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*

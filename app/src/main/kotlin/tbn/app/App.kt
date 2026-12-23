@@ -333,13 +333,13 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
                     return@collectLatest
                 }
                 if (connected || !canConnect) return@collectLatest
-                // Reconnect only while a network is up: 5 s, doubling to 2 min.
+                // Reconnect only while a network is up: 5 s, doubling to 2 min. One still being set up on a slow network is left its time.
                 var wait = 5_000L
                 site.socket.start()
                 while (!site.socket.connected.value) {
                     delay(wait)
                     if (site.socket.connected.value) break
-                    site.socket.stop()
+                    if (wait > 15_000) site.socket.stop()
                     site.socket.start()
                     wait = (wait * 2).coerceAtMost(120_000)
                 }

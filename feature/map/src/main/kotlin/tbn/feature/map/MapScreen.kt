@@ -1,8 +1,5 @@
 package tbn.feature.map
 
-import androidx.compose.material.icons.rounded.Map
-import tbn.design.LoadingState
-import tbn.design.EmptyState
 import tbn.feature.shared.DetailsOverlay
 import tbn.feature.shared.MemberDetails
 import tbn.feature.shared.MemberCardSource
@@ -19,7 +16,6 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -36,7 +32,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.imageLoader
 import coil3.request.allowHardware
@@ -138,7 +133,7 @@ fun MapScreen(
     var placing by remember { mutableStateOf<LatLng?>(null) }
     var placed by remember { mutableStateOf<String?>(null) }
     // A TextureView, not a SurfaceView: the card's scrim and morph fade over the map, and a separate surface flickers under them.
-    val mapView = remember { MapView(context, MapLibreMapOptions.createFromAttributes(context).textureMode(true)).apply { onCreate(null) } }
+    val mapView = remember { MapView(context, MapLibreMapOptions.createFromAttributes(context).textureMode(true).foregroundLoadColor(palette.background.toArgb())).apply { onCreate(null) } }
     var source by remember { mutableStateOf<GeoJsonSource?>(null) }
     var mapStyle by remember { mutableStateOf<Style?>(null) }
     // Access-ordered: an LRU of the avatar images the style holds.
@@ -207,7 +202,6 @@ fun MapScreen(
             vm.recenter()
         }
     }
-    LaunchedEffect(vm) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.loadCenter() } }
 
     // The map stays composed while its tab is hidden (camera, style and sources survive); it renders only while shown and started.
     // Not collectAsStateWithLifecycle: that stops collecting below STARTED, so the map would never see the app leave.
@@ -227,12 +221,17 @@ fun MapScreen(
     }
     DisposableEffect(Unit) { onDispose { mapView.onDestroy() } }
     // While shown: the area is asked again each minute (and at once on return when older), so members move and their
-    // status rings change; nothing runs while the map is hidden or the app is in the background.
-    LaunchedEffect(run) {
+    // status rings change; nothing runs while the map is hidden or the app is in the background. A first load that failed
+    // is tried again with it, and as soon as the network is back.
+    var tries by remember { mutableIntStateOf(0) }
+    LaunchedEffect(run, LocalOnline.current) {
         if (!run) return@LaunchedEffect
+        vm.loadCenter()
         vm.reloadArea(REFRESH_MS)
         while (true) {
             delay(REFRESH_MS)
+            vm.loadCenter()
+            tries++
             vm.reloadArea()
         }
     }
@@ -287,11 +286,14 @@ fun MapScreen(
         if (loaded) mapView.getMapAsync { it.fly(effects, CameraUpdateFactory.newLatLngZoom(LatLng(f.lat, f.lng), 15.0)) }
     }
 
-    LaunchedEffect(loaded, palette) {
-        if (!loaded) return@LaunchedEffect
+    // Once per palette; a failed one with the next try.
+    var styled by remember { mutableStateOf<Palette?>(null) }
+    LaunchedEffect(loaded, palette, LocalOnline.current, tries) {
+        if (!loaded || styled === palette) return@LaunchedEffect
         var json: String? = null
         attempt({ vm.error.value = it }) { json = vm.style(palette.dark) }
         val styleJson = json ?: return@LaunchedEffect
+        styled = palette
         mapView.getMapAsync { map -> map.setStyle(Style.Builder().fromJson(styleJson)) { style -> addLayers(style, palette) { src ->
             images.clear()
             loading.clear()

@@ -1,13 +1,5 @@
 package tbn.feature.chat
 
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.material.icons.automirrored.rounded.Notes
-import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.EmojiEmotions
-import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.PhotoLibrary
 import tbn.feature.shared.rememberLocationPermission
 import tbn.feature.shared.deviceLocation
 import android.location.Location
@@ -16,10 +8,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.animation.*
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.*
@@ -38,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -59,7 +50,6 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import tbn.core.Message
 import tbn.design.*
-import tbn.design.CloseOnLoadError
 
 // What is sent: the message box, the pickers behind its plus, and the voice recorder.
 
@@ -208,10 +198,21 @@ internal fun Composer(vm: ThreadViewModel, initialText: String, replyTo: Message
                     )
                 }
             }
+            fun send() {
+                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                vm.send(text.trim(), replyTo)
+                text = ""
+                onReplyDone()
+            }
+            // Enter on a real keyboard sends, with Shift it breaks the line; the one on screen keeps its own.
             CompactField(text, {
                 text = it
                 vm.onInput()
-            }, "Message", Modifier.weight(1f).padding(vertical = Space.xs), singleLine = false, maxLines = 6)
+            }, "Message", Modifier.weight(1f).padding(vertical = Space.xs).onPreviewKeyEvent { e ->
+                val enter = e.key == Key.Enter && !e.isShiftPressed && e.nativeKeyEvent.device?.isVirtual == false
+                if (enter && e.type == KeyEventType.KeyDown && text.isNotBlank()) send()
+                enter
+            }, singleLine = false, maxLines = 6)
             // Always there: a quiet disc with nothing to send, lit in the accent and grown to full size with text.
             val ready = text.isNotBlank()
             val fill by animateColorAsState(if (ready) p.accent else p.surface3, motion(), label = "send")
@@ -219,12 +220,7 @@ internal fun Composer(vm: ThreadViewModel, initialText: String, replyTo: Message
             val ink by animateColorAsState(if (ready) p.onAccent else p.textSecondary, motion(), label = "send ink")
             val grown = animateFloatAsState(if (ready) 1f else 0.88f, pop(), label = "send size")
             Box(
-                Modifier.size(48.dp).clip(CircleShape).tap(enabled = ready) {
-                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                    vm.send(text.trim(), replyTo)
-                    text = ""
-                    onReplyDone()
-                },
+                Modifier.size(48.dp).clip(CircleShape).tap(enabled = ready, onClick = ::send),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(

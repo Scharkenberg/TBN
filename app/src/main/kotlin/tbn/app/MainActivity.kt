@@ -1,6 +1,5 @@
 package tbn.app
 
-import tbn.design.LocalNotify
 import tbn.feature.account.AppLock
 import android.app.PendingIntent
 import android.app.PictureInPictureParams
@@ -29,7 +28,6 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusTarget
@@ -45,7 +43,6 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import tbn.core.ListKind
 import tbn.design.*
-import tbn.design.PipState
 import tbn.feature.account.LocationPrefs
 import tbn.feature.account.SettingsScreen
 import tbn.feature.chat.ChatScreen

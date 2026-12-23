@@ -1,9 +1,6 @@
 package tbn.feature.chat
 
-import tbn.design.Notice
-import tbn.design.dayLabel
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -11,7 +8,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -306,7 +303,9 @@ private fun ConversationRow(
                 top = {
                     NameAge(c.name, c.age, Modifier.weight(1f), uid = c.userUid)
                     // Beside an open chat the list is narrow, and the chat's own header tells the place.
-                    if (place != null && !isWide()) Chip(place, Modifier.padding(start = Space.sm).widthIn(max = 120.dp), compact = true)
+                    // It gives way to the name: narrower on a small phone or with large text, then gone.
+                    val room = LocalConfiguration.current.run { screenWidthDp / fontScale - 290 }
+                    if (place != null && !isWide() && room >= 48) Chip(place, Modifier.padding(start = Space.sm).widthIn(max = room.dp.coerceAtMost(120.dp)), compact = true)
                     if (pinned) Icon(Icons.Rounded.PushPin, "Pinned", Modifier.padding(start = Space.sm).size(IconSize.xs).rotate(45f), tint = p.textSecondary)
                     Text(
                         time, Modifier.padding(start = Space.md),

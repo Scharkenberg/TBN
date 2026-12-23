@@ -1,7 +1,6 @@
 package tbn.feature.shared
 
 import androidx.compose.ui.unit.IntOffset
-import tbn.design.LocalNotifyError
 import tbn.design.*
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background

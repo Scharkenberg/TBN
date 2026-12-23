@@ -113,7 +113,7 @@ fun TopBar(
                 Column {
                     // Every page's title one size, a step above section heads and rows: the same ladder on every screen.
                     Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.labelMedium, color = LocalPalette.current.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (subtitle != null) FitText(subtitle, style = MaterialTheme.typography.labelMedium, color = LocalPalette.current.textSecondary)
                 }
             }
             actions()

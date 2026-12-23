@@ -60,6 +60,6 @@ const val STOLEN_PHOTOS = "usurpation"
 
 val reportTypes = listOf(
     "prostitution" to "Prostitution", "mineur" to "Minor", "drogue" to "Drugs", "haine" to "Hate speech", "menace" to "Threat",
-    "publicite" to "Advertising", "zoophilie" to "Zoophilia", "pedophilie" to "Paedophilia", STOLEN_PHOTOS to "Stolen photos",
+    "publicite" to "Advertising", "zoophilie" to "Zoophilia", "pedophilie" to "Pedophilia", STOLEN_PHOTOS to "Stolen photos",
     "arnaque" to "Scam", "autre" to "Other",
 )

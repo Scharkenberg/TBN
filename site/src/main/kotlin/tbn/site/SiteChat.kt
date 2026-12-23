@@ -13,7 +13,6 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.Serializable
 import org.jsoup.Jsoup
 import org.jsoup.select.Elements
-import org.jsoup.nodes.Element
 import org.jsoup.nodes.TextNode
 import tbn.core.Chat
 import tbn.core.Conversation

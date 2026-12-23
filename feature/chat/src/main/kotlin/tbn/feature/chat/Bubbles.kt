@@ -1,8 +1,5 @@
 package tbn.feature.chat
 
-import androidx.compose.foundation.clickable
-import tbn.design.RowHeight
-import tbn.design.PlayMark
 import android.os.Build
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -12,13 +9,11 @@ import android.net.Uri
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.*
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.CircleShape
@@ -33,8 +28,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.draw.clip

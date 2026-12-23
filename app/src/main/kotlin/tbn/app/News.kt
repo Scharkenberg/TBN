@@ -13,8 +13,6 @@ import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.MutableIntState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.NotificationManagerCompat
@@ -40,14 +38,9 @@ import tbn.core.ChatEvent
 import tbn.core.Conversation
 import tbn.core.Event
 import tbn.core.favoriteChanged
-import tbn.design.unblurred
 import tbn.core.reactions
 import tbn.core.Unread
 import tbn.design.*
-import tbn.design.attempt
-import tbn.design.inView
-import tbn.design.NotificationTag
-import tbn.design.smileysAsText
 import tbn.feature.chat.ChatDb
 import tbn.feature.chat.latest
 import tbn.feature.chat.listEvents

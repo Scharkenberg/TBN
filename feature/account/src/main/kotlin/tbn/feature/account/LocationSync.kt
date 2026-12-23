@@ -4,6 +4,8 @@ import tbn.feature.shared.locationGranted
 import tbn.feature.shared.deviceLocation
 import android.content.Context
 import android.location.Location
+import java.io.IOException
+import kotlinx.coroutines.delay
 import tbn.core.Account
 
 private const val FIX_MAX_AGE_MS = 10 * 60_000L
@@ -56,7 +58,15 @@ suspend fun syncDeviceLocation(context: Context, account: Account, force: Boolea
     // On demand (Update now, a pull, My location, app start) always a fresh fix, never one the phone already holds.
     // No fix: nothing is sent, and the site keeps the last position rather than getting an old one again.
     val l = deviceLocation(context, if (force) 0 else FIX_MAX_AGE_MS) ?: return null
-    prefs.city = account.updateGeoloc(l.latitude, l.longitude, l.accuracy)
+    suspend fun send() = account.updateGeoloc(l.latitude, l.longitude, l.accuracy)
+    prefs.city = listOf(2_000L, 6_000L).firstNotNullOfOrNull { wait ->
+        try {
+            send()
+        } catch (e: IOException) {
+            delay(wait)
+            null
+        }
+    } ?: send()
     prefs.updated = System.currentTimeMillis()
     prefs.fix = "${l.provider} ±${l.accuracy.toInt()} m"
     return l

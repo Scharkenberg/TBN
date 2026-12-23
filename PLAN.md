@@ -339,4 +339,4 @@ Legend: ✓ done · ✗ missing · – deliberately out (backlog)
 | Settings | Delete account | ✓ screen, not submitted |
 | Counters | Chat, visits | ✓ |
 | Counters | Testimonials, video comments, flashes (socket `comment_sent`, `video_comment_sent`, `flash_sent`) | ✓ (round 2) |
-| Account | Premium purchase, boost, sign-up, Google/Apple sign-in | – |
+| Account | Premium purchase, boost, sign-up, Google/Apple sign-in | – | A slow or dead network: `adb shell settings put global tbn_net 6000` (ms per request, -1 none, 0 normal).

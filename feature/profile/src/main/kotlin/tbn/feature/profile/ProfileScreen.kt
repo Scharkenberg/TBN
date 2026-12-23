@@ -1,12 +1,5 @@
 package tbn.feature.profile
 
-import androidx.compose.material.icons.rounded.Flag
-import androidx.compose.material.icons.rounded.Block
-import androidx.compose.material.icons.rounded.Map
-import androidx.compose.material.icons.rounded.Bolt
-import tbn.design.CloseOnLoadError
-import tbn.design.PlayMark
-import tbn.design.Marks
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
@@ -26,7 +19,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.layout.ContentScale
@@ -37,6 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewModelScope
@@ -215,9 +208,9 @@ private fun ProfileBody(vm: ProfileViewModel, pr: Profile, distance: String?, on
     val p = LocalPalette.current
     val busy by vm.busy.collectAsStateWithLifecycle()
     val pager = rememberPagerState { pr.photos.size.coerceAtLeast(1) }
-    // The photos head the page, stand beside it on a screen on its side, or beside the details on an upright tablet.
+    // The photos head the page, stand beside it on a screen on its side, or beside the details on an upright tablet or foldable.
     val sideways = isSideways()
-    val tablet = isWide() && !sideways
+    val tablet = !sideways && LocalConfiguration.current.screenWidthDp >= 600
     Row {
         if (sideways) Photos(pr, pager, Modifier.widthIn(max = widthShare(0.45f, 720.dp)).aspectRatio(1f, matchHeightConstraintsFirst = true), onView)
         LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(bottom = Space.lg + LocalBottomInset.current)) {

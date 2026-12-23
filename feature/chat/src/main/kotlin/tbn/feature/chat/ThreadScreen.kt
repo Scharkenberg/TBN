@@ -1,14 +1,5 @@
 package tbn.feature.chat
 
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Flag
-import androidx.compose.material.icons.rounded.Block
-import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.ChatBubbleOutline
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import tbn.design.PlayMark
-import tbn.design.seen
 import android.net.Uri
 import androidx.compose.animation.*
 import androidx.compose.animation.core.spring
@@ -20,7 +11,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment

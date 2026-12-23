@@ -1,7 +1,6 @@
 package tbn.app
 
 import tbn.feature.chat.places
-import tbn.design.LocalNotifyError
 import tbn.core.SessionExpired
 import tbn.feature.shared.MemberCardSource
 import tbn.feature.shared.MemberCardHost

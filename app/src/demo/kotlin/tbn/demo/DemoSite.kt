@@ -14,6 +14,8 @@ import android.graphics.Shader
 import android.net.Uri
 import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
+import android.provider.Settings
+import java.io.IOException
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
@@ -136,7 +138,11 @@ private class DemoSite(private val context: Context) : Interceptor {
     private fun list(items: Iterable<Any?>) = JSONArray(items.toList())
     private fun obj(vararg p: Pair<String, Any?>) = JSONObject(p.toMap())
 
+    /** A slow or dead network to test on: adb shell settings put global tbn_net <ms per request, -1 for none>. */
     override fun intercept(chain: Interceptor.Chain): Response {
+        val net = Settings.Global.getInt(context.contentResolver, "tbn_net", 0)
+        if (net < 0) throw IOException("No network")
+        Thread.sleep(net.toLong())
         val url = chain.request().url
         val path = url.encodedPath
         val form = chain.request().body as? FormBody

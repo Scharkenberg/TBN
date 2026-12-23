@@ -1,13 +1,8 @@
 package tbn.feature.account
 
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.LockOpen
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.automirrored.rounded.RotateRight
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import tbn.design.PlayMark
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
