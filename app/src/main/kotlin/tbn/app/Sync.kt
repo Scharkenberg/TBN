@@ -189,7 +189,7 @@ fun scheduleBurst(context: Context, restart: Boolean = true) {
 
 /** A check is due: notifications on, the app's own window not in front, no live socket, an account. */
 fun mayCheck(app: App) = NotificationManagerCompat.from(app).areNotificationsEnabled() && !app.mainFront.value && !app.site.session.expired.value &&
-    !(app.serviceRunning && app.site.socket.connected.value) && (app.site.session.uid.value.isNotEmpty() || app.site.cachedUid())
+    !(app.serviceRunning.value && app.site.socket.connected.value) && (app.site.session.uid.value.isNotEmpty() || app.site.cachedUid())
 
 /**
  * Live paused (battery saver, deep sleep): no socket, but a check at the wake-ups Android allows even in Doze, every 10 min,
@@ -229,7 +229,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             prefs.edit().putInt(PRUNED, today).apply()
         }
         // Live paused: its alarm (PausedCheck) checks in place of this.
-        if (mayCheck(app) && !(app.live.value && app.thrifty.value != null && app.serviceRunning)) {
+        if (mayCheck(app) && !(app.live.value && app.thrifty.value != null && app.serviceRunning.value)) {
             attempt({}) {
                 checkAndNotify(app, notify = true)
             }
@@ -273,7 +273,7 @@ suspend fun checkAndNotify(app: App, notify: Boolean, restore: Boolean = false) 
     prefs.edit().clear().putBoolean("init", true)
         .apply { counts.forEach { putInt(it.tag, it.n) } }
         .apply { unread.byConversation.forEach { (uid, n) -> putInt(uid, if (uid in inView) 0 else n) } }.apply()
-    if (notify && fresh.isNotEmpty() && !app.serviceRunning && !open) scheduleBurst(app, restart = false)
+    if (notify && fresh.isNotEmpty() && !app.serviceRunning.value && !open) scheduleBurst(app, restart = false)
     rememberShown(app)
     fresh.isNotEmpty()
 }
@@ -588,7 +588,7 @@ class LiveService : Service() {
             stopSelf()
             return
         }
-        app.serviceRunning = true
+        app.serviceRunning.value = true
         // Re-posted only when the connection or the power-saving state changes.
         scope.launch {
             combine(connected, app.thrifty) { c, t -> c to t }.drop(1).distinctUntilChanged()
@@ -606,7 +606,7 @@ class LiveService : Service() {
     }
 
     override fun onDestroy() {
-        (application as App).serviceRunning = false
+        (application as App).serviceRunning.value = false
         scope.cancel()
         super.onDestroy()
     }

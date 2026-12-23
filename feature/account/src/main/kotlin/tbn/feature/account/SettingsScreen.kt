@@ -1,5 +1,7 @@
 package tbn.feature.account
 
+import androidx.compose.runtime.mutableIntStateOf
+import tbn.design.LocalOnline
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.BlurOn
@@ -104,16 +106,20 @@ fun SettingsScreen(
         show(v)
         run({ show(!v) }) { save(v) }
     }
-    LaunchedEffect(Unit) {
+    // What is still unknown is asked for again when the connection returns, or on a tap on the error: a switch never stays dead.
+    var tries by remember { mutableIntStateOf(0) }
+    fun unknown() = discreet == null || premium && ageShown == null
+    LaunchedEffect(LocalOnline.current, tries) {
         // The status call and the settings page (one page, read once, answers the three below) side by side.
-        run { available = account.availableNow() }
-        run {
+        if (available == null) run { available = account.availableNow() }
+        if (unknown()) run {
             invisible = account.invisible()
             // Mirrored locally: the app blurs pictures and quiets notifications with it.
             discreet = account.discreet().also(prefs.discreet::set)
             premium = account.premium()
+            // A page of its own, for a switch only premium has.
+            if (premium) ageShown = account.ageShown()
         }
-        run { ageShown = account.ageShown() }
     }
     val scroll = rememberScrollState()
     OnTabReselect {
@@ -144,7 +150,7 @@ fun SettingsScreen(
             Divider()
             ListRow("Location", { page = Page.Location }, end = RowEnd.Push, icon = Icons.Rounded.Place)
             Divider()
-            // Hiding the age is a premium option: without premium the switch shows the state and stays put.
+            // Hiding the age is a premium option: without premium the switch stays put.
             ToggleRow("Show my age", ageShown, { v -> set(v, { ageShown = it }, account::setAgeShown) }, enabled = premium, premium = true, icon = Icons.Rounded.Cake)
             Divider()
             ListRow("Blocklist", { onList(ListKind.Blocked) }, end = RowEnd.Push, icon = Icons.Rounded.Block)
@@ -217,7 +223,10 @@ fun SettingsScreen(
     }, {
         Column(Modifier.fillMaxSize()) {
             TopBar("Settings")
-            Notice(error, error = true)
+            Notice(error, error = true) {
+                error = null
+                if (available == null || unknown()) tries++
+            }
             Body(scroll) {
                 me()
                 if (!wide) app()

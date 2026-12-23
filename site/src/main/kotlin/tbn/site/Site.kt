@@ -86,7 +86,7 @@ class Site(private val dir: File, cacheDir: File, keepSocials: suspend (uid: Str
 
     /** t is one-time, from the confirm_delete2 popin. */
     override suspend fun deleteAccount(reason: String) {
-        val js = Jsoup.parse(session.get("version5/popins/confirm_delete2.php")).select("script").joinToString("\n") { it.data() }
+        val js = parsing { Jsoup.parse(session.get("version5/popins/confirm_delete2.php")).select("script").joinToString("\n") { it.data() } }
         fun value(key: String) = Regex("datas\\.$key\\s*=\\s*[\"']?([^\"';]+)").need(js, "Delete").trim()
         session.post("actions.php", "action" to "unsubscribe", "t" to value("t"), "raison" to reason, "precision" to "", "deleted" to value("deleted")).done()
     }
@@ -213,9 +213,10 @@ class Site(private val dir: File, cacheDir: File, keepSocials: suspend (uid: Str
         if (shown != show) throw SiteError("Not accepted")
     }
 
-    override suspend fun locationDisplay(): String =
+    override suspend fun locationDisplay(): String = parsing {
         Jsoup.parse(session.get("version5/popins/mapSelfDisplaySetting.php")).selectFirst(".map_display_option.selected").need("Location setting")
             .classNames().firstOrNull { it in locationModes } ?: locationModes.first()
+    }
 
     override suspend fun setLocationDisplay(mode: String) {
         session.post("api/map/update_self_display_mode", "mode" to mode).done()

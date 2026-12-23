@@ -83,6 +83,8 @@ private fun Root(app: App, content: @Composable (onSignOut: () -> Unit) -> Unit)
         // Stored session: show cached screens, verify behind them.
         if (attempt == 0 && app.site.cachedUid()) {
             start = Start.Ready
+            // A bubble over the open app: the app's own window has verified the session.
+            if (activity is BubbleActivity && app.mainFront.value) return@LaunchedEffect
             attempt({}) {
                 if (!app.site.resume()) signedOut(SIGNED_OUT)
             }
@@ -132,14 +134,12 @@ fun Shell(
     // The member card, from the map's markers and from profile pictures anywhere: one source for both.
     val cardSource = remember { MemberCardSource(site.members::photos, site.profiles::videoUrl, app::mediaSources, site.profiles::toggleFavorite, openChat, onHashtag) }
     // From the member's own position when it has one, so any member, however far, gets a distance.
-    // Positions already learned this session first (no request); the member's own location popin otherwise.
+    // Positions already learned first; the member's own location popin otherwise. Only with the own location known already: a
+    // search just for a chip is not worth it.
     val distanceOf: suspend (String) -> String? = { uid ->
-        site.map.distances()[uid]?.let(::distanceLabel) ?: run {
-            // Only with the own location known already: a search just for a chip is not worth it.
-            val me = site.map.knownCenter() ?: return@run null
-            val at = site.profiles.location(uid)
-            if (at != null) distanceLabel(distanceKm(me.first, me.second, at.first, at.second)) else null
-        }
+        site.map.knownCenter()?.let { me ->
+            site.map.distances()[uid] ?: site.profiles.location(uid)?.let { at -> distanceKm(me.first, me.second, at.first, at.second) }
+        }?.let(::distanceLabel)
     }
     // Chat partners' cities, for the chat rows and the thread's header: kept in the chat cache, and with [ask] read again from
     // the members' cards (40 a request) when a partner was active since (a move comes with activity; at most every 15 min),

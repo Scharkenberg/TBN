@@ -1,5 +1,6 @@
 package tbn.feature.members
 
+import kotlinx.coroutines.async
 import tbn.feature.shared.DetailsOverlay
 import tbn.feature.shared.MemberDetails
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -85,8 +86,10 @@ class MembersViewModel(private val members: Members, private val stored: UiPrefs
         val all = groups.flatten()
         val refresh = freshPositions.also { freshPositions = false }
         var far = distances.value
-        // The near rings first, at most 1.5 s; the rest of the map follows and re-sorts only the pages not loaded yet.
-        attempt({}) { withTimeoutOrNull(1_500) { distanceSource(refresh, all, true) }?.let { far = it } }
+        // The near rings first, waited for at most 1.5 s but never cut short: the rest of the map goes on from them, and re-sorts
+        // only the pages not loaded yet.
+        val near = viewModelScope.async { distanceSource(refresh, all, true) }
+        attempt({}) { withTimeoutOrNull(1_500) { near.await() }?.let { far = it } }
         distances.value = far
         if (f.mode == MemberMode.New) return all
         val group = HashMap<String, Int>().apply { groups.forEachIndexed { i, g -> g.forEach { put(it, i) } } }

@@ -257,8 +257,9 @@ class SiteChat(private val s: Session, private val socket: Socket, private val m
         }
     }
 
-    override suspend fun usePredefined(id: String, userUid: String): String =
+    override suspend fun usePredefined(id: String, userUid: String): String = parsing {
         Jsoup.parseBodyFragment(s.post("actions.php", "action" to "usePredefMessage", "id" to id, "user_uid" to userUid).str("message_html")).text()
+    }
 
     override suspend fun sendLocation(conversationUid: String, userUid: String, lat: Double, lng: Double) {
         s.post("api/chat/send_position", "uid" to conversationUid, "lat" to lat, "lng" to lng).done()

@@ -110,21 +110,25 @@ val listEvents = setOf(Event.MESSAGE, Event.FLASH, Event.DELETED)
 suspend fun resolveConversation(chat: Chat, dao: ChatDao, userUid: String): String {
     dao.conversationWith(userUid)?.takeIf { it.name.isNotEmpty() }?.let { return it.uid }
     val uid = chat.openWith(userUid)
-    // Should the site not list the chat yet, its name and picture are asked for all the same.
-    val head = chat.heads().firstOrNull { it.uid == uid } ?: ConversationHead(uid, userUid, "", "", System.currentTimeMillis(), 0, false)
+    // Name and picture from the member's own card, not the whole list for one row; its last message comes with the list or the next one.
+    val head = ConversationHead(uid, userUid, "", "", System.currentTimeMillis(), 0, false)
     dao.upsertConversations(chat.cards(listOf(head)).ifEmpty { listOf(Conversation(uid, userUid, "", "", "", "", "", head.lastDate, 0, false, false, false, false)) })
     return uid
 }
 
-/** The chat with [userUid] as the site has it now, into the cache; null when it lists none. Found by name, in a fraction of the list's bytes. */
+/** The chat [match] finds among those with a member called [name], in a fraction of the list's bytes; renamed since, only in the whole list ([wide]). */
+private suspend fun headOf(chat: Chat, name: String, wide: Boolean = true, match: (ConversationHead) -> Boolean) =
+    (if (name.isEmpty()) null else chat.heads(name).firstOrNull(match)) ?: if (wide) chat.heads().firstOrNull(match) else null
+
+/** The chat with [userUid] as the site has it now, into the cache; null when it lists none. */
 suspend fun latestWith(chat: Chat, dao: ChatDao, userUid: String): Conversation? {
-    val head = setOf(dao.conversationWith(userUid)?.name.orEmpty(), "").firstNotNullOfOrNull { name -> chat.heads(name).firstOrNull { it.userUid == userUid } }
+    val head = headOf(chat, dao.conversationWith(userUid)?.name.orEmpty()) { it.userUid == userUid }
     return head?.let { chat.cards(listOf(it)).firstOrNull() }?.also { dao.upsertConversations(listOf(it)) }
 }
 
-/** One conversation's card into the cache; false when the site lists no such conversation. */
+/** One conversation's card into the cache, which knows no name to look for; false when the site lists no such conversation. */
 private suspend fun cacheCard(chat: Chat, dao: ChatDao, uid: String): Boolean {
-    val head = chat.heads().firstOrNull { it.uid == uid } ?: return false
+    val head = headOf(chat, "") { it.uid == uid } ?: return false
     dao.upsertConversations(chat.cards(listOf(head)))
     return true
 }
@@ -132,7 +136,8 @@ private suspend fun cacheCard(chat: Chat, dao: ChatDao, uid: String): Boolean {
 class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, time: (Long) -> String) : ViewModel() {
     val conversations = dao.conversations().map { l -> l.map { ChatItem(it, time(it.lastDate)) } }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
-    val refreshing = MutableStateFlow(false)
+    /** From the start: [live] fetches as soon as the list shows. */
+    val refreshing = MutableStateFlow(true)
     val error = MutableStateFlow<String?>(null)
     private var refreshJob: Job? = null
     private var again = false
@@ -148,7 +153,6 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, t
                 if (!it) missed = true
             }
         }
-        refresh()
         // Any chat's, its thread open or not. New messages reach the list through the cache (the app reads each changed chat again);
         // what comes during a fetch may be older there than in the cache, so it is fetched once more.
         viewModelScope.launch {
@@ -329,10 +333,11 @@ class ThreadViewModel(
             for (x in trigger) attempt({ error.value = it }) { sync() }
         }
         // Events only ever say "online": on opening and every 2 min the list's head says what is true now, for the dot and "Seen".
+        var wide = true
         while (true) {
             attempt({}) {
-                // Found by name, in a fraction of the bytes; a member since renamed only in the whole list.
-                setOf(dao.conversation(uid)?.name.orEmpty(), "").firstNotNullOfOrNull { name -> chat.heads(name).firstOrNull { it.uid == uid } }?.let { head ->
+                // The whole list once at most: a chat it does not find by name is not worth that every time.
+                headOf(chat, dao.conversation(uid)?.name.orEmpty(), wide) { it.uid == uid }.also { wide = false }?.let { head ->
                     dao.updateHeads(listOf(head))
                     if (head.online) presence.value = Presence.Online else if (presence.value == Presence.Online) presence.value = Presence.Recent
                 }

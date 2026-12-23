@@ -108,15 +108,24 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
     private var coveredAround: Pair<Double, Double>? = null
     /** Learned or dropped something since the last save: the chat list and every card ask often, mostly for nothing new. */
     private var dirty = false
+    /** The last answer, while nothing it came from has changed: thousands of distances for a card that asks for one. */
+    private var answer: Map<String, Double>? = null
+
+    private fun learned() {
+        dirty = true
+        answer = null
+    }
+
     private val positionsLock = Mutex()
 
     /** Distances by uid; rings are learned while members of [wanted] are unplaced, kept until the own location moves 5 km. */
     override suspend fun distances(refresh: Boolean, wanted: Collection<String>, quick: Boolean): Map<String, Double> = parsing { positionsLock.withLock {
         val (lat, lng) = center() ?: return@withLock emptyMap()
+        if (coveredAround != lat to lng) answer = null
         if (coveredAround == null && !refresh) restore(lat, lng)
         val moved = coveredAround?.let { (a, b) -> distanceKm(a, b, lat, lng) > 5 } ?: false
         if (refresh || moved) {
-            dirty = true
+            learned()
             positions.clear()
             unplaced.clear()
             covered = 0.0
@@ -139,7 +148,7 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
                 listOf(doubleArrayOf(s, w, si, e), doubleArrayOf(ni, w, n, e), doubleArrayOf(si, w, ni, wi), doubleArrayOf(si, ei, ni, e))
             }
             val left = budget.get()
-            dirty = true
+            learned()
             coroutineScope { boxes.map { async { complete(it, 0, budget) } }.awaitAll() }.forEach { positions += it }
             // A ring cut short by the budget is not counted as covered: the next call goes on from it.
             if (budget.get() <= 0 && left > 0) break
@@ -147,7 +156,7 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
         }
         val missing = if (quick) emptyList() else wanted.filter { it !in positions && it !in unplaced }.take(ONE_BY_ONE)
         if (missing.isNotEmpty()) {
-            dirty = true
+            learned()
             val gate = Semaphore(8)
             coroutineScope {
                 missing.map { uid -> async { gate.withPermit { uid to locationOf(uid) } } }.awaitAll()
@@ -158,7 +167,7 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
             dirty = false
         }
         // The user is at the own location: 0, whatever the map shows (an approximate position is set off on purpose).
-        positions.mapValues { (uid, at) -> if (uid == s.uid.value) 0.0 else distanceKm(lat, lng, at.first, at.second) } + (s.uid.value to 0.0)
+        answer ?: (positions.mapValues { (uid, at) -> if (uid == s.uid.value) 0.0 else distanceKm(lat, lng, at.first, at.second) } + (s.uid.value to 0.0)).also { answer = it }
     } }
 
     // user_position.php only shows a small map (its script makes no request): asking it leaves no trace with the member.
@@ -176,6 +185,7 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
         unplaced.clear()
         covered = 0.0
         coveredAround = null
+        answer = null
         self = null
         saved.delete()
     }
@@ -230,9 +240,9 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
     /** The Members card (last seen, bio, badges); the map's own card, which lacks them, only if that comes back empty. */
     override suspend fun info(uid: String): Member = members.cards(listOf(uid), keep = false).firstOrNull() ?: mapCard(uid)
 
-    private suspend fun mapCard(uid: String): Member {
+    private suspend fun mapCard(uid: String): Member = parsing {
         val card = s.post("api/map/user_infos", "action" to "map_user_infos", "uid" to uid).str("card")
-        return parseMember(Jsoup.parseBodyFragment(card).selectFirst(".map_card").need("Member"))
+        parseMember(Jsoup.parseBodyFragment(card).selectFirst(".map_card").need("Member"))
     }
 }
 

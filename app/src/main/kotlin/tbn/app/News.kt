@@ -1,5 +1,6 @@
 package tbn.app
 
+import kotlinx.coroutines.withTimeoutOrNull
 import tbn.feature.shared.locationOn
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -124,7 +125,7 @@ private suspend fun messaged(app: App, c: Conversation) {
         app.prefs(SYNC_PREFS).edit().putInt(c.uid, c.unread).apply()
         rememberShown(app)
     }
-    if (!app.serviceRunning && !open) scheduleBurst(app, restart = false)
+    if (!app.serviceRunning.value && !open) scheduleBurst(app, restart = false)
 }
 
 private suspend fun reacted(app: App, c: Conversation, text: String) {
@@ -196,8 +197,11 @@ internal fun ForegroundSync(app: App, tab: () -> Tab, unread: MutableIntState, v
             }
             launch { snapshotFlow { tab() }.collect { if (it == Tab.Chats) app.chatsSeen = true } }
             launch { site.chat.events.filter { it.type == Event.MESSAGE || it.type == Event.FLASH || it.type == Event.VISIT }.debounce(1_000).collect { refreshUnread() } }
-            // Every connection change refreshes; the keeper reconnects the socket when the network returns, so no poll is needed.
-            site.socket.connected.collect { refreshUnread() }
+            // Coming to the front once the connection stands, a moment away, not before it and after it; then at every reconnect.
+            // The keeper reconnects the socket when the network returns, so no poll is needed.
+            withTimeoutOrNull(1_500) { site.socket.connected.first { it } }
+            refreshUnread()
+            site.socket.connected.drop(1).filter { it }.collect { refreshUnread() }
         }
     }
 }

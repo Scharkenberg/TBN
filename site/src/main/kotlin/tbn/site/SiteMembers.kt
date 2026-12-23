@@ -1,8 +1,6 @@
 package tbn.site
 
 import java.io.File
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -51,10 +49,9 @@ class SiteMembers(private val s: Session, private val cache: File) : Members {
     private suspend fun query(filter: MemberFilter): Search = when (filter.mode) {
         MemberMode.Favorites -> SearchResult(s.listIds("favoris", if (filter.favoritesOf) "from" else "to", filter.keyword)).let { Search(filter, it, listOf(it.uids)) }
         // No such list on the site: its Online list, then Suggested's members active earlier today.
-        MemberMode.Active -> coroutineScope {
-            val online = async { siteSearch(filter.copy(mode = MemberMode.Online)) }
+        MemberMode.Active -> {
+            val now = siteSearch(filter.copy(mode = MemberMode.Online)).uids
             val suggested = siteSearch(filter.copy(mode = MemberMode.Suggested))
-            val now = online.await().uids
             val seen = now.toSet()
             val rest = suggested.uids.filter { it !in seen }
             Search(filter, SearchResult(now + rest, suggested.has_boosted, suggested.lat, suggested.lng), listOf(now, rest))
@@ -96,8 +93,13 @@ class SiteMembers(private val s: Session, private val cache: File) : Members {
     }
     override suspend fun photos(uid: String): List<Photo> = memberPhotos(s, uid)
 
+    /** The default search was asked for the own location and had none: an account without one is not asked again until it changes. */
+    @Volatile
+    private var asked = false
+
     /** The own location; when not known yet, from one default search, after any search under way. */
-    suspend fun center(): Pair<Double, Double>? = centre ?: searching.withLock { centre ?: siteSearch(MemberFilter()).at }
+    suspend fun center(): Pair<Double, Double>? =
+        centre ?: if (asked) null else searching.withLock { centre ?: siteSearch(MemberFilter()).at.also { asked = true } }
 
     /** The own location, if a search told it already. */
     fun knownCenter() = centre
@@ -105,11 +107,13 @@ class SiteMembers(private val s: Session, private val cache: File) : Members {
     /** The own location changed: asked anew. */
     fun moved() {
         centre = null
+        asked = false
     }
 
     fun reset() {
         last = null
         centre = null
+        asked = false
         cache.delete()
     }
 }

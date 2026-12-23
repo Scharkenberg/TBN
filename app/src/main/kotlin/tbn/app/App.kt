@@ -122,8 +122,8 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
 
     /** Live messages on; the only writer is [setLive]. */
     val live = MutableStateFlow(false)
-    /** Set by the service itself, so bursts stay off only while it really runs. */
-    @Volatile var serviceRunning = false
+    /** Set by the service itself: only while it really runs does Live hold the socket and keep the bursts off. */
+    val serviceRunning = MutableStateFlow(false)
     /** The app lock; locked from the process start when on. */
     val lock by lazy { AppLock(this) }
 
@@ -266,7 +266,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
                         if (site.session.uid.value.isNotEmpty()) checkAndNotify(this@App, notify = false)
                     }
                 }
-                if (!serviceRunning) scheduleBurst(this@App)
+                if (!serviceRunning.value) scheduleBurst(this@App)
             }
         })
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
@@ -318,8 +318,8 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
                 .collect { attempt({}) { uiPrefs.discreet.set(site.discreet()) } }
         }
         scope.launch {
-            // Live in the background only while the phone is not saving power; the periodic check covers a pause.
-            val wanted = combine(foreground, live, thrifty, socketHolds) { front, on, pause, holds -> front || (on && pause == null) || holds > 0 }
+            // Live in the background only with its service up and while the phone is not saving power; the periodic check covers the rest.
+            val wanted = combine(foreground, live, thrifty, socketHolds, serviceRunning) { front, on, pause, holds, running -> front || (on && running && pause == null) || holds > 0 }
             val canConnect = combine(network, session.uid, session.expired) { up, uid, expired -> up && uid.isNotEmpty() && !expired }
             combine(wanted, site.socket.connected, canConnect) { w, c, can -> Triple(w, c, can) }.distinctUntilChanged().collectLatest { (wanted, connected, canConnect) ->
                 if (session.expired.value && live.value) setLive(false)
