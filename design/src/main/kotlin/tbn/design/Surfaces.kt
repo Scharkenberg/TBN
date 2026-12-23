@@ -1,5 +1,7 @@
 package tbn.design
 
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.lazy.LazyListScope
@@ -174,7 +176,7 @@ fun EmptyState(text: String, modifier: Modifier = Modifier, icon: ImageVector = 
  * every screen: hidden here until its text changes, and [onDone] told where given.
  */
 @Composable
-fun Notice(text: String?, error: Boolean = false, onDone: (() -> Unit)? = null) {
+fun Notice(text: String?, error: Boolean = false, minHeight: Dp = 0.dp, onDone: (() -> Unit)? = null) {
     if (text != null && !error && onDone != null) LaunchedEffect(text) {
         delay(3_000)
         onDone()
@@ -192,7 +194,7 @@ fun Notice(text: String?, error: Boolean = false, onDone: (() -> Unit)? = null) 
                 // A tinted strip with an edge in its colour: it reads as a message, not as stray text.
                 .background(if (error) p.error.copy(alpha = 0.12f) else p.accentSoft.copy(alpha = 0.7f))
                 .drawBehind { drawRect(if (error) p.error else p.accent, size = Size(3.dp.toPx(), size.height)) }
-                .padding(horizontal = Space.xl, vertical = Space.sm).semantics { liveRegion = LiveRegionMode.Polite },
+                .heightIn(min = minHeight).wrapContentHeight().padding(horizontal = Space.xl, vertical = Space.sm).semantics { liveRegion = LiveRegionMode.Polite },
             color = if (error) p.error else p.text,
             style = MaterialTheme.typography.bodySmall,
         )
@@ -335,19 +337,21 @@ val LocalNotify = staticCompositionLocalOf<(String) -> Unit> { {} }
 /** A failure in the same bar: red, and there until tapped. */
 val LocalNotifyError = staticCompositionLocalOf<(String) -> Unit> { {} }
 
-/** The app-wide notice bar and the toasts, at the top over [content], gone after a few seconds: the same [Notice] as on every screen. */
+/** The app-wide notice bar and the toasts, at the top over [content]: the same [Notice] as on every screen. A failure goes with a tap, or with the [place] it happened in. */
 @Composable
-fun NoticeHost(content: @Composable () -> Unit) {
+fun NoticeHost(place: Any, content: @Composable () -> Unit) {
     var text by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf(false) }
     val notify = remember { { t: String -> error = false; text = t } }
     val fail = remember { { t: String -> error = true; text = t } }
+    LaunchedEffect(place) { if (error) text = null }
     var toast by remember { mutableStateOf<Toast?>(null) }
     val show = remember { { t: Toast -> toast = t } }
     CompositionLocalProvider(LocalNotify provides notify, LocalNotifyError provides fail, LocalToast provides show) {
         Box(Modifier.fillMaxSize()) {
             content()
-            Box(Modifier.align(Alignment.TopCenter).statusBarsPadding().bar(hairlineBottom = false)) { Notice(text, error) { text = null } }
+            // All of the bar beneath, a page's or a tab's search row: never half a title.
+            Box(Modifier.align(Alignment.TopCenter).statusBarsPadding().bar(hairlineBottom = false)) { Notice(text, error, minHeight = 56.dp) { text = null } }
             ToastArea(toast, Modifier.align(Alignment.TopCenter)) { toast = null }
         }
     }

@@ -163,6 +163,6 @@ fun Shell(
         LocalNavHidden provides navHidden, LocalBottomInset provides bottomInset, LocalOpenProfile provides openProfile, LocalChatHints provides hints,
         LocalMyUid provides myUid, LocalPlaces provides places,
     ) {
-        PeekHost { NoticeHost { MemberCardHost(cardSource, distanceOf, openProfile, place) { content(cardSource, distanceOf, memberPrompt) } } }
+        PeekHost { NoticeHost(place) { MemberCardHost(cardSource, distanceOf, openProfile, place) { content(cardSource, distanceOf, memberPrompt) } } }
     }
 }

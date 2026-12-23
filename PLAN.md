@@ -178,7 +178,7 @@ Based on the site's dark look, corrected for accessibility.
 - Trailing affordances: a chevron when the row opens a page, the external icon when it leaves the app, a toggle for on/off (the whole row is the switch), a value in secondary text before the chevron. All of them end on the row's 14 dp inset.
 - Destructive colour (`error`) only for delete, discard and block, in menus and in the dialog's action. Sign out, report and remove-from-list are plain. Delete account sits alone in the last group.
 - Dialog: title; optional body 8 dp below; buttons at the end, Cancel (secondary) then the action (SemiBold, `text` or `error`). Without a body the buttons sit 12 dp under the title.
-- Notice (under the top bar) for results: a success line clears after 3 s, an error line is red and stays until tapped or the next success (`LocalNotifyError` for those of menus and cards). ErrorState with Retry only when the screen has nothing else to show.
+- Notice (under the top bar) for results: a success line clears after 3 s, an error line is red and stays until tapped or the next success (`LocalNotifyError` for those of menus and cards, which also go with the page they happened on). ErrorState with Retry only when the screen has nothing else to show.
 - Loading: one central Progress for a first load, the 2 dp line under the top bar while an action runs. Empty: one muted line, "No …".
 - Section headers: sentence case, label size, secondary colour, on the 14 dp inset.
 - List rows: 48 dp minimum, 14 dp side inset, dividers inset 14 dp. Menu rows 48 dp, fields 40 dp.
