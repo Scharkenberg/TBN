@@ -100,7 +100,7 @@ class Site(private val dir: File, cacheDir: File, keepSocials: suspend (uid: Str
         } catch (e: IOException) {
             // Best effort: the local session goes either way.
         }
-        socket.stop()
+        socket.reset()
         session.reset()
         members.reset()
         videos.reset()

@@ -43,7 +43,7 @@ internal enum class Tab(val label: String, val icon: ImageVector) {
     Settings("Settings", Icons.Rounded.Settings),
 }
 
-/** A page over the tabs; [id] keeps two pages of the same member apart. */
+/** A page over the tabs; [id] keeps two pages of the same member apart. Pages kept in the history count up from 1 like those shown: only the whole page tells them apart. */
 internal sealed interface Page {
     val id: Int
 }
@@ -93,11 +93,11 @@ internal class Nav(tab: MutableState<Tab>, val pages: SnapshotStateList<Page>, m
     }
 
     fun pop() {
-        pages.removeLastOrNull()?.let { pageStates.removeState(it.id) }
+        pages.removeLastOrNull()?.let { pageStates.removeState(it.toString()) }
     }
 
     fun clearPages() {
-        pages.forEach { pageStates.removeState(it.id) }
+        pages.forEach { pageStates.removeState(it.toString()) }
         pages.clear()
     }
 
@@ -113,7 +113,7 @@ internal class Nav(tab: MutableState<Tab>, val pages: SnapshotStateList<Page>, m
             clearPages()
             return
         }
-        history.removeAll { (h, ps) -> (h == t).also { if (it) ps.forEach { p -> pageStates.removeState(p.id) } } }
+        history.removeAll { (h, ps) -> (h == t).also { if (it) ps.forEach { p -> pageStates.removeState(p.toString()) } } }
         jump(t)
     }
 

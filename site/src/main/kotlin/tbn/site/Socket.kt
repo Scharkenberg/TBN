@@ -151,6 +151,12 @@ class Socket(private val s: Session) {
         connected.value = false
     }
 
+    /** Signed out: the token belonged to that session. */
+    fun reset() {
+        stop()
+        expiration = 0
+    }
+
     @Synchronized
     fun stop() {
         val w = ws ?: return

@@ -31,13 +31,14 @@ import tbn.core.SITE
 import tbn.core.SITE_HOST
 import tbn.design.*
 
+/** [message]: why the user is here again, shown as the first error. */
 @Composable
-fun LoginScreen(account: Account, onDone: () -> Unit) {
+fun LoginScreen(account: Account, message: String?, onDone: () -> Unit) {
     val p = LocalPalette.current
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf(message) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     // Read when called: a kept ::submit (the keyboard's Done) would hold an earlier value.

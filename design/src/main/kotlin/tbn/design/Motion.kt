@@ -131,7 +131,7 @@ fun <T : Any> Pushed(value: T?, onBack: () -> Unit, content: @Composable (T) -> 
     PageStack(listOfNotNull(value), onBack, content = content)
 
 /** One page of a [PageStack]: how far it is slid out (0 in place, 1 gone), and whether it is on its way out. */
-private class Layer<T>(val page: T, val key: Any, slid: Float) {
+private class Layer<T : Any>(val page: T, slid: Float) {
     val offset = Animatable(slid)
     var leaving by mutableStateOf(false)
 }
@@ -143,18 +143,16 @@ private class Layer<T>(val page: T, val key: Any, slid: Float) {
  * their saved state when uncovered.
  */
 @Composable
-fun <T : Any> PageStack(stack: List<T>, onBack: () -> Unit, key: (T) -> Any = { it }, content: @Composable (T) -> Unit) {
+fun <T : Any> PageStack(stack: List<T>, onBack: () -> Unit, content: @Composable (T) -> Unit) {
     val effects = LocalEffects.current
     val layers = remember { mutableStateListOf<Layer<T>>() }
     val scope = rememberCoroutineScope()
-    val keys = stack.map(key)
     // Animations run on the screen's scope: a change of the stack mid-slide does not cut them short.
-    LaunchedEffect(keys) {
+    LaunchedEffect(stack) {
         stack.forEach { page ->
-            val k = key(page)
-            val layer = layers.find { it.key == k }
+            val layer = layers.find { it.page == page }
             when {
-                layer == null -> Layer(page, k, if (effects) 1f else 0f).also { l ->
+                layer == null -> Layer(page, if (effects) 1f else 0f).also { l ->
                     layers += l
                     scope.launch { l.offset.animateTo(0f, motion()) }
                 }
@@ -165,7 +163,7 @@ fun <T : Any> PageStack(stack: List<T>, onBack: () -> Unit, key: (T) -> Any = { 
                 }
             }
         }
-        layers.filter { it.key !in keys && !it.leaving }.forEach { l ->
+        layers.filter { it.page !in stack && !it.leaving }.forEach { l ->
             l.leaving = true
             scope.launch {
                 if (effects) l.offset.animateTo(1f, motion()) else l.offset.snapTo(1f)
@@ -176,7 +174,7 @@ fun <T : Any> PageStack(stack: List<T>, onBack: () -> Unit, key: (T) -> Any = { 
     val top = layers.lastOrNull { !it.leaving }
     val covered = LocalCovered.current
     // Registered anew with each page, so it comes before back handlers left enabled by the screens underneath.
-    key(top?.key) {
+    key(top?.page) {
         PredictiveBackHandler(enabled = top != null && !covered) { events ->
             try {
                 events.collect { top!!.offset.snapTo(it.progress) }
@@ -198,7 +196,7 @@ fun <T : Any> PageStack(stack: List<T>, onBack: () -> Unit, key: (T) -> Any = { 
     Box(Modifier.fillMaxSize()) {
         layers.forEachIndexed { i, l ->
             // The top page, the one beneath it (what back reveals), and any on their way out above them.
-            if (i >= live - 1) key(l.key) {
+            if (i >= live - 1) key(l.page) {
                 Box(
                     Modifier.fillMaxSize()
                         .graphicsLayer { translationX = size.width * l.offset.value }

@@ -1,5 +1,6 @@
 package tbn.app
 
+import tbn.core.SessionExpired
 import tbn.feature.shared.MemberCardSource
 import tbn.feature.shared.MemberCardHost
 import tbn.feature.account.LockGate
@@ -53,10 +54,13 @@ fun AppWindow(app: App, clear: (String) -> Unit, pip: PipState, content: @Compos
 
 private sealed interface Start {
     data object Loading : Start
-    data object Login : Start
+    /** [message]: why, when the user did not sign out themself. */
+    class Login(val message: String? = null) : Start
     data object Ready : Start
     class Failed(val message: String) : Start
 }
+
+private val SIGNED_OUT = SessionExpired().friendly()
 
 @Composable
 private fun Root(app: App, content: @Composable (onSignOut: () -> Unit) -> Unit) {
@@ -65,11 +69,14 @@ private fun Root(app: App, content: @Composable (onSignOut: () -> Unit) -> Unit)
     val expired by app.site.session.expired.collectAsState()
     val scope = rememberCoroutineScope()
     val activity = LocalContext.current as ComponentActivity
-    fun signedOut() {
-        start = Start.Login
+    // Once, and wiped before the login shows: a wipe still running would take the next session with it.
+    fun signedOut(message: String? = null) {
+        if (start != Start.Ready) return
+        start = Start.Loading
         scope.launch {
             app.wipe()
             activity.viewModelStore.clear()
+            start = Start.Login(message)
         }
     }
     LaunchedEffect(attempt) {
@@ -77,29 +84,29 @@ private fun Root(app: App, content: @Composable (onSignOut: () -> Unit) -> Unit)
         if (attempt == 0 && app.site.cachedUid()) {
             start = Start.Ready
             attempt({}) {
-                if (!app.site.resume()) signedOut()
+                if (!app.site.resume()) signedOut(SIGNED_OUT)
             }
             return@LaunchedEffect
         }
         start = Start.Loading
         start = try {
-            if (app.site.resume()) Start.Ready else Start.Login
+            if (app.site.resume()) Start.Ready else Start.Login()
         } catch (e: Exception) {
             Start.Failed(e.friendly())
         }
     }
-    LaunchedEffect(expired) { if (expired && start == Start.Ready) signedOut() }
+    LaunchedEffect(expired) { if (expired) signedOut(SIGNED_OUT) }
     val p = LocalPalette.current
     val online by app.online.collectAsState()
     CompositionLocalProvider(LocalOnline provides online) {
         when (val s = start) {
             Start.Loading -> Box(Modifier.fillMaxSize().background(p.background), contentAlignment = Alignment.Center) { Progress() }
-            Start.Login -> LoginScreen(app.site) {
+            is Start.Login -> LoginScreen(app.site, s.message) {
                 start = Start.Ready
                 scheduleSync(app)
             }
             is Start.Failed -> Box(Modifier.fillMaxSize().background(p.background), contentAlignment = Alignment.Center) { ErrorState(s.message, { attempt++ }) }
-            Start.Ready -> content(::signedOut)
+            Start.Ready -> content { signedOut() }
         }
     }
 }

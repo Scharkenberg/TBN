@@ -188,7 +188,7 @@ fun scheduleBurst(context: Context, restart: Boolean = true) {
 }
 
 /** A check is due: notifications on, the app's own window not in front, no live socket, an account. */
-fun mayCheck(app: App) = NotificationManagerCompat.from(app).areNotificationsEnabled() && !app.mainFront.value &&
+fun mayCheck(app: App) = NotificationManagerCompat.from(app).areNotificationsEnabled() && !app.mainFront.value && !app.site.session.expired.value &&
     !(app.serviceRunning && app.site.socket.connected.value) && (app.site.session.uid.value.isNotEmpty() || app.site.cachedUid())
 
 /**
@@ -575,15 +575,16 @@ class LiveService : Service() {
     override fun onCreate() {
         super.onCreate()
         val app = application as App
-        if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) {
-            stopSelf()
-            return
-        }
         val connected = app.site.socket.connected
         try {
             ServiceCompat.startForeground(this, LIVE_ID, status(connected.value, app.thrifty.value), if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING else 0)
         } catch (e: IllegalStateException) {
             // A background restart may not start a foreground service (API 31+).
+            stopSelf()
+            return
+        }
+        // Below startForeground: a service stopped before it crashes the app (Android 8+).
+        if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) {
             stopSelf()
             return
         }

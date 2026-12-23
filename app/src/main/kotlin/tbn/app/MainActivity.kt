@@ -1,5 +1,6 @@
 package tbn.app
 
+import tbn.design.LocalNotify
 import tbn.feature.account.AppLock
 import android.app.PendingIntent
 import android.app.PictureInPictureParams
@@ -244,13 +245,17 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     // Back with no page left: where the last jump came from.
     BackHandler(nav.history.isNotEmpty() && pages.isEmpty()) { nav.back() }
     val notifications = rememberPermission(Manifest.permission.POST_NOTIFICATIONS) {}
-    fun askNotificationsOnce(force: Boolean = false) {
-        if (Build.VERSION.SDK_INT < 33 || (!force && app.uiPrefs.askedNotifications.on)) return
+    /** [then] runs once they are allowed: at once when they are already. */
+    fun askNotifications(then: () -> Unit = {}) {
+        if (Build.VERSION.SDK_INT < 33) return then()
         app.uiPrefs.askedNotifications.set(true)
-        notifications { scheduleSync(app) }
+        notifications {
+            scheduleSync(app)
+            then()
+        }
     }
     LaunchedEffect(Unit) {
-        askNotificationsOnce()
+        if (!app.uiPrefs.askedNotifications.on) askNotifications()
         if (app.live.value) app.setLive(true)
     }
     // Something shared: the chat list, over no page.
@@ -295,13 +300,14 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     val showNav = navHidden.intValue == 0
     // On a wide screen the tabs sit in a rail on the left, there on every page (full-screen video apart).
     val wide = isWide()
-    Shell(app, navHidden, if (wide) sysNav else NavHeight + sysNav, openProfile, openChat, searchWord, place = tab to pages.lastOrNull()?.id) { cardSource, distanceOf, memberPrompt ->
+    Shell(app, navHidden, if (wide) sysNav else NavHeight + sysNav, openProfile, openChat, searchWord, place = tab to pages.lastOrNull()) { cardSource, distanceOf, memberPrompt ->
         CompositionLocalProvider(LocalChatWindow provides ChatWindow(bubble = rememberBubbleOpener(app))) {
             // Only full-screen video hides the rail: black around it too.
             Box(Modifier.fillMaxSize().background(LocalPalette.current.run { if (wide && !showNav) media else background })) {
                 // Before Android 9 a closed page's focus goes to the first that takes it: this, not a text field with its keyboard.
                 Box(Modifier.size(1.dp).focusTarget())
                 val toast = LocalToast.current
+                val notify = LocalNotify.current
                 LaunchedEffect(Unit) { app.toasts.collect { news -> toast(news(openChat) { pendingOpen.value = it }) } }
                 // The site counts the visits as seen once the list opens.
                 val openVisits = {
@@ -337,11 +343,14 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                                     Tab.Settings -> SettingsScreen(
                                         site, site.albums, app::mediaSources, app, BuildConfig.VERSION_NAME, live,
                                         onLive = {
-                                            if (it) askNotificationsOnce(force = true)
-                                            app.setLive(it)
+                                            if (!it) app.setLive(false)
+                                            else askNotifications {
+                                                app.setLive(true)
+                                                if (!app.live.value) notify("Notifications are off for this app")
+                                            }
                                         },
                                         onNotifyOpen = {
-                                            if (it) askNotificationsOnce(force = true)
+                                            if (it) askNotifications()
                                             app.uiPrefs.notifyOpen.set(it)
                                         },
                                         onProfile = { openProfile(site.session.uid.value) },
@@ -363,8 +372,8 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                     membersVm.apply(it)
                     mapFilters = false
                 }) { mapFilters = false }
-                PageStack(pages.toList(), nav::pop, key = { it.id }) { page ->
-                    nav.pageStates.SaveableStateProvider(page.id) {
+                PageStack(pages.toList(), nav::pop) { page ->
+                    nav.pageStates.SaveableStateProvider(page.toString()) {
                         when (page) {
                             is ListPage -> PeopleScreen(site.people, page.kind, onBack = nav::pop, onOpen = openProfile)
                             is ChatPage -> ChatWith(site.chat, site.albums, site.profiles, app::mediaSources, page.user, openProfile, memberPrompt, nav::pop)

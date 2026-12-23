@@ -322,7 +322,7 @@ class ThreadViewModel(
             if (dao.conversation(uid) == null && !cacheCard(chat, dao, uid)) throw SiteError("Chat not found")
             trigger.trySend(Unit)
         }
-        val user = userUid()
+        val user = dao.conversation(uid)?.userUid ?: return@coroutineScope
         // Toggled here or anywhere else (the card, the profile): the menu says what it now is.
         launch { favoriteChanged.collect { (who, on) -> if (who == user) favorite.value = on } }
         launch {
@@ -357,13 +357,12 @@ class ThreadViewModel(
 
     private suspend fun reload(sent: Pending? = null) {
         val held = connected
+        val unread = (dao.conversation(uid)?.unread ?: 0) > 0
         val page = chat.base(uid)
         val oldest = page.messages.minByOrNull { it.date }
         // A gap between the cache and the newest page: drop the older cache instead of showing a silent hole.
         if (oldest != null && dao.message(oldest.postId) == null) dao.deleteOlder(uid, oldest.date)
-        adopt(page.messages, sent)
-        dao.upsertMessages(page.messages)
-        dao.clearUnread(uid)
+        took(page.messages, sent, unread)
         hasMore = page.hasMore
         presence.value = page.presence
         error.value = null
@@ -406,15 +405,25 @@ class ThreadViewModel(
         val newest = dao.newest(uid) ?: return reload(sent)
         val fresh = chat.newer(uid, newest)
         error.value = null
-        adopt(fresh, sent)
-        dao.upsertMessages(fresh)
-        dao.clearUnread(uid)
-        val incoming = fresh.filter { it.senderUid != myUid }
-        if (incoming.isNotEmpty()) {
+        took(fresh, sent, true)
+        if (fresh.any { it.senderUid != myUid }) {
             typing.value = false
             presence.value = Presence.Online
-            chat.markRead(userUid(), incoming.maxOf { it.id })
         }
+    }
+
+    /** The other member's newest message read here that they have not been told of: only the connection carries that. */
+    private var untold = 0L
+
+    /** [messages] into the cache; [read]: those of the other member are read by this. */
+    private suspend fun took(messages: List<Message>, sent: Pending?, read: Boolean) {
+        adopt(messages, sent)
+        dao.upsertMessages(messages)
+        dao.clearUnread(uid)
+        if (read) messages.filter { it.senderUid != myUid }.maxOfOrNull { it.id }?.let { untold = it }
+        if (untold == 0L || !connected) return
+        chat.markRead(userUid(), untold)
+        untold = 0
     }
 
     fun older() {

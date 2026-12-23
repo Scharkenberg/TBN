@@ -377,11 +377,13 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
         schedulePausedCheck(this, if (news) 2 else 10)
     }
 
+    /** On only with notifications allowed: its service cannot run without its own. */
     fun setLive(on: Boolean) {
-        live.value = on
-        uiPrefs.live.set(on)
+        val run = on && notificationsOn()
+        live.value = run
+        uiPrefs.live.set(run)
         val intent = Intent(this, LiveService::class.java)
-        if (on) ContextCompat.startForegroundService(this, intent) else stopService(intent)
+        if (run) ContextCompat.startForegroundService(this, intent) else stopService(intent)
     }
 
     /**

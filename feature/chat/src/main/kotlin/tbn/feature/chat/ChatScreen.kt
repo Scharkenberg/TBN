@@ -97,7 +97,7 @@ fun ChatScreen(
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { EmptyState("No chat open", icon = Icons.Rounded.ChatBubbleOutline) }
         }
     }, {
-        ConversationList(list, listed, open, if (draft != null) onDraftUsed else null) {
+        ConversationList(list, listed, open, if (draft != null) onDraftUsed else null, { if (it == open) close() }) {
             initialText = draft.orEmpty()
             if (draft != null) onDraftUsed()
             open = it
@@ -158,7 +158,7 @@ fun DayLabel(t: Long) = Text(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, open: String?, onCancelShare: (() -> Unit)?, onOpen: (String) -> Unit) {
+private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, open: String?, onCancelShare: (() -> Unit)?, onArchive: (String) -> Unit, onOpen: (String) -> Unit) {
     val items by remember(shown) { if (shown) vm.conversations else emptyFlow() }.collectAsStateWithLifecycle(vm.conversations.value)
     // Each partner's city (else distance): on the first pass what is kept, at once; then what may have changed since.
     val placesOf = LocalPlaces.current
@@ -229,6 +229,8 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, open: S
     archiving?.let { c ->
         TbnDialog("Delete chat?", { archiving = null }, confirm = "Delete", destructive = true, onConfirm = {
             forget(c.uid)
+            // Open beside the list, it closes with its chat.
+            onArchive(c.uid)
             vm.archive(c.uid)
             archiving = null
         })
