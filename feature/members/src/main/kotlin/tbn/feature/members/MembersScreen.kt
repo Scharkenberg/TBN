@@ -173,6 +173,12 @@ class MembersViewModel(private val members: Members, private val stored: UiPrefs
     }
 
     init {
+        viewModelScope.launch {
+            unblurred.collect {
+                photos.value = emptyMap()
+                pager.refresh()
+            }
+        }
         // A favorite toggled anywhere (the card, a menu, a profile, a chat): the tile shows it at once.
         viewModelScope.launch { favoriteChanged.collect { (uid, on) -> pager.items.value = pager.items.value?.map { if (it.uid == uid) it.copy(favorite = on) else it } } }
     }
@@ -251,10 +257,7 @@ fun MembersScreen(
         }
     }
     ScrollTopOnReset(vm.pager) { grid.scrollToItem(0) }
-    OnDiscreetChange {
-        opened = null
-        vm.pager.refresh()
-    }
+    OnDiscreetChange { opened = null }
     val open = LocalOpenProfile.current
     Column(Modifier.fillMaxSize()) {
         MemberHeader(filter, apply, visits, onVisits) { sheet = true }

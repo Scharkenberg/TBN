@@ -46,6 +46,7 @@ import tbn.design.dayOf
 import tbn.design.guarded
 import tbn.design.hhmm
 import tbn.design.task
+import tbn.design.unblurred
 
 private const val PAGE = 60
 /** Who is online moves on without a word: the list is read again when shown after this long, and now and then while it shows. */
@@ -121,7 +122,7 @@ suspend fun resolveConversation(chat: Chat, dao: ChatDao, userUid: String): Stri
 suspend fun latest(chat: Chat, dao: ChatDao, userUid: String = "", uid: String = ""): Conversation? =
     chat.card(userUid, uid)?.also { dao.upsertConversations(listOf(it)) }
 
-class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, time: (Long) -> String) : ViewModel() {
+class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, private val discreet: () -> Boolean, time: (Long) -> String) : ViewModel() {
     val conversations = dao.conversations().map { l -> l.map { ChatItem(it, time(it.lastDate)) } }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     /** From the start: [live] fetches as soon as the list shows. */
@@ -135,6 +136,7 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, t
 
     init {
         viewModelScope.launch { chat.connected.filter { !it }.collect { missed = true } }
+        viewModelScope.launch { unblurred.collect { refresh() } }
         // Any chat's, its thread open or not. New messages reach the list through the cache (the app reads each changed chat again);
         // what comes during a fetch may be older there than in the cache, so it is fetched once more.
         viewModelScope.launch {
@@ -182,14 +184,6 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, t
         if (refreshJob?.isActive != true && System.currentTimeMillis() - lastRefresh > STALE_MS) refresh()
     }
 
-    /** Every conversation's card fetched again, not only the changed ones. */
-    private var full = false
-
-    fun refreshAll() {
-        full = true
-        refresh()
-    }
-
     /** Single flight; a request during a run queues one more. The spinner only for a pull and the first load. */
     fun refresh(pull: Boolean = false) {
         if (pull || lastRefresh == 0L) refreshing.value = true
@@ -217,8 +211,7 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, t
             val heads = chat.heads()
             // Those the site no longer lists; a chat begun meanwhile is not one of them.
             dao.deleteConversations(cached.keys - heads.mapTo(HashSet()) { it.uid })
-            val (same, changed) = if (full) emptyList<ConversationHead>() to heads else heads.partition { h -> cached[h.uid]?.let { unchanged(it, h) } == true }
-            full = false
+            val (same, changed) = heads.partition { h -> cached[h.uid]?.let { unchanged(it, h) } == true }
             dao.updateHeads(same)
             if (changed.isNotEmpty()) dao.upsertConversations(chat.cards(changed))
             error.value = null
@@ -227,9 +220,11 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, t
 
     /**
      * Whether [c]'s card still says what [h] does. Only cards tell a read receipt: with one due, whoever has been online since the last look
-     * may have given it. A card without a preview is read again (a smiley-only message once read as blank).
+     * may have given it. A card without a preview is read again (a smiley-only message once read as blank), and one that came with a
+     * censored picture, as soon as discreet mode is off.
      */
     private fun unchanged(c: Conversation, h: ConversationHead) = c.lastDate == h.lastDate && (c.preview.isNotEmpty() || h.lastMessageUid.isEmpty()) &&
+        (discreet() || "/censored." !in c.avatar) &&
         (!c.lastFromMe || c.lastRead || !h.online && h.lastSeen <= c.lastSeen)
 }
 
@@ -297,6 +292,13 @@ class ThreadViewModel(
             chat.connected.collect {
                 connected = it
                 if (it) trigger.trySend(Unit) else whole = false
+            }
+        }
+        viewModelScope.launch {
+            unblurred.collect {
+                dao.deleteCensored()
+                whole = false
+                trigger.trySend(Unit)
             }
         }
     }

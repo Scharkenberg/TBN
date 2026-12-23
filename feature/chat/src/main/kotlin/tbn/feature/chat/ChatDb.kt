@@ -164,6 +164,10 @@ interface ChatDao {
     @Query("DELETE FROM MessageEntity WHERE conversationUid = :uid AND date < :date")
     suspend fun deleteOlder(uid: String, date: Long)
 
+    /** Threads kept with censored pictures (one to view once always is): read again whole on opening. */
+    @Query("DELETE FROM MessageEntity WHERE conversationUid IN (SELECT conversationUid FROM MessageEntity WHERE photoUrl LIKE '%/censored.%' AND expiring = 0)")
+    suspend fun deleteCensored()
+
     @Query("SELECT postId FROM MessageEntity WHERE postId IN (:postIds) AND viewed = 1")
     suspend fun viewedAmong(postIds: List<String>): List<String>
 

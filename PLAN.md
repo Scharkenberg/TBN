@@ -269,7 +269,7 @@ An ordered checklist. Steps 1–12 and 17–29 are write paths built from the si
 22. **Report a video** of B's (`more[video_uid]`), type "autre", test text.
 23. **Rotate** a public and a private album photo.
 24. **Show or hide age** (premium) twice; the site message appears.
-25. **Discreet mode** on, then off: photos switch to the censored variants and back.
+25. **Discreet mode** on, then off: photos blur at once; off, every page (open or not) shows plain photos within seconds, without a refresh. Received photos to view once are censored files always.
 26. **Delete a testimonial**: one B wrote on A, and one A wrote on B (if the site shows the control there).
 27. **Share link** from the own profile (`get_share_link`); the link opens the profile.
 28. **Position on the map** of B (`user_position` popin): visible, approximate and hidden settings on B's side. Only the own position was read.

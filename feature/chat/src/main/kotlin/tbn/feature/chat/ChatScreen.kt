@@ -68,7 +68,8 @@ fun ChatScreen(
     memberPrompt: MemberPrompt,
 ) {
     val dao = ChatDb.get(LocalContext.current).dao()
-    val list = viewModel { ConversationsViewModel(chat, dao) { Moment(it, it).label(short = true) } }
+    val prefs = LocalUiPrefs.current
+    val list = viewModel { ConversationsViewModel(chat, dao, prefs.discreet::on) { Moment(it, it).label(short = true) } }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     // Only while the list itself is in view.
@@ -180,8 +181,6 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, open: S
     val forget = LocalForgetChat.current
     val rows = rememberLazyListState()
     OnTabReselect { rows.animateScrollToItem(0) }
-    // Avatars and previews come as censored or plain files: every card is fetched again.
-    OnDiscreetChange { vm.refreshAll() }
     val pinned = prefs.pinned
     // A pin moves a row across the list: it keeps its place on screen by position, instead of following the moved row
     // (which hid a newly pinned chat above the top, or dragged the list down after an unpin). Before the next measure.

@@ -320,7 +320,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
         // Discreet mode is the site's setting, changed here or in a browser: read once each time the app comes to the front.
         scope.launch {
             combine(foreground, session.uid) { front, uid -> front && uid.isNotEmpty() }.distinctUntilChanged().filter { it }
-                .collect { attempt({}) { uiPrefs.discreet.set(site.discreet()) } }
+                .collect { attempt({}) { uiPrefs.setDiscreet(site.discreet()) } }
         }
         scope.launch {
             // Live in the background only with its service up and while the phone is not saving power; the periodic check covers the rest.

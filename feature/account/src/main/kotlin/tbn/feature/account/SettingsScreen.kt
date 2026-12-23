@@ -47,6 +47,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.media3.exoplayer.source.MediaSource
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import tbn.core.Account
 import tbn.core.Albums
 import tbn.core.ListKind
@@ -101,10 +103,10 @@ fun SettingsScreen(
     var error by task::error
     var signOut by remember { mutableStateOf(false) }
     fun run(onFail: () -> Unit = {}, block: suspend () -> Unit) = task.run(onFail, block)
-    /** Shows the change at once and rolls it back on failure. */
+    /** Shows the change at once and rolls it back on failure; leaving the page does not stop the saving. */
     fun set(v: Boolean, show: (Boolean?) -> Unit, save: suspend (Boolean) -> Unit) {
         show(v)
-        run({ show(!v) }) { save(v) }
+        run({ show(!v) }) { withContext(NonCancellable) { save(v) } }
     }
     // What is still unknown is asked for again when the connection returns, or on a tap on the error: a switch never stays dead.
     var tries by remember { mutableIntStateOf(0) }
@@ -115,7 +117,7 @@ fun SettingsScreen(
         if (unknown()) run {
             invisible = account.invisible()
             // Mirrored locally: the app blurs pictures and quiets notifications with it.
-            discreet = account.discreet().also(prefs.discreet::set)
+            discreet = account.discreet().also(prefs::setDiscreet)
             premium = account.premium()
             // A page of its own, for a switch only premium has.
             if (premium) ageShown = account.ageShown()
@@ -134,10 +136,14 @@ fun SettingsScreen(
             ToggleRow("Invisible", invisible, { v -> set(v, { invisible = it }, account::setInvisible) }, icon = Icons.Rounded.VisibilityOff)
             Divider()
             ToggleRow("Discreet mode", discreet, { v ->
+                // Blurred at once, plain only when the site has it.
                 set(v, {
                     discreet = it
-                    if (it != null) prefs.discreet.set(it)
-                }, account::setDiscreet)
+                    if (v) prefs.setDiscreet(it == true)
+                }) {
+                    account.setDiscreet(it)
+                    prefs.setDiscreet(it)
+                }
             }, icon = Icons.Rounded.BlurOn)
         }
         SectionHeader("Me")

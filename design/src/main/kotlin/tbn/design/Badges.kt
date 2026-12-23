@@ -285,7 +285,8 @@ private object Haze : Transformation() {
  */
 @Composable
 fun peopleImage(url: String): Any {
-    val discreet = LocalUiPrefs.current.discreet.on
+    // Censored links keep the haze without it: one to view once, or left over until the plain one is there.
+    val discreet = LocalUiPrefs.current.discreet.on || "/censored." in url
     val context = LocalContext.current
     return remember(url, discreet) {
         ImageRequest.Builder(context).data(url).apply { if (discreet) size(16).transformations(Haze).memoryCacheKey(url.substringBefore('?') + "#16") else placeholderMemoryCacheKey(url.substringBefore('?')) }.build()

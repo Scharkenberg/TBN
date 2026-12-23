@@ -1,5 +1,6 @@
 package tbn.design
 
+import kotlinx.coroutines.flow.MutableSharedFlow
 import android.app.Activity
 import android.content.Context
 import android.content.res.Configuration
@@ -214,6 +215,9 @@ private val TbnShapes = Shapes(
     extraLarge = RoundedCornerShape(Radius.lg),
 )
 
+/** Discreet mode went off, here or in a browser: view models, on screen or not, fetch what holds links to censored pictures again. */
+val unblurred = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
 /** The one reader and writer of the UI preferences file: look, layout, Live and prompts. Every setter persists. */
 class UiPrefs(context: Context) {
     private val prefs = context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
@@ -258,6 +262,14 @@ class UiPrefs(context: Context) {
     val chatSound = Flag("chat_sound", true)
     /** The site's discreet mode, mirrored here: pictures blurred, map avatars off, notifications silent and anonymous. */
     val discreet = Flag("discreet", false)
+
+    /** Off only once the site has it: what refetches then ([unblurred]) gets the plain pictures. */
+    fun setDiscreet(on: Boolean) {
+        val was = discreet.on
+        discreet.set(on)
+        if (was && !on) unblurred.tryEmit(Unit)
+    }
+
     /** Live messages kept running in the background. */
     val live = Flag("live", false)
     /** Android notifications also while the app is open, silently, beside its own toasts. */

@@ -81,6 +81,7 @@ class VideosViewModel(private val videos: Videos, private val stored: UiPrefs.Li
             if (kept.isNotEmpty()) pager.items.compareAndSet(null, kept)
         }
         pager.refresh()
+        viewModelScope.launch { unblurred.collect { pager.refresh() } }
     }
 
     /** A video's MP4, for a preview; it does not count as playing. */
@@ -154,7 +155,6 @@ fun VideosScreen(videos: Videos, mediaSources: (Boolean) -> MediaSource.Factory,
         vm.play(null)
         grid.animateScrollToItem(0)
     }
-    OnDiscreetChange { vm.pager.refresh() }
     ScrollTopOnReset(vm.pager) { grid.scrollToItem(0) }
     OnNearEnd(grid, 9, vm.pager)
     DisposableEffect(vm) { onDispose { vm.play(null) } }

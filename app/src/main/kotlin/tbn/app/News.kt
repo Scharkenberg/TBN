@@ -40,6 +40,7 @@ import tbn.core.ChatEvent
 import tbn.core.Conversation
 import tbn.core.Event
 import tbn.core.favoriteChanged
+import tbn.design.unblurred
 import tbn.core.reactions
 import tbn.core.Unread
 import tbn.design.*
@@ -81,6 +82,7 @@ fun watchNews(app: App) {
     }
     // At once; the card read again then has the last word.
     scope.launch { chat.events.filter { it.type == Event.READ }.collect { ChatDb.get(app).dao().markListRead(it.userUid) } }
+    scope.launch { unblurred.collect { ChatDb.get(app).dao().deleteCensored() } }
     scope.launch { favoriteChanged.collect { (user, on) -> ChatDb.get(app).dao().setFavorite(user, on) } }
     scope.launch {
         chat.events.filter { it.type == Event.BLOCKED || it.type == Event.UNBLOCKED }.collect { e ->

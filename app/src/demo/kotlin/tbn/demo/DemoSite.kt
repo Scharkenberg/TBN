@@ -86,7 +86,12 @@ private val lines = listOf(
     "Yes, see you at platform 3", "I will bring sandwiches and the map. The path along the river is closed, so we go over the meadow and through the wood.", "Great 👍", "[e:3]",
 )
 
-private fun picture(kind: String, n: Int, file: String) = "$HOST/gphoto/$kind/p$n/$file.webp?ts=1&sig=demo"
+/** The site's discreet mode: it applies a second after the switch, and names censored files while on. */
+private var discreetAt = 0L
+private var discreetTo = false
+private val discreet get() = if (System.currentTimeMillis() - discreetAt > 1_000) discreetTo else !discreetTo
+
+private fun picture(kind: String, n: Int, file: String) = "$HOST/gphoto/$kind/p$n/${if (discreet) "censored" else file}.webp?ts=1&sig=demo"
 private val paris = TimeZone.getTimeZone("Europe/Paris")
 private fun date(t: Long) = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).apply { timeZone = paris }.format(Date(t))
 
@@ -157,7 +162,7 @@ private class DemoSite(private val context: Context) : Interceptor {
             ${line("Username", "pseudo", "Demo")}${line("Email", "email", "demo@example.org")}<div class="line"><label>About you</label><textarea name="presentation">${bios[0]}</textarea></div>
             <div class="line birthyear show_age"><label>Age</label><input type="text" name="age" value="30"></div>${line("City", "city", "Dresden")}
             <div class="line"><label>I am</label><select name="pumping"><option value="a" selected>Hiker</option><option value="b">Cyclist</option></select></div></form>"""
-        path.endsWith("reglages") -> """<body class="user_is_premium"><form id="reglages_form"><div class="line"><label>Sound in chats</label>
+        path.endsWith("reglages") -> """<body class="user_is_premium ${if (discreet) "discretMode" else ""}"><form id="reglages_form"><div class="line"><label>Sound in chats</label>
             <select name="chat_sound"><option value="1" selected>On</option><option value="0">Off</option></select></div><div class="line"><label>Language</label>
             <select name="lang_id"><option value="1" selected>English</option><option value="2">German</option></select></div></form>"""
         path.endsWith("mapSelfDisplaySetting.php") -> """<div class="map_display_option real selected"></div>"""
@@ -233,6 +238,10 @@ private class DemoSite(private val context: Context) : Interceptor {
         action == "v5_favoritesDisplay_getList" -> obj("resultList" to if (field("type") == "favoris") people.filter { it.favorite }.joinToString(",") { it.uid } else "u5,u8,u13")
         action == "v5_favoritesDisplay_cards" -> obj("html" to fields["uids"].orEmpty().joinToString("") { listed(person(it).i, "") })
         action == "send_favorite" -> person(field("to_uid")).run { favorite = !favorite; obj("status" to 1, "is_favorite" to if (favorite) 1 else 0) }
+        action == "setDiscretMode" -> JSONObject().also {
+            discreetTo = field("dstatus") == "1"
+            discreetAt = System.currentTimeMillis()
+        }
         action == "v5_getAlbumsDatas" -> obj("avatar_uid" to "a1", "photos_public" to list((1..11).map { obj("uid" to "a$it", "type" to "image", "thumbnail" to picture("public-photo", it, "croped_thumb")) }),
             "photos_private" to list((1..4).map { obj("uid" to "b$it", "type" to "image", "thumbnail" to picture("private-photo", 40 + it, "croped_thumb")) }))
         action == "switch_hideAge" -> obj("show_age" to 1)
@@ -252,7 +261,7 @@ private class DemoSite(private val context: Context) : Interceptor {
             val n = at + 14 - old
             val mine = if (n >= 14) !text.startsWith(THEIRS) else n % 3 == 1
             obj("id" to i * 1000L + n, "post_id" to "$c-$n", "user_uid" to if (mine) ME else "u$i", "date" to date(if (n < 14) start - (14 - n) * 9_000_000L else start + n * 1_000L), "message" to if (n == 5) "[photo:x|f$n]" else text.removePrefix(THEIRS),
-                "type" to if (n in 9..10 || n == 12) "flash" else "text", "deleted" to if (n == 9) 1 else 0, "read" to if (n < 12) 1 else 0, "read_date" to date(start - (13 - n) * 9_000_000L), "is_live" to if (n == 5) 1 else 0, "photo_url" to if (n == 5) picture("chat-photo", i, "censored") else "")
+                "type" to if (n in 9..10 || n == 12) "flash" else "text", "deleted" to if (n == 9) 1 else 0, "read" to if (n < 12) 1 else 0, "read_date" to date(start - (13 - n) * 9_000_000L), "is_live" to if (n == 5) 1 else 0, "photo_url" to if (n == 5) picture("chat-photo", i, "thumb") else "")
         }
     }
 
@@ -270,7 +279,7 @@ private class DemoSite(private val context: Context) : Interceptor {
         val r = Random(seed)
         val square = "avatar" in path || file == "croped_thumb.webp"
         val (ratioW, ratioH) = if ("video-thumb" in path) 9 to 16 else if (square) 1 to 1 else listOf(3 to 4, 4 to 3, 1 to 1)[seed % 3]
-        val long = if (file == "large.webp") 1200 else 400
+        val long = if (file == "large.webp") 1200 else if (file == "censored.webp") 12 else 400
         val w = long * ratioW / maxOf(ratioW, ratioH)
         val h = long * ratioH / maxOf(ratioW, ratioH)
         val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)

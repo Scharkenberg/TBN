@@ -214,7 +214,7 @@ fun <T> OnChange(value: T, action: suspend () -> Unit) {
 @Composable
 fun OnTabReselect(action: suspend () -> Unit) = OnChange(LocalTabReselect.current, action)
 
-/** Discreet mode switched: the site serves other picture files, so the screen fetches again. */
+/** Discreet mode switched while this is composed; a view model that outlives its screen listens to [unblurred] instead. */
 @Composable
 fun OnDiscreetChange(action: suspend () -> Unit) = OnChange(LocalUiPrefs.current.discreet.on, action)
 

@@ -36,11 +36,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -64,6 +68,46 @@ private val Tile = Grid.media
 /** What was typed and not sent, by conversation: it outlives the page, in the tab, a page or a bubble alike. Cleared at sign-out. */
 val drafts = HashMap<String, String>()
 
+/** What is open over the message box, in its bar. */
+private enum class Tray { Attach, Smileys }
+
+private enum class Attach(val label: String, val icon: ImageVector) {
+    Gallery("Gallery", Icons.Rounded.PhotoLibrary),
+    Album("Album", Icons.Rounded.Lock),
+    Voice("Voice", Icons.Rounded.Mic),
+    Place("Location", Icons.Rounded.LocationOn),
+    Replies("Replies", Icons.AutoMirrored.Rounded.Notes),
+    Smileys("Smileys", Icons.Rounded.EmojiEmotions),
+    Once("View once", Icons.Rounded.Timer),
+}
+
+/** [items] in rows of [perRow] equal cells. */
+@Composable
+private fun <T> TrayRows(items: List<T>, perRow: Int, cell: @Composable (T) -> Unit) = Column(Modifier.fillMaxWidth().padding(bottom = Space.xs)) {
+    items.chunked(perRow).forEach { row ->
+        Row {
+            row.forEach { Box(Modifier.weight(1f)) { cell(it) } }
+            if (row.size < perRow) Spacer(Modifier.weight((perRow - row.size).toFloat()))
+        }
+    }
+}
+
+/** A disc in the accent as the marks in Settings, its name under it; filled while [lit]. */
+@Composable
+private fun AttachTile(a: Attach, lit: Boolean, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    val fill by animateColorAsState(if (lit) p.accent else p.accentInk.copy(alpha = 0.14f), motion(), label = "tile")
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.sm)).tap(onClick = onClick).semantics { if (a == Attach.Once) selected = lit }.padding(vertical = Space.sm),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(44.dp).background(fill, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(a.icon, null, Modifier.size(IconSize.md), tint = if (lit) p.onAccent else p.accentInk)
+        }
+        Text(a.label, Modifier.padding(top = Space.xs), style = MaterialTheme.typography.labelSmall, color = p.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 @Composable
 internal fun Composer(vm: ThreadViewModel, initialText: String, replyTo: Message?, onReplyDone: () -> Unit) {
     val p = LocalPalette.current
@@ -74,12 +118,11 @@ internal fun Composer(vm: ThreadViewModel, initialText: String, replyTo: Message
     LaunchedEffect(text) { if (text.isEmpty()) drafts.remove(vm.uid) else drafts[vm.uid] = text }
     val busy by vm.busy.collectAsStateWithLifecycle()
     val progress by vm.progress.collectAsStateWithLifecycle()
-    var attach by remember { mutableStateOf(false) }
     var expiring by rememberSaveable { mutableStateOf(false) }
     var showAlbum by remember { mutableStateOf(false) }
     var showPredefined by remember { mutableStateOf(false) }
-    var smileys by rememberSaveable { mutableStateOf(false) }
-    Back(smileys) { smileys = false }
+    var tray by rememberSaveable { mutableStateOf<Tray?>(null) }
+    Back(tray != null) { tray = null }
     var recording by remember { mutableStateOf(false) }
     var location by remember { mutableStateOf<Location?>(null) }
     var locating by remember { mutableStateOf(false) }
@@ -98,7 +141,7 @@ internal fun Composer(vm: ThreadViewModel, initialText: String, replyTo: Message
     val pickDevice = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u ->
         if (u != null) scope.launch { vm.sendFromDevice(withContext(Dispatchers.IO) { context.uploadOf(u) }, expiring) }
     }
-    fun pick(action: () -> Unit) = closing({ attach = false }, action)
+    fun pick(action: () -> Unit) = closing({ tray = null }, action)
     Column(Modifier.fillMaxWidth().bar(hairlineTop = true, hairlineBottom = false).padding(horizontal = Space.sm, vertical = 5.dp)) {
         val other = vm.conversation.collectAsStateWithLifecycle().value?.name.orEmpty()
         if (locating) Text("Locating…", Modifier.padding(start = Space.xs, bottom = Space.xs), style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
@@ -108,21 +151,44 @@ internal fun Composer(vm: ThreadViewModel, initialText: String, replyTo: Message
                 IconAction(Icons.Rounded.Close, "Cancel reply", onReplyDone)
             }
         }
-        // The site's smileys, two rows of five over the field (one row when wide); one tap sends one and closes them.
-        if (smileys) Column(Modifier.fillMaxWidth().padding(bottom = Space.xs)) {
-            SMILEY_IDS.chunked(if (isWide()) 10 else 5).forEach { row ->
-                Row {
-                    row.forEach { id ->
-                        Box(
-                            Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(Radius.sm)).tap(label = "Send smiley $id") {
-                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                vm.send(smileyCode(id), replyTo)
-                                smileys = false
-                                onReplyDone()
-                            }.padding(Space.xs),
-                            contentAlignment = Alignment.Center,
-                        ) { SmileyImage(id, p.text, Modifier.fillMaxHeight().aspectRatio(1f)) }
+        // Part of the bar, over the field: what the plus offers, or the site's smileys; one row when wide, else two.
+        AnimatedContent(
+            tray, Modifier.fillMaxWidth(), label = "tray",
+            transitionSpec = { fadeIn(motion()) togetherWith fadeOut(motion(120)) using SizeTransform { _, _ -> motion() } },
+        ) { shown ->
+            when (shown) {
+                null -> Spacer(Modifier.fillMaxWidth())
+                Tray.Attach -> TrayRows(Attach.entries, if (isWide()) Attach.entries.size else 4) { a ->
+                    val lit = a == Attach.Once && expiring
+                    AttachTile(a, lit) {
+                        when (a) {
+                            Attach.Gallery -> pick { pickDevice.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
+                            Attach.Album -> pick {
+                                vm.loadAlbum()
+                                showAlbum = true
+                            }
+                            Attach.Voice -> pick { mic { recording = true } }
+                            Attach.Place -> pick { access { locate() } }
+                            Attach.Replies -> pick {
+                                vm.loadPredefined()
+                                showPredefined = true
+                            }
+                            Attach.Smileys -> ({ tray = Tray.Smileys })
+                            Attach.Once -> ({ expiring = !expiring })
+                        }()
                     }
+                }
+                // One tap sends one and closes them.
+                Tray.Smileys -> TrayRows(SMILEY_IDS, if (isWide()) 10 else 5) { id ->
+                    Box(
+                        Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(Radius.sm)).tap(label = "Send smiley $id") {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            vm.send(smileyCode(id), replyTo)
+                            tray = null
+                            onReplyDone()
+                        }.padding(Space.xs),
+                        contentAlignment = Alignment.Center,
+                    ) { SmileyImage(id, p.text, Modifier.fillMaxHeight().aspectRatio(1f)) }
                 }
             }
         }
@@ -130,26 +196,16 @@ internal fun Composer(vm: ThreadViewModel, initialText: String, replyTo: Message
             Box {
                 val f = progress
                 if (busy) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { if (f != null) Progress({ f }) else Progress(small = true) }
-                else IconAction(
-                    if (expiring) Icons.Rounded.Timer else Icons.Rounded.Add, if (expiring) "Attach, view once" else "Attach", { attach = true },
-                    tint = if (expiring) p.accentInk else p.textSecondary,
-                )
-                CompactMenu(attach, { attach = false }) {
-                    MenuItem("Gallery", Icons.Rounded.PhotoLibrary, pick { pickDevice.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) })
-                    MenuItem("Private album", Icons.Rounded.Lock, pick {
-                        vm.loadAlbum()
-                        showAlbum = true
-                    })
-                    MenuItem("Voice message", Icons.Rounded.Mic, pick { mic { recording = true } })
-                    MenuItem("Location", Icons.Rounded.LocationOn, pick {
-                        access { locate() }
-                    })
-                    MenuItem("Quick replies", Icons.AutoMirrored.Rounded.Notes, pick {
-                        vm.loadPredefined()
-                        showPredefined = true
-                    })
-                    MenuItem("Smileys", Icons.Rounded.EmojiEmotions, pick { smileys = !smileys }, selected = smileys)
-                    MenuItem("View once", Icons.Rounded.Timer, { expiring = !expiring }, selected = expiring)
+                else {
+                    // The plus turns into the cross that closes the tray.
+                    val turn = animateFloatAsState(if (tray != null) 45f else 0f, pop(), label = "plus")
+                    val once = expiring && tray == null
+                    IconAction(
+                        if (once) Icons.Rounded.Timer else Icons.Rounded.Add, if (tray != null) "Close" else if (once) "Attach, view once" else "Attach",
+                        { tray = if (tray == null) Tray.Attach else null },
+                        Modifier.graphicsLayer { rotationZ = if (once) 0f else turn.value },
+                        tint = if (expiring) p.accentInk else p.textSecondary,
+                    )
                 }
             }
             CompactField(text, {
