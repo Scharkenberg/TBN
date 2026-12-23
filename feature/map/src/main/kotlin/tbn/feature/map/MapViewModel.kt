@@ -23,7 +23,7 @@ import tbn.core.MemberMap
 import tbn.core.MemberMode
 import tbn.design.*
 
-class MapViewModel(private val map: MemberMap) : ViewModel() {
+class MapViewModel(private val map: MemberMap, private val member: suspend (String) -> Member) : ViewModel() {
     /** The own location: null until loaded ([centerLoaded]) and when the account has none. */
     val center = MutableStateFlow<Pair<Double, Double>?>(null)
     val centerLoaded = MutableStateFlow(false)
@@ -115,13 +115,13 @@ class MapViewModel(private val map: MemberMap) : ViewModel() {
     /** The open card's member again (status, last seen), when it is still the one open. */
     suspend fun refreshSelected() {
         val uid = selected.value?.uid ?: return
-        map.info(uid).let { m -> if (selected.value?.uid == uid) selected.value = m }
+        member(uid).let { m -> if (selected.value?.uid == uid) selected.value = m }
     }
 
     fun select(uid: String?) {
         selectJob?.cancel()
         selected.value = null
-        if (uid != null) selectJob = guarded(error) { selected.value = map.info(uid) }
+        if (uid != null) selectJob = guarded(error) { selected.value = member(uid) }
     }
 }
 

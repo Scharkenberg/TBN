@@ -72,6 +72,7 @@ import tbn.core.Presence
 
 /** What the member card needs besides the member, where it is opened outside the members grid (the map). */
 class MemberCardSource(
+    val member: suspend (String) -> Member,
     val photos: suspend (String) -> List<Photo>,
     val videoUrl: suspend (Photo) -> String,
     val mediaSources: (Boolean) -> MediaSource.Factory,
@@ -84,7 +85,6 @@ class MemberCardSource(
 @Composable
 fun MemberCardHost(
     source: MemberCardSource,
-    info: suspend (String) -> Member,
     distance: suspend (String) -> String?,
     onProfile: (String) -> Unit,
     place: Any,
@@ -107,7 +107,7 @@ fun MemberCardHost(
                 attempt(fail) {
                     asking = at
                     val m = try {
-                        info(uid)
+                        source.member(uid)
                     } finally {
                         if (asking === at) asking = null
                     }
@@ -137,7 +137,7 @@ fun MemberCardHost(
         { uid ->
             known[uid] ?: run {
                 var m: Member? = null
-                attempt({}) { m = info(uid) }
+                attempt({}) { m = source.member(uid) }
                 m?.also { known[uid] = it }
             }
         }
@@ -160,7 +160,7 @@ fun MemberCardHost(
                     MemberDetails(
                         m, far, photos, thumb, source.videoUrl, source.mediaSources(true),
                         { opened = null; onProfile(m.uid) }, { opened = null; source.onHashtag(it) }, { opened = null; source.onMessage(m.uid) },
-                        source.toggleFavorite, { update(info(m.uid)) }, fresh = true,
+                        source.toggleFavorite, { update(source.member(m.uid)) }, fresh = true,
                     )
                 }
             }

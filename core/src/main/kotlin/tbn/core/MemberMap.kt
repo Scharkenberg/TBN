@@ -18,5 +18,4 @@ interface MemberMap {
 
     /** Distances in km by uid from map positions, learned outward until [wanted] are placed; [quick]: the nearest ring only. */
     suspend fun distances(refresh: Boolean = false, wanted: Collection<String> = emptyList(), quick: Boolean = false): Map<String, Double>
-    suspend fun info(uid: String): Member
 }

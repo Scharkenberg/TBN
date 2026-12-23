@@ -24,6 +24,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** Whether the phone's location is switched on at all. */
 fun Context.locationOn() = LocationManagerCompat.isLocationEnabled(getSystemService(LocationManager::class.java))
 
+/** Some access to the location granted, precise or approximate. */
+fun Context.locationGranted() = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
 /** Precise location granted; with approximate only, Android hands out a new position at most every 10 min. */
 fun Context.preciseLocation() = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
@@ -36,7 +39,7 @@ fun rememberLocationPermission(onDenied: () -> Unit): (onGranted: () -> Unit) ->
     val context = LocalContext.current
     val pending = remember { arrayOfNulls<() -> Unit>(1) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        if (result.values.any { it } || context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) pending[0]?.invoke()
+        if (result.values.any { it } || context.locationGranted()) pending[0]?.invoke()
         else onDenied()
         pending[0] = null
     }

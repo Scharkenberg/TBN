@@ -139,7 +139,7 @@ private suspend fun reacted(app: App, c: Conversation, text: String) {
 private suspend fun commented(app: App, e: ChatEvent) {
     val video = e.type == Event.VIDEO_COMMENT
     val tag = if (video) NotificationTag.VIDEO_COMMENTS else NotificationTag.COMMENTS
-    val m = app.site.map.info(e.userUid)
+    val m = app.site.members.card(e.userUid)
     if (app.toasting()) app.toasts.emit { _, open ->
         app.toast(tag, Icons.Rounded.FormatQuote, if (video) "New video comment" else "New testimonial", m.name, if (video) "Commented on your video" else "Wrote you a testimonial", m.avatar, 1) { open(tag) }
     }

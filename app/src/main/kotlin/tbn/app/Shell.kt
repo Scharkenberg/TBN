@@ -1,5 +1,6 @@
 package tbn.app
 
+import tbn.feature.chat.places
 import tbn.design.LocalNotifyError
 import tbn.core.SessionExpired
 import tbn.feature.shared.MemberCardSource
@@ -28,7 +29,6 @@ import tbn.design.*
 import tbn.feature.account.LoginScreen
 import tbn.feature.chat.ChatDb
 import tbn.feature.chat.MemberPrompt
-import tbn.feature.chat.PlaceEntity
 import tbn.feature.profile.MemberActions
 import tbn.feature.profile.MemberAsk
 import tbn.feature.profile.MemberPrompts
@@ -134,7 +134,7 @@ fun Shell(
         MemberPrompts(actions, name, if (report) MemberAsk.Report else MemberAsk.Block, onDone, onBlocked)
     }
     // The member card, from the map's markers and from profile pictures anywhere: one source for both.
-    val cardSource = remember { MemberCardSource(site.members::photos, site.profiles::videoUrl, app::mediaSources, site.profiles::toggleFavorite, openChat, onHashtag) }
+    val cardSource = remember { MemberCardSource(site.members::card, site.members::photos, site.profiles::videoUrl, app::mediaSources, site.profiles::toggleFavorite, openChat, onHashtag) }
     // From the member's own position when it has one, so any member, however far, gets a distance.
     // Positions already learned first; the member's own location popin otherwise. Only with the own location known already: a
     // search just for a chip is not worth it.
@@ -143,28 +143,8 @@ fun Shell(
             site.map.distances()[uid] ?: site.profiles.location(uid)?.let { at -> distanceKm(me.first, me.second, at.first, at.second) }
         }?.let(::distanceLabel)
     }
-    // Chat partners' cities, for the chat rows and the thread's header: kept in the chat cache, and with [ask] read again from
-    // the members' cards (40 a request) when a partner was active since (a move comes with activity; at most every 15 min),
-    // else daily. Without a city, the distance where already known. [active]: each partner's last activity, now if online.
     val places: suspend (Map<String, Long>, Boolean) -> Map<String, String> = remember {
-        { active, ask ->
-            val dao = ChatDb.get(context).dao()
-            var known = dao.places().associateBy { it.userUid }
-            val now = System.currentTimeMillis()
-            val due = if (!ask) emptyList() else active.filter { (uid, seen) ->
-                val at = known[uid]?.at ?: 0
-                now - at > 86_400_000L || (seen > at && now - at > 900_000L)
-            }.keys.take(40)
-            val uids = active.keys
-            // One request a pass: a first open with many partners catches up over the list's next refreshes, not in a burst.
-            if (due.isNotEmpty()) attempt({}) {
-                val found = site.members.cards(due, keep = false).associate { it.uid to it.city }
-                dao.upsertPlaces(due.map { PlaceEntity(it, found[it].orEmpty(), now) })
-            }
-            if (due.isNotEmpty()) known = dao.places().associateBy { it.userUid }
-            val far = site.map.knownCenter()?.let { site.map.distances() }.orEmpty()
-            uids.associateWith { known[it]?.city.orEmpty().ifEmpty { far[it]?.let(::distanceLabel).orEmpty() } }.filterValues { it.isNotEmpty() }
-        }
+        { active, ask -> places(ChatDb.get(context).dao(), site.members, site.map, active, ask) }
     }
     // From the chat cache: each partner's exact last connection and unread count, for cards, rows and tiles.
     // A State, read only where shown: a chat write recomposes those marks, not this screen.
@@ -183,6 +163,6 @@ fun Shell(
         LocalNavHidden provides navHidden, LocalBottomInset provides bottomInset, LocalOpenProfile provides openProfile, LocalChatHints provides hints,
         LocalMyUid provides myUid, LocalPlaces provides places,
     ) {
-        PeekHost { NoticeHost { MemberCardHost(cardSource, site.map::info, distanceOf, openProfile, place) { content(cardSource, distanceOf, memberPrompt) } } }
+        PeekHost { NoticeHost { MemberCardHost(cardSource, distanceOf, openProfile, place) { content(cardSource, distanceOf, memberPrompt) } } }
     }
 }

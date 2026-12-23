@@ -175,7 +175,10 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, open: S
     val pinned = prefs.pinned
     // A pin moves a row across the list: it keeps its place on screen by position, instead of following the moved row
     // (which hid a newly pinned chat above the top, or dragged the list down after an unpin). Before the next measure.
-    remember(pinned) { rows.requestScrollToItem(rows.firstVisibleItemIndex, rows.firstVisibleItemScrollOffset) }
+    DisposableEffect(pinned) {
+        rows.requestScrollToItem(rows.firstVisibleItemIndex, rows.firstVisibleItemScrollOffset)
+        onDispose {}
+    }
     // Pinned chats first; the sort is stable, so each group keeps the newest-first order.
     val list = remember(items, query, unreadOnly, pinned) {
         items?.filter { (query.isBlank() || it.c.name.contains(query.trim(), ignoreCase = true)) && (!unreadOnly || it.c.unread > 0) }

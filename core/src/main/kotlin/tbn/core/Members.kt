@@ -53,6 +53,8 @@ interface Members {
     suspend fun search(filter: MemberFilter): List<List<String>>
     /** [keep] false: a status refresh, not kept as the first page. */
     suspend fun cards(uids: List<String>, keep: Boolean = true): List<Member>
+    /** One member as now, for the card: last seen, bio, badges. */
+    suspend fun card(uid: String): Member
     /** First page of the last default search, from disk. */
     suspend fun cached(filter: MemberFilter): List<Member>
     suspend fun photos(uid: String): List<Photo>

@@ -14,11 +14,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
-import org.jsoup.Jsoup
 import tbn.core.distanceKm
 import tbn.core.MapStatus
 import tbn.core.MapUser
-import tbn.core.Member
 import tbn.core.MemberFilter
 import tbn.core.MemberMap
 import tbn.core.MemberMode
@@ -236,14 +234,6 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
     }
 
     override suspend fun favorites(of: Boolean) = s.listIds("favoris", if (of) "from" else "to", "").toSet()
-
-    /** The Members card (last seen, bio, badges); the map's own card, which lacks them, only if that comes back empty. */
-    override suspend fun info(uid: String): Member = members.cards(listOf(uid), keep = false).firstOrNull() ?: mapCard(uid)
-
-    private suspend fun mapCard(uid: String): Member = parsing {
-        val card = s.post("api/map/user_infos", "action" to "map_user_infos", "uid" to uid).str("card")
-        parseMember(Jsoup.parseBodyFragment(card).selectFirst(".map_card").need("Member"))
-    }
 }
 
 private fun statusOf(icon: String) = when (icon) {

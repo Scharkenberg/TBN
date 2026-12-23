@@ -75,7 +75,7 @@ private suspend fun run(site: Site, cmd: String, rest: List<String>, dir: File) 
             val t0 = System.currentTimeMillis()
             site.map.distances(false, list, true).let { d -> println("quick: ${d.size} known, ${list.count { it in d }} placed in ${System.currentTimeMillis() - t0} ms") }
             site.map.distances(false, list).let { d -> println("distances: ${d.size} known, ${list.count { it in d }}/${list.size} of the list placed in ${System.currentTimeMillis() - t0} ms; farthest placed ${list.mapNotNull { d[it] }.maxOrNull()?.let { tbn.core.distanceLabel(it) }}") }
-            users.filter { it.status == MapStatus.Today || it.status == MapStatus.Offline }.take(3).forEach { u -> site.map.info(u.uid).let { println("info ${it.name} ${it.presence} seen=${it.seen} premium=${it.premium} bio=${it.presentation.isNotEmpty()}") } }
+            users.filter { it.status == MapStatus.Today || it.status == MapStatus.Offline }.take(3).forEach { u -> site.members.card(u.uid).let { println("info ${it.name} ${it.presence} seen=${it.seen} premium=${it.premium} bio=${it.presentation.isNotEmpty()}") } }
         }
         "videos" -> {
             val uids = site.videos.search(VideoFilter())
@@ -85,13 +85,13 @@ private suspend fun run(site: Site, cmd: String, rest: List<String>, dir: File) 
             println(site.videos.source(cards.first().uuid).substringAfterLast('_'))
             site.videos.details(cards.first().uid).let { d -> println("${d.stats} | ${d.commentsTitle} | " + d.comments.joinToString { "${it.rating}* ${it.at}" }) }
         }
-        "presence" -> site.map.info(s.uid.value).let { println("${java.time.LocalTime.now()} ${it.presence} | ${it.seen}") }
+        "presence" -> site.members.card(s.uid.value).let { println("${java.time.LocalTime.now()} ${it.presence} | ${it.seen}") }
         "live" -> {
             // The socket alone, as Live mode holds it in the background: does it show the user online?
             site.socket.start()
             kotlinx.coroutines.delay(20_000)
             println("socket connected=${site.socket.connected.value}")
-            site.map.info(s.uid.value).let { println("${java.time.LocalTime.now()} ${it.presence}") }
+            site.members.card(s.uid.value).let { println("${java.time.LocalTime.now()} ${it.presence}") }
             site.socket.stop()
         }
         "ping" -> println("status inactif=1: " + s.status(first = false, active = false).keys)

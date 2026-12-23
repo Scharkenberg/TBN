@@ -179,7 +179,7 @@ class MembersViewModel(private val members: Members, private val stored: UiPrefs
 
     /** The open card's member as the site has it now; the list keeps the copy. */
     suspend fun refreshMember(uid: String) {
-        val f = members.cards(listOf(uid), keep = false).firstOrNull() ?: return
+        val f = members.card(uid)
         pager.items.value = pager.items.value?.map { m ->
             if (m.uid == uid) m.copy(presence = f.presence, seen = f.seen, availableNow = f.availableNow, favorite = f.favorite) else m
         }

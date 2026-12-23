@@ -191,7 +191,7 @@ class SiteChat(private val s: Session, private val socket: Socket, private val m
         socket.notify(userUid, Event.MESSAGE)
     }
 
-    override suspend fun mediaUrl(conversationUid: String, userUid: String, message: Message): String {
+    override suspend fun mediaUrl(conversationUid: String, message: Message): String {
         val id = message.mediaRef.substringAfter('|')
         if (message.video) return videoSource(s, id)
         val fileUid = when {

@@ -116,7 +116,7 @@ fun MapScreen(
     // Where the tapped marker sat, in root coordinates: the member card grows out of it.
     var anchor by remember { mutableStateOf(Rect.Zero) }
     val origin = remember { floatArrayOf(0f, 0f) }
-    val vm = viewModel { MapViewModel(memberMap) }
+    val vm = viewModel { MapViewModel(memberMap, card.member) }
     val center by vm.center.collectAsStateWithLifecycle()
     val loaded by vm.centerLoaded.collectAsStateWithLifecycle()
     val users by vm.users.collectAsStateWithLifecycle()

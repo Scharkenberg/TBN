@@ -569,7 +569,7 @@ class ThreadViewModel(
         viewModelScope.launch(Dispatchers.IO) { r.cancel() }
     }
 
-    suspend fun mediaUrl(m: Message): String = chat.mediaUrl(uid, userUid(), m)
+    suspend fun mediaUrl(m: Message): String = chat.mediaUrl(uid, m)
 
     /** View-once counts as viewed only once it is on screen. */
     fun shown(m: Message) {

@@ -103,7 +103,7 @@ interface Chat {
     suspend fun newer(conversationUid: String, newest: Message): List<Message>
     suspend fun send(conversationUid: String, userUid: String, text: String, replyTo: Message?)
     suspend fun sendMedia(conversationUid: String, userUid: String, mediaUids: List<String>, expiring: Boolean)
-    suspend fun mediaUrl(conversationUid: String, userUid: String, message: Message): String
+    suspend fun mediaUrl(conversationUid: String, message: Message): String
     /** Tells the sender a view-once item was opened. */
     suspend fun markViewed(userUid: String, message: Message)
     suspend fun delete(conversationUid: String, userUid: String, message: Message)

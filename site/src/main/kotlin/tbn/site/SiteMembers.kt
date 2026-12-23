@@ -91,6 +91,15 @@ class SiteMembers(private val s: Session, private val cache: File) : Members {
         val byUid = Jsoup.parseBodyFragment(html).select(".u_card[data-user-uid]").map { parseMember(it, now) }.associateBy { it.uid }
         return uids.mapNotNull { byUid[it] }
     }
+
+    /** The map's own card, which lacks last seen, bio and badges, only if the search's comes back empty. */
+    override suspend fun card(uid: String) = cards(listOf(uid), keep = false).firstOrNull() ?: mapCard(uid)
+
+    private suspend fun mapCard(uid: String): Member = parsing {
+        val card = s.post("api/map/user_infos", "action" to "map_user_infos", "uid" to uid).str("card")
+        parseMember(Jsoup.parseBodyFragment(card).selectFirst(".map_card").need("Member"))
+    }
+
     override suspend fun photos(uid: String): List<Photo> = memberPhotos(s, uid)
 
     /** The default search was asked for the own location and had none: an account without one is not asked again until it changes. */
