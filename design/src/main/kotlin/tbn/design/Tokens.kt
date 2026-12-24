@@ -54,9 +54,9 @@ object Grid {
     val album @Composable get() = tile(104.dp)
     val media = 88.dp
 
-    /** Larger on a tablet, which is held further away. */
+    /** Larger on a tablet, which is held further away, and with very large text, which has to fit in. */
     @Composable
-    private fun tile(phone: Dp) = if (LocalConfiguration.current.smallestScreenWidthDp >= 600) phone * 1.4f else phone
+    private fun tile(phone: Dp) = LocalConfiguration.current.run { phone * (if (smallestScreenWidthDp >= 600) 1.4f else 1f) * (fontScale / 1.3f).coerceAtLeast(1f) }
 }
 
 object RowHeight {

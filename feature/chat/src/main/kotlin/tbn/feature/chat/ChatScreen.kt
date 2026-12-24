@@ -1,5 +1,7 @@
 package tbn.feature.chat
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -151,7 +153,7 @@ private enum class ChatFilter(val label: String, val icon: ImageVector, val none
 @Composable
 fun DayLabel(t: Long) = Text(
     dayLabel(t),
-    Modifier.bar(CircleShape, hairlineBottom = false).padding(horizontal = 10.dp, vertical = Space.xxs),
+    Modifier.bar(CircleShape, hairlineBottom = false).padding(horizontal = 10.dp, vertical = Space.xxs).semantics { heading() },
     style = MaterialTheme.typography.labelSmall, color = LocalPalette.current.textSecondary,
 )
 
@@ -217,7 +219,9 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, open: S
             },
         ) {
             Box {
-                IconAction(filter.icon, "Show: ${filter.label}", { choosing = true }, active = filter != ChatFilter.All, filled = true)
+                IconAction(filter.icon, "Show: ${filter.label}", { choosing = true }, active = filter != ChatFilter.All, filled = true,
+                    // Held: the most used one, there and back in one touch.
+                    onHold = (if (filter == ChatFilter.Unread) ChatFilter.All else ChatFilter.Unread).let { "Show ${it.label.lowercase()}" to { prefs.chatFilter.set(it.name) } })
                 CompactMenu(choosing, { choosing = false }) {
                     ChatFilter.entries.forEach { f -> MenuItem(f.label, f.icon, closing({ choosing = false }) { prefs.chatFilter.set(f.name) }, selected = f == filter) }
                 }

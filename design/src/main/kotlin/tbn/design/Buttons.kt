@@ -1,5 +1,6 @@
 package tbn.design
 
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -55,12 +56,12 @@ import androidx.compose.ui.unit.Dp
 
 /**
  * The icon button. [filled]: a circle with the chips' fill and rim, beside fields and over the map; [active] takes the
- * selected chip's accent; [small] for minor ones.
+ * selected chip's accent; [small] for minor ones; [onHold]: what a long press does, by name.
  */
 @Composable
 fun IconAction(
     icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color = LocalPalette.current.text,
-    enabled: Boolean = true, filled: Boolean = false, active: Boolean = false, small: Boolean = false,
+    enabled: Boolean = true, filled: Boolean = false, active: Boolean = false, small: Boolean = false, onHold: Pair<String, () -> Unit>? = null,
 ) {
     val p = LocalPalette.current
     val interaction = remember { MutableInteractionSource() }
@@ -72,7 +73,7 @@ fun IconAction(
             .size(if (small) 28.dp else 36.dp)
             .clip(CircleShape)
             .then(if (filled) Modifier.switching(active) else Modifier)
-            .clickable(interaction, ripple(), enabled = enabled, role = Role.Button, onClick = onClick),
+            .combinedClickable(interaction, ripple(), enabled = enabled, role = Role.Button, onLongClickLabel = onHold?.first, onLongClick = onHold?.second, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

@@ -76,7 +76,7 @@ private val LightPlain = Palette(
     background = Color(0xFFF1F1F3), surface1 = Color(0xFFFFFFFF), surface2 = Color(0xFFF8F8FA), surface3 = Color(0xFFFFFFFF),
     border = Color(0xFFB2B2BC), text = Color(0xFF111114), textSecondary = Color(0xFF45454D),
     accent = Color(0xFF27272A), onAccent = Color.White, accentInk = Color(0xFF27272A), accentSoft = Color(0xFFDDDDE3),
-    online = Color(0xFF11743A), recent = Color(0xFFB45F00), offline = Color(0xFF62626A), error = Color(0xFFA51B1B),
+    online = Color(0xFF11743A), recent = Color(0xFFB45F00), offline = Color(0xFF62626A), error = Color(0xFFA31A1A),
     bubbleSelf = Color(0xFFC6C6D2), bubbleOther = Color(0xFFFFFFFF), shadow = 4.dp,
 )
 
@@ -84,7 +84,7 @@ private val LightColorful = Palette(
     dark = false,
     background = Color(0xFFF6ECF1), surface1 = Color(0xFFFFFAFC), surface2 = Color(0xFFFBF2F6), surface3 = Color(0xFFFFF8FB),
     border = Color(0xFFC5A3B2), text = Color(0xFF1A1117), textSecondary = Color(0xFF574351),
-    accent = Color(0xFFC8103A), onAccent = Color.White, accentInk = Color(0xFFA80C30), accentSoft = Color(0xFFFAD3DF),
+    accent = Color(0xFFC8103A), onAccent = Color.White, accentInk = Color(0xFF9F0A2C), accentSoft = Color(0xFFFAD3DF),
     online = Color(0xFF0B7238), recent = Color(0xFFB46400), offline = Color(0xFF837380), error = Color(0xFFB0152B),
     bubbleSelf = Color(0xFFF5C2D1), bubbleOther = Color(0xFFFFFAFC), shadow = 4.dp,
 )
@@ -103,7 +103,7 @@ private val DarkSolarized = Palette(
     background = Color(0xFF002B36), surface1 = Color(0xFF073642), surface2 = Color(0xFF0A3C49), surface3 = Color(0xFF104653),
     border = Color(0xFF3F7C8D), text = Color(0xFFEEE8D5), textSecondary = Color(0xFFC6D0D0),
     accent = Color(0xFFEF6A65), onAccent = Color(0xFF002B36), accentInk = Color(0xFFFFB3AF), accentSoft = Color(0xFF4A2F33),
-    online = Color(0xFFA9C000), recent = Color(0xFFCB9B00), offline = Color(0xFF93A3A5), error = Color(0xFFFF8F8A),
+    online = Color(0xFFA9C000), recent = Color(0xFFCB9B00), offline = Color(0xFF93A3A5), error = Color(0xFFFFA6A1),
     bubbleSelf = Color(0xFF5B3038), bubbleOther = Color(0xFF0A3D4A), shadow = 0.dp,
 )
 
@@ -111,7 +111,7 @@ private val DarkColorful = Palette(
     dark = true,
     background = Color(0xFF0E0A10), surface1 = Color(0xFF1A131D), surface2 = Color(0xFF221A27), surface3 = Color(0xFF2D2232),
     border = Color(0xFF64506C), text = Color(0xFFF7F2F7), textSecondary = Color(0xFFC2B6C4),
-    accent = Color(0xFFE5184E), onAccent = Color.White, accentInk = Color(0xFFFF8FA9), accentSoft = Color(0xFF4A1729),
+    accent = Color(0xFFE5184E), onAccent = Color.White, accentInk = Color(0xFFFF9BB2), accentSoft = Color(0xFF4A1729),
     online = Color(0xFF3DDC97), recent = Color(0xFFFFC23D), offline = Color(0xFF968A99), error = Color(0xFFFF7A7A),
     bubbleSelf = Color(0xFF5E1D38), bubbleOther = Color(0xFF2A2833), shadow = 0.dp,
 )

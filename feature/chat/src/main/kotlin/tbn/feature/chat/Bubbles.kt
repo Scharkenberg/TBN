@@ -254,7 +254,7 @@ internal fun Bubble(
 /** An answer to a webcam request: a message quoting it. */
 @Composable
 private fun Answer(label: String, icon: ImageVector, fill: Color, ink: Color, onClick: () -> Unit) = Row(
-    Modifier.clip(CircleShape).background(fill).tap(onClick = onClick).heightIn(min = 40.dp).padding(horizontal = Space.lg),
+    Modifier.clip(CircleShape).background(fill).tap(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = Space.lg),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Icon(icon, null, Modifier.size(IconSize.sm), tint = ink)

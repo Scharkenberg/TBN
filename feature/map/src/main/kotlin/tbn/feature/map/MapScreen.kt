@@ -371,8 +371,11 @@ fun MapScreen(
         // The same head as Members (the filter is one): search, filters, visits and modes, in the same place.
         Column(Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
             MemberHeader(filter, onFilter, visits, onVisits, onFilters)
-            Notice(error, error = true)
-            Notice(placed) { placed = null }
+            // Its tint is thin: on the map itself the words would drown.
+            Column(Modifier.background(palette.background)) {
+                Notice(error, error = true)
+                Notice(placed) { placed = null }
+            }
             if (loaded && center == null) Text(
                 if (canPlace) "Long press the map to set your location" else "No location yet",
                 Modifier.align(Alignment.CenterHorizontally).padding(Space.md).background(palette.surface3, CardShape).border(Hairline, palette.border, CardShape).padding(horizontal = 10.dp, vertical = Space.sm),

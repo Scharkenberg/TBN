@@ -75,6 +75,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
@@ -112,7 +113,7 @@ fun TopBar(
                 if (leading != null) Spacer(Modifier.width(Space.md))
                 Column {
                     // Every page's title one size, a step above section heads and rows: the same ladder on every screen.
-                    Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (subtitle != null) FitText(subtitle, style = MaterialTheme.typography.labelMedium, color = LocalPalette.current.textSecondary)
                 }
             }

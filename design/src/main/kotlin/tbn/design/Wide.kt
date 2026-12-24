@@ -35,7 +35,7 @@ fun <T : Any> ListDetail(open: T?, onBack: () -> Unit, idle: @Composable () -> U
     val wide = isWide()
     val listWidth = widthShare(0.39f, 340.dp)
     Box(Modifier.fillMaxSize()) {
-        Box(if (wide) Modifier.fillMaxHeight().width(listWidth) else Modifier.fillMaxSize()) { list() }
+        Box(if (wide) Modifier.fillMaxHeight().width(listWidth) else Modifier.fillMaxSize().covered(open != null)) { list() }
         Box(Modifier.fillMaxSize().padding(start = if (wide) listWidth else 0.dp).clipToBounds()) {
             if (wide) idle()
             Pushed(open, onBack, content = detail)

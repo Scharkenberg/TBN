@@ -1,5 +1,7 @@
 package tbn.design
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.foundation.layout.Box
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.*
@@ -94,8 +96,13 @@ fun Shown(shown: Boolean, content: @Composable () -> Unit) {
     val gated = remember(outer) { GatedLifecycle(outer, shown) }
     DisposableEffect(gated) { onDispose { outer.removeObserver(gated) } }
     SideEffect { gated.open = shown }
-    CompositionLocalProvider(LocalLifecycleOwner provides gated, LocalCovered provides (LocalCovered.current || !shown), content = content)
+    CompositionLocalProvider(LocalLifecycleOwner provides gated, LocalCovered provides (LocalCovered.current || !shown)) {
+        Box(Modifier.covered(!shown), propagateMinConstraints = true) { content() }
+    }
 }
+
+/** Nothing of what lies under another screen is read out: a screen reader would reach what looks out between the parts of the one on top. */
+internal fun Modifier.covered(on: Boolean) = if (on) clearAndSetSemantics {} else this
 
 /** [outer], held at CREATED while not [open]. */
 private class GatedLifecycle(private val outer: Lifecycle, open: Boolean) : LifecycleOwner, LifecycleEventObserver {

@@ -1,5 +1,7 @@
 package tbn.design
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.background
@@ -86,7 +88,7 @@ fun MenuItem(label: String, icon: ImageVector?, onClick: () -> Unit, destructive
 fun SectionHeader(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
-        modifier.padding(start = Space.row, end = Space.row, top = Space.xl, bottom = Space.sm),
+        modifier.padding(start = Space.row, end = Space.row, top = Space.xl, bottom = Space.sm).semantics { heading() },
         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Black),
         color = LocalPalette.current.accentInk,
     )
