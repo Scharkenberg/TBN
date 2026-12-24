@@ -41,8 +41,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import tbn.core.Albums
+import tbn.core.BOOSTED
 import tbn.core.Chat
 import tbn.core.Conversation
+import tbn.core.MODERATOR
 import tbn.core.Moment
 import tbn.core.Presence
 import tbn.core.Profiles
@@ -185,10 +187,13 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, open: S
         rows.requestScrollToItem(rows.firstVisibleItemIndex, rows.firstVisibleItemScrollOffset)
         onDispose {}
     }
-    // Pinned chats first; the sort is stable, so each group keeps the newest-first order.
-    val list = remember(items, query, filter, pinned) {
+    // Pinned chats first, then as on the site the moderators' and the boosted; the sort is stable, so each group keeps the newest-first order.
+    val moderators = prefs.moderatorsFirst.on
+    val boosted = prefs.boostedFirst.on
+    val unsent by vm.unsent.collectAsStateWithLifecycle()
+    val list = remember(items, query, filter, pinned, moderators, boosted) {
         items?.filter { (query.isBlank() || it.c.name.contains(query.trim(), ignoreCase = true)) && filter.has(it.c) }
-            ?.sortedByDescending { it.c.uid in pinned }
+            ?.sortedByDescending { (c) -> if (c.uid in pinned) 3 else if (c.rank == MODERATOR && moderators || c.rank == BOOSTED && boosted) c.rank else 0 }
     }
     // At the top it stays at the top: a chat that a new message moves there is seen, not hidden above.
     // As it is applied, before the next measure: a LaunchedEffect could come after it, with the row already above.
@@ -227,7 +232,7 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, open: S
                     EmptyState(filter.none, icon = Icons.Rounded.ChatBubbleOutline)
                 }
                 else -> LazyColumn(Modifier.fillMaxSize(), rows, contentPadding = PaddingValues(bottom = Space.md + LocalBottomInset.current)) {
-                    items(list.orEmpty(), key = { it.c.uid }, contentType = { 0 }) { row -> Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) { ConversationRow(row.c, row.time, places[row.c.userUid], row.c.uid == open, row.c.uid in pinned, { vm.recent(row.c) }, { onOpen(row.c.uid) }, { prefs.pin(row.c.uid, row.c.uid !in pinned) }) { archiving = row.c } } }
+                    items(list.orEmpty(), key = { it.c.uid }, contentType = { 0 }) { row -> Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) { ConversationRow(row.c, row.time, places[row.c.userUid], row.c.uid == open, row.c.uid in pinned, unsent[row.c.uid], { vm.recent(row.c) }, { onOpen(row.c.uid) }, { prefs.pin(row.c.uid, row.c.uid !in pinned) }) { archiving = row.c } } }
                 }
             }
         }
@@ -246,7 +251,7 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, open: S
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ConversationRow(
-    c: Conversation, time: String, place: String?, open: Boolean, pinned: Boolean, recent: () -> Flow<List<ChatRow>>, onOpen: () -> Unit, onPin: () -> Unit, onArchive: () -> Unit,
+    c: Conversation, time: String, place: String?, open: Boolean, pinned: Boolean, unsent: String?, recent: () -> Flow<List<ChatRow>>, onOpen: () -> Unit, onPin: () -> Unit, onArchive: () -> Unit,
 ) {
     val p = LocalPalette.current
     val scope = rememberCoroutineScope()
@@ -285,9 +290,9 @@ private fun ConversationRow(
                 .peek(onOpen) { ConversationPeek(c, place, recent) }
                 .clearAndSetSemantics {
                     contentDescription = listOf(
-                        c.name, c.age, if (c.online) "online" else "",
+                        c.name, c.age, if (c.rank == MODERATOR) "moderator" else if (c.rank == BOOSTED) "boosted" else "", if (c.online) "online" else "",
                         if (c.unread > 0) "${c.unread} unread" else "",
-                        (if (c.flash) "flash, " else "") + if (c.lastFromMe) "you: " + c.preview.smileysAsText() + if (c.lastRead) ", read" else ", sent" else c.preview.smileysAsText(),
+                        if (unsent != null) "not sent yet: " + unsent.smileysAsText() else (if (c.flash) "flash, " else "") + if (c.lastFromMe) "you: " + c.preview.smileysAsText() + if (c.lastRead) ", read" else ", sent" else c.preview.smileysAsText(),
                     ).filter { it.isNotEmpty() }.joinToString(", ")
                     onClick("Open") { onOpen(); true }
                     customActions = listOf(
@@ -306,6 +311,10 @@ private fun ConversationRow(
                     // It gives way to the name: narrower on a small phone or with large text, then gone.
                     val room = LocalConfiguration.current.run { screenWidthDp / fontScale - 290 }
                     if (place != null && !isWide() && room >= 48) Chip(place, Modifier.padding(start = Space.sm).widthIn(max = room.dp.coerceAtMost(120.dp)), compact = true)
+                    if (c.rank > 0) Icon(
+                        if (c.rank == MODERATOR) Icons.Rounded.Shield else Icons.Rounded.RocketLaunch, null,
+                        Modifier.padding(start = Space.sm).size(IconSize.xs), tint = p.accentInk,
+                    )
                     if (pinned) Icon(Icons.Rounded.PushPin, "Pinned", Modifier.padding(start = Space.sm).size(IconSize.xs).rotate(45f), tint = p.textSecondary)
                     Text(
                         time, Modifier.padding(start = Space.md),
@@ -313,10 +322,11 @@ private fun ConversationRow(
                     )
                 },
                 bottom = {
-                    if (c.lastFromMe) Ticks(c.lastRead, Modifier.padding(end = Space.xs).size(14.dp, 9.dp))
-                    if (c.flash) Icon(Icons.Rounded.Bolt, null, Modifier.padding(end = Space.xxs).size(IconSize.xs), tint = p.accentInk)
+                    if (unsent != null) Icon(Icons.Rounded.Schedule, null, Modifier.padding(end = Space.xs).size(IconSize.xs), tint = p.textSecondary)
+                    else if (c.lastFromMe) Ticks(c.lastRead, Modifier.padding(end = Space.xs).size(14.dp, 9.dp))
+                    if (c.flash && unsent == null) Icon(Icons.Rounded.Bolt, null, Modifier.padding(end = Space.xxs).size(IconSize.xs), tint = p.accentInk)
                     TextWithSmileys(
-                        c.preview, Modifier.weight(1f),
+                        unsent ?: c.preview, Modifier.weight(1f),
                         MaterialTheme.typography.bodyMedium.copy(fontWeight = if (c.unread > 0) FontWeight.Medium else FontWeight.Normal),
                         if (c.unread > 0) p.text else p.textSecondary, maxLines = 1,
                     )

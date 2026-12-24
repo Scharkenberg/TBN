@@ -17,6 +17,7 @@ data class ConversationHead(
     val online: Boolean,
     /** When the other member was last online, exact; 0 when unknown. */
     val lastSeen: Long = 0,
+    val rank: Int = 0,
 )
 
 /** Also the chat cache's row (its table keeps the name it always had). */
@@ -37,7 +38,12 @@ data class Conversation(
     val flash: Boolean,
     val lastSeen: Long = 0,
     @ColumnInfo(defaultValue = "0") val favorite: Boolean = false,
+    /** [MODERATOR], [BOOSTED] or 0; only the whole list tells it. */
+    @ColumnInfo(defaultValue = "0") val rank: Int = 0,
 )
+
+const val BOOSTED = 1
+const val MODERATOR = 2
 
 // By id for paging (what the site pages by), by date for showing (ids do not always follow time).
 @Entity(tableName = "MessageEntity", indices = [Index("conversationUid", "id"), Index("conversationUid", "date")])
@@ -66,7 +72,14 @@ data class Message(
     @ColumnInfo(defaultValue = "0") val readAt: Long = 0,
     /** Taken with the camera as it was sent. */
     @ColumnInfo(defaultValue = "0") val live: Boolean = false,
-)
+    /** The site's filter finds it dubious. */
+    @ColumnInfo(defaultValue = "0") val suspicious: Boolean = false,
+) {
+    val webcam get() = text == WEBCAM_REQUEST || type == "webcam_request"
+}
+
+/** The site's own words for it. Its webcam chat itself is switched off, so a request is a message like any other. */
+const val WEBCAM_REQUEST = "I would like to discuss with you on the webcam"
 
 /** The site's eight reactions, by id. */
 val reactions = listOf(1 to "🔥", 2 to "🍆", 3 to "💦", 4 to "👅", 5 to "🤤", 6 to "😱", 7 to "🍑", 8 to "👍")
@@ -126,6 +139,8 @@ interface Chat {
     suspend fun delete(conversationUid: String, userUid: String, message: Message)
     suspend fun archive(conversationUid: String)
     suspend fun openWith(userUid: String): String
+    /** Whether the site counts the member as new here. */
+    suspend fun isNew(userUid: String): Boolean
     /** active = false: a background check, not counted as activity. */
     suspend fun unread(active: Boolean): Unread
     /** reactId 0 takes the reaction back; returns the new reacts string. */

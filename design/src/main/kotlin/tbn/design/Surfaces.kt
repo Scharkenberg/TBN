@@ -173,10 +173,10 @@ fun EmptyState(text: String, modifier: Modifier = Modifier, icon: ImageVector = 
 
 /**
  * Status line pinned under a top bar. With [onDone], a notice clears itself after 3 s. An error stays until tapped, on
- * every screen: hidden here until its text changes, and [onDone] told where given.
+ * every screen: hidden here until its text changes, and [onDone] told where given. [action]: a button at its end.
  */
 @Composable
-fun Notice(text: String?, error: Boolean = false, minHeight: Dp = 0.dp, onDone: (() -> Unit)? = null) {
+fun Notice(text: String?, error: Boolean = false, minHeight: Dp = 0.dp, action: Pair<String, () -> Unit>? = null, onDone: (() -> Unit)? = null) {
     if (text != null && !error && onDone != null) LaunchedEffect(text) {
         delay(3_000)
         onDone()
@@ -188,16 +188,20 @@ fun Notice(text: String?, error: Boolean = false, minHeight: Dp = 0.dp, onDone: 
     if (text != null) last[0] = text
     // Written out: inside a Row or Column the scoped AnimatedVisibility would be picked (also in Rows.kt, Badges.kt).
     androidx.compose.animation.AnimatedVisibility(text != null && !hidden, enter = RevealIn, exit = RevealOut) {
-        Text(
-            last[0].orEmpty(),
+        Row(
             Modifier.fillMaxWidth().then(if (error) Modifier.clickable(onClickLabel = "Dismiss") { hidden = true; onDone?.invoke() } else Modifier)
                 // A tinted strip with an edge in its colour: it reads as a message, not as stray text.
                 .background(if (error) p.error.copy(alpha = 0.12f) else p.accentSoft.copy(alpha = 0.7f))
                 .drawBehind { drawRect(if (error) p.error else p.accent, size = Size(3.dp.toPx(), size.height)) }
-                .heightIn(min = minHeight).wrapContentHeight().padding(horizontal = Space.xl, vertical = Space.sm).semantics { liveRegion = LiveRegionMode.Polite },
-            color = if (error) p.error else p.text,
-            style = MaterialTheme.typography.bodySmall,
-        )
+                .heightIn(min = minHeight).padding(start = Space.xl, end = if (action == null) Space.xl else Space.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                last[0].orEmpty(), Modifier.weight(1f).padding(vertical = Space.sm).semantics { liveRegion = LiveRegionMode.Polite },
+                color = if (error) p.error else p.text, style = MaterialTheme.typography.bodySmall,
+            )
+            action?.let { (label, act) -> TbnTextButton(act, color = p.error) { Text(label) } }
+        }
     }
 }
 

@@ -14,12 +14,14 @@ import kotlinx.serialization.Serializable
 import org.jsoup.Jsoup
 import org.jsoup.select.Elements
 import org.jsoup.nodes.TextNode
+import tbn.core.BOOSTED
 import tbn.core.Chat
 import tbn.core.Conversation
 import tbn.core.ConversationHead
 import tbn.core.Event
 import tbn.core.Message
 import tbn.core.MessagePage
+import tbn.core.MODERATOR
 import tbn.core.Presence
 import tbn.core.Unread
 import tbn.core.UnreadChat
@@ -46,6 +48,7 @@ class SiteChat(private val s: Session, private val socket: Socket, private val m
     private class Head(
         val uid: String, val other_user_uid: String, val lastMessageUid: String = "", val lastMessageSenderUid: String = "",
         val lastMessageDate: String = "", val notifications: Int = 0, val is_online: Int = 0, val last_connection: String = "",
+        val is_boosted: Int = 0, val is_moderator: Int = 0,
     )
 
     @Serializable
@@ -55,7 +58,7 @@ class SiteChat(private val s: Session, private val socket: Socket, private val m
     private class Msg(
         val id: Long, val user_uid: String, val date: String, val message: String = "", val type: String = "", val read: Int = 0,
         val post_id: String = "", val photo_url: String = "", val deleted: Int = 0, val status: String = "", val reacts: String = "",
-        val read_date: String = "", val is_live: Int = 0,
+        val read_date: String = "", val is_live: Int = 0, val suspicious: Int = 0,
     )
 
     @Serializable
@@ -76,6 +79,7 @@ class SiteChat(private val s: Session, private val socket: Socket, private val m
                 ConversationHead(
                     it.uid, it.other_user_uid, it.lastMessageUid, it.lastMessageSenderUid, serverTime(it.lastMessageDate), it.notifications,
                     it.is_online == 1, if (it.last_connection.isEmpty()) 0 else serverTime(it.last_connection),
+                    if (it.is_moderator == 1) MODERATOR else if (it.is_boosted == 1) BOOSTED else 0,
                 )
             }
     }
@@ -91,7 +95,7 @@ class SiteChat(private val s: Session, private val socket: Socket, private val m
         val people = members.cards(batch.map { it.userUid }, keep = false).associateBy { it.uid }
         return batch.mapNotNull { h ->
             val m = people[h.userUid] ?: return@mapNotNull null
-            Conversation(h.uid, h.userUid, m.name, m.age, m.avatar, "", "", h.lastDate, h.unread, h.online, false, false, false, h.lastSeen)
+            Conversation(h.uid, h.userUid, m.name, m.age, m.avatar, "", "", h.lastDate, h.unread, h.online, false, false, false, h.lastSeen, rank = h.rank)
         }
     }
 
@@ -109,7 +113,7 @@ class SiteChat(private val s: Session, private val socket: Socket, private val m
         return withContext(Dispatchers.Default) {
             cards.mapNotNull { card ->
                 val h = byUid[card.uid] ?: return@mapNotNull null
-                parseCard(card.html)?.copy(lastMessageUid = h.lastMessageUid)
+                parseCard(card.html)?.copy(lastMessageUid = h.lastMessageUid, rank = h.rank)
             }
         }
     }
@@ -162,6 +166,7 @@ class SiteChat(private val s: Session, private val socket: Socket, private val m
             location = location?.let { "${it.groupValues[1]},${it.groupValues[2]}" }.orEmpty(),
             readAt = if (read == 1 && !read_date.startsWith("0")) serverTime(read_date) else 0,
             live = is_live == 1,
+            suspicious = suspicious == 1,
         )
     }
 
@@ -177,22 +182,22 @@ class SiteChat(private val s: Session, private val socket: Socket, private val m
     }
 
     override suspend fun base(conversationUid: String) = parsing {
-        s.post("api/chat/load_base_messages", "uid" to conversationUid, "base" to 1).decode<Messages>().page(conversationUid)
+        s.way.first { s.post("api/chat/load_base_messages", "uid" to conversationUid, "base" to 1) }.decode<Messages>().page(conversationUid)
     }
 
     override suspend fun previous(conversationUid: String, oldest: Message) = parsing {
-        s.post("api/chat/load_previous_messages", "uid" to conversationUid, "previous" to 1, "last_message_id" to oldest.id, "last_message_post_id" to oldest.postId)
+        s.way.first { s.post("api/chat/load_previous_messages", "uid" to conversationUid, "previous" to 1, "last_message_id" to oldest.id, "last_message_post_id" to oldest.postId) }
             .decode<Messages>().page(conversationUid)
     }
 
     override suspend fun newer(conversationUid: String, newest: Message) = parsing {
-        s.post("api/chat/load_new_messages", "uid" to conversationUid, "new" to 1, "last_message_id" to newest.id).decode<Messages>().page(conversationUid).messages
+        s.way.first { s.post("api/chat/load_new_messages", "uid" to conversationUid, "new" to 1, "last_message_id" to newest.id) }.decode<Messages>().page(conversationUid).messages
     }
 
     override suspend fun send(conversationUid: String, userUid: String, text: String, replyTo: Message?) {
         val message = if (replyTo == null) text else "[q=${replyTo.postId}]$text"
         try {
-            s.post("api/chat/send_message", "uid" to conversationUid, "message" to message, "type" to "text", "post_id" to 0).done()
+            s.way.first { s.post("api/chat/send_message", "uid" to conversationUid, "message" to message, "type" to "text", "post_id" to 0) }.done()
         } catch (e: IOException) {
             // The site may have taken it all the same: the list looks.
             socket.touched.tryEmit(userUid)
@@ -239,7 +244,11 @@ class SiteChat(private val s: Session, private val socket: Socket, private val m
     }
 
     override suspend fun openWith(userUid: String): String = parsing {
-        Jsoup.parse(s.get("version5/chat_conversation.php?overlay&vars=0|$userUid")).selectFirst("form.chat_conversation_form").need("Chat").attr("data-uid")
+        Jsoup.parse(s.way.first { s.get("version5/chat_conversation.php?overlay&vars=0|$userUid") }).selectFirst("form.chat_conversation_form").need("Chat").attr("data-uid")
+    }
+
+    override suspend fun isNew(userUid: String): Boolean = parsing {
+        Jsoup.parse(s.get("version5/chat_conversation.php?overlay&vars=0|$userUid", until = "other_user_new")).select(".other_user_new").text() == "1"
     }
 
     override suspend fun unread(active: Boolean): Unread {
@@ -300,7 +309,7 @@ class SiteChat(private val s: Session, private val socket: Socket, private val m
 
     /** File is the request body; then an [audio:conversation|file] message. */
     override suspend fun sendAudio(conversationUid: String, userUid: String, file: File) {
-        val r = s.postFile("api/chat/recordAudioMessage?uid=$conversationUid", file, "audio/mpeg").done()
+        val r = s.way.first { s.postFile("api/chat/recordAudioMessage?uid=$conversationUid", file, "audio/mpeg") }.done()
         send(conversationUid, userUid, "[audio:$conversationUid|${r.str("file_uid")}]", null)
     }
 

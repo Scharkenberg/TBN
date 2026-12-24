@@ -11,8 +11,9 @@ import tbn.design.*
 
 private const val CONFIRM = "#confirm"
 
+/** [more]: under the form, what is not saved with it. */
 @Composable
-fun FormScreen(title: String, load: suspend () -> List<Field>, save: suspend (Map<String, String>) -> Unit, onValues: (Map<String, String>) -> Unit = {}, onBack: () -> Unit) {
+fun FormScreen(title: String, load: suspend () -> List<Field>, save: suspend (Map<String, String>) -> Unit, onValues: (Map<String, String>) -> Unit = {}, more: @Composable () -> Unit = {}, onBack: () -> Unit) {
     val p = LocalPalette.current
     var fields by remember { mutableStateOf<List<Field>?>(null) }
     val values = remember { mutableStateMapOf<String, String>() }
@@ -99,6 +100,7 @@ fun FormScreen(title: String, load: suspend () -> List<Field>, save: suspend (Ma
                             }
                         }
                     }
+                    more()
                 }
             }
         }

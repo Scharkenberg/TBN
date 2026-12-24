@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -242,7 +243,34 @@ internal fun Bubble(
             Text("Not sent · Retry", Modifier.clip(RoundedCornerShape(Radius.xs)).clickable { vm.retry(r.pending) }.padding(vertical = Space.sm), style = MaterialTheme.typography.labelSmall, color = p.error)
             IconAction(Icons.Rounded.Close, "Discard", { vm.discard(r.pending) }, tint = p.textSecondary)
         }
+        if (r.asks) Row(Modifier.padding(top = Space.xs), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+            Answer("Accept", Icons.Rounded.Videocam, p.accent, p.onAccent) { vm.send("Yes, let's do it", m) }
+            Answer("Refuse", Icons.Rounded.Close, p.surface3, p.text) { vm.send("Not now, sorry", m) }
+        }
         Reactions(r)
+    }
+}
+
+/** An answer to a webcam request: a message quoting it. */
+@Composable
+private fun Answer(label: String, icon: ImageVector, fill: Color, ink: Color, onClick: () -> Unit) = Row(
+    Modifier.clip(CircleShape).background(fill).tap(onClick = onClick).heightIn(min = 40.dp).padding(horizontal = Space.lg),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Icon(icon, null, Modifier.size(IconSize.sm), tint = ink)
+    Text(label, Modifier.padding(start = Space.xs), style = MaterialTheme.typography.labelLarge, color = ink)
+}
+
+/** What a message is, over its text. */
+@Composable
+private fun Tag(label: String, icon: ImageVector) {
+    val p = LocalPalette.current
+    Row(
+        Modifier.padding(bottom = Space.xs).background(p.accent, CircleShape).padding(start = Space.xs, end = Space.sm, top = Space.xxs, bottom = Space.xxs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, Modifier.size(14.dp), tint = p.onAccent)
+        Text(label, Modifier.padding(start = Space.xxs), style = MaterialTheme.typography.labelMedium, color = p.onAccent)
     }
 }
 
@@ -291,13 +319,8 @@ private fun BubbleContent(r: ChatRow.Msg, name: String, media: Boolean, flash: B
         Text(if (noMaps) "No maps app" else "Location", Modifier.padding(start = Space.xs), style = MaterialTheme.typography.bodyMedium, color = p.accentInk)
     }
     // A flash says so, also once deleted: a tag of its own, the bubble keeps its sender's colour.
-    if (flash) Row(
-        Modifier.padding(bottom = Space.xs).background(p.accent, CircleShape).padding(start = Space.xs, end = Space.sm, top = Space.xxs, bottom = Space.xxs),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Rounded.Bolt, null, Modifier.size(14.dp), tint = p.onAccent)
-        Text("Flash", Modifier.padding(start = Space.xxs), style = MaterialTheme.typography.labelMedium, color = p.onAccent)
-    }
+    if (flash) Tag("Flash", Icons.Rounded.Bolt)
+    if (m.webcam && !m.deleted) Tag("Webcam", Icons.Rounded.Videocam)
     val small = MaterialTheme.typography.labelSmall.fontSize
     val body = remember(m.deleted, m.text, r.time, r.progress, p) {
         buildAnnotatedString {

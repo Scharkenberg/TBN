@@ -120,6 +120,11 @@ fun ThreadScreen(
         else ThreadTopBar(vm, opening, onBack, onOpenProfile, { showMedia = true }) { prompt = it }
         Notice(error, error = true) { vm.error.value = null }
         Notice(notice) { vm.notice.value = null }
+        val suspicious by vm.suspicious.collectAsStateWithLifecycle()
+        Notice(
+            if (suspicious) "This member is new and seems suspicious. Don't share your email or other accounts." else null, error = true,
+            action = "Report" to { prompt = Prompt.Report },
+        ) { vm.suspicious.value = false }
         MessageList(vm, mediaSources, Modifier.weight(1f), ::open, { replyTo = it }) { prompt = Prompt.DeleteMessage(it) }
         Composer(vm, initialText, replyTo) { replyTo = null }
     }

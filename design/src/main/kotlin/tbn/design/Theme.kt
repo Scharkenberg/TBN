@@ -278,6 +278,9 @@ class UiPrefs(context: Context) {
     val memberFilter = Line("member_filter")
     val videoFilter = Line("video_filter")
     val chatFilter = Line("chat_filter")
+    /** As the site lists them: the moderators' chats first, then the boosted. */
+    val moderatorsFirst = Flag("moderators_first", true)
+    val boostedFirst = Flag("boosted_first", true)
     /** Chats pinned on this phone only (conversation uids): they head the list, newest first among them. */
     private val pinnedChats = Line("pinned_chats")
     // Parsed once per change, not per read: read in composition and keyed on.

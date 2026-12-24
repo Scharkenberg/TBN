@@ -14,6 +14,8 @@ import androidx.compose.material.icons.rounded.NotificationAdd
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.RocketLaunch
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Security
@@ -243,6 +245,13 @@ fun SettingsScreen(
                 // The two site settings that also act in the app.
                 v["daltonien"]?.let { prefs.colorblind.set(it == "1") }
                 v["chat_sound"]?.let { prefs.chatSound.set(it == "1") }
+            }, {
+                SectionHeader("Chat list")
+                Group {
+                    ToggleRow("Moderators on top", prefs.moderatorsFirst.on, prefs.moderatorsFirst::set, icon = Icons.Rounded.Shield)
+                    Divider()
+                    ToggleRow("Boosted chats on top", prefs.boostedFirst.on, prefs.boostedFirst::set, icon = Icons.Rounded.RocketLaunch)
+                }
             }) { page = null }
             Page.Albums -> AlbumsScreen(albums, mediaSources) { page = null }
             Page.Location -> LocationScreen(account) { page = null }

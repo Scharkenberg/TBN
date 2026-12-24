@@ -115,7 +115,8 @@ class Socket(private val s: Session) {
             }
             "notificationsUpdated" -> {
                 val d = a.getOrNull(1) as? JsonObject ?: return
-                val type = d.str("type").ifEmpty { return }
+                // The site reads the chat on each of its webcam_request_ events too.
+                val type = d.str("type").ifEmpty { return }.let { if (it.startsWith("webcam_request_")) Event.MESSAGE else it }
                 val vars = d["vars"] as? JsonObject
                 events.tryEmit(
                     ChatEvent(type, d.str("memberUID"), vars?.str("last_message_id")?.toLongOrNull() ?: 0, vars?.str("post_id").orEmpty(), vars?.str("newReacts").orEmpty(), vars?.str("translation").orEmpty())

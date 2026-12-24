@@ -28,6 +28,8 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONArray
 import org.json.JSONObject
+import tbn.app.App
+import tbn.core.WEBCAM_REQUEST
 import tbn.site.offline
 
 class DemoStart : ContentProvider() {
@@ -107,7 +109,7 @@ private class DemoSite(private val context: Context) : Interceptor {
     private val opened = sortedSetOf<Int>()
     private val unread = HashMap<String, Int>().apply { for (i in 1..40) if (i % 3 == 0) put("c$i", i % 5 + 1) }
     private val sentAt = HashMap<String, Long>()
-    /** One message comes after a minute, without an event: the demo has no socket, so only the status tells of it. */
+    /** One message comes after a minute, without an event: only the status tells of it. */
     private var came = false
 
     private fun arrive() {
@@ -141,6 +143,8 @@ private class DemoSite(private val context: Context) : Interceptor {
     /** A slow or dead network to test on: adb shell settings put global tbn_net <ms per request, -1 for none>. */
     override fun intercept(chain: Interceptor.Chain): Response {
         val net = Settings.Global.getInt(context.contentResolver, "tbn_net", 0)
+        // The live connection, as far as the app can tell, stands and falls with it.
+        (context.applicationContext as App).site.socket.connected.value = net >= 0
         if (net < 0) throw IOException("No network")
         Thread.sleep(net.toLong())
         val url = chain.request().url
@@ -178,7 +182,7 @@ private class DemoSite(private val context: Context) : Interceptor {
         }
         path.endsWith("chat_conversation.php") -> person(uid).run {
             if (i > 40) opened += i
-            """<form class="chat_conversation_form" data-uid="c$i"></form>"""
+            """<div class="other_user_new">1</div><form class="chat_conversation_form" data-uid="c$i"></form>"""
         }
         path.endsWith("user_position.php") -> person(uid).run { "this.lat = $lat; this.lng = $lng;" }
         path.endsWith("confirm_flash.php") -> """<div data-value="1">Hello there!</div><div data-value="2">Nice pictures</div><script>datas.tako = "1"; datas.toka = "1"; user_pseudo = "Demo"</script>"""
@@ -216,7 +220,7 @@ private class DemoSite(private val context: Context) : Interceptor {
         path.endsWith("chat/get_conversations") -> obj("conversations" to list(((1..40) + opened).filter { field("keyword") in people[it].name }.map { i ->
             val p = people[i]
             obj("uid" to "c$i", "other_user_uid" to p.uid, "lastMessageUid" to if (i > 40 && "c$i" !in sent) "" else "m$i-${sent["c$i"]?.size ?: 0}", "lastMessageSenderUid" to if (mine("c$i")) ME else p.uid, "lastMessageDate" to lastDate("c$i"),
-                "notifications" to (unread["c$i"] ?: 0), "is_online" to if (p.state == "online") 1 else 0, "last_connection" to lastSeen("c$i"))
+                "notifications" to (unread["c$i"] ?: 0), "is_online" to if (p.state == "online") 1 else 0, "last_connection" to lastSeen("c$i"), "is_boosted" to if (i == 9) 1 else 0, "is_moderator" to if (i == 12) 1 else 0)
         }))
         path.endsWith("get_conversations_cards") -> obj("cards" to list(fields["uids"].orEmpty().filterIndexed { n, _ -> fields["messages_uids"].orEmpty()[n].isNotEmpty() }.map { c -> obj("uid" to c, "html" to chatCard(c)) }))
         path.endsWith("get_conversations_card") -> field("uid").ifEmpty { "c" + field("user_uid").drop(1) }.let { c ->
@@ -265,9 +269,9 @@ private class DemoSite(private val context: Context) : Interceptor {
         val all = List(old) { lines[(i + it) % lines.size] } + sent[c].orEmpty()
         return all.mapIndexed { at, text ->
             val n = at + 14 - old
-            val mine = if (n >= 14) !text.startsWith(THEIRS) else n % 3 == 1
-            obj("id" to i * 1000L + n, "post_id" to "$c-$n", "user_uid" to if (mine) ME else "u$i", "date" to date(if (n < 14) start - (14 - n) * 9_000_000L else start + n * 1_000L), "message" to if (n == 5) "[photo:x|f$n]" else text.removePrefix(THEIRS),
-                "type" to if (n in 9..10 || n == 12) "flash" else "text", "deleted" to if (n == 9) 1 else 0, "read" to if (n < 12) 1 else 0, "read_date" to date(start - (13 - n) * 9_000_000L), "is_live" to if (n == 5) 1 else 0, "photo_url" to if (n == 5) picture("chat-photo", i, "thumb") else "")
+            val mine = if (n >= 14) !text.startsWith(THEIRS) else n % 3 == 1 && !(i == 6 && n == 13)
+            obj("id" to i * 1000L + n, "post_id" to "$c-$n", "user_uid" to if (mine) ME else "u$i", "date" to date(if (n < 14) start - (14 - n) * 9_000_000L else start + n * 1_000L), "message" to if (i == 6 && n == 13) WEBCAM_REQUEST else if (n == 5) "[photo:x|f$n]" else text.removePrefix(THEIRS),
+                "type" to if (n in 9..10 || n == 12) "flash" else "text", "deleted" to if (n == 9) 1 else 0, "read" to if (n < 12) 1 else 0, "read_date" to date(start - (13 - n) * 9_000_000L), "is_live" to if (n == 5) 1 else 0, "photo_url" to if (n == 5) picture("chat-photo", i, "thumb") else "", "suspicious" to if (i == 6 && n == 8) 1 else 0)
         }
     }
 

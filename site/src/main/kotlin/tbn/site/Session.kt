@@ -140,6 +140,29 @@ internal suspend fun <T> parsing(block: suspend CoroutineScope.() -> T): T = wit
 
 private val tokenPair = Regex("\"(\\w+)\":\"([^\"]*)\"")
 
+/**
+ * What someone waits for goes first. While a message is sent or a chat read, and that takes longer than a moment, pictures and videos
+ * pause (new ones and those half loaded): on a slow connection it has the line to itself, on a fast one it is over before they notice.
+ */
+class RightOfWay {
+    private var running = 0
+    @Volatile private var since = 0L
+
+    suspend fun <T> first(block: suspend () -> T): T {
+        synchronized(this) { if (running++ == 0) since = System.nanoTime() }
+        try {
+            return block()
+        } finally {
+            synchronized(this) { if (--running == 0) since = 0 }
+        }
+    }
+
+    /** On a download's own thread. Never for long: what hangs must not hold up the rest. */
+    fun giveWay() {
+        while (since.let { it != 0L && (System.nanoTime() - it) / 1_000_000 in 300..8_000 }) Thread.sleep(50)
+    }
+}
+
 /** The demo build's: answers every request itself, so none goes out. Set before the first [Session]. */
 var offline: Interceptor? = null
 
@@ -159,6 +182,8 @@ class Session(cookieFile: File, cacheDir: File) {
 
     /** dispo_now from the last update_status reply. */
     @Volatile var dispoNow: Boolean? = null
+
+    val way = RightOfWay()
 
     /** Set on connection_needed. */
     val expired = MutableStateFlow(false)

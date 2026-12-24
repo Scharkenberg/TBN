@@ -91,7 +91,8 @@ Phase B findings:
 - Uploads: plupload with `chunk_size: '1mb'`, one unique `name` for all chunks; the last reply carries `cleanFileName`. `v5_addAlbumsData` returns only `complete` (no file id); videos are processed for a few minutes after upload.
 - Engine.IO handshake `0{pingInterval, pingTimeout}`: no ping within their sum means the connection is dead; `subscribeChannel:success` confirms the channel.
 - Events come from the sender's own device, so a sender without a socket sends none. The site's page makes up for it by asking `update_status` every 2 min (35 s without a socket), and so does the app in front. Further types: `blocked` / `unblocked` (vars null; the receiver posts `api/users/refresh_blocked`, `action=refreshBlockedUsers`, and drops the chat), `chat_new_translation` (`conv_uid, post_id, translation`, after translating an own message). `chat_new_react` carries `other_user_pseudo` (who reacted) and `type` ∈ `message, photo, video`, which the receiving page puts into words.
-- Left out: `is_boosted` / `is_moderator` chats heading the list (none seen), `suspicious` warnings about new members, webcam requests, `chat_getLastReadedMessages` (a base load tells the same).
+- `is_moderator` / `is_boosted` chats head the list (only `get_conversations` tells, not the card). `suspicious` = 1 on a message of a member with `other_user_new` = 1 (in `chat_conversation.php`) brings a warning.
+- Left out: `chat_getLastReadedMessages` (a base load tells the same).
 - Expiring media ("shorts"): private photos sent with `api/chat/send_medias` (`uid, isShorts=1, medias[]` = album file uids); no timer options exist on the web. Message `[short:<conv>|<id>]`; viewed when the message `status == "read"`, live via socket `chat_short_read` (`vars.post_id`), which the receiver emits on opening it, after `api/chat/set_short_read` (`conversation_uid, post_id`) has told the site. An empty gallery popin: the site no longer has the photo. Full-size URL: `version5/popins/user_galerie.php` popin `data-filePath` (videos: `get_html_player`). Older messages: `load_previous_messages` needs `last_message_post_id` = oldest `post_id`. Read ticks in the list: `.dic_read_infos` without class `not_read`. Thread presence: `other_user_status` ∈ `online, 24h_online, offline`.
 - Invisible: actions `set_invisible` / `set_visible`; current state = own card in `api/search/ucards` has class `offline` (the site keeps no flag in `update_status`).
 - Location: map display mode `api/map/update_self_display_mode` (`mode` ∈ `real, approximative, ghost`), current value = `.selected` option in `version5/popins/mapSelfDisplaySetting.php`. Device location: `api/users/update_geoloc` (`lat, lng, set_use_geoloc=1`) → `displayCity`; off: action `disableGeoloc`. Fixed position: action `map_record_position` (`lat, lng`) → city.
@@ -123,7 +124,7 @@ Reliability (sockets, session loss, uploads, paging), website parity (profile/ch
 
 ### Backlog
 
-- Webcam: 1:1 WebRTC via Apizee, started by a cam request in chat. Call code loads only when a call starts; to be captured between the owner's account and a throwaway account.
+- Webcam: switched off on the site (Dec 2026: its button hidden by CSS, `confirm_webcam_request.php` only closes itself, no call code served). A request is a plain message in its words (`WEBCAM_REQUEST`), with Accept and Refuse as replies; a call would need a service of our own.
 - Premium purchase, boost purchase, Google/Apple sign-in, sign-up.
 
 ## 6. Efficiency
@@ -314,7 +315,7 @@ Legend: ✓ done · ✗ missing · – deliberately out (backlog)
 | Thread | Photos/videos exchanged | ✓ (from the loaded conversation) |
 | Thread | Menu: report, block, add to favourites, delete chat | ✓ (round 2; writes not executed) |
 | Thread | Typing, read receipts, presence | ✓ |
-| Thread | Webcam | – |
+| Thread | Webcam | ✓ requests as messages; the site has no call any more |
 | Map | Clusters, members, info card, fixed position | ✓ |
 | Map | Own marker, locate me | ✓ (round 2) |
 | Map | Ghost / display mode | ✓ (Settings → Location) |

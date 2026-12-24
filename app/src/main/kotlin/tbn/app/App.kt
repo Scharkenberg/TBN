@@ -1,6 +1,7 @@
 package tbn.app
 
 import tbn.feature.chat.drafts
+import tbn.feature.chat.Outbox
 import tbn.core.SiteError
 import tbn.feature.account.AppLock
 import android.app.Application
@@ -73,9 +74,14 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.Dispatcher
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody
+import okhttp3.ResponseBody.Companion.asResponseBody
+import okio.Buffer
+import okio.buffer
+import okio.ForwardingSource
 import okio.Path.Companion.toOkioPath
 import org.maplibre.android.MapLibre
 import org.maplibre.android.module.http.HttpRequestUtil
@@ -88,6 +94,7 @@ import tbn.design.UiPrefs
 import tbn.feature.account.LOCATION_PREFS
 import tbn.feature.account.syncDeviceLocation
 import tbn.feature.chat.ChatDb
+import tbn.site.RightOfWay
 import tbn.site.Site
 
 private const val LOG_TAG = "TBN"
@@ -174,9 +181,24 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
     /** A default network is up. */
     val online: StateFlow<Boolean> = network
 
-    /** No HTTP disk cache: Coil, Media3 and MapLibre keep their own. */
+    /** No HTTP disk cache: Coil, Media3 and MapLibre keep their own. Its own queue, and way given to the chats (see [RightOfWay]). */
     private val mediaClient by lazy {
-        site.session.client.newBuilder().cache(null)
+        val way = site.session.way
+        site.session.client.newBuilder().cache(null).dispatcher(Dispatcher())
+            .apply {
+                interceptors().add(0) { chain ->
+                    way.giveWay()
+                    val r = chain.proceed(chain.request())
+                    val body = r.body!!
+                    val source = object : ForwardingSource(body.source()) {
+                        override fun read(sink: Buffer, byteCount: Long): Long {
+                            way.giveWay()
+                            return super.read(sink, byteCount)
+                        }
+                    }
+                    r.newBuilder().body(source.buffer().asResponseBody(body.contentType(), body.contentLength())).build()
+                }
+            }
             // The tile server marks tiles and glyphs short-lived, so MapLibre revalidated them on every start; a week is fine for them.
             .addNetworkInterceptor { chain ->
                 val r = chain.proceed(chain.request())
@@ -462,6 +484,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
     suspend fun wipe() {
         setLive(false)
         drafts.clear()
+        Outbox.clear()
         site.logout()
         withContext(Dispatchers.IO) {
             ChatDb.get(this@App).clearAllTables()

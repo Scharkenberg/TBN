@@ -31,11 +31,11 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -49,6 +49,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import tbn.core.Message
+import tbn.core.WEBCAM_REQUEST
 import tbn.design.*
 
 // What is sent: the message box, the pickers behind its plus, and the voice recorder.
@@ -66,6 +67,7 @@ private enum class Attach(val label: String, val icon: ImageVector) {
     Album("Album", Icons.Rounded.Lock),
     Voice("Voice", Icons.Rounded.Mic),
     Place("Location", Icons.Rounded.LocationOn),
+    Webcam("Webcam", Icons.Rounded.Videocam),
     Replies("Replies", Icons.AutoMirrored.Rounded.Notes),
     Smileys("Smileys", Icons.Rounded.EmojiEmotions),
     Once("View once", Icons.Rounded.Timer),
@@ -94,7 +96,7 @@ private fun AttachTile(a: Attach, lit: Boolean, onClick: () -> Unit) {
         Box(Modifier.size(44.dp).background(fill, CircleShape), contentAlignment = Alignment.Center) {
             Icon(a.icon, null, Modifier.size(IconSize.md), tint = if (lit) p.onAccent else p.accentInk)
         }
-        Text(a.label, Modifier.padding(top = Space.xs), style = MaterialTheme.typography.labelSmall, color = p.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        FitText(a.label, Modifier.padding(top = Space.xs), MaterialTheme.typography.labelSmall, p.text)
     }
 }
 
@@ -114,6 +116,7 @@ internal fun Composer(vm: ThreadViewModel, initialText: String, replyTo: Message
     var tray by rememberSaveable { mutableStateOf<Tray?>(null) }
     Back(tray != null) { tray = null }
     var recording by remember { mutableStateOf(false) }
+    var asking by remember { mutableStateOf(false) }
     var location by remember { mutableStateOf<Location?>(null) }
     var locating by remember { mutableStateOf(false) }
     // Always a fresh fix, as for the own position: a held one may be minutes and streets away.
@@ -148,7 +151,7 @@ internal fun Composer(vm: ThreadViewModel, initialText: String, replyTo: Message
         ) { shown ->
             when (shown) {
                 null -> Spacer(Modifier.fillMaxWidth())
-                Tray.Attach -> TrayRows(Attach.entries, if (isWide()) Attach.entries.size else 4) { a ->
+                Tray.Attach -> TrayRows(Attach.entries, if (isWide() && LocalConfiguration.current.screenWidthDp >= 840) Attach.entries.size else 4) { a ->
                     val lit = a == Attach.Once && expiring
                     AttachTile(a, lit) {
                         when (a) {
@@ -159,6 +162,7 @@ internal fun Composer(vm: ThreadViewModel, initialText: String, replyTo: Message
                             }
                             Attach.Voice -> pick { mic { recording = true } }
                             Attach.Place -> pick { access { locate() } }
+                            Attach.Webcam -> pick { asking = true }
                             Attach.Replies -> pick {
                                 vm.loadPredefined()
                                 showPredefined = true
@@ -241,6 +245,10 @@ internal fun Composer(vm: ThreadViewModel, initialText: String, replyTo: Message
         }
     }
     if (recording) Recorder(vm) { recording = false }
+    if (asking) TbnDialog("Ask for a webcam chat?", { asking = false }, confirm = "Ask", text = "Sent as a message. The site has no webcam of its own any more, so agree on an app together.", onConfirm = {
+        vm.send(WEBCAM_REQUEST, null)
+        asking = false
+    })
     location?.let { l ->
         TbnDialog("Send your location?", { location = null }, confirm = "Send", onConfirm = {
             vm.sendLocation(l.latitude, l.longitude)

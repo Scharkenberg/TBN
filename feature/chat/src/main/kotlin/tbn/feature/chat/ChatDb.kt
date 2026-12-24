@@ -31,6 +31,10 @@ data class SocialEntity(val userUid: String, @Embedded val social: Social)
 @Entity
 data class OpenedEntity(@PrimaryKey val uid: String, val at: Long)
 
+/** A written message on its way, kept until the site has it: neither a closed chat nor the end of the app loses it. [since]: see [Pending]. */
+@Entity
+data class Unsent(@PrimaryKey val id: Long, val uid: String, val text: String, val replyTo: String, val since: Long, val at: Long)
+
 /** What a message is when it is not plain text: one wording for the thread, the notifications and the peek; "" for text. */
 fun Message.kind() = when {
     deleted -> "Message deleted"
@@ -70,12 +74,12 @@ interface ChatDao {
     @Upsert
     suspend fun upsertConversations(c: List<Conversation>)
 
-    @Query("UPDATE ConversationEntity SET unread = :unread, online = :online, lastDate = :lastDate, lastSeen = :lastSeen WHERE uid = :uid AND (unread != :unread OR online != :online OR lastDate != :lastDate OR lastSeen != :lastSeen)")
-    suspend fun updateHead(uid: String, unread: Int, online: Boolean, lastDate: Long, lastSeen: Long)
+    @Query("UPDATE ConversationEntity SET unread = :unread, online = :online, lastDate = :lastDate, lastSeen = :lastSeen, rank = :rank WHERE uid = :uid AND (unread != :unread OR online != :online OR lastDate != :lastDate OR lastSeen != :lastSeen OR rank != :rank)")
+    suspend fun updateHead(uid: String, unread: Int, online: Boolean, lastDate: Long, lastSeen: Long, rank: Int)
 
     /** One transaction, one observer update. */
     @Transaction
-    suspend fun updateHeads(heads: List<ConversationHead>) = heads.forEach { updateHead(it.uid, it.unread, it.online, it.lastDate, it.lastSeen) }
+    suspend fun updateHeads(heads: List<ConversationHead>) = heads.forEach { updateHead(it.uid, it.unread, it.online, it.lastDate, it.lastSeen, it.rank) }
 
     @Query("DELETE FROM ConversationEntity WHERE uid = :uid")
     suspend fun deleteConversationRow(uid: String)
@@ -91,7 +95,20 @@ interface ChatDao {
         deleteConversationRow(uid)
         deleteMessages(uid)
         deleteOpened(uid)
+        deleteUnsent(uid)
     }
+
+    @Query("SELECT * FROM Unsent ORDER BY id")
+    fun unsent(): Flow<List<Unsent>>
+
+    @Upsert
+    suspend fun keepUnsent(u: Unsent)
+
+    @Query("DELETE FROM Unsent WHERE id = :id")
+    suspend fun forgetUnsent(id: Long)
+
+    @Query("DELETE FROM Unsent WHERE uid = :uid")
+    suspend fun deleteUnsent(uid: String)
 
     @Transaction
     suspend fun deleteConversations(uids: Collection<String>) = uids.forEach { deleteConversation(it) }
@@ -200,8 +217,8 @@ interface ChatDao {
  * update keeps the cache. Versions before 9 had no exported schema: they alone are dropped, once.
  */
 @Database(
-    entities = [Conversation::class, Message::class, OpenedEntity::class, PlaceEntity::class, SocialEntity::class], version = 12, exportSchema = true,
-    autoMigrations = [AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12)],
+    entities = [Conversation::class, Message::class, OpenedEntity::class, PlaceEntity::class, SocialEntity::class, Unsent::class], version = 13, exportSchema = true,
+    autoMigrations = [AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12), AutoMigration(from = 12, to = 13)],
 )
 abstract class ChatDb : RoomDatabase() {
     abstract fun dao(): ChatDao
