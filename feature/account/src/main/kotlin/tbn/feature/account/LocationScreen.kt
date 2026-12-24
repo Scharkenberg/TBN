@@ -22,7 +22,8 @@ fun LocationScreen(account: Account, locate: suspend () -> Located, onBack: () -
     val context = LocalContext.current
     val prefs = remember { LocationPrefs(context) }
     var system by remember { mutableStateOf(prefs.system) }
-    var display by remember { mutableStateOf<String?>(null) }
+    // As last read; then as the site has it.
+    var display by remember { mutableStateOf(prefs.display.ifEmpty { null }) }
     var city by remember { mutableStateOf(prefs.city) }
     var sent by remember { mutableStateOf(prefs.updated) }
     var fix by remember { mutableStateOf(prefs.fix) }

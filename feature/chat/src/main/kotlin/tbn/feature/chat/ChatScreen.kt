@@ -72,7 +72,8 @@ fun ChatScreen(
 ) {
     val dao = ChatDb.get(LocalContext.current).dao()
     val prefs = LocalUiPrefs.current
-    val list = viewModel { ConversationsViewModel(chat, dao, prefs.discreet::on, locate) { Moment(it, it).label(short = true) } }
+    val placesOf = LocalPlaces.current
+    val list = viewModel { ConversationsViewModel(chat, dao, prefs.discreet::on, locate, placesOf) { Moment(it, it).label(short = true) } }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     // Only while the list itself is in view.
@@ -80,11 +81,15 @@ fun ChatScreen(
     LaunchedEffect(list, listed) { if (listed) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { list.live() } }
     if (listed) InView(NotificationTag.CHATS)
     var initialText by remember { mutableStateOf("") }
+    val fail = LocalNotifyError.current
     LaunchedEffect(openWith) {
         if (openWith != null) {
-            initialText = ""
-            open = null
-            attempt({ list.error.value = it }) { open = list.resolve(openWith.userUid) }
+            // One change: a thread open so far stays until the other is known, and stays if it cannot be (the list's own notice is under it then).
+            attempt({ if (open == null) list.error.value = it else fail(it) }) {
+                val uid = list.resolve(openWith.userUid)
+                initialText = ""
+                open = uid
+            }
             onOpenWithUsed()
         }
     }
@@ -107,7 +112,8 @@ fun ChatScreen(
             open = it
         }
     }) { current ->
-        ThreadScreen(chat, albums, profiles, mediaSources, dao, current, initialText, onOpenProfile, memberPrompt, ::close)
+        val row = remember(current) { list.conversations.value?.firstOrNull { it.c.uid == current }?.c }
+        ThreadScreen(chat, albums, profiles, mediaSources, dao, current, row, row?.let { list.places.value[it.userUid] }, initialText, onOpenProfile, memberPrompt, ::close)
     }
 }
 
@@ -125,17 +131,24 @@ fun ChatWith(
     onOpenProfile: (String) -> Unit,
     memberPrompt: MemberPrompt,
     onBack: () -> Unit,
+    /** The chat's uid, where the opener knows it. */
+    known: String? = null,
 ) {
     val dao = ChatDb.get(LocalContext.current).dao()
-    var conversation by rememberSaveable { mutableStateOf<String?>(null) }
+    var conversation by rememberSaveable { mutableStateOf(known) }
+    var row by remember { mutableStateOf<Conversation?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var tries by remember { mutableIntStateOf(0) }
     LaunchedEffect(userUid, tries) {
         error = null
-        if (conversation == null) attempt({ error = it }) { conversation = resolveConversation(chat, dao, userUid) }
+        if (conversation == null) attempt({ error = it }) {
+            val uid = resolveConversation(chat, dao, userUid)
+            row = dao.conversation(uid)
+            conversation = uid
+        }
     }
     val c = conversation
-    if (c != null) ThreadScreen(chat, albums, profiles, mediaSources, dao, c, "", onOpenProfile, memberPrompt, onBack)
+    if (c != null) ThreadScreen(chat, albums, profiles, mediaSources, dao, c, row, null, "", onOpenProfile, memberPrompt, onBack)
     else Column(Modifier.fillMaxSize().background(LocalPalette.current.background)) {
         TopBar("", onBack)
         error?.let { ErrorState(it, { tries++ }, Modifier.fillMaxSize()) } ?: LoadingState()
@@ -165,16 +178,8 @@ fun DayLabel(t: Long) = Text(
 @Composable
 private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, open: String?, onCancelShare: (() -> Unit)?, onArchive: (String) -> Unit, onOpen: (String) -> Unit) {
     val items by remember(shown) { if (shown) vm.conversations else emptyFlow() }.collectAsStateWithLifecycle(vm.conversations.value)
-    // Each partner's city (else distance): on the first pass what is kept, at once; then what may have changed since.
-    val placesOf = LocalPlaces.current
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
-    // After a pull again: the distances are from where it found the user.
-    val places by produceState(emptyMap<String, String>(), remember(items) { items?.map { it.c.userUid } }, refreshing) {
-        val now = System.currentTimeMillis()
-        val active = items?.associate { it.c.userUid to if (it.c.online) now else it.c.lastSeen } ?: return@produceState
-        if (value.isEmpty()) value = placesOf(active, false)
-        value = placesOf(active, true)
-    }
+    val places by vm.places.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val p = LocalPalette.current
     var query by rememberSaveable { mutableStateOf("") }
@@ -348,7 +353,8 @@ private fun ConversationRow(
 /** The end of a chat, as the chat itself shows it, in a card. */
 @Composable
 private fun ConversationPeek(c: Conversation, place: String?, recent: () -> Flow<List<ChatRow>>) {
-    val rows by remember(c) { recent() }.collectAsState(emptyList())
+    // Drawn once the messages are there: the card never opens as a bare bar that grows.
+    val rows = remember(c) { recent() }.collectAsState(null).value ?: return
     val presence = if (c.online) Presence.Online else Presence.Offline
     // Not at the top of the screen: the bar needs no room for the status bar.
     Column(Modifier.fillMaxWidth().consumeWindowInsets(WindowInsets.statusBars).heightIn(max = 520.dp).layer(Level.Overlay, CardShape).background(LocalPalette.current.background)) {

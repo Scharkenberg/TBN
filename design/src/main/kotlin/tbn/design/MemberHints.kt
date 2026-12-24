@@ -23,6 +23,9 @@ val LocalOpenCard = staticCompositionLocalOf<((String, Rect) -> Unit)?> { null }
 /** A member by uid where only the uid is known (a video's uploader): picture and presence, as the card's lookup has them. */
 val LocalMemberOf = staticCompositionLocalOf<suspend (String) -> Member?> { { null } }
 
+/** How far a member is, as shown: [known] at once, null while their position is not in memory; [find] asks the site then, null when they show none. */
+class MemberDistance(val known: (String) -> String?, val find: suspend (String) -> String?)
+
 /** The member for [uid], null until looked up (or when the lookup fails). */
 @Composable
 fun memberOf(uid: String): Member? {

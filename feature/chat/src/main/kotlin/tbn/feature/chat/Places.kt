@@ -8,7 +8,8 @@ import tbn.design.attempt
 /**
  * Chat partners' cities, for the chat rows and the thread's header: kept in the chat cache, and with [ask] read again from
  * the members' cards (40 a request) when a partner was active since (a move comes with activity; at most every 15 min),
- * else daily. Without a city, the distance where already known. [active]: each partner's last activity, now if online.
+ * else daily. Without a city, the distance where already known
+ * (without [ask] from memory alone, which waits for nothing). [active]: each partner's last activity, now if online.
  */
 suspend fun places(dao: ChatDao, members: Members, map: MemberMap, active: Map<String, Long>, ask: Boolean): Map<String, String> {
     var known = dao.places().associateBy { it.userUid }
@@ -25,6 +26,6 @@ suspend fun places(dao: ChatDao, members: Members, map: MemberMap, active: Map<S
         }
         known = dao.places().associateBy { it.userUid }
     }
-    val far = map.knownCenter()?.let { map.distances() }.orEmpty()
-    return active.keys.associateWith { known[it]?.city.orEmpty().ifEmpty { far[it]?.let(::distanceLabel).orEmpty() } }.filterValues { it.isNotEmpty() }
+    val far: (String) -> Double? = if (ask) map.knownCenter()?.let { map.distances() }.orEmpty()::get else map::knownDistance
+    return active.keys.associateWith { known[it]?.city.orEmpty().ifEmpty { far(it)?.let(::distanceLabel).orEmpty() } }.filterValues { it.isNotEmpty() }
 }

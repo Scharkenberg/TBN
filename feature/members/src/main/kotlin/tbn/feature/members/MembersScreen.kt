@@ -298,7 +298,8 @@ fun MembersScreen(
                         val toggle = { at: Rect ->
                             opened = if (opened?.first?.uid == m.uid) null else (m to at).also { vm.loadPhotos(m.uid) }
                         }
-                        val isOpen = opened?.first?.uid == m.uid
+                        // Derived: a card opening or closing redraws its own tile, not all of them.
+                        val isOpen by remember(m.uid) { derivedStateOf { opened?.first?.uid == m.uid } }
                         // Long press: the profile page's actions in a menu at the tile, without opening the profile.
                         val long = {
                             menuFor = m.uid

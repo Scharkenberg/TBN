@@ -135,6 +135,11 @@ class SiteVideos(private val s: Session, private val socket: Socket, private val
     override suspend fun report(video: Video, type: String, message: String, photosAreMine: Boolean?) =
         sendAlert(s, video.userUid, type, message, photosAreMine, video.uid)
 
+    // The site's page never sends its other call, user_video_add_visit: the timer for it names a function that is not there.
+    override suspend fun watched(uid: String, seconds: Double) {
+        s.post("api/videos/record_time", "action" to "user_video_record_time", "uid" to uid, "time" to seconds)
+    }
+
     override suspend fun rate(video: Video, note: Int, comment: String) {
         val r = s.post("actions.php", "action" to "user_videos_set_note", "uid" to video.uid, "note" to note, "comment" to comment).done()
         socket.notify(video.userUid, Event.VIDEO_COMMENT, r)

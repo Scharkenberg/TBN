@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.contentDescription
@@ -132,7 +133,7 @@ fun ProfileScreen(
     profiles: Profiles,
     uid: String,
     mediaSources: (Boolean) -> MediaSource.Factory,
-    distanceOf: suspend (String) -> String?,
+    distances: MemberDistance,
     onBack: () -> Unit,
     onMessage: (String) -> Unit,
     onShowOnMap: (Double, Double) -> Unit,
@@ -141,7 +142,8 @@ fun ProfileScreen(
     val prefs = LocalUiPrefs.current
     val vm = viewModel(key = "profile$uid") { ProfileViewModel(profiles, uid, prefs.showVisits.on) }
     OnDiscreetChange { vm.load() }
-    val distance by produceState<String?>(null, uid) { attempt({}) { value = distanceOf(uid) } }
+    // Null: not known yet. Empty: the member shows no position.
+    val distance by produceState(distances.known(uid), uid) { attempt({}) { value = distances.find(uid).orEmpty() } }
     val profile by vm.profile.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val notice by vm.notice.collectAsStateWithLifecycle()
@@ -307,11 +309,11 @@ private fun Details(pr: Profile, distance: String?, onHashtag: (String) -> Unit)
             )
         }
         FlowRow(Modifier.padding(top = Space.xxs), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            // Always there on someone else's profile: the distance, or that the member shares no position.
-            if (!pr.self) Chip(distance ?: "Distance hidden", emphasis = distance != null)
             listOf(m.pumping, m.mobility, pr.serology).filter { it.isNotEmpty() }.forEach {
                 Chip(it)
             }
+            // Always there on someone else's profile: the distance, or that the member shares no position. Last, its place kept until known.
+            if (!pr.self) Chip(distance.orEmpty().ifEmpty { "Distance hidden" }, if (distance == null) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier, emphasis = !distance.isNullOrEmpty())
         }
         SocialAccounts(pr.socials, Modifier.padding(top = Space.xs), links = true)
         if (m.presentation.isNotEmpty()) HashtagText(m.presentation, onHashtag, Modifier.padding(top = Space.xs), MaterialTheme.typography.bodyMedium)

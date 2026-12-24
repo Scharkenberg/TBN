@@ -15,9 +15,11 @@ import android.net.Uri
 import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
 import android.provider.Settings
+import java.io.File
 import java.io.IOException
 import java.util.Date
 import java.util.Locale
+import java.util.Collections
 import java.util.TimeZone
 import kotlin.random.Random
 import okhttp3.FormBody
@@ -109,11 +111,18 @@ private class DemoSite(private val context: Context) : Interceptor {
     private val sent = HashMap<String, MutableList<String>>()
     /** Chats opened with members beyond the first 40: listed without a message, and without a card, until one is sent. */
     private val opened = sortedSetOf<Int>()
+    /** Videos played here, for Seen and Unseen. */
+    private val watched = Collections.synchronizedSet(HashSet<String>())
     private val unread = HashMap<String, Int>().apply { for (i in 1..40) if (i % 3 == 0) put("c$i", i % 5 + 1) }
     private val sentAt = HashMap<String, Long>()
     private val times = HashMap<String, MutableList<Long>>()
     /** One message comes after a minute, without an event: only the status tells of it. */
     private var came = false
+
+    // As a signed-in phone has it: the next start opens on the stored session.
+    init {
+        File(context.filesDir, "cookies.txt").createNewFile()
+    }
 
     private fun arrive() {
         if (came || System.currentTimeMillis() - start < 60_000) return
@@ -240,7 +249,8 @@ private class DemoSite(private val context: Context) : Interceptor {
         path.endsWith("send_message") -> obj().also { add(field("uid"), field("message")) }
         path.endsWith("notify/get_list") -> obj("items_list" to list((1..35).map { "$it" }))
         path.endsWith("notify/get_cards") -> obj("html" to fields["ids"].orEmpty().joinToString("") { listed(it.toInt(), "${it.toInt() * 2} ${if (it.toInt() < 4) "minutes" else "hours"} ago") })
-        path.endsWith("videos/search") -> obj("videos_list" to list((1..48).map { "v$it" }))
+        path.endsWith("videos/search") -> obj("videos_list" to list((1..48).map { "v$it" }.filter { field("visited") !in setOf("visited", "not_visited") || (it in watched) == (field("visited") == "visited") }))
+        path.endsWith("videos/record_time") -> obj().also { watched += field("uid") }
         path.endsWith("videos/get_cards") -> obj("cards" to list(fields["uids"].orEmpty().map { v ->
             val n = v.drop(1).toInt()
             val p = people[n]

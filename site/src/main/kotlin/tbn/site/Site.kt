@@ -16,6 +16,7 @@ import tbn.core.Field
 import tbn.core.locationModes
 import tbn.core.SessionExpired
 import tbn.core.SiteError
+import tbn.core.Switches
 
 private const val SETTINGS_PAGE = "en/edit-profile/reglages"
 private const val EDIT_PAGE = "en/edit-profile"
@@ -104,12 +105,14 @@ class Site(private val dir: File, cacheDir: File, keepSocials: suspend (uid: Str
         session.reset()
         members.reset()
         videos.reset()
+        albums.reset()
         moments.reset()
         map.reset()
         people.shown.clear()
         profiles.seen.clear()
         forgetSeen()
         bodyClasses = null
+        ageFlag = null
         uidFile.delete()
         Unit
     }
@@ -126,7 +129,7 @@ class Site(private val dir: File, cacheDir: File, keepSocials: suspend (uid: Str
         return readForm(page, "#inscription_form")
     }
 
-    private var ageFlag: Pair<Long, Boolean>? = null
+    @Volatile private var ageFlag: Pair<Long, Boolean>? = null
 
     private suspend fun ageOf(page: String) = withContext(Dispatchers.Default) {
         Jsoup.parse(page).selectFirst("#inscription_form .line.birthyear").need("Age").hasClass("show_age")
@@ -161,10 +164,12 @@ class Site(private val dir: File, cacheDir: File, keepSocials: suspend (uid: Str
             .done()
     }
 
+    override fun lastSwitches() = bodyClasses?.second.let { Switches(session.dispoNow, it?.contains("invisible"), it?.contains("user_is_premium") == true, ageFlag?.second) }
+
     override suspend fun availableNow(): Boolean = session.dispoNow ?: (session.status(first = false, active = false).str("dispo_now") == "1")
 
     /** Invisible and discreet are body classes on every page; cached 5 min. */
-    private var bodyClasses: Pair<Long, Set<String>>? = null
+    @Volatile private var bodyClasses: Pair<Long, Set<String>>? = null
     private val bodyLock = Mutex()
 
     private fun parseBodyClasses(page: String) = bodyClass.need(page, "Settings").split(' ').toSet()

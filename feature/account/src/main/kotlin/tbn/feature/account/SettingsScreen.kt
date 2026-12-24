@@ -97,11 +97,13 @@ fun SettingsScreen(
     val prefs = LocalUiPrefs.current
     val p = LocalPalette.current
     val context = LocalContext.current
-    var available by remember { mutableStateOf<Boolean?>(null) }
-    var invisible by remember { mutableStateOf<Boolean?>(null) }
-    var discreet by remember { mutableStateOf<Boolean?>(null) }
-    var premium by remember { mutableStateOf(false) }
-    var ageShown by remember { mutableStateOf<Boolean?>(null) }
+    // As last known from the first frame, then as the site has them.
+    val known = remember { account.lastSwitches() }
+    val available = remember { mutableStateOf(known.available) }
+    val invisible = remember { mutableStateOf(known.invisible) }
+    val discreet = remember { mutableStateOf<Boolean?>(prefs.discreet.on) }
+    var premium by remember { mutableStateOf(known.premium) }
+    val ageShown = remember { mutableStateOf(known.ageShown) }
     val task = rememberTask()
     var error by task::error
     var signOut by remember { mutableStateOf(false) }
@@ -111,19 +113,28 @@ fun SettingsScreen(
         show(v)
         run({ show(!v) }) { withContext(NonCancellable) { save(v) } }
     }
-    // What is still unknown is asked for again when the connection returns, or on a tap on the error: a switch never stays dead.
+    /** The site's answer takes the switch's place, unless the user moved it meanwhile. */
+    suspend fun MutableState<Boolean?>.read(ask: suspend () -> Boolean, mirror: (Boolean) -> Unit = {}) {
+        val was = value
+        val now = ask()
+        if (value != was) return
+        value = now
+        mirror(now)
+    }
+    // Asked again when the connection returns, or on a tap on the error: a switch never stays dead.
     var tries by remember { mutableIntStateOf(0) }
-    fun unknown() = discreet == null || premium && ageShown == null
-    LaunchedEffect(LocalOnline.current, tries) {
+    val online = LocalOnline.current
+    OnChange(online) { if (online) tries++ }
+    LaunchedEffect(tries) {
         // The status call and the settings page (one page, read once, answers the three below) side by side.
-        if (available == null) run { available = account.availableNow() }
-        if (unknown()) run {
-            invisible = account.invisible()
+        run { available.read(account::availableNow) }
+        run {
+            invisible.read(account::invisible)
             // Mirrored locally: the app blurs pictures and quiets notifications with it.
-            discreet = account.discreet().also(prefs::setDiscreet)
+            discreet.read(account::discreet, prefs::setDiscreet)
             premium = account.premium()
             // A page of its own, for a switch only premium has.
-            if (premium) ageShown = account.ageShown()
+            if (premium) ageShown.read(account::ageShown)
         }
     }
     val scroll = rememberScrollState()
@@ -134,16 +145,16 @@ fun SettingsScreen(
     val me: @Composable () -> Unit = {
         SectionHeader("Status")
         Group {
-            ToggleRow("Available now", available, { v -> set(v, { available = it }, account::setAvailableNow) }, icon = Icons.Rounded.Bolt)
+            ToggleRow("Available now", available.value, { v -> set(v, { available.value = it }, account::setAvailableNow) }, icon = Icons.Rounded.Bolt)
             Divider()
-            ToggleRow("Invisible", invisible, { v -> set(v, { invisible = it }, account::setInvisible) }, icon = Icons.Rounded.VisibilityOff)
+            ToggleRow("Invisible", invisible.value, { v -> set(v, { invisible.value = it }, account::setInvisible) }, icon = Icons.Rounded.VisibilityOff)
             Divider()
             ToggleRow("Show my visits", prefs.showVisits.on, prefs.showVisits::set, icon = Icons.Rounded.Visibility)
             Divider()
-            ToggleRow("Discreet mode", discreet, { v ->
+            ToggleRow("Discreet mode", discreet.value, { v ->
                 // Blurred at once, plain only when the site has it.
                 set(v, {
-                    discreet = it
+                    discreet.value = it
                     if (v) prefs.setDiscreet(it == true)
                 }) {
                     account.setDiscreet(it)
@@ -162,7 +173,7 @@ fun SettingsScreen(
             ListRow("Location", { page = Page.Location }, end = RowEnd.Push, icon = Icons.Rounded.Place)
             Divider()
             // Hiding the age is a premium option: without premium the switch stays put.
-            ToggleRow("Show my age", ageShown, { v -> set(v, { ageShown = it }, account::setAgeShown) }, enabled = premium, premium = true, icon = Icons.Rounded.Cake)
+            ToggleRow("Show my age", ageShown.value, { v -> set(v, { ageShown.value = it }, account::setAgeShown) }, enabled = premium, premium = true, icon = Icons.Rounded.Cake)
             Divider()
             ListRow("Blocklist", { onList(ListKind.Blocked) }, end = RowEnd.Push, icon = Icons.Rounded.Block)
         }
@@ -236,7 +247,7 @@ fun SettingsScreen(
             TopBar("Settings")
             Notice(error, error = true) {
                 error = null
-                if (available == null || unknown()) tries++
+                tries++
             }
             Body(scroll) {
                 me()

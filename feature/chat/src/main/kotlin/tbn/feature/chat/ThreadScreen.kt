@@ -62,12 +62,15 @@ fun ThreadScreen(
     mediaSources: (cached: Boolean) -> MediaSource.Factory,
     dao: ChatDao,
     uid: String,
+    /** The chat's row and where the other member is, where the opener holds them: the header is whole from its first frame. */
+    row: Conversation?,
+    place: String?,
     initialText: String,
     onOpenProfile: (String) -> Unit,
     memberPrompt: MemberPrompt,
     onBack: () -> Unit,
 ) {
-    val vm = viewModel { ThreadViewModel(chat, albums, profiles, dao, uid) }
+    val vm = viewModel { ThreadViewModel(chat, albums, profiles, dao, uid, row) }
     ClearNotification(uid)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(vm) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.live() } }
@@ -117,7 +120,7 @@ fun ThreadScreen(
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars.union(ime))) {
         // On a phone on its side the keyboard leaves little: the messages get the bar's room while it is up.
         if (LocalConfiguration.current.screenHeightDp < 480 && typing) Spacer(Modifier.statusBarsPadding())
-        else ThreadTopBar(vm, opening, onBack, onOpenProfile, { showMedia = true }) { prompt = it }
+        else ThreadTopBar(vm, place, opening, onBack, onOpenProfile, { showMedia = true }) { prompt = it }
         Notice(error, error = true) { vm.error.value = null }
         Notice(notice) { vm.notice.value = null }
         val suspicious by vm.suspicious.collectAsStateWithLifecycle()
@@ -147,18 +150,20 @@ internal fun whereabouts(c: Conversation?, presence: Presence, place: String?) =
 ).joinToString(" · ")
 
 @Composable
-private fun ThreadTopBar(vm: ThreadViewModel, opening: Boolean, onBack: () -> Unit, onOpenProfile: (String) -> Unit, onMedia: () -> Unit, onPrompt: (Prompt) -> Unit) {
+private fun ThreadTopBar(vm: ThreadViewModel, known: String?, opening: Boolean, onBack: () -> Unit, onOpenProfile: (String) -> Unit, onMedia: () -> Unit, onPrompt: (Prompt) -> Unit) {
     val c by vm.conversation.collectAsStateWithLifecycle()
     val presence by vm.presence.collectAsStateWithLifecycle()
     val typing by vm.typing.collectAsStateWithLifecycle()
     val loading by vm.loading.collectAsStateWithLifecycle()
     var menu by remember { mutableStateOf(false) }
     val conversation = c
-    // Where the other member is: their city, else how far, as on the chat list.
+    // Where the other member is: their city, else how far, as on the chat list; what is kept first, then as the site has it.
     val placesOf = LocalPlaces.current
-    val place by produceState<String?>(null, conversation?.userUid, presence) {
+    val place by produceState(known, conversation?.userUid) {
         val c = conversation ?: return@produceState
-        value = placesOf(mapOf(c.userUid to if (presence == Presence.Online) System.currentTimeMillis() else c.lastSeen), true)[c.userUid]
+        val active = mapOf(c.userUid to if (c.online) System.currentTimeMillis() else c.lastSeen)
+        if (value == null) value = placesOf(active, false)[c.userUid]
+        value = placesOf(active, true)[c.userUid]
     }
     fun pick(action: () -> Unit) = closing({ menu = false }, action)
     val window = LocalChatWindow.current
@@ -166,7 +171,9 @@ private fun ThreadTopBar(vm: ThreadViewModel, opening: Boolean, onBack: () -> Un
         title = conversation?.name.orEmpty(),
         // A bubble has no page behind it; it offers the app instead.
         onBack = onBack.takeIf { window.toApp == null },
-        subtitle = if (typing) null else whereabouts(conversation, presence, place),
+        // Always a line, so the name never moves.
+        subtitle = if (conversation == null) "" else if (typing) "typing…" else whereabouts(conversation, presence, place),
+        subtitleColor = if (typing) LocalPalette.current.accentInk else LocalPalette.current.textSecondary,
         leading = { if (conversation != null) Avatar(conversation.avatar, presence, AvatarSize.sm, uid = conversation.userUid) },
         onTitleClick = { if (conversation != null) onOpenProfile(conversation.userUid) },
         loading = loading || opening,

@@ -64,7 +64,8 @@ private val SIGNED_OUT = SessionExpired().friendly()
 
 @Composable
 private fun Root(app: App, content: @Composable (onSignOut: () -> Unit) -> Unit) {
-    var start by remember { mutableStateOf<Start>(Start.Loading) }
+    // Stored session: the cached screens from the first frame.
+    var start by remember { mutableStateOf(if (app.site.cachedUid()) Start.Ready else Start.Loading) }
     var attempt by remember { mutableIntStateOf(0) }
     val expired by app.site.session.expired.collectAsState()
     val scope = rememberCoroutineScope()
@@ -80,9 +81,8 @@ private fun Root(app: App, content: @Composable (onSignOut: () -> Unit) -> Unit)
         }
     }
     LaunchedEffect(attempt) {
-        // Stored session: show cached screens, verify behind them.
-        if (attempt == 0 && app.site.cachedUid()) {
-            start = Start.Ready
+        // Verified behind them.
+        if (attempt == 0 && start == Start.Ready) {
             // A bubble over the open app: the app's own window has verified the session.
             if (activity is BubbleActivity && app.mainFront.value) return@LaunchedEffect
             attempt({}) {
@@ -120,10 +120,10 @@ private fun Root(app: App, content: @Composable (onSignOut: () -> Unit) -> Unit)
 @Composable
 fun Shell(
     app: App, navHidden: MutableIntState, bottomInset: Dp, openProfile: (String) -> Unit, openChat: (String) -> Unit, onHashtag: (String) -> Unit,
-    place: Any = Unit, content: @Composable (MemberCardSource, suspend (String) -> String?, MemberPrompt) -> Unit,
+    place: Any = Unit, content: @Composable (MemberCardSource, MemberDistance, MemberPrompt) -> Unit,
 ) {
     val site = app.site
-    val context = LocalContext.current
+    val dao = ChatDb.get(app).dao()
     // The thread's block and report: the member actions of the profile module, results in the notice bar.
     // Its work outlives the dialog, which closes as it begins.
     val scope = rememberCoroutineScope()
@@ -138,18 +138,19 @@ fun Shell(
     // From the member's own position when it has one, so any member, however far, gets a distance.
     // Positions already learned first; the member's own location popin otherwise. Only with the own location known already: a
     // search just for a chip is not worth it.
-    val distanceOf: suspend (String) -> String? = { uid ->
-        site.map.knownCenter()?.let { me ->
-            site.map.distances()[uid] ?: site.profiles.location(uid)?.let { at -> distanceKm(me.first, me.second, at.first, at.second) }
-        }?.let(::distanceLabel)
+    val distance = remember {
+        MemberDistance({ site.map.knownDistance(it)?.let(::distanceLabel) }) { uid ->
+            site.map.knownCenter()?.let { me ->
+                site.map.distances()[uid] ?: site.profiles.location(uid)?.let { at -> distanceKm(me.first, me.second, at.first, at.second) }
+            }?.let(::distanceLabel)
+        }
     }
     val places: suspend (Map<String, Long>, Boolean) -> Map<String, String> = remember {
-        { active, ask -> places(ChatDb.get(context).dao(), site.members, site.map, active, ask) }
+        { active, ask -> places(dao, site.members, site.map, active, ask) }
     }
     // From the chat cache: each partner's exact last connection and unread count, for cards, rows and tiles.
     // A State, read only where shown: a chat write recomposes those marks, not this screen.
     val hints = remember {
-        val dao = ChatDb.get(context).dao()
         dao.conversations().combine(dao.socials()) { list, socials ->
             ChatHints(
                 list.filter { it.lastSeen > 0 }.associate { it.userUid to it.lastSeen },
@@ -163,6 +164,6 @@ fun Shell(
         LocalNavHidden provides navHidden, LocalBottomInset provides bottomInset, LocalOpenProfile provides openProfile, LocalChatHints provides hints,
         LocalMyUid provides myUid, LocalPlaces provides places,
     ) {
-        PeekHost { NoticeHost(place) { MemberCardHost(cardSource, distanceOf, openProfile, place) { content(cardSource, distanceOf, memberPrompt) } } }
+        PeekHost { NoticeHost(place) { MemberCardHost(cardSource, distance, openProfile, place) { content(cardSource, distance, memberPrompt) } } }
     }
 }

@@ -65,6 +65,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -94,6 +95,7 @@ fun TopBar(
     title: String,
     onBack: (() -> Unit)? = null,
     subtitle: String? = null,
+    subtitleColor: Color = LocalPalette.current.textSecondary,
     leading: (@Composable () -> Unit)? = null,
     onTitleClick: (() -> Unit)? = null,
     loading: Boolean = false,
@@ -114,7 +116,7 @@ fun TopBar(
                 Column {
                     // Every page's title one size, a step above section heads and rows: the same ladder on every screen.
                     Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (subtitle != null) FitText(subtitle, style = MaterialTheme.typography.labelMedium, color = LocalPalette.current.textSecondary)
+                    if (subtitle != null) FitText(subtitle, style = MaterialTheme.typography.labelMedium, color = subtitleColor)
                 }
             }
             actions()
@@ -156,9 +158,15 @@ fun ErrorState(message: String, onRetry: () -> Unit, modifier: Modifier = Modifi
     }
 }
 
-/** A page still loading: one centred spinner, the only one on screen. */
+/** A page still loading: one centred spinner, the only one on screen; a wait too short to see shows none. */
 @Composable
-fun LoadingState(modifier: Modifier = Modifier) = Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Progress() }
+fun LoadingState(modifier: Modifier = Modifier) {
+    val late by produceState(false) {
+        delay(200)
+        value = true
+    }
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { if (late) Progress() }
+}
 
 /** Nothing to show: a soft round mark with [icon] over the line, centred where it is placed. */
 @Composable

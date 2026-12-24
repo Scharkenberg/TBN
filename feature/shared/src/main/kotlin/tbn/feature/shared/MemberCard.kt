@@ -84,7 +84,7 @@ class MemberCardSource(
 @Composable
 fun MemberCardHost(
     source: MemberCardSource,
-    distance: suspend (String) -> String?,
+    distance: MemberDistance,
     onProfile: (String) -> Unit,
     place: Any,
     content: @Composable () -> Unit,
@@ -111,10 +111,10 @@ fun MemberCardHost(
                         if (asking === at) asking = null
                     }
                     photos = emptyList()
-                    far = null
+                    far = distance.known(uid)
                     opened = m to at
                     launch { attempt({}) { photos = source.photos(uid) } }
-                    launch { attempt({}) { far = distance(uid) } }
+                    launch { attempt({}) { far = distance.find(uid) } }
                 }
             }
             Unit

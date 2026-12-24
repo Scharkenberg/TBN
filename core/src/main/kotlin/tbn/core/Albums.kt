@@ -9,6 +9,8 @@ class AlbumData(val avatarUid: String, val items: List<AlbumItem>)
 
 interface Albums {
     suspend fun albums(): AlbumData
+    /** The last answer of [albums], in memory. */
+    val last: AlbumData?
     suspend fun setAvatar(item: AlbumItem)
     suspend fun move(item: AlbumItem)
     suspend fun remove(item: AlbumItem)

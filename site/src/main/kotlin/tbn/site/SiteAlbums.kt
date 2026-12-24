@@ -23,11 +23,18 @@ class SiteAlbums(private val s: Session) : Albums {
     @Serializable
     private class Item(val uid: String, val thumbnail: String, val type: String, val video_uuid: String = "")
 
+    @Volatile override var last: AlbumData? = null
+        private set
+
+    fun reset() {
+        last = null
+    }
+
     override suspend fun albums(): AlbumData {
         val r = s.post("actions.php", "action" to "v5_getAlbumsDatas")
         fun list(key: String, private: Boolean) = r.getValue(key).decode<List<Item>>().filter { it.uid.isNotEmpty() }
             .map { AlbumItem(it.uid, it.thumbnail, it.video_uuid.isNotEmpty(), private, it.video_uuid) }
-        return AlbumData(r.str("avatar_uid"), list("photos_public", false) + list("photos_private", true))
+        return AlbumData(r.str("avatar_uid"), list("photos_public", false) + list("photos_private", true)).also { last = it }
     }
 
     override suspend fun videoUrl(item: AlbumItem) = videoSource(s, item.videoUuid)

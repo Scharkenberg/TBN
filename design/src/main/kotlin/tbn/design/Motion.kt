@@ -28,6 +28,7 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 val MotionEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
@@ -169,10 +170,12 @@ fun <T : Any> PageStack(stack: List<T>, onBack: () -> Unit, content: @Composable
                 }
             }
         }
-        layers.filter { it.page !in stack && !it.leaving }.forEach { l ->
-            l.leaving = true
+        layers.filter { it.page !in stack && !it.leaving }.onEach { it.leaving = true }.forEach { l ->
+            // Replaced, it stays in place until the page that takes it is over it: what is beneath never shows between the two.
+            val next = layers.lastOrNull()?.takeIf { !it.leaving && it != l }
             scope.launch {
-                if (effects) l.offset.animateTo(1f, motion()) else l.offset.snapTo(1f)
+                if (next != null) snapshotFlow { next.offset.value == 0f || next.leaving }.first { it }
+                if (next == null || next.leaving) if (effects) l.offset.animateTo(1f, motion()) else l.offset.snapTo(1f)
                 if (l.leaving) layers.remove(l)
             }
         }
@@ -201,9 +204,10 @@ fun <T : Any> PageStack(stack: List<T>, onBack: () -> Unit, content: @Composable
     val sliding by remember(top) { derivedStateOf { top != null && top.offset.value > 0f } }
     Box(Modifier.fillMaxSize()) {
         layers.forEachIndexed { i, l ->
-            // The top page, the one beneath it (what back reveals), and any on their way out above them.
-            if (i >= live - 1) key(l.page) {
-                Box(
+            // The top page, the one beneath it (what back reveals), and any on their way out above them. The key around the
+            // condition: inside it, a page would be built anew when one below it goes.
+            key(l.page) {
+                if (i >= live - 1) Box(
                     Modifier.fillMaxSize()
                         .graphicsLayer { translationX = size.width * l.offset.value }
                         .pointerInput(Unit) {}.semantics { traversalIndex = -1f }

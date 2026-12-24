@@ -37,7 +37,8 @@ fun AlbumsScreen(albums: Albums, mediaSources: (Boolean) -> MediaSource.Factory,
     val p = LocalPalette.current
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    var data by remember { mutableStateOf<AlbumData?>(null) }
+    // The last album at once; the fresh answer takes its place.
+    var data by remember { mutableStateOf(albums.last) }
     val task = rememberTask(single = true)
     var error by task::error
     var progress by remember { mutableStateOf<Float?>(null) }

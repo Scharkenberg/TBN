@@ -33,8 +33,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.source.MediaSource
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -116,6 +118,10 @@ class VideosViewModel(private val videos: Videos, private val stored: UiPrefs.Li
     fun report(type: String, message: String, mine: Boolean?) = guarded(error) {
         videos.report(playing.value!!, type, message, mine)
         notice.value = "Report sent"
+    }
+
+    fun watched(v: Video, seconds: Double) {
+        viewModelScope.launch { attempt({}) { videos.watched(v.uid, seconds) } }
     }
 
     fun rate(note: Int, comment: String) = rater.run {
@@ -267,36 +273,36 @@ private fun PlayerScreen(vm: VideosViewModel, v: Video, sources: MediaSource.Fac
     val save = rememberSaveMedia { vm.notice.value = it }
     val p = LocalPalette.current
     val player = source?.let { url -> rememberPlayer(url, sources, autoplay = false) { MediaItem.Builder().setUri(url).setCustomCacheKey(v.uuid).build() } }
+    if (player != null) WatchTime(player) { vm.watched(v, it) }
     FullScreen(full)
     if (full) HideNav()
     fun openProfile() {
         player?.pause()
         onOpenProfile(v.userUid)
     }
-    // Full screen, or the picture-in-picture window: the video alone.
-    if ((full || LocalPip.current.inPip) && player != null) {
-        Back(full) { full = false }
-        Box(Modifier.fillMaxSize().background(p.media)) { VideoView(player, Modifier.fillMaxSize(), fullscreen = true) { full = false } }
-        return
-    }
-    Column(Modifier.fillMaxSize().background(p.background).imePadding()) {
-        TopBar(v.title.ifEmpty { v.userName }, { vm.play(null) }, subtitle = "${v.userName} · ${v.duration}", onTitleClick = ::openProfile) {
-            source?.let { s -> IconAction(Icons.Rounded.Download, "Save to gallery", { save(MediaKind.Video) { s } }, tint = p.textSecondary) }
-            IconAction(Icons.Rounded.Flag, "Report", { reporting = true }, tint = p.textSecondary)
+    // Full screen, or the picture-in-picture window: the video alone, in the same place in the tree, so its surface lives on.
+    val alone = player != null && (full || LocalPip.current.inPip)
+    Back(full && alone) { full = false }
+    Column(Modifier.fillMaxSize().background(if (alone) p.media else p.background).then(if (alone) Modifier else Modifier.imePadding())) {
+        if (!alone) {
+            TopBar(v.title.ifEmpty { v.userName }, { vm.play(null) }, subtitle = "${v.userName} · ${v.duration}", onTitleClick = ::openProfile) {
+                source?.let { s -> IconAction(Icons.Rounded.Download, "Save to gallery", { save(MediaKind.Video) { s } }, tint = p.textSecondary) }
+                IconAction(Icons.Rounded.Flag, "Report", { reporting = true }, tint = p.textSecondary)
+            }
+            Notice(notice) { vm.notice.value = null }
+            Notice(error, error = true)
         }
-        Notice(notice) { vm.notice.value = null }
-        Notice(error, error = true)
-        Split(0.55f, Modifier.weight(1f), {
+        Split(if (alone) 1f else 0.55f, Modifier.weight(1f), {
             Box(Modifier.background(p.media), contentAlignment = Alignment.Center) {
                 val e = playerError
                 when {
-                    player != null -> VideoView(player, Modifier.fillMaxSize()) { full = true }
+                    player != null -> VideoView(player, v.thumb, Modifier.fillMaxSize(), fullscreen = alone) { full = !alone }
                     e != null -> ErrorState(e, vm::retry)
-                    else -> Progress(color = p.onMedia)
+                    else -> VideoCover(v.thumb)
                 }
             }
         }) {
-            LazyColumn(
+            if (!alone) LazyColumn(
                 contentPadding = PaddingValues(start = Space.md, end = Space.md, top = Space.md, bottom = Space.md + LocalBottomInset.current),
                 verticalArrangement = Arrangement.spacedBy(Space.md),
             ) {
@@ -318,9 +324,31 @@ private fun PlayerScreen(vm: VideosViewModel, v: Video, sources: MediaSource.Fac
             }
         }
     }
-    if (reporting) ReportDialog({ reporting = false }) { type, message, mine ->
+    if (reporting && !alone) ReportDialog({ reporting = false }) { type, message, mine ->
         vm.report(type, message, mine)
         reporting = false
+    }
+}
+
+/** Tells how far the video was watched, as the site's page does every 10 s; here only while it really plays, and once at its end. */
+@Composable
+private fun WatchTime(player: Player, tell: (Double) -> Unit) {
+    var playing by remember { mutableStateOf(player.isPlaying) }
+    fun now() = tell(player.currentPosition / 1000.0)
+    PlayerEvents(player) { object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            playing = isPlaying
+        }
+
+        override fun onPlaybackStateChanged(state: Int) {
+            if (state == Player.STATE_ENDED) now()
+        }
+    } }
+    LaunchedEffect(playing) {
+        while (playing) {
+            delay(10_000)
+            now()
+        }
     }
 }
 

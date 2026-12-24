@@ -10,6 +10,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.filter
@@ -77,7 +79,7 @@ private fun rows(messages: List<Message>, me: String, pending: Map<String, Pendi
         fun joined(j: Int) = j in messages.indices && messages[j].senderUid == m.senderUid && days[j] == days[i] && abs(messages[j].date - m.date) < 5 * 60_000
         val time = hhmm(m.date)
         val self = m.senderUid == me
-        val reacted = m.reacts.split(',').mapNotNull { id -> reactions.firstOrNull { it.first.toString() == id }?.second }
+        val reacted = if (m.reacts.isEmpty()) emptyList() else m.reacts.split(',').mapNotNull { id -> reactions.firstOrNull { it.first.toString() == id }?.second }
         out += ChatRow.Msg(m, self, firstOfGroup = !joined(i + 1), lastOfGroup = !joined(i - 1), time = time, reacted = reacted, myReaction = myReaction(m.reacts, self),
             quotesSelf = if (m.quote.isEmpty()) null else writers[m.quote]?.let { it == me },
             key = keys[m.postId] ?: m.postId, pending = pending[m.postId], asks = m.webcam && i < answered && !m.deleted,
@@ -107,8 +109,18 @@ suspend fun resolveConversation(chat: Chat, dao: ChatDao, userUid: String): Stri
 suspend fun latest(chat: Chat, dao: ChatDao, userUid: String = "", uid: String = ""): Conversation? =
     chat.card(userUid, uid)?.let { it.copy(rank = dao.conversation(it.uid)?.rank ?: 0) }?.also { dao.upsertConversations(listOf(it)) }
 
-class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, private val discreet: () -> Boolean, private val locate: suspend () -> String?, time: (Long) -> String) : ViewModel() {
-    val conversations = dao.conversations().map { l -> l.map { ChatItem(it, time(it.lastDate)) } }.flowOn(Dispatchers.Default)
+/** [placesOf]: where members are, as `LocalPlaces` has it. */
+class ConversationsViewModel(
+    private val chat: Chat, private val dao: ChatDao, private val discreet: () -> Boolean, private val locate: suspend () -> String?,
+    private val placesOf: suspend (Map<String, Long>, Boolean) -> Map<String, String>, time: (Long) -> String,
+) : ViewModel() {
+    /** Each partner's city, else distance, by member uid. */
+    val places = MutableStateFlow(emptyMap<String, String>())
+    val conversations = dao.conversations().map { l ->
+        // What is kept of them comes with the first rows, not after.
+        if (places.value.isEmpty()) places.value = placesOf(active(l), false)
+        l.map { ChatItem(it, time(it.lastDate)) }
+    }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     /** The last text on its way in each chat that has one. */
     val unsent = dao.unsent().map { l -> l.associate { it.uid to it.text } }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
@@ -139,6 +151,12 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, p
      * lifecycle): the view model outlives the tab.
      */
     suspend fun live() = coroutineScope {
+        // The site is asked what may have changed of the places: for other partners, and after a refresh (a pull moves the distances).
+        launch {
+            conversations.filterNotNull().map { l -> l.mapTo(HashSet()) { it.c.userUid } }.distinctUntilChanged()
+                .combine(refreshing) { _, busy -> busy }.filter { !it }.conflate()
+                .collect { places.value = placesOf(active(conversations.value.orEmpty().map { it.c }), true) }
+        }
         // Back in the app the connection is a moment away: one fetch once it stands, not one before and one after.
         withTimeoutOrNull(1_500) { chat.connected.first { it } }
         if (missed) refresh() else refreshIfStale()
@@ -147,6 +165,9 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, p
             refresh()
         }
     }
+
+    /** Each partner's last activity, now if online. */
+    private fun active(l: List<Conversation>) = System.currentTimeMillis().let { now -> l.associate { it.userUid to if (it.online) now else it.lastSeen } }
 
     /**
      * The end of [c]'s thread as cached, for its press-and-hold preview: nothing is fetched or marked read. A last message known only
@@ -230,6 +251,8 @@ class ThreadViewModel(
     private val profiles: Profiles,
     private val dao: ChatDao,
     val uid: String,
+    /** The chat's row where the opener holds it: its name, picture and presence from the first frame. */
+    row: Conversation?,
 ) : ViewModel() {
     val myUid = chat.myUid
     private val window = MutableStateFlow(PAGE)
@@ -245,8 +268,8 @@ class ThreadViewModel(
         rows(all, myUid, open.associateBy { it.key }, sending.sentKeys)
     }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
-    val conversation = dao.conversationFlow(uid).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
-    val presence = MutableStateFlow(Presence.Offline)
+    val conversation = dao.conversationFlow(uid).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), row)
+    val presence = MutableStateFlow(if (row?.online == true) Presence.Online else Presence.Offline)
     val typing = MutableStateFlow(false)
     val busy = MutableStateFlow(false)
     val notice = MutableStateFlow<String?>(null)

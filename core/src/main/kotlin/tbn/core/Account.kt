@@ -10,6 +10,9 @@ data class Field(
     val secret: Boolean,
 )
 
+/** The site's switches as last read; null where never. */
+class Switches(val available: Boolean?, val invisible: Boolean?, val premium: Boolean, val ageShown: Boolean?)
+
 interface Account {
     suspend fun resume(active: Boolean = true): Boolean
     suspend fun login(email: String, password: String)
@@ -19,6 +22,8 @@ interface Account {
     suspend fun saveProfile(values: Map<String, String>)
     suspend fun settingsForm(): List<Field>
     suspend fun saveSettings(values: Map<String, String>)
+    /** What the reads below last said, without waiting. */
+    fun lastSwitches(): Switches
     suspend fun availableNow(): Boolean
     suspend fun setAvailableNow(on: Boolean)
     suspend fun invisible(): Boolean

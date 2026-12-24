@@ -135,8 +135,15 @@ fun rememberProgress(player: Player): Pair<Long, Long> {
     return position to duration
 }
 
+/** A video's thumbnail ([preview], in memory as a rule) in its place until the first frame is there; [waiting]: with the spinner. */
 @Composable
-fun VideoView(player: ExoPlayer, modifier: Modifier = Modifier, fullscreen: Boolean = false, pip: Boolean = true, onFullscreen: (() -> Unit)? = null) {
+fun VideoCover(preview: String, waiting: Boolean = true) = Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    if (preview.isNotEmpty()) AsyncImage(peopleImage(preview), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+    if (waiting) Progress(color = LocalPalette.current.onMedia)
+}
+
+@Composable
+fun VideoView(player: ExoPlayer, preview: String, modifier: Modifier = Modifier, fullscreen: Boolean = false, pip: Boolean = true, onFullscreen: (() -> Unit)? = null) {
     val p = LocalPalette.current
     // Any video may go picture-in-picture when the user leaves the app (not view-once media: [pip] false).
     if (pip) PipCandidate(player)
@@ -163,8 +170,8 @@ fun VideoView(player: ExoPlayer, modifier: Modifier = Modifier, fullscreen: Bool
             controls = true
         }
     } }
-    // A new TextureView stays black until the next frame; seek in place.
-    LaunchedEffect(player) { if (player.playbackState == Player.STATE_READY && !player.playWhenReady) player.seekTo(player.currentPosition) }
+    // A surface new or of another size may stay black until the next frame; seek in place.
+    LaunchedEffect(player, fullscreen) { if (player.playbackState == Player.STATE_READY && !player.playWhenReady) player.seekTo(player.currentPosition) }
     LaunchedEffect(controls, playing, seeking) {
         if (controls && playing && seeking == null) {
             delay(3000)
@@ -177,8 +184,9 @@ fun VideoView(player: ExoPlayer, modifier: Modifier = Modifier, fullscreen: Bool
             player, Modifier.resizeWithContentScale(ContentScale.Fit, presentation.videoSizeDp),
             surfaceType = if (Build.VERSION.SDK_INT >= 26) SURFACE_TYPE_SURFACE_VIEW else SURFACE_TYPE_TEXTURE_VIEW,
         )
+        if (presentation.coverSurface) VideoCover(preview, waiting = false)
         // Around the pause button while that shows.
-        if (buffering && playing) Progress(Modifier.size(68.dp), color = p.onMedia)
+        if (buffering && (playing || presentation.coverSurface)) Progress(Modifier.size(68.dp), color = p.onMedia)
         AnimatedVisibility(controls && !inPip, Modifier.fillMaxSize(), enter = fadeIn(motion(120)), exit = fadeOut(motion(120))) {
             Box(Modifier.fillMaxSize().background(p.scrim.copy(alpha = 0.35f))) {
                 Icon(
@@ -300,7 +308,7 @@ fun MediaViewer(
                 val label = if (pages.size > 1) "${if (page.video) "Video" else "Photo"} ${i + 1} of ${pages.size}" else null
                 if (page.video) {
                     // Resolved only once settled: neighbours are not requested from the site.
-                    if (pager.settledPage == i) VideoPage(i, resolveVideo, mediaSources(cache), cache, onShown)
+                    if (pager.settledPage == i) VideoPage(i, page.preview, resolveVideo, mediaSources(cache), cache, onShown) else VideoCover(page.preview)
                 } else ZoomableImage(page.url, page.preview, cache, label, onShown, onZoom = { zoomed = it })
             }
             if (pages.size > 1) Text(
@@ -324,7 +332,7 @@ fun MediaViewer(
 }
 
 @Composable
-private fun VideoPage(i: Int, resolve: suspend (Int) -> String, sources: MediaSource.Factory, cache: Boolean, onShown: () -> Unit) {
+private fun VideoPage(i: Int, preview: String, resolve: suspend (Int) -> String, sources: MediaSource.Factory, cache: Boolean, onShown: () -> Unit) {
     val p = LocalPalette.current
     var url by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -338,14 +346,14 @@ private fun VideoPage(i: Int, resolve: suspend (Int) -> String, sources: MediaSo
         when {
             u != null -> {
                 // Cache key is the path; the signature changes per request.
-                val player = rememberPlayer(u, sources) { MediaItem.Builder().setUri(u).setCustomCacheKey(u.substringBefore('?')).build() } ?: return@Box Progress(color = p.onMedia)
+                val player = rememberPlayer(u, sources) { MediaItem.Builder().setUri(u).setCustomCacheKey(u.substringBefore('?')).build() } ?: return@Box VideoCover(preview)
                 PlayerEvents(player) { object : Player.Listener {
                     override fun onRenderedFirstFrame() = onShown()
                 } }
-                VideoView(player, Modifier.fillMaxSize().navigationBarsPadding(), pip = cache)
+                VideoView(player, preview, Modifier.fillMaxSize().navigationBarsPadding(), pip = cache)
             }
             error != null -> Box(Modifier.background(p.surface3, CardShape)) { ErrorState(error!!, { tries++ }) }
-            else -> Progress(color = p.onMedia)
+            else -> VideoCover(preview)
         }
     }
 }

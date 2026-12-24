@@ -3,6 +3,7 @@ package tbn.site
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.cos
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -51,6 +52,10 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
 
     override fun knownCenter() = members.knownCenter()
 
+    override fun knownDistance(uid: String) = knownCenter()?.let { (lat, lng) ->
+        if (uid == s.uid.value) 0.0 else positions[uid]?.let { distanceKm(lat, lng, it.first, it.second) }
+    }
+
     override suspend fun users(south: Double, west: Double, north: Double, east: Double, filter: MemberFilter): List<MapUser> = parsing {
         val online = when (filter.mode) {
             MemberMode.Online -> 1
@@ -98,8 +103,8 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
         ""
     }
 
-    /** Positions found so far; [covered]: half-size in degrees of the square around the own location known completely. */
-    private val positions = HashMap<String, Pair<Double, Double>>()
+    /** Positions found so far, read without the lock by [knownDistance]; [covered]: half-size in degrees of the square around the own location known completely. */
+    private val positions: MutableMap<String, Pair<Double, Double>> = ConcurrentHashMap()
     private var covered = 0.0
     /** Asked one by one and found hidden: not asked again. */
     private val unplaced = HashSet<String>()

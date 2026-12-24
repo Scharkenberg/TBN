@@ -34,6 +34,8 @@ interface Videos {
     suspend fun cards(uids: List<String>): List<Video>
     suspend fun source(uuid: String): String
     suspend fun details(uid: String): VideoDetails
+    /** How far the user has watched, in seconds; the site keeps it with the video. */
+    suspend fun watched(uid: String, seconds: Double)
     suspend fun rate(video: Video, note: Int, comment: String)
     suspend fun byUploader(video: Video): List<Video>
     suspend fun report(video: Video, type: String, message: String, photosAreMine: Boolean?)

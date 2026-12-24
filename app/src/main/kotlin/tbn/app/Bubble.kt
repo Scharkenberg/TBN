@@ -91,7 +91,7 @@ class BubbleActivity : ComponentActivity() {
                 val navHidden = remember { mutableIntStateOf(0) }
                 Shell(app, navHidden, 0.dp, ::openProfile, ::inApp, {}) { _, _, memberPrompt ->
                     CompositionLocalProvider(LocalChatWindow provides ChatWindow(toApp = { inApp(user) })) {
-                        ChatWith(app.site.chat, app.site.albums, app.site.profiles, app::mediaSources, user, ::openProfile, memberPrompt, ::finish)
+                        ChatWith(app.site.chat, app.site.albums, app.site.profiles, app::mediaSources, user, ::openProfile, memberPrompt, ::finish, conversation)
                     }
                 }
             }
