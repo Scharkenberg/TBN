@@ -122,7 +122,7 @@ fun ThreadScreen(
         Notice(notice) { vm.notice.value = null }
         val suspicious by vm.suspicious.collectAsStateWithLifecycle()
         Notice(
-            if (suspicious) "This member is new and seems suspicious. Don't share your email or other accounts." else null, error = true,
+            if (suspicious) "This member seems suspicious. Keep your contact details private." else null, error = true,
             action = "Report" to { prompt = Prompt.Report },
         ) { vm.suspicious.value = false }
         MessageList(vm, mediaSources, Modifier.weight(1f), ::open, { replyTo = it }) { prompt = Prompt.DeleteMessage(it) }

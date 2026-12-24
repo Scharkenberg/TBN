@@ -45,7 +45,7 @@ import tbn.core.Profile
 import tbn.core.Profiles
 import tbn.design.*
 
-class ProfileViewModel(private val profiles: Profiles, private val uid: String) : ViewModel() {
+class ProfileViewModel(private val profiles: Profiles, private val uid: String, private var visits: Boolean) : ViewModel() {
     val profile = MutableStateFlow(profiles.seen[uid])
     val error = MutableStateFlow<String?>(null)
     val notice = MutableStateFlow<String?>(null)
@@ -61,7 +61,13 @@ class ProfileViewModel(private val profiles: Profiles, private val uid: String) 
         viewModelScope.launch { favoriteChanged.collect { (who, on) -> if (who == uid) profile.update { it?.copy(member = it.member.copy(favorite = on)) } } }
     }
 
-    fun load() = guarded(error) { profile.value = profiles.profile(uid) }
+    fun load() = guarded(error) {
+        val p = profiles.profile(uid)
+        profile.value = p
+        // Once each time the page is opened, as on the site.
+        if (visits && !p.self) attempt({}) { profiles.visit(uid) }
+        visits = false
+    }
 
     /** One action at a time; [busy] covers it. */
     private val work = task(error, busy)
@@ -132,7 +138,8 @@ fun ProfileScreen(
     onShowOnMap: (Double, Double) -> Unit,
     onHashtag: (String) -> Unit,
 ) {
-    val vm = viewModel(key = "profile$uid") { ProfileViewModel(profiles, uid) }
+    val prefs = LocalUiPrefs.current
+    val vm = viewModel(key = "profile$uid") { ProfileViewModel(profiles, uid, prefs.showVisits.on) }
     OnDiscreetChange { vm.load() }
     val distance by produceState<String?>(null, uid) { attempt({}) { value = distanceOf(uid) } }
     val profile by vm.profile.collectAsStateWithLifecycle()

@@ -39,6 +39,8 @@ interface Profiles {
     val seen: MutableMap<String, Profile>
 
     suspend fun profile(uid: String): Profile
+    /** Tells the member that the user opened the [profile] just read. */
+    suspend fun visit(uid: String)
     suspend fun moreComments(uid: String, start: Int): Pair<List<Comment>, Boolean>
     suspend fun toggleFavorite(uid: String): Boolean
     suspend fun canComment(uid: String): Boolean

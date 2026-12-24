@@ -20,6 +20,9 @@ private val number = Regex("\\d+")
 private val pseudo = Regex("user_pseudo\\s*=\\s*\"([^\"]*)\"")
 private val popinLng = Regex("this\\.lng\\s*=\\s*(-?[\\d.]+)")
 
+private val tako = Regex("datas\\.tako\\s*=\\s*\"?(\\w+)")
+private val toka = Regex("datas\\.toka\\s*=\\s*\"(\\w+)\"")
+
 private val networks = mapOf(
     "uc_twitter_name" to Social.Network.X, "uc_instagram_name" to Social.Network.Instagram, "uc_snapchat_name" to Social.Network.Snapchat,
 )
@@ -35,7 +38,8 @@ class SiteProfiles(
         // The list has the profile picture only small and cut; the gallery starts with its original, under its own uid.
         val gallery = async { largePhotos(s, "uid=$uid") }
         val photos = async { memberPhotos(s, uid) }
-        val card = Jsoup.parseBodyFragment(s.get("version5/user_profil.php?overlay&uid=$uid&v=1")).selectFirst(".u_card").need("Profile")
+        val page = s.get("version5/user_profil.php?overlay&uid=$uid&v=1").also { opened = it }
+        val card = Jsoup.parseBodyFragment(page).selectFirst(".u_card").need("Profile")
         val comments = moments.read { parseComments(card, it) }
         val socials = card.select(".uc_sns a[href^=https://]").mapNotNull { a -> networks[a.className()]?.let { Social(it, a.text(), a.attr("href")) } }
         keepSocials(uid, socials)
@@ -55,6 +59,14 @@ class SiteProfiles(
             self = card.hasClass("self"),
             commentCount = maxOf(total, comments.size),
         )
+    }
+
+    /** The page last read: it holds the one-time values its visit is reported with. Reading it reports nothing. */
+    @Volatile private var opened = ""
+
+    override suspend fun visit(uid: String) {
+        val r = s.post("api/users/record_visit", "action" to "user_record_visit", "uid" to uid, "tako" to tako.need(opened, "Visit"), "toka" to toka.need(opened, "Visit"), "f" to "g").done()
+        socket.notify(uid, Event.VISIT, r)
     }
 
     override suspend fun moreComments(uid: String, start: Int): Pair<List<Comment>, Boolean> {
@@ -92,10 +104,8 @@ class SiteProfiles(
     /** tako/toka are one-time values in the popin's script. */
     override suspend fun flash(uid: String, textId: String) {
         val js = flashForm(uid, keep = false).select("script").joinToString("\n") { it.data() }
-        val tako = Regex("datas\\.tako\\s*=\\s*\"?(\\w+)").need(js, "Flash")
-        val toka = Regex("datas\\.toka\\s*=\\s*\"(\\w+)\"").need(js, "Flash")
         val me = pseudo.need(js, "Flash")
-        val r = s.post("api/chat/send_flash", "action" to "send_flash", "text_id" to textId, "uid" to uid, "tako" to tako, "toka" to toka, "fp" to s.fingerprint())
+        val r = s.post("api/chat/send_flash", "action" to "send_flash", "text_id" to textId, "uid" to uid, "tako" to tako.need(js, "Flash"), "toka" to toka.need(js, "Flash"), "fp" to s.fingerprint())
             .done()
         socket.notify(uid, Event.FLASH, JsonObject(r + mapOf("user_pseudo" to JsonPrimitive(me), "user_uid" to JsonPrimitive(s.uid.value))))
     }

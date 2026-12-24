@@ -1,6 +1,7 @@
 package tbn.feature.account
 
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Person
@@ -134,6 +135,8 @@ fun SettingsScreen(
             ToggleRow("Available now", available, { v -> set(v, { available = it }, account::setAvailableNow) }, icon = Icons.Rounded.Bolt)
             Divider()
             ToggleRow("Invisible", invisible, { v -> set(v, { invisible = it }, account::setInvisible) }, icon = Icons.Rounded.VisibilityOff)
+            Divider()
+            ToggleRow("Show my visits", prefs.showVisits.on, prefs.showVisits::set, icon = Icons.Rounded.Visibility)
             Divider()
             ToggleRow("Discreet mode", discreet, { v ->
                 // Blurred at once, plain only when the site has it.

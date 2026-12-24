@@ -263,6 +263,9 @@ class UiPrefs(context: Context) {
     /** The site's discreet mode, mirrored here: pictures blurred, map avatars off, notifications silent and anonymous. */
     val discreet = Flag("discreet", false)
 
+    /** Whoever's full profile is opened sees the visit. Cards never tell. */
+    val showVisits = Flag("show_visits", false)
+
     /** Off only once the site has it: what refetches then ([unblurred]) gets the plain pictures. */
     fun setDiscreet(on: Boolean) {
         val was = discreet.on
