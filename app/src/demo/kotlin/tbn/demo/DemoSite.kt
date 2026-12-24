@@ -104,11 +104,14 @@ private class DemoSite(private val context: Context) : Interceptor {
     private val people = List(90, ::Person)
     private val start = System.currentTimeMillis()
     private var signedIn = true
+    /** The own position: where the app last said it is. */
+    private var here = LAT to LNG
     private val sent = HashMap<String, MutableList<String>>()
     /** Chats opened with members beyond the first 40: listed without a message, and without a card, until one is sent. */
     private val opened = sortedSetOf<Int>()
     private val unread = HashMap<String, Int>().apply { for (i in 1..40) if (i % 3 == 0) put("c$i", i % 5 + 1) }
     private val sentAt = HashMap<String, Long>()
+    private val times = HashMap<String, MutableList<Long>>()
     /** One message comes after a minute, without an event: only the status tells of it. */
     private var came = false
 
@@ -122,6 +125,7 @@ private class DemoSite(private val context: Context) : Interceptor {
     private fun add(c: String, text: String) {
         sent.getOrPut(c) { mutableListOf() } += text
         sentAt[c] = System.currentTimeMillis()
+        times.getOrPut(c) { mutableListOf() } += sentAt[c]!!
     }
 
     private fun mine(c: String) = sent[c]?.run { !last().startsWith(THEIRS) } ?: (c.drop(1).toInt() % 3 == 1)
@@ -152,7 +156,7 @@ private class DemoSite(private val context: Context) : Interceptor {
         val form = chain.request().body as? FormBody
         val fields = form?.let { f -> (0 until f.size).groupBy({ f.name(it).removeSuffix("[]") }, { f.value(it) }) }.orEmpty()
         fun field(name: String) = fields[name]?.firstOrNull().orEmpty()
-        if ("/gphoto/" !in path && "/smiley/" !in path) Log.d("TBN-demo", "$path ${field("action")}")
+        if ("/gphoto/" !in path && "/smiley/" !in path) Log.d("TBN-demo", "$path ${field("action")}" + if (path.endsWith("record_visit")) " ${field("uid")} by ${field("tako")}" else "")
         val (type, body) = when {
             "/gphoto/" in path -> "image/png" to draw(path)
             "/smiley/" in path -> "image/png" to smiley()
@@ -176,7 +180,7 @@ private class DemoSite(private val context: Context) : Interceptor {
             <select name="chat_sound"><option value="1" selected>On</option><option value="0">Off</option></select></div><div class="line"><label>Language</label>
             <select name="lang_id"><option value="1" selected>English</option><option value="2">German</option></select></div></form>"""
         path.endsWith("mapSelfDisplaySetting.php") -> """<div class="map_display_option real selected"></div>"""
-        path.endsWith("user_profil.php") -> person(uid).run { card("u_card", (if (i % 3 != 0) "" else """<span class="uc_sns"><a href="https://x.com/demo_$i" class="uc_twitter_name">demo_$i</a><a href="https://www.instagram.com/demo_$i/" class="uc_instagram_name">demo_$i</a></span>""") + """<div class="uc_comments_title">${i % 4} testimonies</div>""" + comments(i % 4, "comment")) + """<script>datas.tako = "1"; datas.toka = "1"</script>""" }
+        path.endsWith("user_profil.php") -> person(uid).run { card("u_card", (if (i % 3 != 0) "" else """<span class="uc_sns"><a href="https://x.com/demo_$i" class="uc_twitter_name">demo_$i</a><a href="https://www.instagram.com/demo_$i/" class="uc_instagram_name">demo_$i</a></span>""") + """<div class="uc_comments_title">${i % 4} testimonies</div>""" + comments(i % 4, "comment")) + """<script>datas.tako = "$uid"; datas.toka = "$uid"</script>""" }
         path.endsWith("user_galerie.php") -> (listOf(-1) + (1 until person(uid).photos)).joinToString("") {
             """<div data-uid="${if (it < 0) "first" else "ph$it"}" data-filePath="${picture("public-photo", person(uid).i * 10 + maxOf(it, 0), "large")}"></div>"""
         }
@@ -203,9 +207,10 @@ private class DemoSite(private val context: Context) : Interceptor {
         !signedIn -> obj("error" to 1)
         path.endsWith("users/update_status") -> arrive().run { obj("user_uid" to ME, "dispo_now" to 0, "visits_notify" to 4,
             "conversations" to list(unread.map { (c, n) -> obj("uid" to c, "other_user_uid" to "u" + c.drop(1), "notifications" to n, "lastMessage_date" to lastDate(c)) })) }
-        path.endsWith("search/users") -> obj("lat" to "$LAT", "lng" to "$LNG", "has_boosted" to 0, "uids" to list(people.filter { p ->
+        path.endsWith("search/users") -> obj("lat" to "${here.first}", "lng" to "${here.second}", "has_boosted" to 0, "uids" to list(people.filter { p ->
             (field("keyword").isEmpty() || field("keyword") in p.bio) && field("pseudo").lowercase() in p.name.lowercase() && (field("online") != "1" || p.state == "online")
         }.map { it.uid }))
+        path.endsWith("users/update_geoloc") -> obj("displayCity" to "Dresden").also { here = field("lat").toDouble() to field("lng").toDouble() }
         path.endsWith("search/ucards") -> obj("h" to fields["uids"].orEmpty().joinToString("") { person(it).card("u_card") })
         path.endsWith("map/user_infos") -> obj("card" to person(field("uid")).card("map_card"))
         path.endsWith("map/bound_users") -> obj("users_list" to list(people.map {
@@ -270,7 +275,7 @@ private class DemoSite(private val context: Context) : Interceptor {
         return all.mapIndexed { at, text ->
             val n = at + 14 - old
             val mine = if (n >= 14) !text.startsWith(THEIRS) else n % 3 == 1 && !(i == 6 && n == 13)
-            obj("id" to i * 1000L + n, "post_id" to "$c-$n", "user_uid" to if (mine) ME else "u$i", "date" to date(if (n < 14) start - (14 - n) * 9_000_000L else start + n * 1_000L), "message" to if (i == 6 && n == 13) WEBCAM_REQUEST else if (n == 5) "[photo:x|f$n]" else text.removePrefix(THEIRS),
+            obj("id" to i * 1000L + n, "post_id" to "$c-$n", "user_uid" to if (mine) ME else "u$i", "date" to date(if (n < 14) start - (14 - n) * 9_000_000L else times[c]!![n - 14]), "message" to if (i == 6 && n == 13) WEBCAM_REQUEST else if (n == 5) "[photo:x|f$n]" else text.removePrefix(THEIRS),
                 "type" to if (n in 9..10 || n == 12) "flash" else "text", "deleted" to if (n == 9) 1 else 0, "read" to if (n < 12) 1 else 0, "read_date" to date(start - (13 - n) * 9_000_000L), "is_live" to if (n == 5) 1 else 0, "photo_url" to if (n == 5) picture("chat-photo", i, "thumb") else "", "suspicious" to if (i == 6 && n == 8) 1 else 0)
         }
     }

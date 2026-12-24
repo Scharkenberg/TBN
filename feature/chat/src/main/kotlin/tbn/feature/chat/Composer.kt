@@ -56,9 +56,6 @@ import tbn.design.*
 
 private val Tile = Grid.media
 
-/** What was typed and not sent, by conversation: it outlives the page, in the tab, a page or a bubble alike. Cleared at sign-out. */
-val drafts = HashMap<String, String>()
-
 /** What is open over the message box, in its bar. */
 private enum class Tray { Attach, Smileys }
 
@@ -106,8 +103,8 @@ internal fun Composer(vm: ThreadViewModel, initialText: String, replyTo: Message
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
-    var text by rememberSaveable { mutableStateOf(initialText.ifEmpty { drafts[vm.uid].orEmpty() }) }
-    LaunchedEffect(text) { if (text.isEmpty()) drafts.remove(vm.uid) else drafts[vm.uid] = text }
+    var text by rememberSaveable { mutableStateOf(initialText.ifEmpty { Outbox.drafts[vm.uid].orEmpty() }) }
+    LaunchedEffect(text) { if (text.isEmpty()) Outbox.drafts.remove(vm.uid) else Outbox.drafts[vm.uid] = text }
     val busy by vm.busy.collectAsStateWithLifecycle()
     val progress by vm.progress.collectAsStateWithLifecycle()
     var expiring by rememberSaveable { mutableStateOf(false) }

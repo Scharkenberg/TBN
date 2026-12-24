@@ -65,7 +65,7 @@ class ProfileViewModel(private val profiles: Profiles, private val uid: String, 
         val p = profiles.profile(uid)
         profile.value = p
         // Once each time the page is opened, as on the site.
-        if (visits && !p.self) attempt({}) { profiles.visit(uid) }
+        if (visits && !p.self) attempt({}) { profiles.visit(p) }
         visits = false
     }
 

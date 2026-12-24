@@ -1,6 +1,5 @@
 package tbn.app
 
-import tbn.feature.chat.drafts
 import tbn.feature.chat.Outbox
 import tbn.core.SiteError
 import tbn.feature.account.AppLock
@@ -99,6 +98,8 @@ import tbn.site.Site
 
 private const val LOG_TAG = "TBN"
 /** View-once media's private copies, emptied on every app start. */
+/** Marks a player's requests among those of the media client. */
+private const val PLAYED = "played"
 private const val ONCE_DIR = "once"
 private const val IMAGE_CACHE = "image_cache"
 private const val MAP_TILES = "maptiles.theblowers.com"
@@ -189,6 +190,8 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
                 interceptors().add(0) { chain ->
                     way.giveWay()
                     val r = chain.proceed(chain.request())
+                    // Once it runs, what a player reads is not held up: the video would stop.
+                    if (chain.request().tag() == PLAYED) return@add r
                     val body = r.body!!
                     val source = object : ForwardingSource(body.source()) {
                         override fun read(sink: Buffer, byteCount: Long): Long {
@@ -211,7 +214,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
     private val videoCache by lazy { SimpleCache(File(cacheDir, "video"), LeastRecentlyUsedCacheEvictor(128L shl 20), StandaloneDatabaseProvider(this)) }
 
     // Default data sources: http through the media client, file:// (view-once media fetched once) from disk.
-    private val upstream by lazy { DefaultDataSource.Factory(this, OkHttpDataSource.Factory(mediaClient)) }
+    private val upstream by lazy { DefaultDataSource.Factory(this, OkHttpDataSource.Factory { mediaClient.newCall(it.newBuilder().tag(PLAYED).build()) }) }
     private val mediaSourceFactory by lazy { DefaultMediaSourceFactory(CacheDataSource.Factory().setCache(videoCache).setUpstreamDataSourceFactory(upstream)) }
     private val uncached by lazy { DefaultMediaSourceFactory(upstream) }
 
@@ -493,7 +496,6 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
     /** Signed out or expired: nothing of the previous account stays. */
     suspend fun wipe() {
         setLive(false)
-        drafts.clear()
         Outbox.clear()
         site.logout()
         withContext(Dispatchers.IO) {

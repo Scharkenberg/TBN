@@ -38,7 +38,7 @@ class SiteProfiles(
         // The list has the profile picture only small and cut; the gallery starts with its original, under its own uid.
         val gallery = async { largePhotos(s, "uid=$uid") }
         val photos = async { memberPhotos(s, uid) }
-        val page = s.get("version5/user_profil.php?overlay&uid=$uid&v=1").also { opened = it }
+        val page = s.get("version5/user_profil.php?overlay&uid=$uid&v=1")
         val card = Jsoup.parseBodyFragment(page).selectFirst(".u_card").need("Profile")
         val comments = moments.read { parseComments(card, it) }
         val socials = card.select(".uc_sns a[href^=https://]").mapNotNull { a -> networks[a.className()]?.let { Social(it, a.text(), a.attr("href")) } }
@@ -58,14 +58,15 @@ class SiteProfiles(
             moreComments = total > comments.size,
             self = card.hasClass("self"),
             commentCount = maxOf(total, comments.size),
+            visitKeys = tako.find(page)?.let { a -> toka.find(page)?.let { b -> a.groupValues[1] to b.groupValues[1] } },
         )
     }
 
-    /** The page last read: it holds the one-time values its visit is reported with. Reading it reports nothing. */
-    @Volatile private var opened = ""
-
-    override suspend fun visit(uid: String) {
-        val r = s.post("api/users/record_visit", "action" to "user_record_visit", "uid" to uid, "tako" to tako.need(opened, "Visit"), "toka" to toka.need(opened, "Visit"), "f" to "g").done()
+    /** Reading a profile reports nothing; this does. */
+    override suspend fun visit(p: Profile) {
+        val uid = p.member.uid
+        val (a, b) = p.visitKeys ?: throw SiteError("Not available")
+        val r = s.post("api/users/record_visit", "action" to "user_record_visit", "uid" to uid, "tako" to a, "toka" to b, "f" to "g").done()
         socket.notify(uid, Event.VISIT, r)
     }
 

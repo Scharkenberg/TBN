@@ -32,6 +32,8 @@ data class Profile(
     val self: Boolean,
     /** All testimonials, as the site's heading counts them; at least those loaded. */
     val commentCount: Int = 0,
+    /** The one-time values of the page it was read from, for [Profiles.visit]. */
+    val visitKeys: Pair<String, String>? = null,
 )
 
 interface Profiles {
@@ -40,7 +42,7 @@ interface Profiles {
 
     suspend fun profile(uid: String): Profile
     /** Tells the member that the user opened the [profile] just read. */
-    suspend fun visit(uid: String)
+    suspend fun visit(p: Profile)
     suspend fun moreComments(uid: String, start: Int): Pair<List<Comment>, Boolean>
     suspend fun toggleFavorite(uid: String): Boolean
     suspend fun canComment(uid: String): Boolean
