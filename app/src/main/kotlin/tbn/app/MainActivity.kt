@@ -195,17 +195,9 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
     val locationPrefs = remember { LocationPrefs(context) }
     val navHidden = remember { mutableIntStateOf(0) }
     // The map follows the Members filter: one filter, one sheet.
-    val membersVm = viewModel { MembersViewModel(site.members, app.uiPrefs.memberFilter, site.map::distances) { app.locate() } }
+    val membersVm = viewModel { MembersViewModel(site.members, app.uiPrefs.memberFilter, site.map::distances, site.moves, app::locateForPull) }
     val memberFilter by membersVm.filter.collectAsState()
-    // The own position changed (sent from the device, or set on the map): Members searches again from there.
     val moves by site.moves.collectAsState()
-    var seenMoves by remember { mutableIntStateOf(moves) }
-    LaunchedEffect(moves) {
-        if (moves != seenMoves) {
-            seenMoves = moves
-            membersVm.relocate()
-        }
-    }
     var mapFilters by remember { mutableStateOf(false) }
     val openProfile = { uid: String -> if ((pages.lastOrNull() as? ProfilePage)?.uid != uid) nav.push { ProfilePage(it, uid) } }
     // A chat opened from anywhere but the chat list is a page over that place.
@@ -336,7 +328,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                                         },
                                         visits::intValue, openVisits,
                                     )
-                                    Tab.Chats -> ChatScreen(site.chat, site.albums, site.profiles, app::mediaSources, chatWith, { chatWith = null }, pendingShare.value, { pendingShare.value = null }, openProfile, memberPrompt)
+                                    Tab.Chats -> ChatScreen(site.chat, site.albums, site.profiles, app::mediaSources, chatWith, { chatWith = null }, pendingShare.value, { pendingShare.value = null }, openProfile, memberPrompt, app::locateForPull)
                                     Tab.Settings -> SettingsScreen(
                                         site, site.albums, app::mediaSources, app, BuildConfig.VERSION_NAME, live,
                                         onLive = {
@@ -354,6 +346,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                                         onSignOut = onSignOut,
                                         onList = { kind -> nav.push { ListPage(it, kind) } },
                                         lock = app.lock,
+                                        locate = { app.locate() },
                                     )
                                     Tab.Videos -> VideosScreen(site.videos, app::mediaSources, openProfile, showMine)
                                     Tab.Map -> {}
@@ -372,7 +365,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                 PageStack(pages.toList(), nav::pop) { page ->
                     nav.pageStates.SaveableStateProvider(page.toString()) {
                         when (page) {
-                            is ListPage -> PeopleScreen(site.people, page.kind, onBack = nav::pop, onOpen = openProfile)
+                            is ListPage -> PeopleScreen(site.people, page.kind, app::locateForPull, onBack = nav::pop, onOpen = openProfile)
                             is ChatPage -> ChatWith(site.chat, site.albums, site.profiles, app::mediaSources, page.user, openProfile, memberPrompt, nav::pop)
                             is ProfilePage -> ProfileScreen(site.profiles, page.uid, app::mediaSources, distanceOf, onBack = nav::pop, onMessage = openChat, onShowOnMap = showOnMap, onHashtag = searchWord)
                         }

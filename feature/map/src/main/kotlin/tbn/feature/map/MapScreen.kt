@@ -1,10 +1,10 @@
 package tbn.feature.map
 
+import tbn.feature.shared.Located
 import tbn.feature.shared.DetailsOverlay
 import tbn.feature.shared.MemberDetails
 import tbn.feature.shared.MemberCardSource
 import android.app.ActivityManager
-import android.location.Location
 import android.graphics.RectF
 import android.view.View
 import androidx.compose.animation.*
@@ -95,8 +95,8 @@ fun MapScreen(
     onFilter: (MemberFilter) -> Unit,
     card: MemberCardSource,
     moved: Int,
-    /** A fresh device fix sent to the site, or null (fixed position, hidden, no fix). */
-    locate: suspend () -> Location?,
+    /** Sends a fresh device fix to the site. */
+    locate: suspend () -> Located,
     visits: () -> Int,
     onVisits: () -> Unit,
     onFilters: () -> Unit,
@@ -388,9 +388,9 @@ fun MapScreen(
                 if (me != null) mapView.getMapAsync { it.fly(effects, CameraUpdateFactory.newLatLngZoom(me, 14.0)) }
                 if (!locating) scope.launch {
                     locating = true
-                    val l = try { locate() } finally { locating = false }
-                    if (l == null && me == null) vm.error.value = "No location yet"
-                    val fix = l?.let { LatLng(it.latitude, it.longitude) } ?: return@launch
+                    val r = try { locate() } finally { locating = false }
+                    if (r.note != null) vm.error.value = r.note
+                    val fix = (r as? Located.Sent)?.run { LatLng(at.latitude, at.longitude) } ?: return@launch
                     if (me == null || me.distanceTo(fix) > 50) mapView.getMapAsync { it.fly(effects, CameraUpdateFactory.newLatLngZoom(fix, 14.0)) }
                 }
             },

@@ -1,5 +1,7 @@
 package tbn.app
 
+import kotlinx.coroutines.awaitCancellation
+import android.os.SystemClock
 import kotlinx.coroutines.withTimeoutOrNull
 import tbn.feature.shared.locationOn
 import android.content.BroadcastReceiver
@@ -185,6 +187,9 @@ private suspend fun compare(app: App, status: Unread, first: Boolean) {
     else changed.forEach { app.missed.emit(it.userUid to (it.lastDate > (known[it.uid]?.lastDate ?: 0))) }
 }
 
+/** Away this long, the user may be somewhere else. */
+private const val AWAY_MS = 5 * 60_000L
+
 /** While the app is in front: unread counts, the device's position, and the position again when location is switched on. */
 @OptIn(FlowPreview::class)
 @Composable
@@ -192,8 +197,8 @@ internal fun ForegroundSync(app: App, tab: () -> Tab, unread: MutableIntState, v
     val site = app.site
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    // The app opened (a new window, also after a swipe from recents while Live kept the process): a fresh fix at once.
-    val opened = remember { booleanArrayOf(true) }
+    // When the app was left. A new window (also after a swipe from recents while Live kept the process), or a return after a while: a fresh fix at once.
+    val left = remember { longArrayOf(-AWAY_MS) }
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             var first = true
@@ -204,8 +209,14 @@ internal fun ForegroundSync(app: App, tab: () -> Tab, unread: MutableIntState, v
                 first = false
             }
             launch { ChatDb.get(context).dao().unreadTotal().collect { unread.intValue = it } }
-            launch { app.locate(force = opened[0]) }
-            opened[0] = false
+            launch { app.locate(force = SystemClock.elapsedRealtime() - left[0] >= AWAY_MS) }
+            launch {
+                try {
+                    awaitCancellation()
+                } finally {
+                    left[0] = SystemClock.elapsedRealtime()
+                }
+            }
             // The phone's location switched on while the app is open: the position is sent at once, freshly.
             launch {
                 callbackFlow {

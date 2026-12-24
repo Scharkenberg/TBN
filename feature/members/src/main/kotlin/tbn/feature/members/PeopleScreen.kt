@@ -27,9 +27,11 @@ import tbn.core.ListKind
 import tbn.core.People
 import tbn.design.*
 
-class PeopleViewModel(private val people: People, val kind: ListKind) : ViewModel() {
+class PeopleViewModel(private val people: People, val kind: ListKind, private val locate: suspend () -> String?) : ViewModel() {
     val pager = Pager(viewModelScope, 20, { "${it.id}/${it.uid}" }, { people.ids(kind) }, { people.cards(kind, it) })
     val error = MutableStateFlow<String?>(null)
+    /** Why a pull found no new position. */
+    val note = MutableStateFlow<String?>(null)
 
     init {
         pager.items.value = people.shown[kind]
@@ -42,6 +44,9 @@ class PeopleViewModel(private val people: People, val kind: ListKind) : ViewMode
         }
     }
 
+    /** The blocklist does not depend on where one is. */
+    fun pull() = if (kind == ListKind.Visits) pager.refresh { note.value = locate() } else pager.refresh()
+
     fun remove(item: Listed) = guarded(error) {
         people.remove(kind, item)
         pager.remove(item)
@@ -50,8 +55,8 @@ class PeopleViewModel(private val people: People, val kind: ListKind) : ViewMode
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PeopleScreen(people: People, kind: ListKind, onBack: () -> Unit, onOpen: (String) -> Unit) {
-    val vm = viewModel(key = "people${kind.name}") { PeopleViewModel(people, kind) }
+fun PeopleScreen(people: People, kind: ListKind, locate: suspend () -> String?, onBack: () -> Unit, onOpen: (String) -> Unit) {
+    val vm = viewModel(key = "people${kind.name}") { PeopleViewModel(people, kind, locate) }
     if (kind == ListKind.Visits) ClearNotification(NotificationTag.VISITS)
     val items by vm.pager.items.collectAsStateWithLifecycle()
     val loadError by vm.pager.error.collectAsStateWithLifecycle()
@@ -64,13 +69,14 @@ fun PeopleScreen(people: People, kind: ListKind, onBack: () -> Unit, onOpen: (St
     Column(Modifier.fillMaxSize().background(p.background)) {
         TopBar(kind.label, onBack)
         Notice(error, error = true)
+        Notice(vm.note.collectAsStateWithLifecycle().value) { vm.note.value = null }
         RefreshError(vm.pager, loadError)
         val l = items
         val e = loadError
         when {
             l == null && e != null -> ErrorState(e, vm.pager::retry)
             l == null -> LoadingState()
-            else -> PullToRefreshBox(refreshing, vm.pager::refresh, Modifier.fillMaxSize()) { if (l.isEmpty()) Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
+            else -> PullToRefreshBox(refreshing, vm::pull, Modifier.fillMaxSize()) { if (l.isEmpty()) Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
                 EmptyState(if (kind == ListKind.Blocked) "No blocked members" else "No visits", icon = if (kind == ListKind.Blocked) Icons.Rounded.Block else Icons.Rounded.Visibility)
             } else LazyVerticalGrid(GridCells.Adaptive(Grid.person), Modifier.fillMaxSize(), list, contentPadding = PaddingValues(top = Space.xs, bottom = Space.xs + LocalBottomInset.current)) {
                 items(l, key = { "${it.id}/${it.uid}" }) { m -> Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) {

@@ -76,9 +76,10 @@ class Pager<T>(
 
     val end get() = uids.isNotEmpty() && next >= uids.size
 
-    fun refresh() {
+    /** [first] runs before the list is asked for, under the same spinner; a newer refresh takes its place. */
+    fun refresh(first: suspend () -> Unit = {}) {
         job?.cancel()
-        job = scope.launch { load(reset = true) }
+        job = scope.launch { load(reset = true, first) }
     }
 
     fun more() {
@@ -100,7 +101,7 @@ class Pager<T>(
         items.update { list -> list?.filter { key(it) != key(item) } }
     }
 
-    private suspend fun load(reset: Boolean) {
+    private suspend fun load(reset: Boolean, first: suspend () -> Unit = {}) {
         loading.value = true
         refreshing.value = reset
         error.value = null
@@ -110,6 +111,7 @@ class Pager<T>(
                 error.value = it
             }) {
                 if (reset) {
+                    first()
                     uids = ids()
                     next = 0
                 } else beforeMore()

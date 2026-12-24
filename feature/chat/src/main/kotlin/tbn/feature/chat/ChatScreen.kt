@@ -65,10 +65,12 @@ fun ChatScreen(
     onDraftUsed: () -> Unit,
     onOpenProfile: (String) -> Unit,
     memberPrompt: MemberPrompt,
+    /** Sends a fresh position, or says why there is none. */
+    locate: suspend () -> String?,
 ) {
     val dao = ChatDb.get(LocalContext.current).dao()
     val prefs = LocalUiPrefs.current
-    val list = viewModel { ConversationsViewModel(chat, dao, prefs.discreet::on) { Moment(it, it).label(short = true) } }
+    val list = viewModel { ConversationsViewModel(chat, dao, prefs.discreet::on, locate) { Moment(it, it).label(short = true) } }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     // Only while the list itself is in view.
@@ -163,13 +165,14 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, open: S
     val items by remember(shown) { if (shown) vm.conversations else emptyFlow() }.collectAsStateWithLifecycle(vm.conversations.value)
     // Each partner's city (else distance): on the first pass what is kept, at once; then what may have changed since.
     val placesOf = LocalPlaces.current
-    val places by produceState(emptyMap<String, String>(), remember(items) { items?.map { it.c.userUid } }) {
+    val refreshing by vm.refreshing.collectAsStateWithLifecycle()
+    // After a pull again: the distances are from where it found the user.
+    val places by produceState(emptyMap<String, String>(), remember(items) { items?.map { it.c.userUid } }, refreshing) {
         val now = System.currentTimeMillis()
         val active = items?.associate { it.c.userUid to if (it.c.online) now else it.c.lastSeen } ?: return@produceState
         if (value.isEmpty()) value = placesOf(active, false)
         value = placesOf(active, true)
     }
-    val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val p = LocalPalette.current
     var query by rememberSaveable { mutableStateOf("") }
@@ -221,6 +224,7 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, open: S
             }
         }
         Notice(error.takeIf { !list.isNullOrEmpty() }, error = true) { vm.error.value = null }
+        Notice(vm.note.collectAsStateWithLifecycle().value) { vm.note.value = null }
         // One spinner: the pull indicator over a list, the page spinner when there is none.
         PullToRefreshBox(refreshing && list != null, { vm.refresh(pull = true) }, Modifier.fillMaxSize()) {
             when {

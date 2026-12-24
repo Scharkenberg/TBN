@@ -113,9 +113,9 @@ class SiteMembers(private val s: Session, private val cache: File) : Members {
     /** The own location, if a search told it already. */
     fun knownCenter() = centre
 
-    /** The own location changed: asked anew. */
-    fun moved() {
-        centre = null
+    /** The own location changed to [at]; the next search says where the site has it. */
+    fun moved(at: Pair<Double, Double>) {
+        centre = at
         asked = false
     }
 

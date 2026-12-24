@@ -21,6 +21,20 @@ import androidx.core.location.LocationRequestCompat
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** What came of sending the device's position. [note]: why the site still has the old one, where a new one was expected. */
+sealed class Located(val note: String? = null) {
+    class Sent(val at: Location) : Located()
+    /** Sent less than 15 min ago, and not asked for now. */
+    data object Recent : Located()
+    /** The user set the position by hand. */
+    data object Fixed : Located()
+    data object Hidden : Located()
+    data object Denied : Located("Location access needed")
+    data object Off : Located("Location is off on the phone")
+    data object NoFix : Located("No location yet")
+    class Failed(message: String) : Located(message)
+}
+
 /** Whether the phone's location is switched on at all. */
 fun Context.locationOn() = LocationManagerCompat.isLocationEnabled(getSystemService(LocationManager::class.java))
 

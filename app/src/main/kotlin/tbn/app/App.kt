@@ -10,7 +10,6 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.location.Location
 import android.media.MediaScannerConnection
 import android.net.ConnectivityManager
 import android.net.Network
@@ -93,6 +92,7 @@ import tbn.design.MediaKind
 import tbn.design.UiPrefs
 import tbn.feature.account.LOCATION_PREFS
 import tbn.feature.account.syncDeviceLocation
+import tbn.feature.shared.Located
 import tbn.feature.chat.ChatDb
 import tbn.site.RightOfWay
 import tbn.site.Site
@@ -379,16 +379,26 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
         } else if (level >= TRIM_MEMORY_UI_HIDDEN) cache.trimToSize(cache.size / 2)
     }
 
-    private var locating: Pair<Boolean, Deferred<Location?>>? = null
+    private var locating: Pair<Boolean, Deferred<Located>>? = null
 
     /**
-     * The device position sent now ([force]: a fresh fix, no 15-min wait). Callers at the same time share one attempt, but
+     * The device position sent now ([force]: a fresh fix, no 15-min wait), the one way to send it. Callers at the same time share one attempt, but
      * an asked-for one never rides on a routine one, which may send nothing.
      */
-    suspend fun locate(force: Boolean = true): Location? {
+    suspend fun locate(force: Boolean = true): Located {
         val running = locating?.takeIf { (forced, job) -> job.isActive && (forced || !force) }?.second
-        return (running ?: scope.async { runCatching { syncDeviceLocation(this@App, site, force) }.getOrNull() }.also { locating = force to it }).await()
+        return (running ?: scope.async {
+            var r: Located = Located.NoFix
+            attempt({ r = Located.Failed(it) }) { r = syncDeviceLocation(this@App, site, force) }
+            r
+        }.also { locating = force to it }).await()
     }
+
+    /**
+     * Before a pull's own fetch, the fresh position it is to start from; why there is none, when one was due. Waited for 8 s: one that comes
+     * later is still sent, and Members searches again from there.
+     */
+    suspend fun locateForPull(): String? = (withTimeoutOrNull(8_000) { locate() } ?: Located.NoFix).note
 
     private var pausedChecked = 0L
 

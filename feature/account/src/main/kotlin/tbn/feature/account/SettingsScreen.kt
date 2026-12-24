@@ -1,5 +1,6 @@
 package tbn.feature.account
 
+import tbn.feature.shared.Located
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -90,6 +91,7 @@ fun SettingsScreen(
     onSignOut: () -> Unit,
     onList: (ListKind) -> Unit,
     lock: AppLock,
+    locate: suspend () -> Located,
 ) {
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
     val prefs = LocalUiPrefs.current
@@ -257,7 +259,7 @@ fun SettingsScreen(
                 }
             }) { page = null }
             Page.Albums -> AlbumsScreen(albums, mediaSources) { page = null }
-            Page.Location -> LocationScreen(account) { page = null }
+            Page.Location -> LocationScreen(account, locate) { page = null }
             Page.Theme -> ThemeScreen { page = null }
             Page.Delete -> DeleteAccountScreen(account, { page = null }, onSignOut)
             Page.Storage -> StorageScreen(storage) { page = null }

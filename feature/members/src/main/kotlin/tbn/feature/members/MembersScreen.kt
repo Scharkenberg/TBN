@@ -52,7 +52,9 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.exoplayer.source.MediaSource
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -69,29 +71,44 @@ import tbn.core.Presence
 import tbn.core.stored
 import tbn.design.*
 
-/** [stored] keeps the filter (not the keyword) over restarts; the map follows the same filter. */
-class MembersViewModel(private val members: Members, private val stored: UiPrefs.Line, private val distanceSource: suspend (Boolean, Collection<String>, Boolean) -> Map<String, Double>, private val locate: suspend () -> Unit) : ViewModel() {
+/**
+ * [stored] keeps the filter (not the keyword) over restarts; the map follows the same filter. [moves] counts changes of the own position, by the
+ * device or set on the map. [locate] sends a fresh one, or says why there is none.
+ */
+class MembersViewModel(
+    private val members: Members, private val stored: UiPrefs.Line, private val distanceSource: suspend (Boolean, Collection<String>, Boolean) -> Map<String, Double>,
+    moves: StateFlow<Int>, private val locate: suspend () -> String?,
+) : ViewModel() {
     /** Distances in km by uid; empty until known. */
     val distances = MutableStateFlow<Map<String, Double>>(emptyMap())
     /** Set by a pull to refresh: the positions are fetched again with the list. */
     private var freshPositions = false
+    /** [distances] are from the place the user left. */
+    private var displaced = false
+    /** Why a pull found no new position. */
+    val note = MutableStateFlow<String?>(null)
     val filter = MutableStateFlow(memberFilterOf(stored.value))
 
     /** Nearest first, then the members without a position in the site's order; Active keeps its two groups, New its order. */
     private suspend fun ranked(f: MemberFilter): List<String> {
+        rest?.cancel()
         val groups = members.search(f)
         val all = groups.flatten()
         val refresh = freshPositions.also { freshPositions = false }
-        var far = distances.value
+        var far = if (displaced) emptyMap() else distances.value
         // The near rings first, waited for at most 1.5 s but never cut short: the rest of the map goes on from them, and re-sorts
-        // only the pages not loaded yet.
-        val near = viewModelScope.async { distanceSource(refresh, all, true) }
-        attempt({}) { withTimeoutOrNull(1_500) { near.await() }?.let { far = it } }
+        // only the pages not loaded yet. After a pull or a move they are waited for in full: the first page would stay in the old place's order.
+        val near = viewModelScope.async { distanceSource(refresh, all, true) }.also { this.near = it }
+        attempt({}) {
+            (if (refresh || displaced) near.await() else withTimeoutOrNull(1_500) { near.await() })?.let {
+                far = it
+                displaced = false
+            }
+        }
         distances.value = far
         if (f.mode == MemberMode.New) return all
         val group = HashMap<String, Int>().apply { groups.forEachIndexed { i, g -> g.forEach { put(it, i) } } }
         fun order(ids: List<String>, d: Map<String, Double>) = ids.sortedWith(compareBy({ group[it] ?: 0 }, { d[it] ?: Double.MAX_VALUE }))
-        rest?.cancel()
         rest = viewModelScope.launch {
             attempt({}) {
                 val full = distanceSource(false, all, false)
@@ -102,6 +119,7 @@ class MembersViewModel(private val members: Members, private val stored: UiPrefs
         return order(all, far)
     }
 
+    private var near: Job? = null
     private var rest: Job? = null
 
     /** Out of sight (tab left, app in the background): the far rings wait for the next search. */
@@ -130,16 +148,10 @@ class MembersViewModel(private val members: Members, private val stored: UiPrefs
         pager.refresh()
     }
 
-    /** The own position changed: the list searched again from there (the distances follow the new centre). */
-    fun relocate() {
-        pager.refresh()
-    }
-
-    /** A pull to refresh: the list and the positions fetched again, and a fresh device fix sent (its move searches again). */
+    /** A pull to refresh: a fresh device fix sent, then the list and the positions fetched again. A move found by it searches in its place. */
     fun pull() {
         freshPositions = true
-        pager.refresh()
-        viewModelScope.launch { locate() }
+        pager.refresh { note.value = locate() }
     }
 
     fun apply(f: MemberFilter) {
@@ -167,6 +179,14 @@ class MembersViewModel(private val members: Members, private val stored: UiPrefs
     }
 
     init {
+        // Here, not in a screen: another tab or a page in front, the list is right when it shows again. What still learns distances from the old place stops.
+        viewModelScope.launch {
+            moves.drop(1).collect {
+                displaced = true
+                near?.cancel()
+                pager.refresh()
+            }
+        }
         viewModelScope.launch {
             unblurred.collect {
                 photos.value = emptyMap()
@@ -257,6 +277,7 @@ fun MembersScreen(
         MemberHeader(filter, apply, visits, onVisits) { sheet = true }
         val l = items
         val e = error
+        Notice(vm.note.collectAsStateWithLifecycle().value) { vm.note.value = null }
         RefreshError(vm.pager, e)
         // One spinner: the pull indicator over a list, the page spinner when there is none.
         // The indicator also shows while a new search loads over the shown grid.

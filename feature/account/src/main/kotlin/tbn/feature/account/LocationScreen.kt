@@ -1,7 +1,7 @@
 package tbn.feature.account
 
 import tbn.feature.shared.preciseLocation
-import tbn.feature.shared.locationOn
+import tbn.feature.shared.Located
 import tbn.feature.shared.rememberLocationPermission
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -17,7 +17,7 @@ import tbn.design.*
 private val labels = mapOf("real" to "Precise", "approximative" to "Approximate", "ghost" to "Hidden")
 
 @Composable
-fun LocationScreen(account: Account, onBack: () -> Unit) {
+fun LocationScreen(account: Account, locate: suspend () -> Located, onBack: () -> Unit) {
     val p = LocalPalette.current
     val context = LocalContext.current
     val prefs = remember { LocationPrefs(context) }
@@ -26,6 +26,13 @@ fun LocationScreen(account: Account, onBack: () -> Unit) {
     var city by remember { mutableStateOf(prefs.city) }
     var sent by remember { mutableStateOf(prefs.updated) }
     var fix by remember { mutableStateOf(prefs.fix) }
+    LaunchedEffect(prefs) {
+        prefs.changes.collect {
+            city = prefs.city
+            sent = prefs.updated
+            fix = prefs.fix
+        }
+    }
     val task = rememberTask()
     val busy by task::busy
     var error by task::error
@@ -39,14 +46,8 @@ fun LocationScreen(account: Account, onBack: () -> Unit) {
         }) {
             system = true
             prefs.system = true
-            when {
-                !context.locationOn() -> error = "Location is off on the phone"
-                prefs.display == "ghost" -> error = "Hidden: not sent"
-                syncDeviceLocation(context, account, force = true) == null -> error = "No location yet"
-            }
-            city = prefs.city
-            sent = prefs.updated
-            fix = prefs.fix
+            val r = locate()
+            error = if (r == Located.Hidden) "Hidden: not sent" else r.note
         }
     }
     val access = rememberLocationPermission { error = "Location access needed" }

@@ -225,9 +225,9 @@ class Site(private val dir: File, cacheDir: File, keepSocials: suspend (uid: Str
     /** Counts changes of the own position (device or fixed): lists and the map search again from the new place. */
     val moves = MutableStateFlow(0)
 
-    private fun moved() {
+    private fun moved(at: Pair<Double, Double>) {
         map.forgetSelf()
-        members.moved()
+        members.moved(at)
         moves.value++
     }
 
@@ -235,7 +235,7 @@ class Site(private val dir: File, cacheDir: File, keepSocials: suspend (uid: Str
     override suspend fun updateGeoloc(lat: Double, lng: Double, accuracy: Float): String {
         val from = map.knownCenter()
         return session.post("api/users/update_geoloc", "action" to "updateGeoloc", "lat" to lat, "lng" to lng, "accuracy" to accuracy, "set_use_geoloc" to 1)
-            .done().str("displayCity").also { if (from == null || distanceKm(from.first, from.second, lat, lng) >= 0.2) moved() }
+            .done().str("displayCity").also { if (from == null || distanceKm(from.first, from.second, lat, lng) >= 0.2) moved(lat to lng) }
     }
 
     override suspend fun disableGeoloc() {
@@ -243,7 +243,7 @@ class Site(private val dir: File, cacheDir: File, keepSocials: suspend (uid: Str
     }
 
     override suspend fun setFixedPosition(lat: Double, lng: Double): String =
-        session.post("actions.php", "action" to "map_record_position", "latitude" to lat, "longitude" to lng).done().str("city").also { moved() }
+        session.post("actions.php", "action" to "map_record_position", "latitude" to lat, "longitude" to lng).done().str("city").also { moved(lat to lng) }
 
     override suspend fun setAvailableNow(on: Boolean) {
         session.post("actions.php", "action" to "setDispoNow", "status" to if (on) 1 else 0).done()

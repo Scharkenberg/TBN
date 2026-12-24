@@ -155,7 +155,7 @@ suspend fun resolveConversation(chat: Chat, dao: ChatDao, userUid: String): Stri
 suspend fun latest(chat: Chat, dao: ChatDao, userUid: String = "", uid: String = ""): Conversation? =
     chat.card(userUid, uid)?.let { it.copy(rank = dao.conversation(it.uid)?.rank ?: 0) }?.also { dao.upsertConversations(listOf(it)) }
 
-class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, private val discreet: () -> Boolean, time: (Long) -> String) : ViewModel() {
+class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, private val discreet: () -> Boolean, private val locate: suspend () -> String?, time: (Long) -> String) : ViewModel() {
     val conversations = dao.conversations().map { l -> l.map { ChatItem(it, time(it.lastDate)) } }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     /** The last text on its way in each chat that has one. */
@@ -163,8 +163,11 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, p
     /** From the start: [live] fetches as soon as the list shows. */
     val refreshing = MutableStateFlow(true)
     val error = MutableStateFlow<String?>(null)
+    /** Why a pull found no new position. */
+    val note = MutableStateFlow<String?>(null)
     private var refreshJob: Job? = null
     private var again = false
+    private var pulled = false
     private var lastRefresh = 0L
     /** The connection was down since the last fetch: the next showing reads the list, however short that was. */
     private var missed = true
@@ -219,8 +222,9 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, p
         if (refreshJob?.isActive != true && System.currentTimeMillis() - lastRefresh > STALE_MS) refresh()
     }
 
-    /** Single flight; a request during a run queues one more. The spinner only for a pull and the first load. */
+    /** Single flight; a request during a run queues one more. The spinner only for a pull, which sends the position first, and the first load. */
     fun refresh(pull: Boolean = false) {
+        if (pull) pulled = true
         if (pull || lastRefresh == 0L) refreshing.value = true
         if (refreshJob?.isActive == true) {
             again = true
@@ -229,6 +233,10 @@ class ConversationsViewModel(private val chat: Chat, private val dao: ChatDao, p
         refreshJob = viewModelScope.launch {
             do {
                 again = false
+                if (pulled) {
+                    pulled = false
+                    note.value = locate()
+                }
                 fetch()
             } while (again)
             lastRefresh = System.currentTimeMillis()
