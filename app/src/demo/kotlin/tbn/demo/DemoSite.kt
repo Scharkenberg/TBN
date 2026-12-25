@@ -224,7 +224,10 @@ private class DemoSite(private val context: Context) : Interceptor {
         path.endsWith("users/update_geoloc") -> obj("displayCity" to "Dresden").also { here = field("lat").toDouble() to field("lng").toDouble() }
         path.endsWith("search/ucards") -> obj("h" to fields["uids"].orEmpty().joinToString("") { person(it).card("u_card") })
         path.endsWith("map/user_infos") -> obj("card" to person(field("uid")).card("map_card"))
-        path.endsWith("map/bound_users") -> obj("users_list" to list(people.map {
+        path.endsWith("map/bound_users") -> obj("users_list" to list(people.filter { p ->
+            p.lat in field("south_lat").toDouble()..field("north_lat").toDouble() && p.lng in field("south_lng").toDouble()..field("north_lng").toDouble() &&
+                p.age in field("minAge").toInt()..field("maxAge").toInt() && (field("online") != "1" || p.state == "online") && (field("online") != "4" || "is_new" in p.marks)
+        }.map {
             obj("uid" to it.uid, "icon" to if (it.i == 0) "selfIcon" else if (it.state == "online") "onlineIcon" else if (it.state.isEmpty()) "offlineIcon" else "offline24Icon", "lat" to it.lat, "lng" to it.lng, "avatar" to picture("avatar", it.i * 10, "medium"))
         }))
         path.endsWith("get_photos_list") -> person(field("user_uid")).run {

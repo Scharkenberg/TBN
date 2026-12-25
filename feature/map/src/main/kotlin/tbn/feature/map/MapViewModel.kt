@@ -37,10 +37,8 @@ class MapViewModel(private val map: MemberMap, private val member: suspend (Stri
         viewModelScope.launch {
             favoriteChanged.collect { (uid, on) ->
                 selected.value?.takeIf { it.uid == uid }?.let { selected.value = it.copy(favorite = on) }
-                favoriteSets[false]?.let { set ->
-                    favorites.value = if (on) set + uid else set - uid
-                    favoriteSets[false] = favorites.value
-                }
+                favorites.value = favorites.value.run { if (on) plus(uid) else minus(uid) }
+                favoriteSets.computeIfPresent(false) { _, set -> if (on) set + uid else set - uid }
             }
         }
     }
