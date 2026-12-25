@@ -34,7 +34,15 @@ class MapViewModel(private val map: MemberMap, private val member: suspend (Stri
     private var selectJob: Job? = null
 
     init {
-        viewModelScope.launch { favoriteChanged.collect { (uid, on) -> selected.value?.takeIf { it.uid == uid }?.let { selected.value = it.copy(favorite = on) } } }
+        viewModelScope.launch {
+            favoriteChanged.collect { (uid, on) ->
+                selected.value?.takeIf { it.uid == uid }?.let { selected.value = it.copy(favorite = on) }
+                favoriteSets[false]?.let { set ->
+                    favorites.value = if (on) set + uid else set - uid
+                    favoriteSets[false] = favorites.value
+                }
+            }
+        }
     }
     /** south, west, north, east of the last request, and its whole zoom level. */
     private var region: DoubleArray? = null
@@ -77,8 +85,11 @@ class MapViewModel(private val map: MemberMap, private val member: suspend (Stri
     /** Whether the last answer was cut at the site's cap (about 570 an area): zooming in then shows members it left out. */
     private var capped = false
 
-    /** When the shown area was last asked for. */
+    /** When the shown area was last asked for; 0 after a failure, so the next move or the network's return asks again. */
     private var loadedAt = 0L
+
+    /** The filter changed and its first answer is still to come: what is shown belongs to the old one. */
+    private var stale = false
 
     /** The shown area again, merged like a pan, when what is shown is older than [age] ms: positions and status move on. */
     fun reloadArea(age: Long = 0) {
@@ -94,7 +105,7 @@ class MapViewModel(private val map: MemberMap, private val member: suspend (Stri
         bounds = b
         val r = region
         val inside = r != null && b.latitudeSouth >= r[0] && b.longitudeWest >= r[1] && b.latitudeNorth <= r[2] && b.longitudeEast <= r[3]
-        if (!force && !again && inside && (zoom.toInt() <= regionZoom || !capped)) return
+        if (!force && !again && inside && loadedAt > 0 && (zoom.toInt() <= regionZoom || !capped)) return
         loadedAt = System.currentTimeMillis()
         val dLat = (b.latitudeNorth - b.latitudeSouth) / 4
         val dLng = (b.longitudeEast - b.longitudeWest) / 4
@@ -103,12 +114,19 @@ class MapViewModel(private val map: MemberMap, private val member: suspend (Stri
         regionZoom = zoom.toInt()
         loadJob?.cancel()
         val f = filter
-        val keepOld = !force
-        loadJob = guarded(error) {
-            val all = map.users(next[0], next[1], next[2], next[3], f)
-            capped = all.size >= CAP_NEAR
-            val fresh = if (f.mode != MemberMode.Favorites) all else favoritesOf(f.favoritesOf).let { keep -> all.filter { it.uid in keep || it.status == MapStatus.Self } }
-            users.value = if (!keepOld) fresh else withContext(Dispatchers.Default) { merged(users.value, fresh, next) }
+        if (force) stale = true
+        loadJob = viewModelScope.launch {
+            error.value = null
+            attempt({
+                loadedAt = 0
+                error.value = it
+            }) {
+                val all = map.users(next[0], next[1], next[2], next[3], f)
+                capped = all.size >= CAP_NEAR
+                val fresh = if (f.mode != MemberMode.Favorites) all else favoritesOf(f.favoritesOf).let { keep -> all.filter { it.uid in keep || it.status == MapStatus.Self } }
+                users.value = if (stale) fresh else withContext(Dispatchers.Default) { merged(users.value, fresh, next) }
+                stale = false
+            }
         }
     }
 

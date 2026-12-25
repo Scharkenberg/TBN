@@ -327,7 +327,7 @@ Legend: ✓ done · ✗ missing · – deliberately out (backlog)
 | Videos | The uploader's other videos (search by uploader name) | ✓ (on demand) |
 | Profile | Delete testimonial (`remove_comment`, where the card has `.delete_comment_card`) | ✓ |
 | Thread | Flash messages (`type: flash`, list card `.m_type_flash`) | ✓ (flash bubble, list icon, notification) |
-| Videos | Watch time (`api/videos/record_time`: `action=user_video_record_time, uid, time` in seconds) | ✓ (every 10 s while the video page really plays, and at the end; demo only so far) |
+| Videos | Watch time (`api/videos/record_time`: `action=user_video_record_time, uid, time` in seconds) | ✓ (only with Settings → Show my visits; every 10 s while the video page really plays, and at the end; demo only so far) |
 | Videos | View call (`user_video_add_visit`) | – (the site's page never sends it: its timer names `video_add_visit`, the function is `user_video_add_visit`) |
 | Visits | List, remove, mark read | ✓ |
 | Favorites / blocklist | Mine, of me (Members), unblock (Settings) | ✓ |

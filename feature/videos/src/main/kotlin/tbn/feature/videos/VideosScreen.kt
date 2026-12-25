@@ -273,7 +273,7 @@ private fun PlayerScreen(vm: VideosViewModel, v: Video, sources: MediaSource.Fac
     val save = rememberSaveMedia { vm.notice.value = it }
     val p = LocalPalette.current
     val player = source?.let { url -> rememberPlayer(url, sources, autoplay = false) { MediaItem.Builder().setUri(url).setCustomCacheKey(v.uuid).build() } }
-    if (player != null) WatchTime(player) { vm.watched(v, it) }
+    if (player != null && LocalUiPrefs.current.showVisits.on) WatchTime(player) { vm.watched(v, it) }
     FullScreen(full)
     if (full) HideNav()
     fun openProfile() {
@@ -330,7 +330,7 @@ private fun PlayerScreen(vm: VideosViewModel, v: Video, sources: MediaSource.Fac
     }
 }
 
-/** Tells how far the video was watched, as the site's page does every 10 s; here only while it really plays, and once at its end. */
+/** With "Show my visits": tells how far the video was watched, as the site's page does every 10 s; here only while it really plays, and once at its end. */
 @Composable
 private fun WatchTime(player: Player, tell: (Double) -> Unit) {
     var playing by remember { mutableStateOf(player.isPlaying) }

@@ -135,9 +135,10 @@ fun rememberProgress(player: Player): Pair<Long, Long> {
     return position to duration
 }
 
-/** A video's thumbnail ([preview], in memory as a rule) in its place until the first frame is there; [waiting]: with the spinner. */
+/** A video's thumbnail ([preview], in memory as a rule) in its place until the first frame is there; [waiting]: with the spinner. Opaque: the
+ * surface behind it takes the video's shape only with that frame. */
 @Composable
-fun VideoCover(preview: String, waiting: Boolean = true) = Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+fun VideoCover(preview: String, waiting: Boolean = true) = Box(Modifier.fillMaxSize().background(LocalPalette.current.media), contentAlignment = Alignment.Center) {
     if (preview.isNotEmpty()) AsyncImage(peopleImage(preview), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
     if (waiting) Progress(color = LocalPalette.current.onMedia)
 }

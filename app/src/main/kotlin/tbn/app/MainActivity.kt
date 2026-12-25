@@ -31,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -376,9 +377,13 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                 if (wide && showNav) Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().bar(hairlineBottom = false).windowInsetsEndWidth(SideInsets))
                 if (wide) AnimatedVisibility(showNav, Modifier.align(Alignment.CenterStart), enter = slideInHorizontally(motion()) { -it }, exit = slideOutHorizontally(motion()) { -it }) {
                     NavRail(tab, unread::intValue, nav::select)
-                } else AnimatedVisibility(showNav, Modifier.align(Alignment.BottomCenter), enter = slideInVertically(motion()) { it }, exit = slideOutVertically(motion()) { it }) {
+                } else if (LocalEffects.current) AnimatedVisibility(showNav, Modifier.align(Alignment.BottomCenter), enter = slideInVertically(motion()) { it }, exit = slideOutVertically(motion()) { it }) {
                     NavBar(tab, unread::intValue, nav::select)
-                }
+                } else Box(Modifier.align(Alignment.BottomCenter).layout { bar, room ->
+                    // Read while placing: it goes and comes in the same frame as the page, not one later.
+                    val b = bar.measure(room)
+                    layout(b.width, b.height) { if (navHidden.intValue == 0) b.place(0, 0) }
+                }) { NavBar(tab, unread::intValue, nav::select) }
             }
         }
     }

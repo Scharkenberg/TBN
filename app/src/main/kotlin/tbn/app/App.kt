@@ -97,9 +97,9 @@ import tbn.site.RightOfWay
 import tbn.site.Site
 
 private const val LOG_TAG = "TBN"
-/** View-once media's private copies, emptied on every app start. */
 /** Marks a player's requests among those of the media client. */
 private const val PLAYED = "played"
+/** View-once media's private copies, emptied on every app start. */
 private const val ONCE_DIR = "once"
 private const val IMAGE_CACHE = "image_cache"
 private const val MAP_TILES = "maptiles.theblowers.com"

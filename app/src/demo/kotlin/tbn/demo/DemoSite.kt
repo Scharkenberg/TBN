@@ -31,6 +31,8 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONArray
 import org.json.JSONObject
 import tbn.app.App
+import tbn.core.ChatEvent
+import tbn.core.Event
 import tbn.core.WEBCAM_REQUEST
 import tbn.site.offline
 
@@ -246,7 +248,11 @@ private class DemoSite(private val context: Context) : Interceptor {
         }
         path.endsWith("load_new_messages") -> obj("messages_list" to list(messages(field("uid")).filter { it.getLong("id") > field("last_message_id").toLong() }))
         path.endsWith("load_previous_messages") -> obj("messages_list" to JSONArray())
-        path.endsWith("send_message") -> obj().also { add(field("uid"), field("message")) }
+        path.endsWith("send_message") -> obj().also {
+            add(field("uid"), field("message"))
+            // The other member starts to write.
+            (context.applicationContext as App).site.socket.events.tryEmit(ChatEvent(Event.WRITING, "u" + field("uid").drop(1)))
+        }
         path.endsWith("notify/get_list") -> obj("items_list" to list((1..35).map { "$it" }))
         path.endsWith("notify/get_cards") -> obj("html" to fields["ids"].orEmpty().joinToString("") { listed(it.toInt(), "${it.toInt() * 2} ${if (it.toInt() < 4) "minutes" else "hours"} ago") })
         path.endsWith("videos/search") -> obj("videos_list" to list((1..48).map { "v$it" }.filter { field("visited") !in setOf("visited", "not_visited") || (it in watched) == (field("visited") == "visited") }))

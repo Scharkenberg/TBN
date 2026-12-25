@@ -424,7 +424,6 @@ private fun AudioClip(url: String, sources: MediaSource.Factory?) {
         } }
         val (position, duration) = rememberProgress(player)
         IconAction(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play", {
-            if (!playing && player.playbackState == Player.STATE_ENDED) player.seekTo(0)
             player.playWhenReady = !playing
         }, tint = p.accentInk)
         LinearProgressIndicator({ if (duration > 0) position.toFloat() / duration else 0f }, Modifier.weight(1f).height(3.dp), color = p.accentInk, trackColor = p.border)

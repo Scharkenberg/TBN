@@ -107,7 +107,6 @@ class FileCookieJar(private val file: File) : CookieJar {
     }
 }
 
-/** Cancelling the coroutine cancels the request. */
 private fun headOf(source: okio.BufferedSource, until: String) = buildString {
     while (true) {
         val line = source.readUtf8Line() ?: break
@@ -116,7 +115,7 @@ private fun headOf(source: okio.BufferedSource, until: String) = buildString {
     }
 }
 
-/** The body as text; with [until], only up to the first line containing it (the rest is not downloaded). */
+/** The body as text; with [until], only up to the first line containing it (the rest is not downloaded). Cancelling the coroutine cancels the request. */
 private suspend fun Call.text(until: String? = null): String = suspendCancellableCoroutine { c ->
     c.invokeOnCancellation { cancel() }
     enqueue(object : Callback {
