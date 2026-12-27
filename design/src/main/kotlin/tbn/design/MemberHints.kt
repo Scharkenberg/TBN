@@ -58,10 +58,11 @@ fun NowNew(m: Member, modifier: Modifier = Modifier) {
     if (m.availableNow || m.isNew) Chip(if (m.availableNow) "Now" else "New", modifier, compact = true, fill = if (m.availableNow) p.online else p.accent)
 }
 
-/** Verified, premium, favorite: the marks a member carries, in one order everywhere. */
+/** Moderator or boosted, verified, premium, favorite: the marks a member carries, in one order everywhere. */
 @Composable
 fun Marks(m: Member, modifier: Modifier = Modifier) {
-    if (m.certified || m.premium || m.favorite) Row(modifier, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+    if (m.rank > 0 || m.certified || m.premium || m.favorite) Row(modifier, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        if (m.rank > 0) RankBadge(m.rank)
         if (m.certified) VerifiedBadge()
         if (m.premium) PremiumBadge()
         if (m.favorite) FavoriteBadge()

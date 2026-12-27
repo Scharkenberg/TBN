@@ -242,7 +242,8 @@ class SiteMap(private val s: Session, private val cacheDir: File, private val me
 }
 
 private fun statusOf(icon: String) = when (icon) {
-    "onlineIcon", "boostedIcon" -> MapStatus.Online
+    "onlineIcon" -> MapStatus.Online
+    "boostedIcon" -> MapStatus.Boosted
     "offline24Icon" -> MapStatus.Today
     "selfIcon" -> MapStatus.Self
     else -> MapStatus.Offline

@@ -53,6 +53,8 @@ private const val HOST = "https://www.theblowers.com"
 private const val ME = "u0"
 /** Marks a message of the other member among those that came since the start. */
 private const val THEIRS = "<"
+private const val BOOSTED = 9
+private const val MODERATOR = 12
 private const val LAT = 51.05
 private const val LNG = 13.74
 
@@ -66,7 +68,7 @@ private class Person(val i: Int) {
     val lng = LNG + (r.nextDouble() - 0.5) * 0.2
     val state = if (i == 0) "online" else listOf("online", "last24h", "last24h", "")[r.nextInt(4)]
     val seen = when (state) { "online" -> "currently online"; "last24h" -> "online ${1 + r.nextInt(20)} hours ago"; else -> "online ${2 + r.nextInt(9)} days ago" }
-    val marks = listOf("is_premium", "is_certified", "is_new", "dispo_now").filter { r.nextInt(4) == 0 }.joinToString(" ")
+    val marks = listOf("is_premium", "is_certified", "is_new", "dispo_now").filter { r.nextInt(4) == 0 }.joinToString(" ") + if (i == BOOSTED) " is_boosted" else if (i == MODERATOR) " is_moderator" else ""
     val bio = bios[r.nextInt(bios.size)]
     val photos = 1 + r.nextInt(8)
     var favorite = r.nextInt(5) == 0
@@ -218,9 +220,9 @@ private class DemoSite(private val context: Context) : Interceptor {
         !signedIn -> obj("error" to 1)
         path.endsWith("users/update_status") -> arrive().run { obj("user_uid" to ME, "dispo_now" to 0, "visits_notify" to 4,
             "conversations" to list(unread.map { (c, n) -> obj("uid" to c, "other_user_uid" to "u" + c.drop(1), "notifications" to n, "lastMessage_date" to lastDate(c)) })) }
-        path.endsWith("search/users") -> obj("lat" to "${here.first}", "lng" to "${here.second}", "has_boosted" to 0, "uids" to list(people.filter { p ->
+        path.endsWith("search/users") -> obj("lat" to "${here.first}", "lng" to "${here.second}", "has_boosted" to if (field("keyword") + field("pseudo") == "") 2 else 0, "uids" to list(people.filter { p ->
             (field("keyword").isEmpty() || field("keyword") in p.bio) && field("pseudo").lowercase() in p.name.lowercase() && (field("online") != "1" || p.state == "online")
-        }.map { it.uid }))
+        }.map { it.uid }.let { if (field("keyword") + field("pseudo") != "") it else listOf(ME, "u$BOOSTED", JSONObject.NULL) + (it - ME - "u$BOOSTED") }))
         path.endsWith("users/update_geoloc") -> obj("displayCity" to "Dresden").also { here = field("lat").toDouble() to field("lng").toDouble() }
         path.endsWith("search/ucards") -> obj("h" to fields["uids"].orEmpty().joinToString("") { person(it).card("u_card") })
         path.endsWith("map/user_infos") -> obj("card" to person(field("uid")).card("map_card"))
@@ -228,7 +230,7 @@ private class DemoSite(private val context: Context) : Interceptor {
             p.lat in field("south_lat").toDouble()..field("north_lat").toDouble() && p.lng in field("south_lng").toDouble()..field("north_lng").toDouble() &&
                 p.age in field("minAge").toInt()..field("maxAge").toInt() && (field("online") != "1" || p.state == "online") && (field("online") != "4" || "is_new" in p.marks)
         }.map {
-            obj("uid" to it.uid, "icon" to if (it.i == 0) "selfIcon" else if (it.state == "online") "onlineIcon" else if (it.state.isEmpty()) "offlineIcon" else "offline24Icon", "lat" to it.lat, "lng" to it.lng, "avatar" to picture("avatar", it.i * 10, "medium"))
+            obj("uid" to it.uid, "icon" to if (it.i == 0) "selfIcon" else if (it.i == BOOSTED) "boostedIcon" else if (it.state == "online") "onlineIcon" else if (it.state.isEmpty()) "offlineIcon" else "offline24Icon", "lat" to it.lat, "lng" to it.lng, "avatar" to picture("avatar", it.i * 10, "medium"))
         }))
         path.endsWith("get_photos_list") -> person(field("user_uid")).run {
             obj("list" to list((0 until photos).map {
@@ -239,7 +241,7 @@ private class DemoSite(private val context: Context) : Interceptor {
         path.endsWith("chat/get_conversations") -> obj("conversations" to list(((1..40) + opened).filter { field("keyword") in people[it].name }.map { i ->
             val p = people[i]
             obj("uid" to "c$i", "other_user_uid" to p.uid, "lastMessageUid" to if (i > 40 && "c$i" !in sent) "" else "m$i-${sent["c$i"]?.size ?: 0}", "lastMessageSenderUid" to if (mine("c$i")) ME else p.uid, "lastMessageDate" to lastDate("c$i"),
-                "notifications" to (unread["c$i"] ?: 0), "is_online" to if (p.state == "online") 1 else 0, "last_connection" to lastSeen("c$i"), "is_boosted" to if (i == 9) 1 else 0, "is_moderator" to if (i == 12) 1 else 0)
+                "notifications" to (unread["c$i"] ?: 0), "is_online" to if (p.state == "online") 1 else 0, "last_connection" to lastSeen("c$i"), "is_boosted" to if (i == BOOSTED) 1 else 0, "is_moderator" to if (i == MODERATOR) 1 else 0)
         }))
         path.endsWith("get_conversations_cards") -> obj("cards" to list(fields["uids"].orEmpty().filterIndexed { n, _ -> fields["messages_uids"].orEmpty()[n].isNotEmpty() }.map { c -> obj("uid" to c, "html" to chatCard(c)) }))
         path.endsWith("get_conversations_card") -> field("uid").ifEmpty { "c" + field("user_uid").drop(1) }.let { c ->

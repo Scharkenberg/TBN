@@ -22,6 +22,8 @@ data class Member(
     val presentation: String,
     val availableNow: Boolean,
     val isNew: Boolean,
+    /** [MODERATOR], [BOOSTED] or 0. */
+    val rank: Int = 0,
     /** Last online; null while online or when the site does not say. */
     val seen: Moment? = null,
 )
@@ -49,7 +51,7 @@ data class MemberFilter(
 }
 
 interface Members {
-    /** The matching uids as ranked groups: Active gives online now, then active earlier today; every other mode one group. */
+    /** The matching uids as ranked groups: the own card and the boosted, then all others (Active: online now, then active earlier today). */
     suspend fun search(filter: MemberFilter): List<List<String>>
     /** [keep] false: a status refresh, not kept as the first page. */
     suspend fun cards(uids: List<String>, keep: Boolean = true): List<Member>

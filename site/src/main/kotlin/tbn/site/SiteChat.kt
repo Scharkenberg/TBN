@@ -14,15 +14,14 @@ import kotlinx.serialization.Serializable
 import org.jsoup.Jsoup
 import org.jsoup.select.Elements
 import org.jsoup.nodes.TextNode
-import tbn.core.BOOSTED
 import tbn.core.Chat
 import tbn.core.Conversation
 import tbn.core.ConversationHead
 import tbn.core.Event
 import tbn.core.Message
 import tbn.core.MessagePage
-import tbn.core.MODERATOR
 import tbn.core.Presence
+import tbn.core.rankOf
 import tbn.core.Unread
 import tbn.core.UnreadChat
 
@@ -79,7 +78,7 @@ class SiteChat(private val s: Session, private val socket: Socket, private val m
                 ConversationHead(
                     it.uid, it.other_user_uid, it.lastMessageUid, it.lastMessageSenderUid, serverTime(it.lastMessageDate), it.notifications,
                     it.is_online == 1, if (it.last_connection.isEmpty()) 0 else serverTime(it.last_connection),
-                    if (it.is_moderator == 1) MODERATOR else if (it.is_boosted == 1) BOOSTED else 0,
+                    rankOf(it.is_moderator == 1, it.is_boosted == 1),
                 )
             }
     }

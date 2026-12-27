@@ -45,6 +45,8 @@ data class Conversation(
 const val BOOSTED = 1
 const val MODERATOR = 2
 
+fun rankOf(moderator: Boolean, boosted: Boolean) = if (moderator) MODERATOR else if (boosted) BOOSTED else 0
+
 // By id for paging (what the site pages by), by date for showing (ids do not always follow time).
 @Entity(tableName = "MessageEntity", indices = [Index("conversationUid", "id"), Index("conversationUid", "date")])
 data class Message(

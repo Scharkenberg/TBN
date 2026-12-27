@@ -170,7 +170,7 @@ fun MapScreen(
                     val ring = when (u.status) {
                         MapStatus.Online -> p.online
                         MapStatus.Today -> p.recent
-                        MapStatus.Self -> p.accent
+                        MapStatus.Self, MapStatus.Boosted -> p.accent
                         MapStatus.Offline -> p.surface3
                     }
                     val src = (r as? SuccessResult)?.image?.toBitmap() ?: return@withPermit null

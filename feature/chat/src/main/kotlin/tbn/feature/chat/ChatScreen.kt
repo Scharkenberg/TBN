@@ -303,7 +303,7 @@ private fun ConversationRow(
                 .peek(onOpen) { ConversationPeek(c, place, recent) }
                 .clearAndSetSemantics {
                     contentDescription = listOf(
-                        c.name, c.age, if (c.rank == MODERATOR) "moderator" else if (c.rank == BOOSTED) "boosted" else "", if (c.online) "online" else "",
+                        c.name, c.age, if (c.rank > 0) rankLabel(c.rank).lowercase() else "", if (c.online) "online" else "",
                         if (c.unread > 0) "${c.unread} unread" else "",
                         if (unsent != null) "not sent yet: " + unsent.smileysAsText() else (if (c.flash) "flash, " else "") + if (c.lastFromMe) "you: " + c.preview.smileysAsText() + if (c.lastRead) ", read" else ", sent" else c.preview.smileysAsText(),
                     ).filter { it.isNotEmpty() }.joinToString(", ")
@@ -325,7 +325,7 @@ private fun ConversationRow(
                     val room = LocalConfiguration.current.run { screenWidthDp / fontScale - 290 }
                     if (place != null && !isWide() && room >= 48) Chip(place, Modifier.padding(start = Space.sm).widthIn(max = room.dp.coerceAtMost(120.dp)), compact = true)
                     if (c.rank > 0) Icon(
-                        if (c.rank == MODERATOR) Icons.Rounded.Shield else Icons.Rounded.RocketLaunch, null,
+                        rankIcon(c.rank), null,
                         Modifier.padding(start = Space.sm).size(IconSize.xs), tint = p.accentInk,
                     )
                     if (pinned) Icon(Icons.Rounded.PushPin, "Pinned", Modifier.padding(start = Space.sm).size(IconSize.xs).rotate(45f), tint = p.textSecondary)

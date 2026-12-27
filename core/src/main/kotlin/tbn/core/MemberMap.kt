@@ -1,7 +1,7 @@
 package tbn.core
 
 /** A marker's status: the ring and dot colours, and who keeps the space where avatars collide. */
-enum class MapStatus { Online, Today, Offline, Self }
+enum class MapStatus { Online, Today, Offline, Self, Boosted }
 
 data class MapUser(val uid: String, val status: MapStatus, val lat: Double, val lng: Double, val avatar: String)
 

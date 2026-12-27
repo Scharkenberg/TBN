@@ -5,7 +5,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import org.jsoup.Jsoup
 import tbn.core.key
 import tbn.core.Member
@@ -18,14 +20,22 @@ import tbn.core.Photo
 private const val COUNTRY = "FR"
 
 class SiteMembers(private val s: Session, private val cache: File) : Members {
+    /** The boosted members' slots come first, behind the own card; one can be empty (null). */
     @Serializable
-    private class SearchResult(val uids: List<String>, val has_boosted: Int = 0, val lat: String = "", val lng: String = "") {
+    private class SearchResult(@SerialName("uids") private val slots: List<String?>, val has_boosted: Int = 0, val lat: String = "", val lng: String = "") {
+        @Transient
+        val uids = slots.filterNotNull()
+        fun head(own: String) = slots.take(has_boosted + if (slots.firstOrNull() == own) 1 else 0).filterNotNull()
         /** Where the search was centred; a search by name or keyword has no place ("" from the site). */
         val at get() = lat.toDoubleOrNull()?.let { a -> lng.toDoubleOrNull()?.let { a to it } }
     }
 
-    /** A finished search: its filter, the site's answer, and the ranked groups (Active has two). */
+    /** A finished search: its filter, the site's answer, and the ranked groups. */
     private class Search(val filter: MemberFilter, val result: SearchResult, val groups: List<List<String>>)
+
+    /** [head] keeps its place before the [groups]. */
+    private fun ranked(filter: MemberFilter, result: SearchResult, head: List<String>, vararg groups: List<String>) =
+        Search(filter, result, listOf(head) + groups.map { it - head.toSet() })
 
     @Volatile
     private var last: Search? = null
@@ -47,16 +57,17 @@ class SiteMembers(private val s: Session, private val cache: File) : Members {
     override suspend fun search(filter: MemberFilter): List<List<String>> = searching.withLock { query(filter).also { last = it }.groups }
 
     private suspend fun query(filter: MemberFilter): Search = when (filter.mode) {
-        MemberMode.Favorites -> SearchResult(s.listIds("favoris", if (filter.favoritesOf) "from" else "to", filter.keyword)).let { Search(filter, it, listOf(it.uids)) }
+        MemberMode.Favorites -> SearchResult(s.listIds("favoris", if (filter.favoritesOf) "from" else "to", filter.keyword)).let { ranked(filter, it, emptyList(), it.uids) }
         // No such list on the site: its Online list, then Suggested's members active earlier today.
         MemberMode.Active -> {
-            val now = siteSearch(filter.copy(mode = MemberMode.Online)).uids
+            val online = siteSearch(filter.copy(mode = MemberMode.Online))
+            val now = online.uids
             val suggested = siteSearch(filter.copy(mode = MemberMode.Suggested))
             val seen = now.toSet()
             val rest = suggested.uids.filter { it !in seen }
-            Search(filter, SearchResult(now + rest, suggested.has_boosted, suggested.lat, suggested.lng), listOf(now, rest))
+            ranked(filter, SearchResult(now + rest, suggested.has_boosted, suggested.lat, suggested.lng), online.head(s.uid.value), now, rest)
         }
-        else -> siteSearch(filter).let { Search(filter, it, listOf(it.uids)) }
+        else -> siteSearch(filter).let { ranked(filter, it, it.head(s.uid.value), it.uids) }
     }
 
     private suspend fun siteSearch(filter: MemberFilter): SearchResult = parsing {

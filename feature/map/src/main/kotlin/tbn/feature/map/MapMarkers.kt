@@ -65,14 +65,14 @@ internal const val PHOTO_ZOOM = 11.0
 
 /**
  * A feature names its avatar image only when the style holds it. rank decides who keeps the space where avatars
- * collide: [first] (favorites, when the setting is on), then online, active today, the rest.
+ * collide: [first] (favorites, when the setting is on) and the boosted, then online, active today, the rest.
  */
 internal fun features(users: List<MapUser>, held: Set<String>, first: Set<String>) = FeatureCollection.fromFeatures(users.map {
     Feature.fromGeometry(Point.fromLngLat(it.lng, it.lat)).apply {
         addStringProperty("uid", it.uid)
         addNumberProperty("status", it.status.ordinal)
         addNumberProperty("rank", when {
-            it.uid in first -> -1
+            it.uid in first || it.status == MapStatus.Boosted -> -1
             it.status == MapStatus.Online -> 0
             it.status == MapStatus.Today -> 1
             else -> 2
@@ -158,6 +158,7 @@ internal fun addLayers(style: Style, palette: Palette, onReady: (GeoJsonSource) 
                     stop(literal(MapStatus.Online.ordinal), color(palette.online.toArgb())),
                     stop(literal(MapStatus.Today.ordinal), color(palette.recent.toArgb())),
                     stop(literal(MapStatus.Self.ordinal), color(palette.accent.toArgb())),
+                    stop(literal(MapStatus.Boosted.ordinal), color(palette.accent.toArgb())),
                 )
             ),
             circleStrokeWidth(match(get("status"), literal(1f), stop(literal(MapStatus.Self.ordinal), literal(3f)))),

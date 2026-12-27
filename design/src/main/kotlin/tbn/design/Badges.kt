@@ -31,6 +31,8 @@ import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Diamond
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.RocketLaunch
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -69,6 +71,7 @@ import coil3.size.Size
 import coil3.transform.Transformation
 import kotlin.math.PI
 import kotlin.math.sin
+import tbn.core.MODERATOR
 import tbn.core.Presence
 
 // Marks of a person: avatar, presence, badges, name and age, chips, counts, ticks.
@@ -103,6 +106,18 @@ fun PremiumBadge(size: Dp = IconSize.sm, modifier: Modifier = Modifier) = BadgeD
 @Composable
 fun FavoriteBadge(size: Dp = IconSize.sm, modifier: Modifier = Modifier) = BadgeDisc(size, LocalPalette.current.accent, modifier) {
     Icon(Icons.Rounded.Favorite, "Favorite", Modifier.size(size * 0.62f), tint = LocalPalette.current.onAccent)
+}
+
+
+/** What the site says of [rank] above 0: a moderator, or a member on top of the lists for a while. */
+fun rankLabel(rank: Int) = if (rank == MODERATOR) "Moderator" else "Boosted"
+
+fun rankIcon(rank: Int) = if (rank == MODERATOR) Icons.Rounded.Shield else Icons.Rounded.RocketLaunch
+
+/** A moderator's shield or a boosted member's rocket, beside the other marks. */
+@Composable
+fun RankBadge(rank: Int, size: Dp = IconSize.sm, modifier: Modifier = Modifier) = BadgeDisc(size, LocalPalette.current.accent, modifier) {
+    Icon(rankIcon(rank), rankLabel(rank), Modifier.size(size * 0.68f), tint = LocalPalette.current.onAccent)
 }
 
 

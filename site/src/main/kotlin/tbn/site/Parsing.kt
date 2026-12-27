@@ -13,6 +13,7 @@ import tbn.core.Member
 import tbn.core.Moment
 import tbn.core.Photo
 import tbn.core.Presence
+import tbn.core.rankOf
 import tbn.core.STOLEN_PHOTOS
 import tbn.core.SiteError
 
@@ -93,6 +94,7 @@ fun parseMember(e: Element, now: Long = System.currentTimeMillis()): Member {
         presentation = e.select(".uc_presentation .pTxt").text(),
         availableNow = e.hasClass("dispo_now"),
         isNew = e.hasClass("is_new"),
+        rank = rankOf(e.hasClass("is_moderator"), e.hasClass("is_boosted")),
         seen = lastSeen(e, now),
     )
 }

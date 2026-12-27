@@ -190,7 +190,7 @@ fun rememberPermission(permission: String, onDenied: () -> Unit): (onGranted: ()
     }
 }
 
-fun Member.description() = listOf(name, age, city, presence.label().lowercase()).filter { it.isNotEmpty() }.joinToString(", ")
+fun Member.description() = listOf(name, age, if (rank > 0) rankLabel(rank).lowercase() else "", city, if (availableNow) "available now" else "", presence.label().lowercase()).filter { it.isNotEmpty() }.joinToString(", ")
 
 /** Counts taps on the shown tab's own button; each tab gets its own count. */
 val LocalTabReselect = compositionLocalOf { 0 }

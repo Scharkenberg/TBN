@@ -89,7 +89,7 @@ class MembersViewModel(
     val note = MutableStateFlow<String?>(null)
     val filter = MutableStateFlow(memberFilterOf(stored.value))
 
-    /** Nearest first, then the members without a position in the site's order; Active keeps its two groups, New its order. */
+    /** Nearest first, then the members without a position in the site's order, group by group: the own card and the boosted lead. New keeps its order. */
     private suspend fun ranked(f: MemberFilter): List<String> {
         rest?.cancel()
         val groups = members.search(f)
@@ -166,6 +166,9 @@ class MembersViewModel(
         pager.refresh()
     }
 
+    /** What changes by the hour, from [f]; the pictures and the rest stay as shown. */
+    private fun Member.now(f: Member) = copy(presence = f.presence, seen = f.seen, availableNow = f.availableNow, rank = f.rank)
+
     /** Presence and last seen of the 40 members around [first], the first one on screen, merged in place: nothing moves. */
     suspend fun refreshPresence(first: Int) {
         val shown = pager.items.value?.drop((first - 8).coerceAtLeast(0))?.take(40) ?: return
@@ -174,7 +177,7 @@ class MembersViewModel(
         attempt({}) { members.cards(shown.map { it.uid }, keep = false).forEach { fresh[it.uid] = it } }
         if (fresh.isEmpty()) return
         pager.items.value = pager.items.value?.map { m ->
-            fresh[m.uid]?.let { f -> m.copy(presence = f.presence, seen = f.seen, availableNow = f.availableNow) } ?: m
+            fresh[m.uid]?.let { m.now(it) } ?: m
         }
     }
 
@@ -201,7 +204,7 @@ class MembersViewModel(
     suspend fun refreshMember(uid: String) {
         val f = members.card(uid)
         pager.items.value = pager.items.value?.map { m ->
-            if (m.uid == uid) m.copy(presence = f.presence, seen = f.seen, availableNow = f.availableNow, favorite = f.favorite) else m
+            if (m.uid == uid) m.now(f).copy(favorite = f.favorite) else m
         }
     }
 
