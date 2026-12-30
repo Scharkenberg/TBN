@@ -176,11 +176,12 @@ private struct MessageList: View {
     var body: some View {
         ScrollViewReader { reader in
             list.onChange(of: model.toEnd) { Task { await showEnd(reader) } }
-                // When its room has settled, without a glide; again once the rows have their new heights, mostly to no effect.
+                // When its room has settled, at once; then with a glide, which finds the end also where rows not drawn yet were guessed too low or
+                // too high. Mostly there is nothing left to glide.
                 .task(id: room) {
-                    for wait in [100, 300] {
-                        guard (try? await Task.sleep(for: .milliseconds(wait))) != nil else { return }
-                        if stays, let end { reader.scrollTo(end, anchor: .bottom) }
+                    for glide in [false, true] {
+                        guard (try? await Task.sleep(for: .milliseconds(glide ? 300 : 100))) != nil else { return }
+                        if stays, let end { withAnimation(glide ? .spring(duration: 0.3) : nil) { reader.scrollTo(end, anchor: .bottom) } }
                     }
                     settling = false
                     if atEnd { stays = true }
