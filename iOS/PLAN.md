@@ -49,8 +49,8 @@ consolidated, verified using the latest developer knowledge base."
 
 ## Platform: where iOS does it its own way
 
-- **Shell:** `TabView` with the same five tabs, the system's glass tab bar on iPhone, a sidebar on iPad
-  (`sidebarAdaptable`); `NavigationStack` per tab, `NavigationSplitView` for Chats on wide windows (Settings is one form
+- **Shell:** `TabView` with the same five tabs, the system's glass tab bar on iPhone, a tab bar at the top on iPad
+  (no sidebar: five tabs need none); `NavigationStack` per tab, `NavigationSplitView` for Chats on wide windows (Settings is one form
   in its tab's stack).
 - **Lists:** `refreshable` for pulls (location first, as on Android after Review 7), `searchable`, `swipeActions` for pin
   and delete, `contextMenu` with a preview for the chat peek and the member menu.

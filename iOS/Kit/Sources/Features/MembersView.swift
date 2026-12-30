@@ -217,7 +217,7 @@ private struct MemberTile: View {
             }
             .overlay(alignment: .top) {
                 HStack(alignment: .top, spacing: 3) {
-                    if let distance { Tag(distance, .media) }
+                    if let distance { Tag(distance, .media).minimumScaleFactor(0.8) }
                     Spacer(minLength: 0)
                     Marks(member: member).fixedSize()
                 }

@@ -16,6 +16,8 @@ struct ChatsView: View {
             }
         }
         .navigationSplitViewStyle(.balanced)
+        // Behind the status bar too, which neither column reaches.
+        .page()
     }
 }
 
@@ -150,7 +152,6 @@ private struct ChatRow: View {
     let pinned: Bool
     let unsent: String?
     @Environment(\.palette) private var p
-    @Environment(\.horizontalSizeClass) private var width
 
     var body: some View {
         let c = chat
@@ -161,8 +162,7 @@ private struct ChatRow: View {
                 HStack(spacing: Space.sm) {
                     NameAge(name: c.name, age: c.age).layoutPriority(1)
                     Spacer(minLength: 0)
-                    // Beside an open chat the list is narrow, and the chat's own header tells the place.
-                    if let place, width == .compact { Tag(place).frame(maxWidth: 120, alignment: .trailing) }
+                    if let place { Tag(place).frame(maxWidth: 120, alignment: .trailing) }
                     if c.rank != .none { Image(systemName: c.rank.symbol).font(.caption).foregroundStyle(p.accentInk).accessibilityLabel(c.rank.label) }
                     if pinned { Image(systemName: "pin.fill").font(.caption).foregroundStyle(p.textSecondary).accessibilityLabel("Pinned") }
                     Text(Moment(from: c.lastDate, to: c.lastDate).label(short: true)).font(.caption).foregroundStyle(new ? p.accentInk : p.textSecondary).fixedSize()

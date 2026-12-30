@@ -114,7 +114,7 @@ struct Tag: View {
         }
         let shape = RoundedRectangle(cornerRadius: round ? 100 : Radius.xs)
         Text(text)
-            .font(.caption.weight(.medium)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+            .font(.caption.weight(.medium)).monospacedDigit().lineLimit(1)
             .foregroundStyle(ink)
             .padding(.horizontal, 5).padding(.vertical, 1)
             .background(fill, in: shape)

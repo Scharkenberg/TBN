@@ -78,7 +78,8 @@ private struct Tabs: View {
                 Tab(LocalizedStringKey(tab.rawValue), systemImage: tab.symbol, value: tab) { content(tab) }.badge(tab == .chats ? app.chats.unread : 0)
             }
         }
-        .tabViewStyle(.sidebarAdaptable)
+        // Five tabs need no sidebar, and the chats have a list of their own there.
+        .tabViewStyle(.tabBarOnly)
         .shrinkingTabs()
     }
 
