@@ -174,10 +174,12 @@ private struct MessageList: View {
     var body: some View {
         ScrollViewReader { reader in
             list.onChange(of: model.toEnd) { Task { await showEnd(reader) } }
-                // Once, when its room has settled, and without a glide.
+                // When its room has settled, without a glide; again once the rows have their new heights, mostly to no effect.
                 .task(id: room) {
-                    guard stays, (try? await Task.sleep(for: .milliseconds(100))) != nil, stays, let end else { return }
-                    reader.scrollTo(end, anchor: .bottom)
+                    for wait in [100, 300] {
+                        guard (try? await Task.sleep(for: .milliseconds(wait))) != nil, stays, let end else { return }
+                        reader.scrollTo(end, anchor: .bottom)
+                    }
                 }
         }
     }
@@ -187,6 +189,7 @@ private struct MessageList: View {
     /// Once the new row is laid out, and again once the keyboard and the message box have their size. By the row and not through `position`:
     /// that one does nothing when it was last sent to the end too.
     private func showEnd(_ reader: ScrollViewProxy) async {
+        stays = true
         for wait in [50, 350] {
             try? await Task.sleep(for: .milliseconds(wait))
             guard let end else { return }
@@ -219,7 +222,8 @@ private struct MessageList: View {
         .scrollPosition($position, anchor: .bottom)
         .scrollDismissesKeyboard(.interactively)
         .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height - $0.visibleRect.maxY < 80 } action: { atEnd = $1 }
-        .onScrollPhaseChange { _, phase in if phase == .interacting { stays = false } else if phase == .idle { stays = atEnd } }
+        // By the user's hand only: a turn or the app's own scrolling says nothing about where they want to be.
+        .onScrollPhaseChange { before, phase in if phase == .interacting { stays = false } else if phase == .idle, before != .animating { stays = atEnd } }
         .onScrollGeometryChange(for: [CGFloat].self) { [$0.containerSize.width, $0.containerSize.height, $0.contentInsets.bottom] } action: { room = $1 }
         // As far as 86 % of the row, short of a stripe too long to read on a wide screen.
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = min(($0 - 2 * Space.lg) * 0.86, 520) }

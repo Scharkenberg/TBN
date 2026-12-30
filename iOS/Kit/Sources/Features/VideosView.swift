@@ -160,7 +160,7 @@ struct VideoView: View {
             let beside = window.size.width > window.size.height + window.safeAreaInsets.top + window.safeAreaInsets.bottom
             let layout = beside ? AnyLayout(HStackLayout(alignment: .top, spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
             layout {
-                screen.aspectRatio(beside ? nil : 4 / 3, contentMode: .fit).frame(maxWidth: .infinity, maxHeight: beside ? .infinity : nil)
+                screen.frame(maxWidth: .infinity).frame(height: beside ? nil : min(window.size.width * 0.75, window.size.height * 0.6))
                 about.frame(maxWidth: beside ? min(420, window.size.width * 0.42) : .infinity)
             }
         }

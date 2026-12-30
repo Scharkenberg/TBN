@@ -131,8 +131,8 @@ final class Tour: XCTestCase {
         wait(2)
         shot("video, sideways")
         XCUIDevice.shared.orientation = .portrait
-        // The demo's one message, a minute after the start: its card drops in.
-        find(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'coming along'")).firstMatch, for: 90)
+        // The demo's one message comes with the second look for news, two minutes after the start: its card drops in.
+        find(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'coming along'")).firstMatch, for: 150)
         shot("news")
     }
 
