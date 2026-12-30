@@ -19,7 +19,7 @@ targetTemplates:
   Extension:
     type: app-extension
     platform: iOS
-    sources: [Extensions/Site.swift, Kit/Sources/Core, Kit/Sources/Site]
+    sources: [Extensions/SignedInSite.swift, Kit/Sources/Core, Kit/Sources/Site]
     dependencies:
       - sdk: libxml2.tbd
     settings:
