@@ -20,18 +20,17 @@ final class AppModel {
     let prefs = Preferences()
     let lock = AppLock()
     let locator: Locator
+    let smileys = Smileys()
+    @ObservationIgnored private(set) lazy var chats = Chats(self)
 
     private(set) var start: Start
     private(set) var online = true
-    /// Unread messages, from the chat cache, and new visits, from the site's status.
-    private(set) var unread = 0
+    /// New visits, from the site's status.
     private(set) var visits = 0
     /// Counts changes of the own position: what is sorted by distance searches again.
     private(set) var moves = 0
     private(set) var uid = ""
-    /// From the chat cache, by member: the exact last connection and unread messages; from profiles opened the linked accounts.
-    private(set) var seenInChat: [String: Int] = [:]
-    private(set) var unreadFrom: [String: Int] = [:]
+    /// From profiles opened: the linked accounts, by member.
     private(set) var socials: [String: [Social]] = [:]
     /// Changed since the lists were read: every list, tile and card goes by these.
     private(set) var favorites: [String: Bool] = [:]
@@ -62,18 +61,10 @@ final class AppModel {
             }
         }
         Task { for await gone in site.session.expired.stream where gone { signOut(SiteError.expired.friendly) } }
-        Task {
-            for await chats in await db.conversations() {
-                unread = chats.reduce(0) { $0 + $1.unread }
-                let seen = Dictionary(chats.lazy.filter { $0.lastSeen > 0 }.map { ($0.userUid, $0.lastSeen) }) { a, _ in a }
-                if seen != seenInChat { seenInChat = seen }
-                let new = Dictionary(chats.lazy.filter { $0.unread > 0 }.map { ($0.userUid, $0.unread) }) { a, _ in a }
-                if new != unreadFrom { unreadFrom = new }
-            }
-        }
         Task { for await n in site.moves.stream { moves = n } }
         Task { for await all in await db.socials() { socials = all } }
         Task { for await event in site.socket.events.stream where event.kind == .visit { await look() } }
+        chats.start()
     }
 
     // MARK: Session
@@ -100,6 +91,7 @@ final class AppModel {
             try? await db.clear()
             pictures.clear()
             locator.clear()
+            chats.clear()
             (visits, favorites, blocked) = (0, [:], [])
             start = .login(message)
         }
@@ -171,7 +163,21 @@ final class AppModel {
 
     /// The site's setting, changed here or in a browser.
     private func readDiscreet() async {
-        await attempt { prefs.discreet = try await site.discreet() }
+        await attempt { show(discreet: try await site.discreet()) }
+    }
+
+    /// Off: what was kept with censored pictures is read again, now that the site gives the plain ones.
+    private func show(discreet on: Bool) {
+        let ended = prefs.discreet && !on
+        prefs.discreet = on
+        if ended { Task { await chats.plain() } }
+    }
+
+    func setDiscreet(_ on: Bool) async throws {
+        // On at once, off only when the site has it.
+        if on { show(discreet: true) }
+        try await site.setDiscreet(on)
+        show(discreet: on)
     }
 
     /// One sent less than a minute ago holds: a glance at another app sends none.
@@ -180,7 +186,11 @@ final class AppModel {
     }
 
     private func look() async {
-        await attempt { visits = try await site.chat.unread(active: true).visits }
+        await attempt {
+            let unread = try await site.chat.unread(active: true)
+            visits = unread.visits
+            chats.compare(unread.chats)
+        }
     }
 
     /// Every visit counted as seen, here at once.
@@ -204,7 +214,7 @@ final class AppModel {
     func block(_ uid: String) async throws {
         try await site.profiles.block(uid)
         blocked.insert(uid)
-        if let chat = await db.conversation(with: uid) { await db.delete([chat.uid]) }
+        if let chat = await db.conversation(with: uid) { await chats.forget(chat.uid) }
     }
 
     func unblocked(_ uid: String) { blocked.remove(uid) }

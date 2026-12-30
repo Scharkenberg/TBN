@@ -58,11 +58,11 @@ private struct Tabs: View {
         TabView(selection: $nav.tab) {
             ForEach(AppTab.allCases) { tab in
                 Tab(tab.rawValue, systemImage: tab.symbol, value: tab) {
-                    NavigationStack(path: $nav.pages[tab, default: []]) {
-                        TabRoot(tab: tab).navigationDestination(for: Page.self) { PageView(page: $0) }
+                    if tab == .chats { ChatsView() } else {
+                        NavigationStack(path: $nav.pages[tab, default: []]) { TabRoot(tab: tab).pages() }
                     }
                 }
-                .badge(tab == .chats ? app.unread : 0)
+                .badge(tab == .chats ? app.chats.unread : 0)
             }
         }
         .tabViewStyle(.sidebarAdaptable)
@@ -76,8 +76,27 @@ private struct Tabs: View {
         .environment(\.cardSpace, space)
         .environment(nav)
         .onAppear { nav.kept = kept }
+        .task { for await news in app.chats.news.stream { tell(news) } }
         .onChange(of: nav.tab, moved)
+        .onChange(of: nav.chat, moved)
         .onChange(of: nav.pages, moved)
+    }
+
+    /// Not while the list shows it anyway, or the lock covers the window. Discreet mode: only what kind it is.
+    private func tell(_ n: ChatNews) {
+        let chat = n.kind == .message || n.kind == .flash || n.kind == .reaction
+        if app.lock.locked || chat && (app.chats.isShown("chats") && n.kind != .reaction || app.chats.isShown(n.tag)) { return }
+        let (symbol, title) = switch n.kind {
+        case .message: ("bubble.left.fill", "New message")
+        case .flash: ("bolt.fill", "New flash")
+        case .reaction: ("face.smiling", "New reaction")
+        case .testimonial: ("quote.bubble.fill", "New testimonial")
+        case .videoComment: ("text.bubble.fill", "New video comment")
+        }
+        let quiet = app.prefs.discreet
+        notices.news = News(tag: n.tag, symbol: symbol, title: quiet ? title : n.name, text: quiet ? "" : n.text, avatar: quiet ? nil : n.avatar, count: quiet ? 1 : n.count) {
+            if chat { nav.openChat(n.userUid) } else if n.kind == .testimonial { nav.open(.profile(app.uid)) } else { nav.jump(.videos) }
+        }
     }
 
     private func moved() {
@@ -98,6 +117,11 @@ private struct TabRoot: View {
     }
 }
 
+extension View {
+    /// Where the pages over a tab open.
+    func pages() -> some View { navigationDestination(for: Page.self) { PageView(page: $0) } }
+}
+
 private struct PageView: View {
     let page: Page
 
@@ -105,6 +129,7 @@ private struct PageView: View {
         switch page {
         case .visits: PeopleView(kind: .visits)
         case .blocked: PeopleView(kind: .blocked)
+        case .chat(let uid): ChatPage(userUid: uid)
         default: ContentUnavailableView("Not here yet", systemImage: "hammer").page()
         }
     }

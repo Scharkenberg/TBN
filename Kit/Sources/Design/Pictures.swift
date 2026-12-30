@@ -38,6 +38,8 @@ final class Pictures: Sendable {
 
     /// The file itself, from disk or the site.
     func data(_ url: String) async throws -> Data {
+        // Media to view once: its own private file, and in no cache.
+        if url.hasPrefix("file:") { return try Data(contentsOf: need(URL(string: url), "Picture")) }
         let path = URLRequest(url: try need(URL(string: Self.path(url)), "Picture"))
         if let kept = disk.cachedResponse(for: path) { return kept.data }
         try await way.giveWay()

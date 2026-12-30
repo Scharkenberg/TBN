@@ -171,6 +171,20 @@ final class Locator {
         _ = await Kit.answer(of: asked, within: .seconds(8))
     }
 
+    /// Where the device is, to show or send, whatever the site has.
+    func here() async -> Place? {
+        let access = CLServiceSession(authorization: .whenInUse)
+        defer { access.invalidate() }
+        var choice = Chosen()
+        for await heard in listen(asking: CLLocationManager().authorizationStatus == .notDetermined) {
+            switch heard {
+            case .denied, .off: return nil
+            default: if let (at, _) = choice.take(heard) { return Place(lat: at.coordinate.latitude, lng: at.coordinate.longitude) }
+            }
+        }
+        return nil
+    }
+
     /// Not while the map hides the user, a mode read again from the site at most hourly, beside the fix (it can change in a browser).
     private func send(_ by: String, sent: () -> Void) async -> Located {
         func ended(_ result: Located, _ outcome: String) -> Located {

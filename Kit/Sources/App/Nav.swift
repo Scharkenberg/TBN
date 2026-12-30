@@ -26,10 +26,13 @@ enum Page: Hashable, Codable {
 final class Nav {
     private struct Kept: Codable {
         let tab: AppTab
+        let chat: String?
         let pages: [AppTab: [Page]]
     }
 
     var pages: [AppTab: [Page]] = [:]
+    /// The member whose chat is open in the Chats tab, beside the list or over it.
+    var chat: String? { didSet { if chat != oldValue { pages[.chats] = [] } } }
     /// The member card over whatever is open.
     var card: OpenCard?
     var ask: MemberAsk?
@@ -42,7 +45,10 @@ final class Nav {
     var tab: AppTab {
         get { shown }
         set {
-            if newValue != shown { shown = newValue } else if pages[shown, default: []].isEmpty { again[shown, default: 0] += 1 } else { pages[shown] = [] }
+            if newValue != shown { shown = newValue }
+            else if !pages[shown, default: []].isEmpty { pages[shown] = [] }
+            else if shown == .chats, chat != nil { chat = nil }
+            else { again[shown, default: 0] += 1 }
         }
     }
 
@@ -58,6 +64,18 @@ final class Nav {
         shown = tab
     }
 
+    /// The chat with a member in the Chats tab, from anywhere.
+    func openChat(_ userUid: String) {
+        chat = userUid
+        jump(.chats)
+    }
+
+    /// A chat that is gone, wherever it is open.
+    func close(chat userUid: String) {
+        if chat == userUid { chat = nil }
+        for tab in pages.keys { pages[tab]?.removeAll { $0 == .chat(userUid) } }
+    }
+
     /// The members found by a word of a bio.
     func search(_ word: String, _ prefs: Preferences) {
         prefs.memberFilter.keyword = word
@@ -66,9 +84,10 @@ final class Nav {
 
     /// One line for the system to keep over restarts.
     var kept: String {
-        get { (try? JSONEncoder().encode(Kept(tab: shown, pages: pages))).map { String(decoding: $0, as: UTF8.self) } ?? "" }
+        get { (try? JSONEncoder().encode(Kept(tab: shown, chat: chat, pages: pages))).map { String(decoding: $0, as: UTF8.self) } ?? "" }
         set {
             guard let kept = try? JSONDecoder().decode(Kept.self, from: Data(newValue.utf8)) else { return }
+            chat = kept.chat
             (shown, pages) = (kept.tab, kept.pages)
         }
     }

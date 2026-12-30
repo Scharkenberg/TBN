@@ -200,7 +200,7 @@ private struct MemberTile: View {
                     Text(member.name).font(.subheadline.weight(.medium)).lineLimit(1)
                     Text(member.age).font(.footnote).opacity(0.75).fixedSize()
                     NowNew(member: member)
-                    UnreadMark(n: app.unreadFrom[member.uid] ?? 0, onMedia: true).fixedSize()
+                    UnreadMark(n: app.chats.unreadFrom[member.uid] ?? 0, onMedia: true).fixedSize()
                 }
                 .foregroundStyle(p.onMedia)
                 .padding(.horizontal, Space.sm).padding(.vertical, 5)
@@ -235,12 +235,12 @@ private struct MemberRow: View {
                         NowNew(member: member)
                         Marks(member: member)
                         Spacer(minLength: Space.xs)
-                        Text(seenLabel(member, inChat: app.seenInChat[member.uid], short: true)).font(.footnote).foregroundStyle(member.presence == .online ? p.online : p.textSecondary).lineLimit(1)
+                        Text(seenLabel(member, inChat: app.chats.seen[member.uid], short: true)).font(.footnote).foregroundStyle(member.presence == .online ? p.online : p.textSecondary).lineLimit(1)
                     }
                     HStack(spacing: Space.sm) {
                         Text([distance ?? "", member.city, member.pumping, member.mobility].filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundStyle(p.textSecondary).lineLimit(1)
                         Spacer(minLength: 0)
-                        UnreadMark(n: app.unreadFrom[member.uid] ?? 0)
+                        UnreadMark(n: app.chats.unreadFrom[member.uid] ?? 0)
                     }
                 }
             }

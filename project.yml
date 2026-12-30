@@ -35,5 +35,6 @@ targets:
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         NSFaceIDUsageDescription: Unlocks the app when you turn its lock on.
         NSLocationWhenInUseUsageDescription: Shows members near you and how far they are. Sent to the site only while you use the app.
+        NSMicrophoneUsageDescription: Records the voice messages you send.
         NSPhotoLibraryAddUsageDescription: Saves pictures and videos you choose.
         ITSAppUsesNonExemptEncryption: false

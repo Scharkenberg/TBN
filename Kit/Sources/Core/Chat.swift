@@ -40,6 +40,7 @@ enum Rank: Int, Sendable {
 }
 
 struct Message: Sendable, Equatable {
+    /// The site's own number, which repeats between chats: `postId` is the key.
     let id: Int
     let conversationUid: String
     let senderUid: String
@@ -47,7 +48,6 @@ struct Message: Sendable, Equatable {
     var text = ""
     var type = ""
     var read = false
-    /// Its one key: ids repeat between chats.
     let postId: String
     var photoUrl = ""
     var quote = ""
@@ -79,6 +79,9 @@ struct Message: Sendable, Equatable {
         else if !mediaRef.isEmpty { video ? "Video" : "Photo" }
         else { "" }
     }
+
+    /// One line wherever it is not shown whole.
+    var summary: String { kind.nonEmpty ?? text.smileysAsText }
 
     func reaction(own: Bool) -> Int {
         let ids = reacts.split(separator: ",")

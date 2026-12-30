@@ -1,6 +1,7 @@
 import AVFoundation
 import Photos
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Another file of a public photo by `name`: its signed link is good for each of them. The lists give thumbnails cut square; "medium"
 /// (about 400 px) and "large" (up to 1400) are the whole picture. Every other link stays as it is: for profile pictures, private and
@@ -86,5 +87,33 @@ struct PeekMedia: View {
                 }
             }
             .onDisappear { player?.pause() }
+    }
+}
+
+/// Out loud, or beside another app's music.
+enum Sound {
+    /// Heard with the ring switch off too, as every player.
+    static func play() {
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        try? AVAudioSession.sharedInstance().setActive(true)
+    }
+
+    static func rest() {
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        try? AVAudioSession.sharedInstance().setCategory(.ambient)
+    }
+}
+
+/// A file picked in Photos: its own copy, as the picked one is there only for a moment.
+extension Upload: Transferable {
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .movie) { try Upload(copying: $0.file) }
+        FileRepresentation(importedContentType: .image) { try Upload(copying: $0.file) }
+    }
+
+    init(copying from: URL) throws {
+        let file = URL.temporaryDirectory.appending(path: "\(UUID()).\(from.pathExtension)")
+        try FileManager.default.copyItem(at: from, to: file)
+        self.init(name: from.lastPathComponent, mime: UTType(filenameExtension: from.pathExtension)?.preferredMIMEType ?? "image/jpeg", file: file)
     }
 }

@@ -1,0 +1,235 @@
+import SwiftUI
+
+/// The Chats tab: the list, and the open chat beside it or over it.
+struct ChatsView: View {
+    @Environment(Nav.self) private var nav
+
+    var body: some View {
+        @Bindable var nav = nav
+        NavigationSplitView {
+            ChatList()
+        } detail: {
+            NavigationStack(path: $nav.pages[.chats, default: []]) {
+                Group {
+                    if let chat = nav.chat { ChatPage(userUid: chat).id(chat) } else { ContentUnavailableView("No chat open", systemImage: "bubble.left.and.bubble.right").page() }
+                }
+                .pages()
+            }
+        }
+        .navigationSplitViewStyle(.balanced)
+    }
+}
+
+private enum ChatFilter: String, CaseIterable, Identifiable {
+    case all = "All chats", unread = "Unread", online = "Online", favorites = "Favorites"
+
+    var id: Self { self }
+
+    var symbol: String {
+        switch self {
+        case .all: "tray.full"
+        case .unread: "envelope.badge"
+        case .online: "circle.fill"
+        case .favorites: "heart"
+        }
+    }
+
+    var none: String {
+        switch self {
+        case .all: "No chats"
+        case .unread: "No unread chats"
+        case .online: "No one online"
+        case .favorites: "No favorites"
+        }
+    }
+
+    func has(_ c: Conversation) -> Bool {
+        switch self {
+        case .all: true
+        case .unread: c.unread > 0
+        case .online: c.online
+        case .favorites: c.favorite
+        }
+    }
+}
+
+private struct ChatList: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Nav.self) private var nav
+    @Environment(Notices.self) private var notices
+    @Environment(\.palette) private var p
+    @AppStorage("chat_filter") private var filter = ChatFilter.all
+    @State private var query = ""
+    @State private var archiving: Conversation?
+
+    var body: some View {
+        @Bindable var nav = nav
+        let chats = app.chats
+        let shown = self.shown
+        ScrollViewReader { scroll in
+            List(selection: $nav.chat) {
+                ForEach(shown, id: \.userUid) { c in
+                    ChatRow(chat: c, place: chats.places[c.userUid], pinned: app.prefs.pinned.contains(c.uid), unsent: chats.unsent[c.uid])
+                        .listRowBackground(nav.chat == c.userUid ? p.accentSoft : p.accent.opacity(c.unread > 0 ? 0.06 : 0))
+                        .swipeActions(edge: .leading) { pin(c).tint(p.accent) }
+                        .swipeActions { Button("Delete", systemImage: "trash") { archiving = c }.tint(p.error) }
+                        .contextMenu {
+                            pin(c)
+                            Button("Open profile", systemImage: "person") { nav.open(.profile(c.userUid)) }
+                            Button("Delete chat", systemImage: "trash", role: .destructive) { archiving = c }
+                        } preview: {
+                            ChatPeek(chat: c, place: chats.places[c.userUid]).environment(app).environment(app.prefs).environment(\.palette, p).environment(nav)
+                        }
+                }
+            }
+            .listStyle(.plain)
+            .refreshable {
+                await app.locator.locateForPull(notices.fail)
+                await chats.refresh()
+            }
+            .overlay {
+                if shown.isEmpty {
+                    if let error = chats.error { Failed(message: error) { Task { await chats.refresh() } } }
+                    else if chats.all?.isEmpty ?? true, !chats.read { Waiting() }
+                    else { ContentUnavailableView(filter.none, systemImage: "bubble.left.and.bubble.right") }
+                }
+            }
+            .onChange(of: nav.again[.chats]) { if let first = shown.first { withAnimation { scroll.scrollTo(first.userUid, anchor: .top) } } }
+        }
+        .page()
+        .navigationTitle("Chats")
+        .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $query, prompt: "Search")
+        .toolbar {
+            Menu("Show: \(filter.rawValue)", systemImage: filter == .all ? "line.3.horizontal.decrease" : filter.symbol) {
+                Picker("Show", selection: $filter) { ForEach(ChatFilter.allCases) { Label($0.rawValue, systemImage: $0.symbol).tag($0) } }
+            }
+            .tint(filter == .all ? .primary : nil)
+        }
+        .alert("Delete chat?", isPresented: Binding { archiving != nil } set: { if !$0 { archiving = nil } }, presenting: archiving) { c in
+            Button("Delete", role: .destructive) {
+                Task {
+                    await attempt(notices.fail) {
+                        try await chats.archive(c.uid)
+                        if nav.chat == c.userUid { nav.chat = nil }
+                    }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .onChange(of: chats.error) { if let error = chats.error, !shown.isEmpty { notices.fail(error) } }
+        .inView("chats")
+        .task { await chats.live() }
+        // Partners' distances are from the place just left.
+        .onChange(of: app.moves) { Task { await chats.findPlaces(ask: true) } }
+    }
+
+    /// Pinned first, then as on the site the moderators' and the boosted; each group the newest first.
+    private var shown: [Conversation] {
+        let prefs = app.prefs
+        let word = query.trimmed
+        func place(_ c: Conversation) -> Int {
+            if prefs.pinned.contains(c.uid) { return 3 }
+            return c.rank == .moderator && prefs.moderatorsFirst || c.rank == .boosted && prefs.boostedFirst ? c.rank.rawValue : 0
+        }
+        return (app.chats.all ?? []).filter { filter.has($0) && (word.isEmpty || $0.name.localizedStandardContains(word)) }
+            .map { ($0, place($0)) }.sorted { ($0.1, $0.0.lastDate) > ($1.1, $1.0.lastDate) }.map(\.0)
+    }
+
+    private func pin(_ c: Conversation) -> some View {
+        let on = app.prefs.pinned.contains(c.uid)
+        return Button(on ? "Unpin" : "Pin", systemImage: on ? "pin.slash" : "pin") {
+            withAnimation { if on { app.prefs.pinned.remove(c.uid) } else { app.prefs.pinned.insert(c.uid) } }
+        }
+    }
+}
+
+private struct ChatRow: View {
+    let chat: Conversation
+    let place: String?
+    let pinned: Bool
+    let unsent: String?
+    @Environment(\.palette) private var p
+    @Environment(\.horizontalSizeClass) private var width
+
+    var body: some View {
+        let c = chat
+        let new = c.unread > 0
+        HStack(spacing: Space.lg) {
+            CardLink(uid: c.userUid) { Avatar(url: c.avatar, presence: c.online ? .online : .offline) }.accessibilityLabel("Profile card")
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: Space.sm) {
+                    NameAge(name: c.name, age: c.age).layoutPriority(1)
+                    Spacer(minLength: 0)
+                    // Beside an open chat the list is narrow, and the chat's own header tells the place.
+                    if let place, width == .compact { Tag(place).frame(maxWidth: 120, alignment: .trailing) }
+                    if c.rank != .none { Image(systemName: c.rank.symbol).font(.caption).foregroundStyle(p.accentInk).accessibilityLabel(c.rank.label) }
+                    if pinned { Image(systemName: "pin.fill").font(.caption).foregroundStyle(p.textSecondary).accessibilityLabel("Pinned") }
+                    Text(Moment(from: c.lastDate, to: c.lastDate).label(short: true)).font(.caption).foregroundStyle(new ? p.accentInk : p.textSecondary).fixedSize()
+                }
+                HStack(spacing: Space.xs) {
+                    if unsent != nil { Image(systemName: "clock").font(.caption).foregroundStyle(p.textSecondary).accessibilityLabel("Not sent yet") }
+                    else if c.lastFromMe { Ticks(read: c.lastRead).font(.caption) }
+                    if c.flash, unsent == nil { Image(systemName: "bolt.fill").font(.caption).foregroundStyle(p.accentInk).accessibilityLabel("Flash") }
+                    SmileyText(unsent ?? c.preview).font(.subheadline.weight(new ? .medium : .regular)).foregroundStyle(new ? p.text : p.textSecondary).lineLimit(1)
+                    Spacer(minLength: 0)
+                    if new { Tag(countLabel(c.unread), .solid(p.accent), round: true).accessibilityLabel("\(c.unread) unread") }
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The end of a chat as the chat itself shows it: nothing is fetched or marked read. A last message only the list knows closes it.
+private struct ChatPeek: View {
+    let chat: Conversation
+    let place: String?
+    @Environment(AppModel.self) private var app
+    @Environment(\.palette) private var p
+    @State private var rows: [ThreadRow] = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: Space.lg) {
+                Avatar(url: chat.avatar, presence: chat.online ? .online : .offline, size: AvatarSize.sm)
+                VStack(alignment: .leading) {
+                    Text(chat.name).font(.subheadline.weight(.semibold))
+                    Text(whereabouts(chat, chat.online ? .online : .offline, place)).font(.caption).foregroundStyle(p.textSecondary)
+                }
+            }
+            .padding(Space.lg)
+            Divider()
+            Color.clear
+                .overlay(alignment: .bottom) {
+                    VStack(spacing: 0) {
+                        ForEach(rows) { row in
+                            switch row {
+                            case .day(let t): DayLabel(t: t)
+                            case .msg(let r): MessageBubble(row: r, name: chat.name, width: 300).frame(maxWidth: .infinity, alignment: r.own ? .trailing : .leading).padding(.top, r.first ? Space.md : 2)
+                            }
+                        }
+                    }
+                    .padding(Space.md)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .clipped()
+        }
+        .frame(width: 360, height: 460)
+        .background(p.background)
+        .foregroundStyle(p.text)
+        .task {
+            guard let cached = await app.db.messages(chat.uid, limit: 12).first(where: { _ in true }) else { return }
+            var all = cached
+            if cached.first?.date ?? 0 < chat.lastDate {
+                all.insert(Message(id: 0, conversationUid: chat.uid, senderUid: chat.lastFromMe ? app.uid : chat.userUid, date: chat.lastDate, text: chat.preview, type: chat.flash ? "flash" : "text", read: chat.lastRead, postId: "last"), at: 0)
+            }
+            rows = ThreadRow.rows(all, me: app.uid)
+        }
+    }
+}
+
+/// Under a chat's name: when last online, exact where the list told it, and where.
+func whereabouts(_ c: Conversation, _ presence: Presence, _ place: String?) -> String {
+    [presence != .online && c.lastSeen > 0 ? seen(seenTime(c.lastSeen)) : presence.label, place ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+}

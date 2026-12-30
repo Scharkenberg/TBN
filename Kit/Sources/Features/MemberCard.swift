@@ -45,9 +45,9 @@ struct MemberCard: View {
                         if !m.age.isEmpty { Tag(m.age, .accent) }
                         NowNew(member: m)
                         Marks(member: m, favorite: false)
-                        UnreadMark(n: app.unreadFrom[m.uid] ?? 0)
+                        UnreadMark(n: app.chats.unreadFrom[m.uid] ?? 0)
                     }
-                    Text(seenLabel(m, inChat: app.seenInChat[m.uid])).font(.footnote).foregroundStyle(m.presence == .online ? p.online : p.textSecondary)
+                    Text(seenLabel(m, inChat: app.chats.seen[m.uid])).font(.footnote).foregroundStyle(m.presence == .online ? p.online : p.textSecondary)
                 }
                 .padding(.horizontal, Space.xl)
                 strip(m)

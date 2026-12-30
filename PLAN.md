@@ -54,6 +54,8 @@ consolidated, verified using the latest developer knowledge base."
 - **Lists:** `refreshable` for pulls (location first, as on Android after Review 7), `searchable`, `swipeActions` for pin
   and delete, `contextMenu` with a preview for the chat peek and the member menu.
 - **Member card:** the zoom navigation transition out of the tapped tile.
+- **Voice messages:** recorded as PCM by `AVAudioRecorder`, made into the MP3 the site takes once whole (LAME's encoder as a C target);
+  no audio tap (deprecated in iOS 27).
 - **Media:** `PhotosPicker`, `ShareLink`, saving to Photos with add-only access.
 - **App lock:** Face ID / Touch ID / passcode through LocalAuthentication, a privacy cover when the scene resigns active.
 - **Location:** one fresh fix on demand with Core Location's async API, "when in use" only, precise or approximate as
