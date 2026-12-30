@@ -132,3 +132,11 @@ struct Unread: Sendable {
     let comments: Int
     let videoComments: Int
 }
+
+extension String {
+    /// Where a picture cannot be shown: each smiley as one emoji.
+    var smileysAsText: String { contains("[e:") ? replacing(/\[e:(\w+)\s*\]/, with: "🙂") : self }
+
+    /// Shown large then, as on the site.
+    var onlySmileys: Bool { contains("[e:") && replacing(/\[e:(\w+)\s*\]/, with: "").trimmed.isEmpty }
+}

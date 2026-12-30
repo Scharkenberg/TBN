@@ -1,5 +1,6 @@
 import Network
 import SwiftUI
+import WidgetKit
 
 /// The app itself: the site, what is kept of it here, and what runs while the app is in front.
 @MainActor @Observable
@@ -22,6 +23,7 @@ final class AppModel {
     let locator: Locator
     let smileys = Smileys()
     @ObservationIgnored private(set) lazy var chats = Chats(self)
+    @ObservationIgnored private(set) lazy var notifier = Notifier(self)
 
     private(set) var start: Start
     private(set) var online = true
@@ -35,7 +37,11 @@ final class AppModel {
     /// Changed since the lists were read: every list, tile and card goes by these.
     private(set) var favorites: [String: Bool] = [:]
     private(set) var blocked: Set<String> = []
-    private var front = false
+    /// Where something outside the app wants it to be: the window in front goes there.
+    var arrival: Arrival?
+    private(set) var front = false
+    /// Work in the background that needs the connection.
+    private var holding = 0
     private var verified = false
     /// What runs while the app is in front, online and signed in.
     private var running: Task<Void, Never>?
@@ -43,7 +49,7 @@ final class AppModel {
     private init() {
         let db = try! ChatDb()
         self.db = db
-        site = Site(cookies: .shared, defaults: .standard) { await db.keepSocials($0, $1) }
+        site = Site(cookies: Shared.cookies, defaults: Shared.defaults) { await db.keepSocials($0, $1) }
         pictures = Pictures(site.session)
         locator = Locator(site)
         // A stored session: the cached screens from the first frame.
@@ -65,6 +71,7 @@ final class AppModel {
         Task { for await all in await db.socials() { socials = all } }
         Task { for await event in site.socket.events.stream where event.kind == .visit { await look() } }
         chats.start()
+        notifier.start()
     }
 
     // MARK: Session
@@ -92,9 +99,36 @@ final class AppModel {
             pictures.clear()
             locator.clear()
             chats.clear()
+            notifier.clear()
             (visits, favorites, blocked) = (0, [:], [])
             start = .login(message)
         }
+    }
+
+    /// The session for work in the background; in front there is one.
+    func wake() async throws {
+        if front { return }
+        guard try await site.resume(active: false) else {
+            signOut(SiteError.expired.friendly)
+            throw SiteError.expired
+        }
+    }
+
+    /// `work` with the live connection, or without when it takes too long.
+    func connected(_ work: () async throws -> Void) async rethrows {
+        holding += 1
+        defer {
+            holding -= 1
+            if holding == 0, !front { Task { await site.socket.stop() } }
+        }
+        await site.socket.start()
+        _ = await site.socket.connected.first(within: .seconds(5)) { $0 }
+        try await work()
+    }
+
+    func setAvailable(_ on: Bool) async throws {
+        try await site.setAvailableNow(on)
+        ControlCenter.shared.reloadControls(ofKind: Outside.available)
     }
 
     // MARK: In front
@@ -112,6 +146,9 @@ final class AppModel {
             front = false
             lock.left()
             site.save()
+            notifier.left()
+            // Threads not opened for a month: their messages, not their row.
+            Task { await db.pruneMessages(notOpenedSince: now - 30 * dayMs) }
             run()
         default: break
         }
@@ -124,7 +161,10 @@ final class AppModel {
         let possible = front && online && !uid.isEmpty
         running = Task {
             await before?.value
-            guard possible else { return await site.socket.stop() }
+            guard possible else {
+                if holding == 0 { await site.socket.stop() }
+                return
+            }
             // Goes on by itself: a new start does not wait for it.
             Task { await sendPosition() }
             async let connection: Void = connect()
@@ -192,6 +232,7 @@ final class AppModel {
         await attempt {
             let unread = try await site.chat.unread(active: true)
             visits = unread.visits
+            notifier.heard(unread)
             chats.compare(unread.chats)
         }
     }
@@ -201,6 +242,7 @@ final class AppModel {
         await attempt {
             try await site.people.markVisitsSeen()
             visits = 0
+            notifier.clear([ChatEvent.Kind.visit.rawValue])
         }
     }
 

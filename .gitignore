@@ -7,3 +7,5 @@ xcuserdata/
 *.xcuserstate
 Local.xcconfig
 App/Info.plist
+Extensions/*/Info.plist
+*.entitlements

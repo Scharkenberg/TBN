@@ -18,7 +18,7 @@ struct SettingsView: View {
             Form {
                 Group {
                     Section("Status") {
-                        SiteSwitch("Available now", "bolt.fill", known: known.available, tries: tries) { try await account.availableNow() } save: { try await account.setAvailableNow($0) }.id("top")
+                        SiteSwitch("Available now", "bolt.fill", known: known.available, tries: tries) { try await account.availableNow() } save: { try await app.setAvailable($0) }.id("top")
                         SiteSwitch("Invisible", "eye.slash", known: known.invisible, tries: tries) { try await account.invisible() } save: { try await account.setInvisible($0) }
                         Toggle("Show my visits", systemImage: "eye", isOn: $prefs.showVisits)
                         SiteSwitch("Discreet mode", "circle.dotted", known: prefs.discreet, tries: tries) { try await app.readDiscreet() } save: { try await app.setDiscreet($0) }

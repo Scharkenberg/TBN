@@ -9,11 +9,11 @@ final class AppLock {
         var id: Self { self }
     }
 
-    private(set) var on = UserDefaults.standard.bool(forKey: "lock")
-    var when = UserDefaults.standard.string(forKey: "lock_when").flatMap { When(rawValue: $0) } ?? .leaving {
-        didSet { UserDefaults.standard.set(when.rawValue, forKey: "lock_when") }
+    private(set) var on = Shared.defaults.bool(forKey: "lock")
+    var when = Shared.defaults.string(forKey: "lock_when").flatMap { When(rawValue: $0) } ?? .leaving {
+        didSet { Shared.defaults.set(when.rawValue, forKey: "lock_when") }
     }
-    private(set) var locked = UserDefaults.standard.bool(forKey: "lock")
+    private(set) var locked = Shared.defaults.bool(forKey: "lock")
     /// The system's own check came up since the app was last left: once by itself, then on a tap.
     private var asked = false
 
@@ -49,7 +49,7 @@ final class AppLock {
 
     private func keep(_ on: Bool) {
         self.on = on
-        UserDefaults.standard.set(on, forKey: "lock")
+        Shared.defaults.set(on, forKey: "lock")
     }
 }
 

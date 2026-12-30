@@ -69,6 +69,13 @@ final class Outbox {
 
     func send(_ text: String, replyTo: Message?) { deliver(Pending(id: Self.id(), text: text, replyTo: replyTo)) }
 
+    /// From a notification, waited for; false when it stays here, failed.
+    func reply(_ text: String) async -> Bool {
+        let p = begin(Pending(id: Self.id(), text: text))
+        _ = await first(p, look: false)
+        return !pending.contains { $0.id == p.id && $0.failed }
+    }
+
     func send(audio file: URL) { deliver(Pending(id: Self.id(), text: "", audio: file)) }
 
     /// Signed out: nothing goes on.
@@ -89,18 +96,10 @@ final class Outbox {
     }
 
     /// `look`: it was sent before, and may have got there.
-    private func deliver(_ first: Pending, look: Bool = false) {
-        var p = first
-        // Never under what it follows, should this device's clock run behind the site's.
-        p.at = max(now, thread?.newestDate ?? 0)
-        pending.removeAll { $0.id == p.id }
-        pending.append(p)
-        Task { [p] in
-            var p = p
-            if !look { p.since = max(await db.newestDate(uid) ?? 0, await db.conversation(uid)?.lastDate ?? 0) }
-            update(p.id) { $0.since = p.since }
-            if p.audio == nil { await db.keep(Unsent(id: p.id, uid: uid, text: p.text, replyTo: p.replyTo?.postId ?? "", since: p.since, at: p.at)) }
-            if await turn.run({ await pass(p, look: look) }) { return }
+    private func deliver(_ new: Pending, look: Bool = false) {
+        let begun = begin(new)
+        Task {
+            guard let p = await first(begun, look: look) else { return }
             // The connection was lost on the way: with the next one it goes by itself, unless sent by a tap or discarded meanwhile.
             for n in 0..<Self.resends {
                 try? await Task.sleep(for: .seconds(5 << n))
@@ -110,6 +109,25 @@ final class Outbox {
                 if await turn.run({ await pass(p, look: true) }) { return }
             }
         }
+    }
+
+    private func begin(_ new: Pending) -> Pending {
+        var p = new
+        // Never under what it follows, should this device's clock run behind the site's.
+        p.at = max(now, thread?.newestDate ?? 0)
+        pending.removeAll { $0.id == p.id }
+        pending.append(p)
+        return p
+    }
+
+    /// Kept on the device, then tried once; what is left to send when the connection failed it.
+    private func first(_ new: Pending, look: Bool) async -> Pending? {
+        var p = new
+        if !look { p.since = max(await db.newestDate(uid) ?? 0, await db.conversation(uid)?.lastDate ?? 0) }
+        let kept = p
+        update(p.id) { $0.since = kept.since }
+        if p.audio == nil { await db.keep(Unsent(id: p.id, uid: uid, text: p.text, replyTo: p.replyTo?.postId ?? "", since: p.since, at: p.at)) }
+        return await turn.run { await pass(kept, look: look) } ? nil : p
     }
 
     /// One try; false when the connection failed it. The site knows no message twice, so one that was sent before is looked for first.

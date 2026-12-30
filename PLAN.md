@@ -50,7 +50,8 @@ consolidated, verified using the latest developer knowledge base."
 ## Platform: where iOS does it its own way
 
 - **Shell:** `TabView` with the same five tabs, the system's glass tab bar on iPhone, a sidebar on iPad
-  (`sidebarAdaptable`); `NavigationStack` per tab, `NavigationSplitView` for Chats and Settings on wide windows.
+  (`sidebarAdaptable`); `NavigationStack` per tab, `NavigationSplitView` for Chats on wide windows (Settings is one form
+  in its tab's stack).
 - **Lists:** `refreshable` for pulls (location first, as on Android after Review 7), `searchable`, `swipeActions` for pin
   and delete, `contextMenu` with a preview for the chat peek and the member menu.
 - **Member card:** the zoom navigation transition out of the tapped tile.
@@ -66,12 +67,16 @@ consolidated, verified using the latest developer knowledge base."
   system grants it, which is not prompt.
 - **Real push:** the site's Firebase cannot push to this app. Prompt notifications on iOS need Apple's push service, which
   needs a paid Apple Developer membership and a sender of our own: the relay on the owner's VPS. Keep one entry point
-  (`handlePush`) that runs the same check; the registration and the relay come when the owner has the membership.
+  (`Notifier.check`) that runs the same check; the registration and the relay come when the owner has the membership.
 - **System features:** App Intents (open a chat, set Available now, send the position), a Control Center control for
   Available now (Android's quick-settings tile), a widget with the unread count, Spotlight for chat partners, a share
   extension (Android's "Send to"), Handoff of an open chat between iPhone and iPad, keyboard shortcuts and pointer support
   on iPad, Dynamic Type to the largest sizes, VoiceOver labels and actions as Android's TalkBack ones, Reduce Motion in
   place of the Effects switch's system part.
+
+- **Extensions:** they compile `Core` and `Site` themselves instead of linking `Kit`, whose app-only calls no extension may
+  make. The session's cookies and a few flags are in the app group; installed without that group, the app still works and
+  the extensions find nothing. The intents are in the app target, over the small public `Actions` of `Kit`.
 
 ## Layout
 

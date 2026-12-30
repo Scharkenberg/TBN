@@ -46,14 +46,6 @@ final class Smileys {
     }
 }
 
-extension String {
-    /// Where a picture cannot be shown: each smiley as one emoji.
-    var smileysAsText: String { contains("[e:") ? replacing(/\[e:(\w+)\s*\]/, with: "🙂") : self }
-
-    /// Shown large then, as on the site.
-    var onlySmileys: Bool { contains("[e:") && replacing(/\[e:(\w+)\s*\]/, with: "").trimmed.isEmpty }
-}
-
 /// A preview or a quote: its smileys a little higher than the letters.
 struct SmileyText: View {
     let text: String

@@ -288,18 +288,13 @@ final class ThreadModel {
 
     func send(album uids: [String], once: Bool) { working { [self] in try await site.sendMedia(uid, to: userUid, uids, expiring: once) } }
 
-    /// Through the private album. The add call returns no uid, so the new item is found by comparing the album before and after.
     func send(_ file: Upload, once: Bool) {
         working { [self] in
             defer {
                 progress = nil
                 try? FileManager.default.removeItem(at: file.file)
             }
-            let albums = app.site.albums
-            let before = Set(try await albums.albums().items.map(\.uid))
-            try await albums.upload(file, isPrivate: true) { done in Task { @MainActor in if self.busy { self.progress = done } } }
-            let added = try await albums.albums().items.filter { $0.isPrivate && !before.contains($0.uid) }.map(\.uid)
-            if added.isEmpty { throw SiteError.refused("Upload failed") }
+            let added = try await app.site.albums.add(file) { done in Task { @MainActor in if self.busy { self.progress = done } } }
             try await site.sendMedia(uid, to: userUid, added, expiring: once)
         }
     }

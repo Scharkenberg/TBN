@@ -12,6 +12,18 @@ settings:
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1,2"
+# The extensions compile the site's layer themselves: Kit is the app's, with calls no extension may make.
+targetTemplates:
+  Extension:
+    type: app-extension
+    platform: iOS
+    sources: [Extensions/Site.swift, Kit/Sources/Core, Kit/Sources/Site]
+    dependencies:
+      - sdk: libxml2.tbd
+    entitlements:
+      path: Extensions/${target_name}/${target_name}.entitlements
+      properties:
+        com.apple.security.application-groups: [group.dev.Scharkenberg.TB]
 targets:
   TwoBalloons:
     type: application
@@ -19,6 +31,14 @@ targets:
     sources: [App]
     dependencies:
       - package: Kit
+      - target: Widgets
+      - target: Share
+    entitlements:
+      path: App/App.entitlements
+      properties:
+        com.apple.security.application-groups: [group.dev.Scharkenberg.TB]
+        # Senders' pictures on notifications.
+        com.apple.developer.usernotifications.communication: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.Scharkenberg.TB
@@ -29,6 +49,12 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [dev.Scharkenberg.TB.check]
+        NSUserActivityTypes: [dev.Scharkenberg.TB.chat, INSendMessageIntent]
+        CFBundleURLTypes:
+          - CFBundleURLName: dev.Scharkenberg.TB
+            CFBundleURLSchemes: [twoballoons]
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
@@ -38,3 +64,39 @@ targets:
         NSMicrophoneUsageDescription: Records the voice messages you send.
         NSPhotoLibraryAddUsageDescription: Saves pictures and videos you choose.
         ITSAppUsesNonExemptEncryption: false
+  Widgets:
+    templates: [Extension]
+    sources: [Extensions/Widgets]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.Scharkenberg.TB.widgets
+    info:
+      path: Extensions/Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: TwoBalloons
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+  Share:
+    templates: [Extension]
+    sources: [Extensions/Share]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.Scharkenberg.TB.share
+    info:
+      path: Extensions/Share/Info.plist
+      properties:
+        CFBundleDisplayName: TwoBalloons
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSFaceIDUsageDescription: Unlocks your chats when the app lock is on.
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: ShareController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsImageWithMaxCount: 10
+              NSExtensionActivationSupportsMovieWithMaxCount: 3

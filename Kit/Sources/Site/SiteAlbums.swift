@@ -45,6 +45,15 @@ final class SiteAlbums: Sendable {
     func rotate(_ item: AlbumItem) async throws { try await act(item.isPrivate ? "privatePhotos_rotate" : "user_rotate_photo", item) }
 
     /// The site's uploader: 1 MB chunks under one name; the last reply carries the file's name there.
+    /// Into the private album, for a chat. The add call returns no uid, so the new item is found by comparing the album before and after.
+    func add(_ file: Upload, progress: @Sendable (Double) -> Void = { _ in }) async throws -> [String] {
+        let before = Set(try await albums().items.map(\.uid))
+        try await upload(file, isPrivate: true, progress: progress)
+        let added = try await albums().items.filter { $0.isPrivate && !before.contains($0.uid) }.map(\.uid)
+        if added.isEmpty { throw SiteError.refused("Upload failed") }
+        return added
+    }
+
     func upload(_ upload: Upload, isPrivate: Bool, progress: @Sendable (Double) -> Void) async throws {
         let input = try FileHandle(forReadingFrom: upload.file)
         defer { try? input.close() }

@@ -2,7 +2,23 @@ import SwiftUI
 
 /// Something that came in while the app is open, for the windows to tell.
 struct ChatNews: Sendable {
-    enum Kind: Sendable { case message, flash, reaction, testimonial, videoComment }
+    enum Kind: String, Sendable {
+        case message = "New message", flash = "New flash", reaction = "New reaction", testimonial = "New testimonial", videoComment = "New video comment", visit = "New visit"
+
+        var title: String { rawValue }
+        var chat: Bool { self == .message || self == .flash || self == .reaction }
+
+        var symbol: String {
+            switch self {
+            case .message: "bubble.left.fill"
+            case .flash: "bolt.fill"
+            case .reaction: "face.smiling"
+            case .testimonial: "quote.bubble.fill"
+            case .videoComment: "text.bubble.fill"
+            case .visit: "eye.fill"
+            }
+        }
+    }
 
     let kind: Kind
     /// The chat, or the place, it is about.
@@ -12,6 +28,13 @@ struct ChatNews: Sendable {
     let text: String
     let avatar: String
     var count = 1
+}
+
+extension ChatNews {
+    /// A chat's new messages.
+    init(_ c: Conversation, count: Int) {
+        self.init(kind: c.flash ? .flash : .message, tag: c.uid, userUid: c.userUid, name: c.name, text: c.preview.smileysAsText, avatar: c.avatar, count: count)
+    }
 }
 
 /// Every chat, as cached: the list, the marks elsewhere, and what keeps them true. The connection tells what changed, whatever is on
@@ -51,6 +74,9 @@ final class Chats {
     /// Members whose new message was announced, not read yet.
     @ObservationIgnored private var announced: Set<String> = []
     @ObservationIgnored private var running: Task<Void, Never>?
+    /// The chats with nothing unread, as last seen.
+    @ObservationIgnored private var readBefore: Set<String> = []
+    @ObservationIgnored private let spotlight = Spotlight()
     @ObservationIgnored private var again = false
     @ObservationIgnored private var readAt = 0
     /// The gaps there were as the list was last read.
@@ -69,7 +95,11 @@ final class Chats {
                 let seen = Dictionary(chats.lazy.filter { $0.lastSeen > 0 }.map { ($0.userUid, $0.lastSeen) }) { a, _ in a }
                 if seen != self.seen { self.seen = seen }
                 let new = Dictionary(chats.lazy.filter { $0.unread > 0 }.map { ($0.userUid, $0.unread) }) { a, _ in a }
+                let first = readBefore
+                readBefore = Set(chats.lazy.filter { $0.unread == 0 }.map(\.uid))
                 if new != unreadFrom { unreadFrom = new }
+                app.notifier.mark(unread, read: Array(readBefore.subtracting(first)))
+                index()
                 if places.isEmpty { await findPlaces(ask: false) }
             }
         }
@@ -78,6 +108,9 @@ final class Chats {
         Task { for await user in app.site.socket.touched.stream { changed(user, new: false) } }
         Task { for await event in app.site.socket.events.stream { await heard(event) } }
     }
+
+    /// For the system's search.
+    func index() { if let all { spotlight.show(all, hidden: app.prefs.discreet || app.lock.on) } }
 
     // MARK: Events
 
@@ -128,7 +161,7 @@ final class Chats {
         if announced.contains(user), c.unread == 0, c.lastDate == before { return false }
         if inView.contains(c.uid) { await db.clearUnread(c.uid) }
         if announced.remove(user) != nil, c.unread > 0, !inView.contains(c.uid) {
-            news.send(ChatNews(kind: c.flash ? .flash : .message, tag: c.uid, userUid: user, name: c.name, text: c.preview.smileysAsText, avatar: c.avatar, count: c.unread))
+            news.send(ChatNews(c, count: c.unread))
         }
         if places[user] == nil { await findPlaces(ask: true) }
         return true
@@ -283,7 +316,10 @@ final class Chats {
     }
 
     func shown(_ tag: String, _ on: Bool) {
-        if on { inView.append(tag) } else if let i = inView.firstIndex(of: tag) { inView.remove(at: i) }
+        if on {
+            inView.append(tag)
+            app.notifier.clear([tag])
+        } else if let i = inView.firstIndex(of: tag) { inView.remove(at: i) }
     }
 
     func isShown(_ tag: String) -> Bool { inView.contains(tag) }

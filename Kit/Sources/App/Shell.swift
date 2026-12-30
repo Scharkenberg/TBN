@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreSpotlight
 import SwiftUI
 
 public struct TwoBalloonsApp: App {
@@ -13,6 +14,8 @@ public struct TwoBalloonsApp: App {
             Root().environment(app).environment(app.prefs)
         }
         .onChange(of: phase, initial: true) { app.phase(phase) }
+        .commands { TabKeys() }
+        .backgroundTask(.appRefresh(Notifier.task)) { await AppModel.shared.notifier.check() }
     }
 }
 
@@ -52,6 +55,7 @@ private struct Tabs: View {
     @Binding var kept: String
     @Environment(AppModel.self) private var app
     @State private var nav = Nav()
+    @Environment(\.scenePhase) private var phase
     @Namespace private var space
 
     var body: some View {
@@ -76,6 +80,14 @@ private struct Tabs: View {
         .environment(\.cardSpace, space)
         .environment(nav)
         .onAppear { nav.kept = kept }
+        .focusedSceneValue(\.nav, nav)
+        .task { await app.notifier.ask() }
+        .onChange(of: app.arrival, initial: true, arrived)
+        .onChange(of: phase, arrived)
+        .onOpenURL { if $0 == Outside.chats { app.arrival = .chats } }
+        .onContinueUserActivity(chatActivity) { if let user = $0.chat { nav.openChat(user) } }
+        .onContinueUserActivity(CSSearchableItemActionType) { if let user = $0.chat { nav.openChat(user) } }
+        .onChange(of: app.prefs.discreet || app.lock.on) { app.chats.index() }
         .task { for await news in app.chats.news.stream { tell(news) } }
         .onChange(of: nav.tab, moved)
         .onChange(of: nav.chat, moved)
@@ -84,21 +96,31 @@ private struct Tabs: View {
 
     /// Not while the list shows it anyway, or the lock covers the window. Discreet mode: only what kind it is.
     private func tell(_ n: ChatNews) {
-        let chat = n.kind == .message || n.kind == .flash || n.kind == .reaction
+        let chat = n.kind.chat
         if app.lock.locked || chat && (app.chats.isShown("chats") && n.kind != .reaction || app.chats.isShown(n.tag)) { return }
-        let (symbol, title) = switch n.kind {
-        case .message: ("bubble.left.fill", "New message")
-        case .flash: ("bolt.fill", "New flash")
-        case .reaction: ("face.smiling", "New reaction")
-        case .testimonial: ("quote.bubble.fill", "New testimonial")
-        case .videoComment: ("text.bubble.fill", "New video comment")
-        }
         let quiet = app.prefs.discreet
-        notices.news = News(tag: n.tag, symbol: symbol, title: quiet ? title : n.name, text: quiet ? "" : n.text, avatar: quiet ? nil : n.avatar, count: quiet ? 1 : n.count) {
-            if chat { nav.openChat(n.userUid) } else if n.kind == .testimonial { nav.open(.profile(app.uid)) } else {
-                app.prefs.videoFilter.visited = VideoFilter.mine
-                nav.jump(.videos)
-            }
+        notices.news = News(tag: n.tag, symbol: n.kind.symbol, title: quiet ? n.kind.title : n.name, text: quiet ? "" : n.text, avatar: quiet ? nil : n.avatar, count: quiet ? 1 : n.count) { show(n.kind, n.userUid) }
+    }
+
+    private func show(_ kind: ChatNews.Kind, _ user: String) {
+        switch kind {
+        case .message, .flash, .reaction: nav.openChat(user)
+        case .testimonial: nav.open(.profile(app.uid))
+        case .visit: nav.open(.visits)
+        case .videoComment:
+            app.prefs.videoFilter.visited = VideoFilter.mine
+            nav.jump(.videos)
+        }
+    }
+
+    /// One window takes it, the one in front.
+    private func arrived() {
+        guard phase == .active, let to = app.arrival else { return }
+        app.arrival = nil
+        switch to {
+        case .chats: nav.jump(.chats)
+        case .chat(let user): nav.openChat(user)
+        case .news(let kind, let user): show(kind, user)
         }
     }
 

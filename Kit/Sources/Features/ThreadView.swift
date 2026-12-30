@@ -53,6 +53,7 @@ private struct ThreadView: View {
             // A phone's message box takes the tab bar's place.
             .toolbarVisibility(width == .compact ? .hidden : .automatic, for: .tabBar)
             .inView(model.uid)
+            .userActivity(chatActivity) { [user = model.userUid] in $0.userInfo = ["user": user] }
             .task { await model.live() }
             .task(id: model.window) { await model.follow() }
             .onChange(of: model.outbox.pending) { model.arrange() }
