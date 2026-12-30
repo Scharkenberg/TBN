@@ -108,7 +108,7 @@ private struct Tabs: View {
     }
 }
 
-/// Each tab's first view. The later phases put theirs in.
+/// Each tab's first view; the chats bring their own.
 private struct TabRoot: View {
     let tab: AppTab
 
@@ -117,7 +117,8 @@ private struct TabRoot: View {
         case .members: MembersView()
         case .videos: VideosView()
         case .settings: SettingsView()
-        default: ContentUnavailableView(tab.rawValue, systemImage: tab.symbol).page().navigationTitle(tab.rawValue)
+        case .map: MapTab()
+        case .chats: EmptyView()
         }
     }
 }

@@ -99,5 +99,6 @@ func answer<T: Sendable>(of task: Task<T, any Error>, within limit: Duration) as
         _ = try? await task.value
         done.send(true)
     }
-    return await done.first(within: limit) { $0 } ? try? await task.value : nil
+    guard await done.first(within: limit, { $0 }) else { return nil }
+    return try? await task.value
 }
