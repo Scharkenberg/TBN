@@ -43,6 +43,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.ui.compose.modifiers.resizeWithContentScale
@@ -57,8 +58,11 @@ import coil3.request.ImageRequest
 import kotlinx.coroutines.delay
 import tbn.core.friendly
 
-/** A [muted] one neither plays sound nor takes the audio focus from what else is playing. */
-internal fun newPlayer(context: Context, muted: Boolean): ExoPlayer = ExoPlayer.Builder(context)
+/**
+ * A [muted] one neither plays sound nor takes the audio focus from what else is playing. A decoder that does not start gives way to the next:
+ * an iPhone's Dolby Vision video also plays as plain HEVC.
+ */
+internal fun newPlayer(context: Context, muted: Boolean): ExoPlayer = ExoPlayer.Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true))
     .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(5_000, 15_000, 1_000, 2_000).build())
     .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), !muted)
     .setHandleAudioBecomingNoisy(true)
@@ -166,7 +170,8 @@ fun VideoView(player: ExoPlayer, preview: String, modifier: Modifier = Modifier,
         }
 
         override fun onPlayerError(e: PlaybackException) {
-            error = e.friendly()
+            // The player wraps its causes; 4000 to 4999 are the decoders'.
+            error = if (e.errorCode in 4000..4999) "This phone can't play this video" else (e.cause ?: e).friendly()
             playing = false
             controls = true
         }

@@ -31,6 +31,7 @@ private struct PeopleList: View {
                 ListedRow(person: person, kind: kind) { nav.open(.profile(person.uid)) }
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden, edges: .top)
+                    .listRowInsets(EdgeInsets(top: Space.md, leading: 16, bottom: Space.md, trailing: 16))
                     .swipeActions {
                         Button(kind == .blocked ? "Unblock" : "Remove", systemImage: kind == .blocked ? "checkmark.circle" : "trash", role: kind == .blocked ? nil : .destructive) { remove(person) }
                     }

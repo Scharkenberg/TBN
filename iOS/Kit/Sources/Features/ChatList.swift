@@ -78,6 +78,7 @@ private struct ChatList: View {
                         // The row's own colour says which chat is open; no frame around it.
                         .focusEffectDisabled()
                         .listRowSeparator(.hidden, edges: .top)
+                        .listRowInsets(EdgeInsets(top: Space.md, leading: 16, bottom: Space.md, trailing: 16))
                         .swipeActions(edge: .leading) { pin(c).tint(p.accent) }
                         .swipeActions { Button("Delete", systemImage: "trash") { archiving = c }.tint(p.error) }
                         .contextMenu {
