@@ -87,6 +87,8 @@ private struct ChatList: View {
                 }
             }
             .listStyle(.plain)
+            // The row's own colour says which chat is open; no frame around it.
+            .focusEffectDisabled()
             .refreshable {
                 await app.locator.locateForPull(notices.fail)
                 await chats.refresh()
@@ -218,7 +220,8 @@ private struct ChatPeek: View {
                 }
                 .clipped()
         }
-        .frame(width: 360, height: 460)
+        // An iPad gives it less: it shrinks then, where a fixed size would be cut off.
+        .frame(minWidth: 0, idealWidth: 360, maxWidth: 360, minHeight: 0, idealHeight: 460, maxHeight: 460)
         .background(p.background)
         .foregroundStyle(p.text)
         .task {

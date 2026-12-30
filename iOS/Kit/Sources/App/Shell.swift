@@ -23,6 +23,7 @@ public struct TwoBalloonsApp: App {
 private struct Root: View {
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var phase
+    @Environment(\.horizontalSizeClass) private var width
     @State private var notices = Notices()
     @SceneStorage("nav") private var kept = ""
 
@@ -35,7 +36,8 @@ private struct Root: View {
             case .ready: Tabs(notices: notices, kept: $kept)
             }
         }
-        .overlay(alignment: .top) { NoticeArea(notices: notices) }
+        // Under the tab bar where that is at the top.
+        .overlay(alignment: .top) { NoticeArea(notices: notices).padding(.top, width == .regular ? 56 : 0) }
         .environment(notices)
         .background {
             // Also while the app switcher shows the window.
@@ -56,7 +58,6 @@ private struct Tabs: View {
     @Environment(AppModel.self) private var app
     @State private var nav = Nav()
     @Environment(\.scenePhase) private var phase
-    @Namespace private var space
 
     // In three parts: as one expression it is more than the compiler works out in time.
     var body: some View {
@@ -91,11 +92,8 @@ private struct Tabs: View {
         tabs
             .modifier(MemberAsks(ask: $nav.ask, notices: notices))
             .sheet(item: $nav.card) { card in
-                MemberCard(card: card)
-                    .overlay(alignment: .top) { NoticeArea(notices: notices) }
-                    .navigationTransition(.zoom(sourceID: card.spot, in: space))
+                MemberCard(card: card).overlay(alignment: .top) { NoticeArea(notices: notices) }
             }
-            .environment(\.cardSpace, space)
             .environment(nav)
             .focusedSceneValue(\.nav, nav)
             .onOpenURL { if $0 == Outside.chats { app.arrival = .chats } }

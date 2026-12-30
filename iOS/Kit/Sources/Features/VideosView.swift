@@ -319,8 +319,9 @@ struct VideoView: View {
             } label: {
                 HStack {
                     Text("More from \(video.userName)")
-                    if asking { ProgressView() }
+                    if asking { ProgressView() } else { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)) }
                 }
+                .foregroundStyle(p.accentInk)
             }
             .disabled(asking)
         }

@@ -95,23 +95,26 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             try await app.wake()
             let unread = try await app.site.chat.unread(active: false)
             let (known, counts) = (told, Self.counts(unread))
-            if let known {
-                for u in unread.chats where u.n > known[u.uid] ?? 0 {
-                    guard let c = try await app.chats.latest(userUid: u.userUid) else { continue }
-                    await show(ChatNews(c, count: u.n), quiet: false)
+            // What the connection tells while this waits is in `told` at once: nothing is told twice, nor forgotten at the end.
+            if known != nil {
+                for u in unread.chats where u.n > told?[u.uid] ?? 0 {
+                    guard let c = try await app.chats.latest(userUid: u.userUid), u.n > told?[u.uid] ?? 0 else { continue }
                     told?[u.uid] = u.n
+                    await show(ChatNews(c, count: u.n), quiet: false)
                 }
-                for (tag, n) in counts where n > known[tag] ?? 0 {
+                for (tag, n) in counts where n > told?[tag] ?? 0 {
+                    told?[tag] = n
                     let kind: ChatNews.Kind = tag == ChatEvent.Kind.visit.rawValue ? .visit : tag == ChatEvent.Kind.comment.rawValue ? .testimonial : .videoComment
                     await show(ChatNews(kind: kind, tag: tag, userUid: app.uid, name: n == 1 ? "1 \(kind.title.lowercased())" : "\(n) \(kind.title.lowercased())s", text: "", avatar: ""), quiet: false)
                 }
             }
             // Read elsewhere.
             let still = Set(unread.chats.map(\.uid))
-            for c in await app.db.all() where c.unread > 0 && !still.contains(c.uid) { await app.db.clearUnread(c.uid) }
+            for c in await app.db.all() where c.unread > 0 && !still.contains(c.uid) && told?[c.uid] == known?[c.uid] { await app.db.clearUnread(c.uid) }
             // Opened meanwhile: the app itself keeps count again.
             if app.front { return }
-            told = Dictionary(unread.chats.map { ($0.uid, $0.n) }) { a, _ in a }.merging(counts) { a, _ in a }
+            let since = (told ?? [:]).filter { $0.value != known?[$0.key] }
+            told = Dictionary(unread.chats.map { ($0.uid, $0.n) }) { a, _ in a }.merging(counts) { a, _ in a }.merging(since, uniquingKeysWith: max)
             mark(unread.chats.reduce(0) { $0 + $1.n })
         }
     }

@@ -46,6 +46,7 @@ private struct ThreadView: View {
             .safeAreaInset(edge: .top) { if model.suspicious { warning } }
             .bar(.bottom) { Composer(model: model, partner: chat?.name ?? "", replyTo: $replyTo) }
             .navigationBarTitleDisplayMode(.inline)
+            .evenBar(p.background)
             .toolbar {
                 ToolbarItem(placement: .principal) { header }
                 ToolbarItem(placement: .primaryAction) { menu }
@@ -153,6 +154,13 @@ private struct ThreadView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
         .padding(.horizontal, Space.md)
+    }
+}
+
+private extension View {
+    /// An iPad's wide bar has nothing but a blur under it, in which half a photo stands out as a block.
+    @ViewBuilder func evenBar(_ color: Color) -> some View {
+        if UIDevice.current.userInterfaceIdiom == .pad { toolbarBackground(color, for: .navigationBar).toolbarBackgroundVisibility(.visible, for: .navigationBar) } else { self }
     }
 }
 

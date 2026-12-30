@@ -6,6 +6,7 @@ struct AlbumsView: View {
     @Environment(AppModel.self) private var app
     @Environment(Notices.self) private var notices
     @Environment(\.palette) private var p
+    @Environment(\.horizontalSizeClass) private var width
     @State private var data: AlbumData?
     @State private var error: String?
     @State private var tries = 0
@@ -83,7 +84,8 @@ struct AlbumsView: View {
                     } header: { Text(hidden ? "Private" : "Public").font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding(.top, Space.md) }
                 }
             }
-            .padding(Space.lg)
+            // In line with the other settings pages.
+            .padding(.vertical, Space.lg).padding(.horizontal, width == .regular ? 40 : Space.xl)
         }
         .refreshable { tries += 1 }
     }

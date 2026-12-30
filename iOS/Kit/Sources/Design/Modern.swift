@@ -37,9 +37,9 @@ extension View {
         if #available(iOS 26, *) { tabBarMinimizeBehavior(.onScrollDown) } else { self }
     }
 
-    /// The title bar too, from iOS 27.
+    /// The title bar too, from iOS 27. Not on an iPad: what stands under it would move up behind the tabs and the clock.
     @ViewBuilder func shrinkingTitle() -> some View {
-        if #available(iOS 27, *) { toolbarMinimizationBehavior(.onScrollDown, for: .navigationBar) } else { self }
+        if #available(iOS 27, *) { toolbarMinimizationBehavior(UIDevice.current.userInterfaceIdiom == .pad ? .never : .onScrollDown, for: .navigationBar) } else { self }
     }
 
     /// Swipe actions outside a `List`, from iOS 27; before, the same actions are in the row's menu only.

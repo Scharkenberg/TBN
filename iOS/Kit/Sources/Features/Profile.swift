@@ -38,6 +38,8 @@ struct ProfileView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .page()
         .navigationTitle(shown?.member.name ?? "")
+        // Wide, the name stands beside the photos, in sight.
+        .toolbar(removing: width == .regular ? .title : nil)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { if let pr = shown { actions(pr) } }
         .task(id: tries) { if tries > 0 || now - readAt > 120_000 { await load() } }

@@ -17,12 +17,12 @@ final class StayAwake: NSObject, CLLocationManagerDelegate {
     /// Location access, as the user or the device has it.
     private(set) var access = CLAuthorizationStatus.notDetermined
     @ObservationIgnored private let manager = CLLocationManager()
-    @ObservationIgnored private var activity: CLBackgroundActivitySession?
 
     override init() {
         super.init()
         manager.delegate = self
-        // Precise and unfiltered enough for iOS not to put the app to sleep between two fixes; mostly without GPS.
+        // Apple's pages promise to keep the app running whatever the accuracy, and suggest 3 km to save power. Its engineers say on the forum
+        // that since iOS 16.4 an app with a coarser accuracy than this, or a distance filter, may be put to sleep: staying awake comes first.
         manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
         manager.pausesLocationUpdatesAutomatically = false
         // A call ends the silence, and the system's sound service may start anew.
@@ -42,7 +42,7 @@ final class StayAwake: NSObject, CLLocationManagerDelegate {
         guard !on, locates || choice.sounds else { return }
         on = true
         if locates {
-            activity = CLBackgroundActivitySession()
+            // This alone keeps the app running and shows that it uses the location; no CLBackgroundActivitySession is needed beside it.
             manager.allowsBackgroundLocationUpdates = true
             manager.showsBackgroundLocationIndicator = true
             manager.startUpdatingLocation()
@@ -54,8 +54,6 @@ final class StayAwake: NSObject, CLLocationManagerDelegate {
         guard on else { return }
         on = false
         manager.stopUpdatingLocation()
-        activity?.invalidate()
-        activity = nil
         Sound.silence(false)
     }
 

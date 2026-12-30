@@ -13,23 +13,27 @@ struct MemberCard: View {
     @State private var distance: String?
     @State private var error: String?
     @State private var tries = 0
+    @State private var readAt = 0
     @State private var height: CGFloat = 420
 
     var body: some View {
         ZStack {
-            if let m = fresh ?? card.member { content(m) } else if let error { Failed(message: error) { tries += 1 } } else { Waiting() }
+            if let m = fresh ?? card.member { content(m) } else if let error { Failed(message: error) {
+                readAt = 0
+                tries += 1
+            } } else { Waiting() }
         }
         .presentationDetents([.height(height), .large])
         .presentationBackground(p.surface1)
         .presentationDragIndicator(.visible)
         .task(id: "\(tries) \(app.front)") {
             guard app.front else { return }
-            // As the site has them now, and again every minute while open.
+            // As the site has them now, and again every minute while open; back in the app only when that minute is over.
             error = nil
-            while !Task.isCancelled {
+            while (try? await Task.sleep(for: .milliseconds(max(readAt + 60_000 - now, 0)))) != nil {
                 await attempt({ error = $0 }) { fresh = try await app.site.members.card(card.uid) }
+                readAt = now
                 if error != nil, fresh == nil { return }
-                try? await Task.sleep(for: .seconds(60))
             }
         }
         .task { await attempt { photos = try await app.site.members.photos(card.uid) } }

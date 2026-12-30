@@ -450,7 +450,7 @@ private struct MemberMapView: View {
             }
     }
 
-    private func show(_ user: MapUser) { nav.card = OpenCard(uid: user.uid, member: nil, spot: UUID()) }
+    private func show(_ user: MapUser) { nav.card = OpenCard(uid: user.uid, member: nil) }
 
     private func findMe() {
         if locating { return }

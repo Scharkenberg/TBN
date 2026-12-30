@@ -168,14 +168,12 @@ final class AppModel {
                 if holding == 0 { await site.socket.stop() }
                 return
             }
-            if front {
-                // They go on by themselves: a new start does not wait for them. Out of sight no position is sent.
-                Task { await sendPosition() }
-                Task { try? await readDiscreet() }
-            }
+            // Goes on by itself: a new start does not wait for it. Out of sight no position is sent.
+            if front { Task { await sendPosition() } }
             async let connection: Void = connect()
+            async let discreet = front ? readDiscreet() : prefs.discreet
             await watch()
-            await connection
+            _ = await (connection, try? discreet)
         }
     }
 

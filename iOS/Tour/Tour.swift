@@ -1,7 +1,7 @@
 import XCTest
 
 /// A walk through the app with the demo's made-up people, a picture of each screen into `shots` beside this file. It checks only that the way
-/// goes on: what cannot be found is noted, and the walk continues.
+/// goes on: what cannot be found is noted, and the walk continues. In parts, so that one stuck does not cost the others; the names keep their order.
 @MainActor
 final class Tour: XCTestCase {
     private let app = XCUIApplication()
@@ -9,9 +9,8 @@ final class Tour: XCTestCase {
     private var device: String { UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone" }
     private var count = 0
 
-    func testSignIn() {
+    func test0SignIn() {
         launch("login")
-        count = 50
         shot("sign in")
         tap(app.textFields["Email"])
         app.typeText("demo@example.org")
@@ -22,7 +21,8 @@ final class Tour: XCTestCase {
         leave("without live messages")
     }
 
-    func testWalk() {
+    func test1Members() {
+        count = 10
         launch("yes")
         allow()
         // The boosted lead the list.
@@ -61,7 +61,12 @@ final class Tour: XCTestCase {
         tab("Map")
         wait(8)
         shot("map")
+    }
 
+    func test2Chats() {
+        count = 30
+        launch("yes")
+        allow()
         tab("Chats")
         wait(2)
         shot("chats")
@@ -95,8 +100,28 @@ final class Tour: XCTestCase {
         tap(app.buttons["Smileys"])
         wait(1)
         shot("smileys")
+        // Left with the chat open, and back: it stands as it stood.
+        tap(app.buttons["Attach"])
+        tap(app.buttons["Smileys"])
+        shot("chat, before leaving")
+        XCUIDevice.shared.press(.home)
+        wait(10)
+        app.activate()
+        wait(4)
+        shot("chat, back in the app")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        wait(2)
+        shot("chat, sideways")
         if device == "iPhone" { back() }
+        wait(1)
+        shot("chats, sideways")
+        XCUIDevice.shared.orientation = .portrait
+    }
 
+    func test3Videos() {
+        count = 50
+        launch("yes")
+        allow()
         tab("Videos")
         wait(3)
         shot("videos")
@@ -107,9 +132,12 @@ final class Tour: XCTestCase {
         wait(2)
         shot("video, sideways")
         XCUIDevice.shared.orientation = .portrait
-        wait(1)
-        back()
+    }
 
+    func test4Settings() {
+        count = 60
+        launch("yes")
+        allow()
         tab("Settings")
         wait(2)
         shot("settings")
@@ -139,15 +167,13 @@ final class Tour: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         wait(2)
         shot("members, sideways")
-        tab("Chats")
-        wait(2)
-        shot("chats, sideways")
         XCUIDevice.shared.orientation = .portrait
     }
 
     // MARK: Steps
 
     private func launch(_ demo: String) {
+        XCUIDevice.shared.orientation = .portrait
         app.launchArguments = ["-demo", demo]
         app.launch()
     }
@@ -155,7 +181,7 @@ final class Tour: XCTestCase {
     /// The system's question about notifications.
     private func allow() {
         let button = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
-        if button.waitForExistence(timeout: 15) { button.tap() }
+        if button.waitForExistence(timeout: 6) { button.tap() }
     }
 
     /// Out of sight for longer than iOS leaves an app awake by itself: whether it still runs.
@@ -177,7 +203,12 @@ final class Tour: XCTestCase {
         return false
     }
 
-    private func tap(_ element: XCUIElement, line: UInt = #line) { if find(element, line: line) { element.tap() } }
+    private func tap(_ element: XCUIElement, line: UInt = #line) {
+        guard find(element, line: line) else { return }
+        // On a page beside this one: a tap there would end the test.
+        if element.frame.maxX <= 0 || element.frame.minX >= app.frame.maxX { return XCTFail("Out of the window: \(element)", line: line) }
+        element.tap()
+    }
 
     private func tab(_ name: String, line: UInt = #line) {
         let bar = app.tabBars.buttons[name]

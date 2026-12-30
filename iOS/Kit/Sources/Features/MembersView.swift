@@ -12,8 +12,8 @@ final class MembersModel {
     @ObservationIgnored private var freshPositions = false
     /// `distances` are from the place the user left.
     @ObservationIgnored private var displaced = false
-    /// The first member on screen.
-    @ObservationIgnored var first: String?
+    /// The members on screen, in no order Apple promises.
+    @ObservationIgnored var visible: [String] = []
     /// When the status of those shown was last read.
     @ObservationIgnored private var presenceAt = 0
     /// The search and the own place the list is for.
@@ -102,7 +102,7 @@ final class MembersModel {
     private func refreshPresence() async {
         presenceAt = now
         guard !pager.loading, let items = pager.items, !items.isEmpty else { return }
-        let from = max((items.firstIndex { $0.uid == first } ?? 0) - 8, 0)
+        let from = max((items.firstIndex { visible.contains($0.uid) } ?? 0) - 8, 0)
         guard let fresh = try? await members.cards(items[from...].prefix(40).map(\.uid), keep: false) else { return }
         let byUid = Dictionary(fresh.map { ($0.uid, $0) }) { a, _ in a }
         pager.items = pager.items?.map { byUid[$0.uid] ?? $0 }
@@ -156,7 +156,7 @@ private struct MembersList: View {
             .swipeable()
             .scrollPosition($position)
             // Told here and not by the position: a position that follows a tile pushes the grid sideways when the window turns.
-            .onScrollTargetVisibilityChange(idType: String.self) { model.first = $0.first }
+            .onScrollTargetVisibilityChange(idType: String.self) { model.visible = $0 }
             .refreshable { await model.pull(notices.fail) }
         }
         .page()

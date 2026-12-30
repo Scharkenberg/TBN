@@ -144,31 +144,21 @@ struct NameAge: View {
     }
 }
 
-/// Opens the member's card, grown out of this.
+/// Opens the member's card.
 struct CardLink<Label: View>: View {
     let uid: String
     /// The member, where the list has them already.
     var member: Member?
     @ViewBuilder let label: Label
     @Environment(Nav.self) private var nav
-    @Environment(\.cardSpace) private var space
-    @State private var spot = UUID()
 
-    var body: some View {
-        let link = Button { nav.card = OpenCard(uid: uid, member: member, spot: spot) } label: { label }.buttonStyle(.plain)
-        if let space { link.matchedTransitionSource(id: spot, in: space) } else { link }
-    }
+    var body: some View { Button { nav.card = OpenCard(uid: uid, member: member) } label: { label }.buttonStyle(.plain) }
 }
 
 struct OpenCard: Identifiable {
     let uid: String
     let member: Member?
-    let spot: UUID
-    var id: UUID { spot }
-}
-
-extension EnvironmentValues {
-    @Entry var cardSpace: Namespace.ID?
+    var id: String { uid }
 }
 
 /// Unread messages from a member, quietly: a small chat glyph and the count. Nothing when there are none.

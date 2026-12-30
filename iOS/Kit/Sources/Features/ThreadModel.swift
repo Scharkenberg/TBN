@@ -106,6 +106,8 @@ final class ThreadModel {
         showing += 1
         let mine = showing
         await db.opened(uid)
+        // Back in the app the connection is a moment away: one fetch once it stands, not one before and one after.
+        if synced { _ = await app.site.socket.connected.first(within: .milliseconds(1500)) { $0 } }
         let (due, trigger) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
         self.trigger = trigger
         trigger.yield()
