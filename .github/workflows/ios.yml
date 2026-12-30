@@ -25,7 +25,7 @@ concurrency:
 jobs:
   build:
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 100
     defaults:
       run:
         working-directory: iOS
@@ -41,13 +41,21 @@ jobs:
           xcodegen
       - name: Demo
         if: inputs.build == 'demo'
+        # Short of the job's limit: what was photographed by then is kept.
+        timeout-minutes: 85
         run: |
           set -o pipefail
-          # Started here: the first start takes longer than the test waits.
-          for d in "iPhone 17" "iPad (A16)"; do xcrun simctl bootstatus "$(xcrun simctl list devices "iOS 27.2" | grep -F "$d (" | grep -oE '[0-9A-F-]{36}' | head -1)" -b; done
-          xcodebuild test -project TwoBalloons.xcodeproj -scheme Tour -derivedDataPath build -IDEBuildingContinueBuildingAfterErrors=YES CODE_SIGN_IDENTITY=- \
-            -destination "platform=iOS Simulator,name=iPhone 17,OS=27.2" -destination "platform=iOS Simulator,name=iPad (A16),OS=27.2" \
-            -disable-concurrent-destination-testing | tee build.log | grep -E "error:|warning:|Test Case|BUILD|TEST" | sort -u
+          failed=0
+          # One simulator at a time: two at once slow each other down.
+          for d in "iPhone 17" "iPad (A16)"; do
+            id=$(xcrun simctl list devices "iOS 27.2" | grep -F "$d (" | grep -oE '[0-9A-F-]{36}' | head -1)
+            # Started here: the first start takes longer than the test waits.
+            xcrun simctl bootstatus "$id" -b > /dev/null
+            xcodebuild test -project TwoBalloons.xcodeproj -scheme Tour -derivedDataPath build -IDEBuildingContinueBuildingAfterErrors=YES CODE_SIGN_IDENTITY=- \
+              -destination "platform=iOS Simulator,id=$id" 2>&1 | tee -a build.log | grep --line-buffered -E "error:|warning:|Test Case|BUILD|TEST" | awk '!seen[$0]++ { print; fflush() }' || failed=1
+            xcrun simctl shutdown "$id"
+          done
+          exit $failed
       - name: Pictures
         if: inputs.build == 'demo' && !cancelled()
         run: python3 Tour/page.py
