@@ -46,7 +46,7 @@ struct AlbumsView: View {
                 try await albums.upload(file, isPrivate: hidden) { done in Task { @MainActor in if busy { progress = done } } }
             }
         }
-        .alert(deleting?.video == true ? "Delete video?" : "Delete photo?", isPresented: Binding { deleting != nil } set: { if !$0 { deleting = nil } }, presenting: deleting) { item in
+        .alert(Text(deleting?.video == true ? "Delete video?" : "Delete photo?"), item: $deleting) { item in
             Button("Delete", role: .destructive) { run { try await albums.remove(item) } }
             Button("Cancel", role: .cancel) {}
         }

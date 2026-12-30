@@ -14,7 +14,7 @@ struct Pills<Value: Hashable>: View {
                 .font(.footnote.weight(on ? .semibold : .medium))
                 .foregroundStyle(on ? p.accentInk : p.text)
                 .padding(.horizontal, Space.lg).padding(.vertical, 7)
-                .glassEffect(on ? .regular.tint(p.accentSoft).interactive() : .regular.interactive())
+                .glass(on ? p.accentSoft : nil)
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(on ? .isSelected : [])
         }
@@ -27,7 +27,7 @@ struct PillBar<Content: View>: View {
 
     var body: some View {
         ScrollView(.horizontal) {
-            GlassEffectContainer { HStack(spacing: Space.md) { content } }.padding(.horizontal, Space.xl).padding(.vertical, Space.sm)
+            GlassGroup { HStack(spacing: Space.md) { content } }.padding(.horizontal, Space.xl).padding(.vertical, Space.sm)
         }
         .scrollIndicators(.hidden)
         .scrollClipDisabled()
@@ -83,7 +83,7 @@ struct Socials: View {
         ForEach(socials) { s in
             if links, let url = URL(string: s.url) {
                 Button { openURL(url) } label: { Label(s.name, systemImage: s.network.symbol).font(.subheadline.weight(.medium)).lineLimit(1) }
-                    .buttonStyle(.glass)
+                    .glassButton()
                     .accessibilityLabel("Open \(s.network.rawValue), \(s.name)")
             } else {
                 Label(s.name, systemImage: s.network.symbol).font(.footnote).foregroundStyle(p.textSecondary).lineLimit(1).accessibilityLabel("\(s.network.rawValue), \(s.name)")

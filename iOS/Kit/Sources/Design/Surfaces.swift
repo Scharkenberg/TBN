@@ -24,7 +24,7 @@ struct Failed: View {
         ContentUnavailableView {
             Label(message, systemImage: app.online ? "exclamationmark.triangle" : "wifi.slash")
         } actions: {
-            Button("Retry", action: retry).buttonStyle(.glass)
+            Button("Retry", action: retry).glassButton()
         }
         .onChange(of: app.online) { if app.online { retry() } }
     }
@@ -87,7 +87,7 @@ struct NoticeArea: View {
                         .font(.footnote.weight(.medium))
                         .foregroundStyle(line.failed ? p.error : p.text)
                         .padding(.horizontal, Space.xl).padding(.vertical, 10)
-                        .glassEffect(.regular.interactive())
+                        .glass()
                 }
                 .buttonStyle(.plain)
                 .id(line.id)
@@ -129,7 +129,7 @@ private struct NewsCard: View {
             if news.count > 1 { Tag(countLabel(news.count), .solid(p.accent), round: true) }
         }
         .padding(.horizontal, Space.xl).padding(.vertical, 10)
-        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: Radius.lg))
+        .glass(in: .rect(cornerRadius: Radius.lg))
         .frame(maxWidth: 420)
         .offset(shift)
         .opacity(1 - min(abs(shift.width) / 300, 1))

@@ -4,7 +4,7 @@ import PackageDescription
 // One module: its folders are the Android app's modules. Split up, every type would need `public` and a written-out initializer.
 let package = Package(
     name: "Kit",
-    platforms: [.iOS(.v26)],
+    platforms: [.iOS(.v18)],
     products: [.library(name: "Kit", targets: ["Kit"])],
     targets: [
         .target(name: "Kit", dependencies: ["Lame"], path: "Sources", linkerSettings: [.linkedLibrary("xml2"), .linkedLibrary("sqlite3")]),

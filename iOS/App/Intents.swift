@@ -18,7 +18,7 @@ struct ChatQuery: EntityStringQuery {
 
 struct OpenChat: OpenIntent {
     static let title: LocalizedStringResource = "Open chat"
-    static let supportedModes: IntentModes = [.foreground(.immediate)]
+    static let openAppWhenRun = true
 
     @Parameter(title: "Chat") var target: ChatEntity
 
@@ -30,7 +30,6 @@ struct OpenChat: OpenIntent {
 
 struct SetAvailable: AppIntent {
     static let title: LocalizedStringResource = "Set Available now"
-    static let supportedModes: IntentModes = [.background]
 
     @Parameter(title: "On", default: true) var on: Bool
 
@@ -43,7 +42,7 @@ struct SetAvailable: AppIntent {
 /// In front: the location is read only while the app is used.
 struct SendLocation: AppIntent {
     static let title: LocalizedStringResource = "Update my location"
-    static let supportedModes: IntentModes = [.foreground(.immediate)]
+    static let openAppWhenRun = true
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let said = await Actions.sendLocation()

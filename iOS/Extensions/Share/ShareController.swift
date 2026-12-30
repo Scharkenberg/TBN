@@ -45,7 +45,7 @@ private struct ShareView: View {
             .navigationTitle("Send to")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark", action: close) } }
-            .alert("Send to \(chosen?.name ?? "")?", isPresented: Binding { chosen != nil } set: { if !$0 { chosen = nil } }, presenting: chosen) { c in
+            .alert(Text("Send to \(chosen?.name ?? "")?"), item: $chosen) { c in
                 Button("Send") { send(to: c) }
                 Button("Cancel", role: .cancel) {}
             }

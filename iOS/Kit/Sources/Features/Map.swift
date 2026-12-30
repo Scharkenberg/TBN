@@ -386,17 +386,17 @@ private struct MemberMapView: View {
         let first = prefs.mapFavoritesFirst ? app.favorites.reduce(into: favorites) { all, change in if change.value { all.insert(change.key) } else { all.remove(change.key) } } : []
         MapSurface(model: model, look: Look(palette: p, discreet: prefs.discreet, first: first)) { if !app.locator.device { placing = $0 } }
             .ignoresSafeArea()
-            .safeAreaBar(edge: .top) {
+            .bar(.top) {
                 VStack(spacing: Space.md) {
                     PillBar { Pills(options: MemberMode.allCases, selection: $prefs.memberFilter.mode, label: \.rawValue) }
                     if let hint = model.error ?? (model.centered && model.center == nil ? app.locator.device ? "No location yet" : "Long press the map to set your location" : nil) {
-                        Text(hint).font(.footnote).foregroundStyle(model.error == nil ? p.text : p.error).padding(.horizontal, Space.lg).padding(.vertical, Space.sm).glassEffect()
+                        Text(hint).font(.footnote).foregroundStyle(model.error == nil ? p.text : p.error).padding(.horizontal, Space.lg).padding(.vertical, Space.sm).glass(interactive: false)
                     }
                 }
             }
             .overlay(alignment: .bottomTrailing) {
                 Button(locating ? "Locating" : "My location", systemImage: locating ? "location.magnifyingglass" : "location.fill", action: findMe)
-                    .labelStyle(.iconOnly).font(.title3).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large).symbolEffect(.pulse, isActive: locating).padding(Space.xl)
+                    .labelStyle(.iconOnly).font(.title3).glassButton().buttonBorderShape(.circle).controlSize(.large).symbolEffect(.pulse, isActive: locating).padding(Space.xl)
             }
             .navigationTitle("Map")
             .navigationBarTitleDisplayMode(.inline)
@@ -420,7 +420,7 @@ private struct MemberMapView: View {
                         .buttonStyle(.plain).accessibilityLabel("Member")
                 } action: { EmptyView() }
             }
-            .alert("Set your location here?", isPresented: Binding { placing != nil } set: { if !$0 { placing = nil } }, presenting: placing) { at in
+            .alert("Set your location here?", item: $placing) { at in
                 Button("Set") {
                     Task {
                         await attempt(notices.fail) {

@@ -30,7 +30,7 @@ struct MediaViewer: View {
 
     init(_ viewing: Viewing) {
         self.viewing = viewing
-        _at = State(initialValue: viewing.start)
+        at = viewing.start
     }
 
     var body: some View {

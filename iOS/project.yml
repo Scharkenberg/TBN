@@ -4,7 +4,7 @@
 name: TwoBalloons
 options:
   deploymentTarget:
-    iOS: "26.0"
+    iOS: "18.0"
 packages:
   Kit:
     path: Kit

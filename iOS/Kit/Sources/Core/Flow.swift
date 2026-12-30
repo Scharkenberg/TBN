@@ -76,9 +76,9 @@ final class Turn: Sendable {
     nonisolated(nonsending) func run<T>(_ work: nonisolated(nonsending) () async throws -> T) async rethrows -> T {
         await withCheckedContinuation { c in
             let free = state.withLock {
-                if $0.busy { $0.waiting.append(c) }
-                defer { $0.busy = true }
-                return !$0.busy
+                guard $0.busy else { $0.busy = true; return true }
+                $0.waiting.append(c)
+                return false
             }
             if free { c.resume() }
         }

@@ -89,11 +89,11 @@ struct RecorderBar: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.5)) { _ in
             HStack(spacing: Space.xl) {
-                Button("Cancel", systemImage: "xmark", action: cancel).labelStyle(.iconOnly).frame(width: 40, height: 40).glassEffect(.regular.interactive()).buttonStyle(.plain)
+                Button("Cancel", systemImage: "xmark", action: cancel).labelStyle(.iconOnly).frame(width: 40, height: 40).glass().buttonStyle(.plain)
                 Label(playTime(recorder.seconds), systemImage: "mic.fill").monospacedDigit().foregroundStyle(p.error).symbolEffect(.pulse).frame(maxWidth: .infinity)
                 Button("Send", systemImage: "arrow.up", action: send)
                     .labelStyle(.iconOnly).font(.headline).foregroundStyle(p.onAccent)
-                    .frame(width: 40, height: 40).glassEffect(.regular.tint(p.accent).interactive()).buttonStyle(.plain)
+                    .frame(width: 40, height: 40).glass(p.accent).buttonStyle(.plain)
                     .disabled(recorder.seconds < 1)
             }
         }

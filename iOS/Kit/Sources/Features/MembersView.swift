@@ -114,14 +114,17 @@ struct MembersView: View {
 }
 
 private struct MembersList: View {
-    @State var model: MembersModel
+    @State private var model: MembersModel
     @Environment(AppModel.self) private var app
     @Environment(Nav.self) private var nav
     @Environment(Notices.self) private var notices
     @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.palette) private var p
     @State private var position = ScrollPosition(idType: String.self)
     @State private var filters = false
     @State private var keyword = ""
+
+    init(model: MembersModel) { self.model = model }
 
     private struct Search: Equatable {
         let filter: MemberFilter
@@ -139,17 +142,20 @@ private struct MembersList: View {
                             if prefs.membersAsList { MemberRow(member: m, distance: far) } else { MemberTile(member: m, distance: far) }
                         }
                         .contextMenu { MemberMenu(member: m) }
+                        .swipeActions(edge: .leading) { if prefs.membersAsList, m.uid != app.uid { FavoriteButton(member: m).tint(p.accent) } }
+                        .swipeActions { if prefs.membersAsList, m.uid != app.uid { Button("Message", systemImage: "bubble.left") { nav.open(.chat(m.uid)) }.tint(p.accent) } }
                         .onAppear { model.pager.shown(m) }
                     }
                 }
                 .scrollTargetLayout()
                 .padding(.horizontal, prefs.membersAsList ? 0 : Space.xs)
             }
+            .swipeable()
             .scrollPosition($position)
             .refreshable { await model.pull(notices.fail) }
         }
         .page()
-        .safeAreaBar(edge: .top) {
+        .bar(.top) {
             PillBar {
                 Pills(options: MemberMode.allCases, selection: $prefs.memberFilter.mode, label: \.rawValue)
                 if prefs.memberFilter.mode == .favorites {
@@ -159,6 +165,7 @@ private struct MembersList: View {
             }
         }
         .navigationTitle("Members")
+        .shrinkingTitle()
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $keyword, prompt: "Search")
         .onSubmit(of: .search) { prefs.memberFilter.keyword = keyword.trimmed }
@@ -261,12 +268,18 @@ private let mobilities = [Choice(id: "move", label: "Visits"), Choice(id: "recie
 
 /// The members' and the map's filters; `layout` adds the grid or list switch, which only the members have.
 struct MemberFilters: View {
-    @State var filter: MemberFilter
-    var layout = false
+    @State private var filter: MemberFilter
+    let layout: Bool
     let apply: (MemberFilter) -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @Environment(\.palette) private var p
+
+    init(filter: MemberFilter, layout: Bool = false, apply: @escaping (MemberFilter) -> Void) {
+        self.filter = filter
+        self.layout = layout
+        self.apply = apply
+    }
 
     var body: some View {
         @Bindable var prefs = app.prefs

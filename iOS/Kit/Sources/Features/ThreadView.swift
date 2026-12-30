@@ -44,7 +44,7 @@ private struct ThreadView: View {
         MessageList(model: model, name: chat?.name ?? "", open: open, reply: { replyTo = $0 }, delete: { deleting = $0 })
             .page()
             .safeAreaInset(edge: .top) { if model.suspicious { warning } }
-            .safeAreaBar(edge: .bottom) { Composer(model: model, partner: chat?.name ?? "", replyTo: $replyTo) }
+            .bar(.bottom) { Composer(model: model, partner: chat?.name ?? "", replyTo: $replyTo) }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) { header }
@@ -64,7 +64,7 @@ private struct ThreadView: View {
                     chat = c
                 }
             }
-            .alert("Delete message?", isPresented: Binding { deleting != nil } set: { if !$0 { deleting = nil } }, presenting: deleting) { m in
+            .alert("Delete message?", item: $deleting) { m in
                 Button("Delete", role: .destructive) { model.delete(m) }
                 Button("Cancel", role: .cancel) {}
             }
@@ -196,7 +196,7 @@ private struct MessageList: View {
         .overlay(alignment: .bottomTrailing) {
             if !atEnd, !rows.isEmpty {
                 Button("Latest", systemImage: "chevron.down") { withAnimation { position.scrollTo(edge: .bottom) } }
-                    .labelStyle(.iconOnly).buttonStyle(.glass).padding(Space.lg).transition(.opacity)
+                    .labelStyle(.iconOnly).glassButton().padding(Space.lg).transition(.opacity)
             }
         }
         .animation(.default, value: atEnd)
@@ -254,8 +254,8 @@ private struct Bubble: View {
             }
             if row.asks {
                 HStack {
-                    Button("Accept", systemImage: "video.fill") { model.outbox.send("Yes, let's do it", replyTo: m) }.buttonStyle(.glassProminent).tint(p.accent)
-                    Button("Refuse", systemImage: "xmark") { model.outbox.send("Not now, sorry", replyTo: m) }.buttonStyle(.glass)
+                    Button("Accept", systemImage: "video.fill") { model.outbox.send("Yes, let's do it", replyTo: m) }.glassButton(prominent: true).tint(p.accent)
+                    Button("Refuse", systemImage: "xmark") { model.outbox.send("Not now, sorry", replyTo: m) }.glassButton()
                 }
                 .font(.subheadline)
             }

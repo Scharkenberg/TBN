@@ -139,7 +139,7 @@ private struct RetryLine: View {
 
     var body: some View {
         Button(action: retry) { Label(message, systemImage: "arrow.clockwise").font(.footnote.weight(.medium)).foregroundStyle(p.error) }
-            .buttonStyle(.glass)
+            .glassButton()
             .padding(.bottom, Space.md)
             .accessibilityHint("Tries again")
             .onChange(of: app.online) { if app.online { retry() } }

@@ -21,7 +21,7 @@ consolidated, verified using the latest developer knowledge base."
 
 ## Decisions
 
-- **Targets:** iOS and iPadOS 26 and later, one universal app, all orientations, multiple windows on iPad. Swift 6 language
+- **Targets:** iOS and iPadOS 18 and later, built with the iOS 27 SDK (newer features and their fallbacks: `Design/Modern.swift`), one universal app, all orientations, multiple windows on iPad. Swift 6 language
   mode, strict concurrency, UI code on the main actor by default. SwiftUI throughout; UIKit only where SwiftUI has no
   equal (the map's clustering, the text view of the composer if `TextEditor` falls short, picture-in-picture).
 - **Identity:** name TwoBalloons, bundle id `dev.Scharkenberg.TB`, version 0.1.0.

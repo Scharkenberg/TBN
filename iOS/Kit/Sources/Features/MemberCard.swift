@@ -67,7 +67,7 @@ struct MemberCard: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = min($0 + 72, 620) }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .safeAreaBar(edge: .bottom) { actions(m) }
+        .bar(.bottom) { actions(m) }
     }
 
     private func strip(_ m: Member) -> some View {
@@ -105,14 +105,14 @@ struct MemberCard: View {
     }
 
     private func actions(_ m: Member) -> some View {
-        GlassEffectContainer {
+        GlassGroup {
             HStack(spacing: Space.md) {
                 if m.uid == app.uid {
-                    wide("Profile", "person.fill") { nav.open(.profile(m.uid)) }.buttonStyle(.glassProminent).tint(p.accent)
+                    wide("Profile", "person.fill") { nav.open(.profile(m.uid)) }.glassButton(prominent: true).tint(p.accent)
                 } else {
-                    wide("Message", "bubble.left.fill") { nav.open(.chat(m.uid)) }.buttonStyle(.glassProminent).tint(p.accent)
-                    wide("Profile", "person.fill") { nav.open(.profile(m.uid)) }.buttonStyle(.glass)
-                    FavoriteButton(member: m).buttonStyle(.glass)
+                    wide("Message", "bubble.left.fill") { nav.open(.chat(m.uid)) }.glassButton(prominent: true).tint(p.accent)
+                    wide("Profile", "person.fill") { nav.open(.profile(m.uid)) }.glassButton()
+                    FavoriteButton(member: m).glassButton()
                 }
             }
         }

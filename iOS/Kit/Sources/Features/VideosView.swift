@@ -15,12 +15,14 @@ struct VideosView: View {
 }
 
 private struct VideoGrid: View {
-    @State var pager: Pager<Video>
+    @State private var pager: Pager<Video>
     @Environment(AppModel.self) private var app
     @Environment(Nav.self) private var nav
     @State private var position = ScrollPosition(idType: String.self)
     @State private var keyword = ""
     @State private var searched: VideoFilter?
+
+    init(pager: Pager<Video>) { self.pager = pager }
 
     var body: some View {
         @Bindable var prefs = app.prefs
@@ -37,7 +39,7 @@ private struct VideoGrid: View {
             .refreshable { await pager.refresh() }
         }
         .page()
-        .safeAreaBar(edge: .top) {
+        .bar(.top) {
             PillBar {
                 Pills(options: orders.map(\.id), selection: $prefs.videoFilter.order) { id in orders.first { $0.id == id }!.label }
                 Divider().frame(height: 20)
@@ -45,6 +47,7 @@ private struct VideoGrid: View {
             }
         }
         .navigationTitle("Videos")
+        .shrinkingTitle()
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $keyword, prompt: "Search")
         .onSubmit(of: .search) { prefs.videoFilter.keyword = keyword.trimmed }
@@ -160,7 +163,7 @@ struct VideoView: View {
         }
         .page()
         .navigationTitle(video.title.nonEmpty ?? video.userName)
-        .navigationSubtitle("\(video.userName) · \(video.duration)")
+        .subtitle("\(video.userName) · \(video.duration)")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {

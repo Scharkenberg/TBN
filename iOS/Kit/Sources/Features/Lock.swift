@@ -63,7 +63,7 @@ struct LockView: View {
             Image(systemName: "lock.fill").font(.system(size: 40)).foregroundStyle(p.accentInk)
             if lock.locked {
                 Text("TwoBalloons is locked").font(.headline)
-                Button("Unlock") { Task { await lock.unlock() } }.buttonStyle(.glass)
+                Button("Unlock") { Task { await lock.unlock() } }.glassButton()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

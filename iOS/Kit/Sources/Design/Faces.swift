@@ -178,6 +178,6 @@ struct UnreadMark: View {
     @Environment(\.palette) private var p
 
     var body: some View {
-        if n > 0 { Label(countLabel(n), systemImage: "bubble.left.fill").font(.caption.weight(.medium)).labelIconToTitleSpacing(3).foregroundStyle(onMedia ? p.onMedia : p.accentInk).accessibilityLabel("\(n) unread") }
+        if n > 0 { Label(countLabel(n), systemImage: "bubble.left.fill").font(.caption.weight(.medium)).tightLabel().foregroundStyle(onMedia ? p.onMedia : p.accentInk).accessibilityLabel("\(n) unread") }
     }
 }

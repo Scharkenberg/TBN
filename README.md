@@ -17,7 +17,7 @@ You need an account on the site, so you must be an adult. The app isn't made or 
 | | |
 |---|---|
 | **Android** | Android 7.0 or newer. The map needs OpenGL ES 3.0, which nearly every phone has. |
-| **iPhone and iPad** | iOS or iPadOS 26. This version is written but not tested yet, so don't expect it to work today. |
+| **iPhone and iPad** | iOS or iPadOS 18 or newer. It looks best on 26 and up. This version is written but not tested yet, so don't expect it to work today. |
 | **Account** | One you already have. Sign up and buy Premium on the website; the app can't do either. |
 
 ## Getting it
@@ -175,7 +175,7 @@ The demo is the best place to start. You can tap anything without bothering a re
 
 | | |
 |---|---|
-| Versions | iOS and iPadOS 26 and up, built with Xcode 27.2 |
+| Versions | iOS and iPadOS 18 and up, built with Xcode 27.2. What needs iOS 26 or 27 is in `Design/Modern.swift`, next to what older versions get instead |
 | Language | Swift 6 with strict concurrency |
 | Interface | SwiftUI, with UIKit where SwiftUI falls short |
 | Everything else | Apple's own frameworks; LAME is the only outside code |

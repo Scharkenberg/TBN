@@ -52,7 +52,7 @@ struct ProfileView: View {
             }
         }
         .sheet(item: $link) { ShareSheet(items: [$0.url]).presentationDetents([.medium, .large]) }
-        .alert("Delete testimonial?", isPresented: Binding { deleting != nil } set: { if !$0 { deleting = nil } }, presenting: deleting) { c in
+        .alert("Delete testimonial?", item: $deleting) { c in
             Button("Delete", role: .destructive) {
                 act {
                     try await app.site.profiles.deleteComment(c.id, on: uid)
@@ -199,7 +199,7 @@ struct ProfileView: View {
             Text("Testimonials").font(.headline).accessibilityAddTraits(.isHeader)
             if pr.commentCount > 0 { Tag("\(pr.commentCount)") }
             Spacer()
-            if !pr.own { Button("Write", systemImage: "square.and.pencil") { writing = true }.buttonStyle(.glass).accessibilityLabel("Write a testimonial") }
+            if !pr.own { Button("Write", systemImage: "square.and.pencil") { writing = true }.glassButton().accessibilityLabel("Write a testimonial") }
         }
         .padding(.horizontal, Space.xl).padding(.top, Space.lg)
         if pr.comments.isEmpty {
@@ -218,7 +218,7 @@ struct ProfileView: View {
                     }
                 }
             }
-            .buttonStyle(.glass).disabled(more).frame(maxWidth: .infinity)
+            .glassButton().disabled(more).frame(maxWidth: .infinity)
         }
     }
 }

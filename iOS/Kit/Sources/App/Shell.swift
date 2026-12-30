@@ -75,11 +75,11 @@ private struct Tabs: View {
     private var tabs: some View {
         TabView(selection: $nav.tab) {
             ForEach(AppTab.allCases) { tab in
-                Tab(tab.rawValue, systemImage: tab.symbol, value: tab) { content(tab) }.badge(tab == .chats ? app.chats.unread : 0)
+                Tab(LocalizedStringKey(tab.rawValue), systemImage: tab.symbol, value: tab) { content(tab) }.badge(tab == .chats ? app.chats.unread : 0)
             }
         }
         .tabViewStyle(.sidebarAdaptable)
-        .tabBarMinimizeBehavior(.onScrollDown)
+        .shrinkingTabs()
     }
 
     @ViewBuilder private func content(_ tab: AppTab) -> some View {

@@ -97,6 +97,7 @@ private struct ChatList: View {
         }
         .page()
         .navigationTitle("Chats")
+        .shrinkingTitle()
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, prompt: "Search")
         .toolbar {
@@ -105,7 +106,7 @@ private struct ChatList: View {
             }
             .tint(filter == .all ? .primary : nil)
         }
-        .alert("Delete chat?", isPresented: Binding { archiving != nil } set: { if !$0 { archiving = nil } }, presenting: archiving) { c in
+        .alert("Delete chat?", item: $archiving) { c in
             Button("Delete", role: .destructive) {
                 Task {
                     await attempt(notices.fail) {

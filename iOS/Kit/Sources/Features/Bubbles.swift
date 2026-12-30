@@ -107,7 +107,7 @@ private struct Mark: View {
     @Environment(\.palette) private var p
 
     var body: some View {
-        Label(text, systemImage: symbol).font(.caption.weight(.medium)).labelIconToTitleSpacing(3).foregroundStyle(p.onAccent).padding(.horizontal, Space.md).padding(.vertical, 2).background(p.accent, in: .capsule)
+        Label(text, systemImage: symbol).font(.caption.weight(.medium)).tightLabel().foregroundStyle(p.onAccent).padding(.horizontal, Space.md).padding(.vertical, 2).background(p.accent, in: .capsule)
     }
 }
 

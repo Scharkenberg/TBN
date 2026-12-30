@@ -27,7 +27,7 @@ struct LoginView: View {
                     .onSubmit(signIn)
                 if let error = error ?? message, !busy { Text(error).font(.footnote).foregroundStyle(p.error).frame(maxWidth: .infinity, alignment: .leading) }
                 Button(action: signIn) { Text(busy ? "Signing in" : "Sign in").foregroundStyle(p.onAccent).frame(maxWidth: .infinity).padding(.vertical, Space.sm) }
-                    .buttonStyle(.glassProminent)
+                    .glassButton(prominent: true)
                     .tint(p.accent)
                     .disabled(!ready)
                 // The site's own recovery, on its sign-in page.

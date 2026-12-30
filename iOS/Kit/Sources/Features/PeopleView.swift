@@ -13,12 +13,17 @@ struct PeopleView: View {
 
 private struct PeopleList: View {
     let kind: ListKind
-    @State var pager: Pager<Listed>
+    @State private var pager: Pager<Listed>
     @Environment(AppModel.self) private var app
     @Environment(Nav.self) private var nav
     @Environment(Notices.self) private var notices
     @Environment(\.palette) private var p
     @State private var readAt = 0
+
+    init(kind: ListKind, pager: Pager<Listed>) {
+        self.kind = kind
+        self.pager = pager
+    }
 
     var body: some View {
         Paged(pager: pager, empty: kind == .blocked ? "No blocked members" : "No visits", symbol: kind == .blocked ? "nosign" : "eye") { items in

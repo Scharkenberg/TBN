@@ -65,7 +65,7 @@ struct Composer: View {
             Button("Ask") { model.outbox.send(webcamRequest, replyTo: nil) }
             Button("Cancel", role: .cancel) {}
         } message: { Text("Sent as a message. The site has no webcam of its own any more, so agree on an app together.") }
-        .alert("Send your location?", isPresented: Binding { place != nil } set: { if !$0 { place = nil } }, presenting: place) { at in
+        .alert("Send your location?", item: $place) { at in
             Button("Send") { model.send(at) }
             Button("Cancel", role: .cancel) {}
         }
@@ -80,7 +80,7 @@ struct Composer: View {
                 .lineLimit(1...6)
                 .focused($typing)
                 .padding(.horizontal, Space.xl).padding(.vertical, 10)
-                .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 20))
+                .glass(in: .rect(cornerRadius: 20))
                 .onChange(of: text) { if typing, !text.isEmpty { model.typed() } }
                 // Return on a real keyboard sends, with Shift it breaks the line; the one on screen has no such key press.
                 .onKeyPress(.return, phases: .down) { press in
@@ -93,7 +93,7 @@ struct Composer: View {
                 .labelStyle(.iconOnly).font(.headline)
                 .foregroundStyle(ready ? p.onAccent : p.textSecondary)
                 .frame(width: 40, height: 40)
-                .glassEffect(ready ? .regular.tint(p.accent).interactive() : .regular)
+                .glass(ready ? p.accent : nil, interactive: ready)
                 .buttonStyle(.plain)
                 .disabled(!ready)
                 .animation(.spring(duration: 0.3), value: ready)
@@ -112,7 +112,7 @@ struct Composer: View {
             Divider()
             Toggle("View once", systemImage: "timer", isOn: $once)
         } label: {
-            Image(systemName: once ? "timer" : "plus").font(.headline).foregroundStyle(once ? p.accentInk : p.text).frame(width: 40, height: 40).glassEffect(.regular.interactive())
+            Image(systemName: once ? "timer" : "plus").font(.headline).foregroundStyle(once ? p.accentInk : p.text).frame(width: 40, height: 40).glass()
         }
         .accessibilityLabel(once ? "Attach, view once" : "Attach")
     }
@@ -133,7 +133,7 @@ struct Composer: View {
             }
         }
         .padding(Space.md)
-        .glassEffect(in: .rect(cornerRadius: Radius.lg))
+        .glass(interactive: false, in: .rect(cornerRadius: Radius.lg))
         .task { await app.smileys.load(app.pictures) }
     }
 
