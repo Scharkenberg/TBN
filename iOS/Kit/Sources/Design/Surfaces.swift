@@ -87,7 +87,7 @@ struct NoticeArea: View {
                         .font(.footnote.weight(.medium))
                         .foregroundStyle(line.failed ? p.error : p.text)
                         .padding(.horizontal, Space.xl).padding(.vertical, 10)
-                        .glass()
+                        .modifier(Floating(shape: Capsule()))
                 }
                 .buttonStyle(.plain)
                 .id(line.id)
@@ -129,7 +129,7 @@ private struct NewsCard: View {
             if news.count > 1 { Tag(countLabel(news.count), .solid(p.accent), round: true) }
         }
         .padding(.horizontal, Space.xl).padding(.vertical, 10)
-        .glass(in: .rect(cornerRadius: Radius.lg))
+        .modifier(Floating(shape: RoundedRectangle(cornerRadius: Radius.lg)))
         .frame(maxWidth: 420)
         .offset(shift)
         .opacity(1 - min(abs(shift.width) / 300, 1))

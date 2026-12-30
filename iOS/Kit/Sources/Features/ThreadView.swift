@@ -170,6 +170,8 @@ private struct MessageList: View {
     @State private var width: CGFloat = 320
     /// Its room: width, height and what the keyboard takes.
     @State private var room: [CGFloat] = []
+    /// Its room changes: where it comes to rest meanwhile says nothing about where the user wants to be.
+    @State private var settling = false
 
     var body: some View {
         ScrollViewReader { reader in
@@ -177,9 +179,11 @@ private struct MessageList: View {
                 // When its room has settled, without a glide; again once the rows have their new heights, mostly to no effect.
                 .task(id: room) {
                     for wait in [100, 300] {
-                        guard (try? await Task.sleep(for: .milliseconds(wait))) != nil, stays, let end else { return }
-                        reader.scrollTo(end, anchor: .bottom)
+                        guard (try? await Task.sleep(for: .milliseconds(wait))) != nil else { return }
+                        if stays, let end { reader.scrollTo(end, anchor: .bottom) }
                     }
+                    settling = false
+                    if atEnd { stays = true }
                 }
         }
     }
@@ -222,9 +226,8 @@ private struct MessageList: View {
         .scrollPosition($position, anchor: .bottom)
         .scrollDismissesKeyboard(.interactively)
         .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height - $0.visibleRect.maxY < 80 } action: { atEnd = $1 }
-        // By the user's hand only: a turn or the app's own scrolling says nothing about where they want to be.
-        .onScrollPhaseChange { before, phase in if phase == .interacting { stays = false } else if phase == .idle, before != .animating { stays = atEnd } }
-        .onScrollGeometryChange(for: [CGFloat].self) { [$0.containerSize.width, $0.containerSize.height, $0.contentInsets.bottom] } action: { room = $1 }
+        .onScrollPhaseChange { _, phase in if phase == .interacting { stays = false } else if phase == .idle, !settling { stays = atEnd } }
+        .onScrollGeometryChange(for: [CGFloat].self) { [$0.containerSize.width, $0.containerSize.height, $0.contentInsets.bottom] } action: { (settling, room) = (true, $1) }
         // As far as 86 % of the row, short of a stripe too long to read on a wide screen.
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = min(($0 - 2 * Space.lg) * 0.86, 520) }
         .overlay { if rows.isEmpty { if model.synced { ContentUnavailableView("No messages yet", systemImage: "bubble.left") } else { Waiting() } } }

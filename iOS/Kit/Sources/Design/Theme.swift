@@ -182,9 +182,20 @@ private struct PageGround: ViewModifier {
     @Environment(\.palette) private var p
 
     func body(content: Content) -> some View {
-        let page = content.scrollContentBackground(.hidden).background(p.background, ignoresSafeAreaEdges: .all)
-        // An iPad's wide bar has next to nothing under it by itself: rows and photos would be seen through the tabs.
-        if UIDevice.current.userInterfaceIdiom == .pad { page.toolbarBackground(p.background, for: .navigationBar).toolbarBackgroundVisibility(.visible, for: .navigationBar) } else { page }
+        content.scrollContentBackground(.hidden).background(p.background, ignoresSafeAreaEdges: .all)
+            // By itself the bar only blurs what scrolls under it: rows and photos would be seen through the title and the tabs.
+            .toolbarBackground(p.background, for: .navigationBar).toolbarBackgroundVisibility(.visible, for: .navigationBar)
+    }
+}
+
+/// Over whatever is on the screen, and nothing of that is read through it.
+struct Floating<S: InsettableShape>: ViewModifier {
+    let shape: S
+    @Environment(\.palette) private var p
+
+    func body(content: Content) -> some View {
+        content.background { shape.fill(p.surface3).shadow(color: .black.opacity(p.dark ? 0.5 : 0.18), radius: 10, y: 3) }
+            .overlay { shape.strokeBorder(p.border).allowsHitTesting(false) }
     }
 }
 
