@@ -21,7 +21,7 @@ enum JSON: Sendable {
         case let a as [Any]: self = .array(a.map(JSON.init))
         case let o as [String: Any]: self = .object(o.mapValues(JSON.init))
         case let n as NSNumber:
-            self = CFGetTypeID(n) == CFBooleanGetTypeID() ? .bool(n.boolValue) : CFNumberIsFloatType(n) ? .double(n.doubleValue) : .int(n.intValue)
+            self = CFGetTypeID(n) == CFBooleanGetTypeID() ? .bool(n.boolValue) : CFNumberIsFloatType(n as CFNumber) ? .double(n.doubleValue) : .int(n.intValue)
         default: self = .null
         }
     }
@@ -86,5 +86,5 @@ enum JSON: Sendable {
     }
 
     /// `key` must be there.
-    func need(_ key: String) throws -> JSON { has(key) ? self[key] : try Kit.need(nil, key.capitalized) }
+    func need(_ key: String) throws -> JSON { has(key) ? self[key] : try must(nil, key.capitalized) }
 }

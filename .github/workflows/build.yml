@@ -1,0 +1,14 @@
+name: Build
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: xcodegen
+      # For the simulator and unsigned: this only finds what does not compile.
+      - run: xcodebuild build -project TwoBalloons.xcodeproj -scheme TwoBalloons -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO

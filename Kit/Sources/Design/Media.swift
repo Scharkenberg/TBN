@@ -20,19 +20,19 @@ nonisolated func saveToPhotos(_ add: @escaping @Sendable (PHAssetCreationRequest
 extension AppModel {
     /// The library does not take the site's WebP.
     func savePhoto(_ url: String) async throws {
-        let jpeg = try need(UIImage(data: await pictures.data(url))?.jpegData(compressionQuality: 0.95), "Picture")
+        let jpeg = try must(UIImage(data: await pictures.data(url))?.jpegData(compressionQuality: 0.95), "Picture")
         try await saveToPhotos { $0.addResource(with: .photo, data: jpeg, options: nil) }
     }
 
     func saveVideo(_ url: String) async throws {
-        let (file, _) = try await site.session.http.download(from: need(URL(string: url), "Video"))
+        let (file, _) = try await site.session.http.download(from: must(URL(string: url), "Video"))
         let movie = URL.temporaryDirectory.appending(path: "\(UUID()).mp4")
         try FileManager.default.moveItem(at: file, to: movie)
         defer { try? FileManager.default.removeItem(at: movie) }
         try await saveToPhotos { $0.addResource(with: .video, fileURL: movie, options: nil) }
     }
 
-    func asset(_ url: String) throws -> AVURLAsset { AVURLAsset(url: try need(URL(string: url), "Video"), options: [AVURLAssetHTTPUserAgentKey: userAgent]) }
+    func asset(_ url: String) throws -> AVURLAsset { AVURLAsset(url: try must(URL(string: url), "Video"), options: [AVURLAssetHTTPUserAgentKey: userAgent]) }
 }
 
 /// A player's picture and nothing else.

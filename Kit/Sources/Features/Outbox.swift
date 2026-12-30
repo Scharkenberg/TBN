@@ -170,7 +170,7 @@ final class Outbox {
         return true
     }
 
-    private func partner() async throws -> String { try need(await db.conversation(uid), "Chat").userUid }
+    private func partner() async throws -> String { try must(await db.conversation(uid), "Chat").userUid }
 
     /// Another fetch may have brought `p` in: `any`, whatever its words are now.
     private func listed(_ p: Pending, any: Bool) async {

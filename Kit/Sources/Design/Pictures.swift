@@ -39,11 +39,11 @@ final class Pictures: Sendable {
     /// The file itself, from disk or the site.
     func data(_ url: String) async throws -> Data {
         // Media to view once: its own private file, and in no cache.
-        if url.hasPrefix("file:") { return try Data(contentsOf: need(URL(string: url), "Picture")) }
-        let path = URLRequest(url: try need(URL(string: Self.path(url)), "Picture"))
+        if url.hasPrefix("file:") { return try Data(contentsOf: must(URL(string: url), "Picture")) }
+        let path = URLRequest(url: try must(URL(string: Self.path(url)), "Picture"))
         if let kept = disk.cachedResponse(for: path) { return kept.data }
         try await way.giveWay()
-        let (data, response) = try await http.data(from: try need(URL(string: url), "Picture"))
+        let (data, response) = try await http.data(from: try must(URL(string: url), "Picture"))
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
         disk.storeCachedResponse(CachedURLResponse(response: response, data: data), for: path)
         return data
@@ -59,7 +59,7 @@ final class Pictures: Sendable {
             kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: hazy ? 48 : pixels,
         ] as [CFString: Any]
         let source = CGImageSourceCreateWithData(data as CFData, nil)
-        let decoded = try need(source.flatMap { CGImageSourceCreateThumbnailAtIndex($0, 0, options as CFDictionary) }, "Picture")
+        let decoded = try must(source.flatMap { CGImageSourceCreateThumbnailAtIndex($0, 0, options as CFDictionary) }, "Picture")
         let image = hazy ? haze(decoded) : decoded
         let held = Held(UIImage(cgImage: image), pixels)
         memory.setObject(held, forKey: key(url, hazy), cost: image.bytesPerRow * image.height)

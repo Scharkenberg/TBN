@@ -236,7 +236,7 @@ struct Pattern: Sendable {
         expression.stringByReplacingMatches(in: s, range: range(s), withTemplate: template)
     }
 
-    func need(_ s: String, _ what: String) throws -> String { try Kit.need(first(in: s), what)[1] }
+    func need(_ s: String, _ what: String) throws -> String { try must(first(in: s), what)[1] }
 
     private func groups(_ m: NSTextCheckingResult, _ s: String) -> [String] {
         (0..<m.numberOfRanges).map { Range(m.range(at: $0), in: s).map { String(s[$0]) } ?? "" }

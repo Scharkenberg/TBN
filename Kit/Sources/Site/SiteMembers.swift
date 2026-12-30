@@ -115,7 +115,7 @@ final class SiteMembers: Sendable {
     func card(_ uid: String) async throws -> Member {
         if let member = try await cards([uid], keep: false).first { return member }
         let html = try await s.post("api/map/user_infos", ["action": "map_user_infos", "uid": uid])["card"].string
-        return try need(HTML(html).first(".map_card"), "Member").member()
+        return try must(HTML(html).first(".map_card"), "Member").member()
     }
 
     func photos(_ uid: String) async throws -> [Photo] { try await s.photos(uid) }

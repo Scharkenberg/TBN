@@ -199,7 +199,12 @@ struct VideoView: View {
             for await _ in NotificationCenter.default.notifications(named: AVPlayerItem.didPlayToEndTimeNotification, object: item).map({ _ in }) { await tell() }
         }
         // Another page or tab over it: it waits there. Not as the full screen covers it.
-        .onChange(of: nav.top) { if nav.top != .video(video) { player?.pause() } }
+        .onChange(of: nav.top) {
+            guard playing, nav.top != .video(video) else { return }
+            player?.pause()
+            playing = false
+            Sound.rest()
+        }
     }
 
     private func read() async throws {

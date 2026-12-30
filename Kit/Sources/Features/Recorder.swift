@@ -45,7 +45,7 @@ final class Recorder {
 /// 64 kbit/s mono, a second at a time.
 private nonisolated func encode(_ raw: URL) throws -> URL {
     let input = try AVAudioFile(forReading: raw, commonFormat: .pcmFormatInt16, interleaved: false)
-    let lame = try need(lame_init(), "Recording")
+    let lame = try must(lame_init(), "Recording")
     defer { lame_close(lame) }
     lame_set_num_channels(lame, 1)
     lame_set_mode(lame, MONO)

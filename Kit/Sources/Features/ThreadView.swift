@@ -92,7 +92,7 @@ private struct ThreadView: View {
             await attempt(notices.fail) {
                 var link = try await app.site.chat.mediaURL(m)
                 if m.expiring {
-                    let (file, _) = try await app.site.session.http.download(from: need(URL(string: link), "Media"))
+                    let (file, _) = try await app.site.session.http.download(from: must(URL(string: link), "Media"))
                     let own = URL.temporaryDirectory.appending(path: "\(UUID()).\(m.video ? "mp4" : "img")")
                     try FileManager.default.moveItem(at: file, to: own)
                     once = own

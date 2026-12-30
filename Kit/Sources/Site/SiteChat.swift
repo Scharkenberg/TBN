@@ -167,7 +167,7 @@ final class SiteChat: Sendable {
             "version5/popins/user_galerie.php?conversation_uid=\(m.conversationUid)&file_id=\(m.postId)&files_uids=\(file)"
                 + "&shorts=\(m.expiring ? 1 : 0)&ids=\(m.postId)&self=\(m.senderUid == myUid ? 1 : 0)"
         )
-        return try need(HTML(html).first("[data-post_id=\(m.postId)][data-filePath]"), "Photo").attr("data-filePath")
+        return try must(HTML(html).first("[data-post_id=\(m.postId)][data-filePath]"), "Photo").attr("data-filePath")
     }
 
     /// Tells the sender a view-once item was opened.
@@ -191,7 +191,7 @@ final class SiteChat: Sendable {
     /// The uid of the chat with a member, new or not.
     func open(with userUid: String) async throws -> String {
         let html = try await s.way.first { try await s.get("version5/chat_conversation.php?overlay&vars=0|\(userUid)") }
-        return try need(HTML(html).first("form.chat_conversation_form"), "Chat").attr("data-uid")
+        return try must(HTML(html).first("form.chat_conversation_form"), "Chat").attr("data-uid")
     }
 
     /// Whether the site counts the member as new here.

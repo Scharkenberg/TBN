@@ -1,3 +1,4 @@
+import AVFoundation
 import PhotosUI
 import SwiftUI
 
@@ -52,7 +53,7 @@ struct Composer: View {
             guard let item = picked else { return }
             picked = nil
             let once = once
-            Task { await attempt(model.fail) { model.send(try need(await item.loadTransferable(type: Upload.self), "File"), once: once) } }
+            Task { await attempt(model.fail) { model.send(try must(await item.loadTransferable(type: Upload.self), "File"), once: once) } }
         }
         .sheet(item: $sheet) { which in
             switch which {

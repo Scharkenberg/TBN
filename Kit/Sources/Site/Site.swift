@@ -34,11 +34,9 @@ final class Site: Sendable {
     /// `keepSocials`: takes the linked accounts of each profile opened.
     init(cookies: HTTPCookieStorage, defaults: UserDefaults, keepSocials: @escaping @Sendable (String, [Social]) async -> Void) {
         self.defaults = defaults
-        // Not there at the first start.
-        try? FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
         session = Session(cookies: cookies)
         socket = Socket(session)
-        moments = Moments(.applicationSupportDirectory.appending(path: "moments.txt"))
+        moments = Moments(Shared.folder.appending(path: "moments.txt"))
         members = SiteMembers(session, cache: .cachesDirectory.appending(path: "members.html"))
         chat = SiteChat(session, socket, members)
         videos = SiteVideos(session, socket, moments, cache: .cachesDirectory.appending(path: "videos.json"))
@@ -120,14 +118,14 @@ final class Site: Sendable {
     }
 
     func saveProfile(_ values: [String: String]) async throws {
-        let password = try need(values["new_abango"], "Password")
+        let password = try must(values["new_abango"], "Password")
         // As the site's own save: phone always empty, the mobile fields only when the form has them.
         var fields: Fields = ["action": "user_informations_update", "new_abango": password, "new_abango_confirm": password, "phone": "", "mobile": values["mobile"] ?? ""]
         if values["mobile"] != nil { fields.fields.append(("mobile_indicatif", values["mobile_indicatif"] ?? "")) }
         let keys = [
             "pseudo", "email", "city", "country", "postcode", "pumping", "mobility", "serologie", "presentation", "age", "twitter_name", "snapchat_name", "instagram_name",
         ]
-        fields.fields += try keys.map { ($0, try need(values[$0], $0)) }
+        fields.fields += try keys.map { ($0, try must(values[$0], $0)) }
         try await session.post("api/users/update", fields + session.proof()).done()
     }
 
@@ -205,7 +203,7 @@ final class Site: Sendable {
     func premium() async throws -> Bool { try await body().contains("user_is_premium") }
 
     private func keepAge(_ page: HTML) throws {
-        let on = try need(page.first("#inscription_form .line.birthyear"), "Age").hasClass("show_age")
+        let on = try must(page.first("#inscription_form .line.birthyear"), "Age").hasClass("show_age")
         state.withLock { $0.ageShown = (now, on) }
     }
 
@@ -228,7 +226,7 @@ final class Site: Sendable {
 
     func locationDisplay() async throws -> LocationMode {
         let option = HTML(try await session.get("version5/popins/mapSelfDisplaySetting.php")).first(".map_display_option.selected")
-        return try need(option, "Location setting").classes.lazy.compactMap { LocationMode(rawValue: String($0)) }.first ?? .real
+        return try must(option, "Location setting").classes.lazy.compactMap { LocationMode(rawValue: String($0)) }.first ?? .real
     }
 
     func setLocationDisplay(_ mode: LocationMode) async throws { try await session.post("api/map/update_self_display_mode", ["mode": mode.rawValue]).done() }

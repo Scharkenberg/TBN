@@ -5,6 +5,16 @@ enum Shared {
     static let id = "group.dev.Scharkenberg.TB"
     private static let there = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id) != nil
 
+    /// The app's own files (the chat cache, the learned times), in no backup.
+    static let folder: URL = {
+        var folder = URL.applicationSupportDirectory.appending(path: "Own", directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? folder.setResourceValues(values)
+        return folder
+    }()
+
     static var defaults: UserDefaults { there ? UserDefaults(suiteName: id) ?? .standard : .standard }
     static var cookies: HTTPCookieStorage { there ? .sharedCookieStorage(forGroupContainerIdentifier: id) : .shared }
 }

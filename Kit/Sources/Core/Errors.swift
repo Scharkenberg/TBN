@@ -8,7 +8,7 @@ enum SiteError: Error, Equatable {
     case refused(String, code: String = "")
 }
 
-func need<T>(_ value: T?, _ what: String) throws -> T {
+func must<T>(_ value: T?, _ what: String) throws -> T {
     guard let value else { throw SiteError.refused("\(what) not available") }
     return value
 }

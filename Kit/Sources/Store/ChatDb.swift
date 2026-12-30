@@ -31,7 +31,7 @@ actor ChatDb {
     private var watches: [UUID: Watch] = [:]
 
     /// Beside the app's own files, not in the caches the system may empty: the list is what a cold start shows.
-    static let file = URL.applicationSupportDirectory.appending(path: "chat.db")
+    static let file = Shared.folder.appending(path: "chat.db")
 
     private static let version = 1
     private static let schema = """
@@ -49,7 +49,6 @@ actor ChatDb {
         """
 
     init() throws {
-        try? FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
         db = try SQLite(Self.file)
         try db.script("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;")
         if db.first("PRAGMA user_version") != Self.version { try db.script("BEGIN; \(Self.schema) PRAGMA user_version = \(Self.version); COMMIT;") }

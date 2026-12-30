@@ -108,14 +108,14 @@ private final class MapModel: NSObject, MKMapViewDelegate {
         }
     }
 
-    /// The own position changed: followed only where the own marker was in view.
+    /// The own position changed: followed only where the own marker was in view, and only to a new place (none when the site did not answer).
     func recenter() async {
         moves = app.moves
-        let was = own
+        let (was, before) = (own, center)
         let inView = was.map { view.visibleMapRect.contains(MKMapPoint($0.coordinate)) } ?? true
         askedAt = 0
         await readCenter()
-        if inView, let center, was != center { fly(to: center) } else { load(again: true) }
+        if inView, let center, center != before { fly(to: center) } else { load(again: true) }
     }
 
     // MARK: Who is there

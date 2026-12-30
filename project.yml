@@ -1,4 +1,6 @@
 # The Xcode project, generated where it is built: `xcodegen` in this folder.
+# Signing: communication notifications need a team in the paid Apple Developer Program, and the App Group may too. Without one, remove
+# these two entitlements: the app itself works, but the widget, the control and the share sheet find no session.
 name: TwoBalloons
 options:
   deploymentTarget:
@@ -20,6 +22,10 @@ targetTemplates:
     sources: [Extensions/Site.swift, Kit/Sources/Core, Kit/Sources/Site]
     dependencies:
       - sdk: libxml2.tbd
+    settings:
+      base:
+        # Packages find it by themselves, Xcode's own targets do not.
+        HEADER_SEARCH_PATHS: $(SDKROOT)/usr/include/libxml2
     entitlements:
       path: Extensions/${target_name}/${target_name}.entitlements
       properties:

@@ -169,7 +169,12 @@ private struct VoiceClip: View {
                 Sound.rest()
             }
         }
-        .onDisappear { player?.pause() }
+        .onDisappear {
+            guard playing else { return }
+            player?.pause()
+            playing = false
+            Sound.rest()
+        }
     }
 
     private func toggle() {

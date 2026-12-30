@@ -189,7 +189,7 @@ final class Session: Sendable {
         try await tokenTurn.run {
             let (token, at) = state.withLock { ($0.csrf, $0.tokensAt) }
             if !token.isEmpty, refused.map({ $0 != token }) ?? (now - at < 5_000) { return }
-            let new = try need(await tokens()["csrf_token"], "Token")
+            let new = try must(await tokens()["csrf_token"], "Token")
             state.withLock {
                 $0.csrf = new
                 $0.tokensAt = now
@@ -204,9 +204,9 @@ final class Session: Sendable {
             state.withLock { $0.csrf = "" }
             _ = try await get("en/login")
             let t = try await tokens()
-            let token = try need(t["csrf_token"], "Token")
+            let token = try must(t["csrf_token"], "Token")
             state.withLock { $0.csrf = token }
-            let sig = try need(t["login_sig"], "Token")
+            let sig = try must(t["login_sig"], "Token")
             let fields: Fields = ["action": "connection", "connection": 1, "email": email, "password": password, "auto": 1, "sig": sig]
             let r: JSON
             do {

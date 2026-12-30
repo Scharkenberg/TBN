@@ -92,7 +92,7 @@ private struct PhotoPage: View {
             error = nil
             await attempt({ error = $0 }) {
                 let link = try await page.link()
-                if page.once { image = try need(UIImage(data: await app.pictures.data(link)), "Picture") }
+                if page.once { image = try must(UIImage(data: await app.pictures.data(link)), "Picture") }
                 else { image = try await app.pictures.load(link, pixels: 2560, hazy: app.prefs.discreet).image }
                 onShown()
             }

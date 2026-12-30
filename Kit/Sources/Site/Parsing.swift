@@ -72,7 +72,7 @@ extension HTML {
 
     /// `at`: when the markup came from the site; a page kept on disk says "ago" from then.
     func member(at: Int = now) throws -> Member {
-        let name = try need(first(".uc_name"), "Member")
+        let name = try must(first(".uc_name"), "Member")
         let picture = all(".uc_avatar img").attr("src")
         let mobility = all(".uc_pref.mobility").text
         return Member(
@@ -127,7 +127,7 @@ extension Session {
 
     func videoSource(_ uuid: String) async throws -> String {
         let r = try await post("api/videos/get_html_player", ["action": "video_getHTMLplayer", "uuid": uuid])
-        return try need(HTML(r["html"].string).first("video source"), "Video").attr("src")
+        return try must(HTML(r["html"].string).first("video source"), "Video").attr("src")
     }
 
     /// `more` is an object on the site: more[usurpation_owner], more[video_uid].

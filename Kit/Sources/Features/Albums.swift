@@ -41,7 +41,7 @@ struct AlbumsView: View {
             picked = nil
             let hidden = toPrivate
             run {
-                let file = try need(await item.loadTransferable(type: Upload.self), "File")
+                let file = try must(await item.loadTransferable(type: Upload.self), "File")
                 defer { try? FileManager.default.removeItem(at: file.file) }
                 try await albums.upload(file, isPrivate: hidden) { done in Task { @MainActor in if busy { progress = done } } }
             }
@@ -120,7 +120,7 @@ struct AlbumsView: View {
         viewing = Viewing(pages: items.map { item in
             MediaPage(preview: photoFile(item.thumb, "medium"), video: item.video) {
                 if item.video { return try await albums.videoURL(item) }
-                return try need(await large.value[item.uid], "Photo")
+                return try must(await large.value[item.uid], "Photo")
             }
         }, start: start)
     }

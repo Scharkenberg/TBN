@@ -53,7 +53,7 @@ final class SiteProfiles: Sendable {
     }
 
     private func read(_ page: String, _ uid: String, _ original: (uid: String, url: String)?, _ photos: [Photo]) throws -> (Profile, [Social]) {
-        let card = try need(HTML(page).first(".u_card"), "Profile")
+        let card = try must(HTML(page).first(".u_card"), "Profile")
         var member = try card.member()
         member.uid = uid
         let comments = card.comments(moments)
@@ -80,7 +80,7 @@ final class SiteProfiles: Sendable {
 
     /// Tells the member that the user opened the profile just read; reading it reports nothing.
     func visit(_ p: Profile) async throws {
-        let keys = try need(p.visitKeys, "Visit")
+        let keys = try must(p.visitKeys, "Visit")
         let r = try await s.post("api/users/record_visit", ["action": "user_record_visit", "uid": p.member.uid, "tako": keys.tako, "toka": keys.toka, "f": "g"]).done()
         await socket.notify(p.member.uid, .visit, r)
     }
@@ -106,7 +106,7 @@ final class SiteProfiles: Sendable {
         await socket.notify(uid, .comment, .object(r.object.filter { $0.key.hasSuffix("_notify") }))
     }
 
-    func videoURL(_ photo: Photo) async throws -> String { try await s.videoSource(need(videoUuid(photo.url).nonEmpty, "Video")) }
+    func videoURL(_ photo: Photo) async throws -> String { try await s.videoSource(must(videoUuid(photo.url).nonEmpty, "Video")) }
 
     private func flashForm(_ uid: String, keep: Bool) async throws -> HTML {
         let kept = state.withLock { $0.flashForms.removeValue(forKey: uid) }
@@ -151,7 +151,7 @@ final class SiteProfiles: Sendable {
         return Place(lat: lat, lng: lng)
     }
 
-    func shareLink() async throws -> String { try need(await s.post("actions.php", ["action": "get_share_link"])["link"].string.nonEmpty, "Link") }
+    func shareLink() async throws -> String { try must(await s.post("actions.php", ["action": "get_share_link"])["link"].string.nonEmpty, "Link") }
 }
 
 extension String {

@@ -22,7 +22,8 @@ enum Located: Equatable {
 }
 
 private enum Heard: Sendable {
-    case fix(CLLocation, limited: Bool), denied, off
+    /// `still`: the device lies still, so that a fix is as good as new whatever its age.
+    case fix(CLLocation, limited: Bool, still: Bool), denied, off
     /// The first answer has waited long enough.
     case due
 }
@@ -49,7 +50,7 @@ private func listen(asking: Bool) -> AsyncStream<Heard> {
                         }
                         if u.authorizationDeniedGlobally { heard.yield(.off) }
                         else if u.authorizationDenied || u.authorizationRestricted { heard.yield(.denied) }
-                        else if let at = u.location { heard.yield(.fix(at, limited: u.accuracyLimited)) }
+                        else if let at = u.location { heard.yield(.fix(at, limited: u.accuracyLimited, still: u.stationary)) }
                     }
                 } catch {}
             }
@@ -60,27 +61,39 @@ private func listen(asking: Bool) -> AsyncStream<Heard> {
 
 /// Which fixes are sent: at most two, the second better than the first.
 private struct Chosen {
+    /// `last`: nothing better is looked for. `held`: what the device knew from before.
+    struct Fix {
+        let at: CLLocation
+        var last = false
+        var held = false
+    }
+
     private var best: CLLocation?
-    private var given: CLLocation?
+    private var older: CLLocation?
+    private var given: Fix?
     private var due = false
 
-    /// A fix to send now, and whether it is the last.
-    mutating func take(_ heard: Heard) -> (CLLocation, last: Bool)? {
+    /// A fix to send now.
+    mutating func take(_ heard: Heard) -> Fix? {
         switch heard {
         case .denied, .off: return nil
         case .due: due = true
-        case .fix(let at, let limited):
+        case .fix(let at, let limited, let still):
             // Approximate access: the system gives a new one only now and then, so whatever it has.
-            if limited { return (at, true) }
-            // A replay of what the device knew before.
-            if at.horizontalAccuracy < 0 || at.timestamp.timeIntervalSinceNow < -10 { return nil }
-            if let given { return at.horizontalAccuracy <= min(50, given.horizontalAccuracy / 2) ? (at, true) : nil }
-            if at.horizontalAccuracy <= 20 { return (at, true) }
-            if best.map({ at.horizontalAccuracy <= $0.horizontalAccuracy }) ?? true { best = at }
+            if limited { return Fix(at: at, last: true) }
+            if at.horizontalAccuracy < 0 { return nil }
+            if !still, at.timestamp.timeIntervalSinceNow < -10 {
+                if older.map({ at.timestamp >= $0.timestamp }) ?? true { older = at }
+            } else {
+                // In place of an older one any good one, else only one much better.
+                if let given { return at.horizontalAccuracy <= (given.held ? 50 : min(50, given.at.horizontalAccuracy / 2)) ? Fix(at: at, last: true) : nil }
+                if at.horizontalAccuracy <= 20 { return Fix(at: at, last: true) }
+                if best.map({ at.horizontalAccuracy <= $0.horizontalAccuracy }) ?? true { best = at }
+            }
         }
-        guard due, given == nil, let best else { return nil }
-        given = best
-        return (best, false)
+        guard due, given == nil else { return nil }
+        given = best.map { Fix(at: $0) } ?? older.map { Fix(at: $0, held: true) }
+        return given
     }
 }
 
@@ -153,7 +166,7 @@ final class Locator {
         kept.displayRead = now
     }
 
-    /// The device's position sent now, always a fresh one, and the one way to send it; `by`: what asked. Answers once the first is sent, or
+    /// The device's position sent now, a fresh one or else the last it knew, and the one way to send it; `by`: what asked. Answers once the first is sent, or
     /// with why none was; the attempt goes on for a better one. The next attempt takes the place of what still searches.
     func locate(_ by: String) async -> Located {
         if let answer, answer.value == nil { return await answer.wait() }
@@ -171,7 +184,7 @@ final class Locator {
         _ = await Kit.answer(of: asked, within: .seconds(8))
     }
 
-    /// Where the device is, to show or send, whatever the site has.
+    /// Where the device is, to show or send, whatever the site has. Not where it was: that may be streets away.
     func here() async -> Place? {
         let access = CLServiceSession(authorization: .whenInUse)
         defer { access.invalidate() }
@@ -179,7 +192,7 @@ final class Locator {
         for await heard in listen(asking: CLLocationManager().authorizationStatus == .notDetermined) {
             switch heard {
             case .denied, .off: return nil
-            default: if let (at, _) = choice.take(heard) { return Place(lat: at.coordinate.latitude, lng: at.coordinate.longitude) }
+            default: if let fix = choice.take(heard), !fix.held { return Place(lat: fix.at.coordinate.latitude, lng: fix.at.coordinate.longitude) }
             }
         }
         return nil
@@ -202,11 +215,12 @@ final class Locator {
         for await heard in listen(asking: CLLocationManager().authorizationStatus == .notDetermined) {
             if case .denied = heard { return ended(.denied, "no access") }
             if case .off = heard { return ended(.off, "location off") }
-            guard let (at, last) = choice.take(heard) else { continue }
+            guard let chosen = choice.take(heard) else { continue }
+            let at = chosen.at
             // The mode last known holds when the site does not answer; without one nothing is sent.
             if case .failure(let error)? = await mode?.result, display == nil { return ended(.failed(error.friendly), "not sent: \(error.friendly.lowercased())") }
             if display == .ghost { return ended(.hidden, "hidden, not sent") }
-            let fix = "±\(Int(at.horizontalAccuracy)) m"
+            let fix = "±\(Int(at.horizontalAccuracy)) m" + (chosen.held ? " (held)" : "")
             do {
                 kept.city = try await update(Place(lat: at.coordinate.latitude, lng: at.coordinate.longitude), at.horizontalAccuracy)
                 kept.sentAt = now
@@ -218,7 +232,7 @@ final class Locator {
                 let failed = ended(.failed(error.friendly), "\(fix) · not sent: \(error.friendly.lowercased())")
                 if result != .sent { result = failed }
             }
-            if last { break }
+            if chosen.last { break }
         }
         if let result { return result }
         return Task.isCancelled ? .noFix : ended(.noFix, "no fix in 30 s")
