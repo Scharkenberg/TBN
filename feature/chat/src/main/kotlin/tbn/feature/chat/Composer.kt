@@ -2,6 +2,7 @@ package tbn.feature.chat
 
 import tbn.feature.shared.rememberLocationPermission
 import tbn.feature.shared.deviceFixes
+import tbn.feature.shared.locationOn
 import android.location.Location
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -119,6 +120,10 @@ internal fun Composer(vm: ThreadViewModel, initialText: String, replyTo: Message
     var locating by remember { mutableStateOf(false) }
     // Always a fresh fix, as for the own position: a held one may be minutes and streets away.
     fun locate() = scope.launch {
+        if (!context.locationOn()) {
+            vm.error.value = "Location is off"
+            return@launch
+        }
         locating = true
         try {
             location = deviceFixes(context).firstOrNull()

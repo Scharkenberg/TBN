@@ -57,12 +57,12 @@ class LocationPrefs(context: Context) {
 }
 
 /**
- * Sends the device's position, always a fresh fix; [by]: what asked, for [LocationPrefs.log]. [onSent] gets the first one sent; the attempt then goes on for a
- * better one by GPS, sent as well. The result is what came of it all. No fix: nothing is sent, and the site keeps the last position.
+ * Sends the device's position, always a fresh fix; [by]: what asked, for [LocationPrefs.log]. [onFirst] gets what came of the first one, sent or not; the attempt
+ * then goes on for a better one by GPS, sent as well. The result is what came of it all. No fix: nothing is sent, and the site keeps the last position.
  * Not while the map shows the user as hidden ("ghost"), a mode read again from the site at most hourly, beside the fix (it can
  * change in a browser). A network failure is retried twice (2 s, then 6 s).
  */
-suspend fun syncDeviceLocation(context: Context, account: Account, by: String, onSent: (Located) -> Unit): Located = coroutineScope {
+suspend fun syncDeviceLocation(context: Context, account: Account, by: String, onFirst: (Located) -> Unit): Located = coroutineScope {
     val prefs = LocationPrefs(context)
     fun ended(r: Located, outcome: String) = r.also { prefs.log("$by · $outcome") }
     if (!prefs.system) return@coroutineScope Located.Fixed
@@ -82,7 +82,7 @@ suspend fun syncDeviceLocation(context: Context, account: Account, by: String, o
         prefs.display !in listOf("", "ghost")
     }.collect { l ->
         val fix = "${l.provider} ±${l.accuracy.toInt()} m"
-        attempt({ e -> ended(Located.Failed(e), "$fix · not sent: ${e.lowercase()}").let { if (result !is Located.Sent) result = it } }) {
+        attempt({ e -> ended(Located.Failed(e), "$fix · not sent: ${e.lowercase()}").let { if (result !is Located.Sent) result = it.also(onFirst) } }) {
             suspend fun send() = account.updateGeoloc(l.latitude, l.longitude, l.accuracy)
             prefs.city = listOf(2_000L, 6_000L).firstNotNullOfOrNull { wait ->
                 try {
@@ -94,7 +94,7 @@ suspend fun syncDeviceLocation(context: Context, account: Account, by: String, o
             } ?: send()
             prefs.updated = System.currentTimeMillis()
             prefs.fix = fix
-            result = ended(Located.Sent(l), "$fix · sent").also(onSent)
+            result = ended(Located.Sent(l), "$fix · sent").also(onFirst)
         }
     }
     result ?: if (prefs.display == "ghost") ended(Located.Hidden, "hidden, not sent") else ended(Located.NoFix, "no fix in 30 s")

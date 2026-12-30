@@ -202,11 +202,12 @@ fun MapScreen(
         if (visible && moved != seenMoves) {
             seenMoves = moved
             val was = own()
+            val before = vm.center.value
             vm.recenter()
             val to = vm.center.value?.let { LatLng(it.first, it.second) }
             val map = mapRef
-            // Followed only where the own marker was in view: its idle asks for the area there. Else only the marker moves.
-            if (map != null && was != null && to != null && map.projection.visibleRegion.latLngBounds.contains(was)) map.fly(effects, CameraUpdateFactory.newLatLng(to))
+            // Followed only where the own marker was in view, and only to a new centre (none when the site did not answer): its idle asks for the area there. Else only the marker moves.
+            if (map != null && was != null && to != null && vm.center.value != before && map.projection.visibleRegion.latLngBounds.contains(was)) map.fly(effects, CameraUpdateFactory.newLatLng(to))
             else vm.reloadArea()
         }
     }
