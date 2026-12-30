@@ -50,9 +50,8 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.UUID
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
-import kotlinx.coroutines.async
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
@@ -65,6 +64,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -382,26 +382,34 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
         } else if (level >= TRIM_MEMORY_UI_HIDDEN) cache.trimToSize(cache.size / 2)
     }
 
-    private var locating: Pair<Boolean, Deferred<Located>>? = null
+    private var locating: Job? = null
+    private var located: CompletableDeferred<Located>? = null
 
     /**
-     * The device position sent now ([force]: a fresh fix, no 15-min wait), the one way to send it. Callers at the same time share one attempt, but
-     * an asked-for one never rides on a routine one, which may send nothing.
+     * The device's position sent now, always a fresh one, and the one way to send it; [by]: what asked. Answers once the first is sent, or with why none was;
+     * the attempt goes on for a better fix by GPS. Callers at the same time share one attempt; the next one takes the place of what still searches.
      */
-    suspend fun locate(force: Boolean = true): Located {
-        val running = locating?.takeIf { (forced, job) -> job.isActive && (forced || !force) }?.second
-        return (running ?: scope.async {
-            var r: Located = Located.NoFix
-            attempt({ r = Located.Failed(it) }) { r = syncDeviceLocation(this@App, site, force) }
-            r
-        }.also { locating = force to it }).await()
+    suspend fun locate(by: String): Located {
+        located?.takeIf { it.isActive }?.let { return it.await() }
+        locating?.cancel()
+        val first = CompletableDeferred<Located>().also { located = it }
+        locating = scope.launch {
+            attempt({ first.complete(Located.Failed(it)) }) { first.complete(syncDeviceLocation(this@App, site, by, first::complete)) }
+        }.apply { invokeOnCompletion { first.complete(Located.NoFix) } }
+        return first.await()
     }
 
+    /** Why a pull has no new position, for the notice bar. */
+    val locationNotes = MutableSharedFlow<String>(extraBufferCapacity = 1)
+
     /**
-     * Before a pull's own fetch, the fresh position it is to start from; why there is none, when one was due. Waited for 8 s: one that comes
-     * later is still sent, and Members searches again from there.
+     * Before a pull's own fetch, the fresh position it is to start from, waited for at most 8 s: one that comes later is still sent, and the lists search
+     * again from there. Why there is none is said once that is certain, however late.
      */
-    suspend fun locateForPull(): String? = (withTimeoutOrNull(8_000) { locate() } ?: Located.NoFix).note
+    suspend fun locateForPull() {
+        val asked = scope.launch { locate("pull").note?.let(locationNotes::tryEmit) }
+        withTimeoutOrNull(8_000) { asked.join() }
+    }
 
     private var pausedChecked = 0L
 
@@ -496,6 +504,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
     /** Signed out or expired: nothing of the previous account stays. */
     suspend fun wipe() {
         setLive(false)
+        locating?.cancel()
         Outbox.clear()
         site.logout()
         withContext(Dispatchers.IO) {

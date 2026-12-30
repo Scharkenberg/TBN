@@ -41,6 +41,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.exoplayer.source.MediaSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import tbn.core.Albums
 import tbn.core.BOOSTED
@@ -67,13 +68,15 @@ fun ChatScreen(
     onDraftUsed: () -> Unit,
     onOpenProfile: (String) -> Unit,
     memberPrompt: MemberPrompt,
-    /** Sends a fresh position, or says why there is none. */
-    locate: suspend () -> String?,
+    /** Sends a fresh position. */
+    locate: suspend () -> Unit,
+    /** Counts changes of the own position. */
+    moves: StateFlow<Int>,
 ) {
     val dao = ChatDb.get(LocalContext.current).dao()
     val prefs = LocalUiPrefs.current
     val placesOf = LocalPlaces.current
-    val list = viewModel { ConversationsViewModel(chat, dao, prefs.discreet::on, locate, placesOf) { Moment(it, it).label(short = true) } }
+    val list = viewModel { ConversationsViewModel(chat, dao, prefs.discreet::on, locate, placesOf, moves) { Moment(it, it).label(short = true) } }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     // Only while the list itself is in view.
@@ -233,7 +236,6 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, open: S
             }
         }
         Notice(error.takeIf { !list.isNullOrEmpty() }, error = true) { vm.error.value = null }
-        Notice(vm.note.collectAsStateWithLifecycle().value) { vm.note.value = null }
         // One spinner: the pull indicator over a list, the page spinner when there is none.
         PullToRefreshBox(refreshing && list != null, { vm.refresh(pull = true) }, Modifier.fillMaxSize()) {
             when {

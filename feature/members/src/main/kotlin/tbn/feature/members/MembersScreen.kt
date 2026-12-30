@@ -73,11 +73,11 @@ import tbn.design.*
 
 /**
  * [stored] keeps the filter (not the keyword) over restarts; the map follows the same filter. [moves] counts changes of the own position, by the
- * device or set on the map. [locate] sends a fresh one, or says why there is none.
+ * device or set on the map. [locate] sends a fresh one.
  */
 class MembersViewModel(
     private val members: Members, private val stored: UiPrefs.Line, private val distanceSource: suspend (Boolean, Collection<String>, Boolean) -> Map<String, Double>,
-    moves: StateFlow<Int>, private val locate: suspend () -> String?,
+    moves: StateFlow<Int>, private val locate: suspend () -> Unit,
 ) : ViewModel() {
     /** Distances in km by uid; empty until known. */
     val distances = MutableStateFlow<Map<String, Double>>(emptyMap())
@@ -85,12 +85,13 @@ class MembersViewModel(
     private var freshPositions = false
     /** [distances] are from the place the user left. */
     private var displaced = false
-    /** Why a pull found no new position. */
-    val note = MutableStateFlow<String?>(null)
+    /** When the status of those shown was last read. */
+    private var presenceAt = 0L
     val filter = MutableStateFlow(memberFilterOf(stored.value))
 
     /** Nearest first, then the members without a position in the site's order, group by group: the own card and the boosted lead. New keeps its order. */
     private suspend fun ranked(f: MemberFilter): List<String> {
+        presenceAt = System.currentTimeMillis()
         rest?.cancel()
         val groups = members.search(f)
         val all = groups.flatten()
@@ -151,7 +152,7 @@ class MembersViewModel(
     /** A pull to refresh: a fresh device fix sent, then the list and the positions fetched again. A move found by it searches in its place. */
     fun pull() {
         freshPositions = true
-        pager.refresh { note.value = locate() }
+        pager.refresh(locate)
     }
 
     fun apply(f: MemberFilter) {
@@ -169,8 +170,12 @@ class MembersViewModel(
     /** What changes by the hour, from [f]; the pictures and the rest stay as shown. */
     private fun Member.now(f: Member) = copy(presence = f.presence, seen = f.seen, availableNow = f.availableNow, rank = f.rank)
 
+    /** How long until the status of those shown is 2 min old: none left when it aged unseen. */
+    fun presenceDue() = presenceAt + 120_000 - System.currentTimeMillis()
+
     /** Presence and last seen of the 40 members around [first], the first one on screen, merged in place: nothing moves. */
     suspend fun refreshPresence(first: Int) {
+        presenceAt = System.currentTimeMillis()
         val shown = pager.items.value?.drop((first - 8).coerceAtLeast(0))?.take(40) ?: return
         if (pager.loading.value || shown.isEmpty()) return
         val fresh = HashMap<String, Member>()
@@ -259,13 +264,13 @@ fun MembersScreen(
     // Scrolling closes the card: it belongs to a spot on screen.
     LaunchedEffect(grid.isScrollInProgress) { if (grid.isScrollInProgress) opened = null }
     OnNearEnd(grid, 12, vm.pager)
-    // While the list is on screen (tab shown, app in front): status every two minutes, in place.
+    // While the list is on screen (tab shown, app in front): status every two minutes, in place, and at once when shown again later than that.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(vm) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             try {
                 while (true) {
-                    delay(120_000)
+                    delay(vm.presenceDue())
                     vm.refreshPresence(grid.firstVisibleItemIndex)
                 }
             } finally {
@@ -280,7 +285,6 @@ fun MembersScreen(
         MemberHeader(filter, apply, visits, onVisits) { sheet = true }
         val l = items
         val e = error
-        Notice(vm.note.collectAsStateWithLifecycle().value) { vm.note.value = null }
         RefreshError(vm.pager, e)
         // One spinner: the pull indicator over a list, the page spinner when there is none.
         // The indicator also shows while a new search loads over the shown grid.

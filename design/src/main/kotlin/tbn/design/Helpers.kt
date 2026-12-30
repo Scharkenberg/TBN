@@ -4,6 +4,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import android.content.pm.PackageManager
+import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -12,6 +13,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -145,7 +149,9 @@ fun LazyGridScope.pageError(pager: Pager<*>, error: String?) {
 /** A failed refresh over the list it leaves standing, under the header; a tap, or the connection's return, tries again. */
 @Composable
 fun RefreshError(pager: Pager<*>, error: String?) {
-    val shown = error.takeIf { pager.refreshFailed && pager.items.value != null }
+    // Watched here: a kept list may arrive after the error, which alone would not draw this again.
+    val listed = pager.items.collectAsState().value != null
+    val shown = error.takeIf { pager.refreshFailed && listed }
     Notice(shown, error = true, onDone = pager::retry)
     if (shown != null) OnBackOnline(pager::retry)
 }
@@ -204,6 +210,22 @@ fun <T> OnChange(value: T, action: suspend () -> Unit) {
         if (value != seen) {
             seen = value
             current()
+        }
+    }
+}
+
+/** Runs [action] when this shows again (uncovered, or the app back in front) 2 min or more after it was last read: what it shows may have moved on. */
+@Composable
+fun OnShownAgain(action: () -> Unit) {
+    val current by rememberUpdatedState(action)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        var read = SystemClock.elapsedRealtime()
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            if (SystemClock.elapsedRealtime() - read >= 120_000) {
+                read = SystemClock.elapsedRealtime()
+                current()
+            }
         }
     }
 }

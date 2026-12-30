@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
@@ -109,10 +110,10 @@ suspend fun resolveConversation(chat: Chat, dao: ChatDao, userUid: String): Stri
 suspend fun latest(chat: Chat, dao: ChatDao, userUid: String = "", uid: String = ""): Conversation? =
     chat.card(userUid, uid)?.let { it.copy(rank = dao.conversation(it.uid)?.rank ?: 0) }?.also { dao.upsertConversations(listOf(it)) }
 
-/** [placesOf]: where members are, as `LocalPlaces` has it. */
+/** [placesOf]: where members are, as `LocalPlaces` has it; [moves] counts changes of the own position. */
 class ConversationsViewModel(
-    private val chat: Chat, private val dao: ChatDao, private val discreet: () -> Boolean, private val locate: suspend () -> String?,
-    private val placesOf: suspend (Map<String, Long>, Boolean) -> Map<String, String>, time: (Long) -> String,
+    private val chat: Chat, private val dao: ChatDao, private val discreet: () -> Boolean, private val locate: suspend () -> Unit,
+    private val placesOf: suspend (Map<String, Long>, Boolean) -> Map<String, String>, private val moves: StateFlow<Int>, time: (Long) -> String,
 ) : ViewModel() {
     /** Each partner's city, else distance, by member uid. */
     val places = MutableStateFlow(emptyMap<String, String>())
@@ -127,8 +128,6 @@ class ConversationsViewModel(
     /** From the start: [live] fetches as soon as the list shows. */
     val refreshing = MutableStateFlow(true)
     val error = MutableStateFlow<String?>(null)
-    /** Why a pull found no new position. */
-    val note = MutableStateFlow<String?>(null)
     private var refreshJob: Job? = null
     private var again = false
     private var pulled = false
@@ -151,10 +150,9 @@ class ConversationsViewModel(
      * lifecycle): the view model outlives the tab.
      */
     suspend fun live() = coroutineScope {
-        // The site is asked what may have changed of the places: for other partners, and after a refresh (a pull moves the distances).
+        // The site is asked what may have changed of the places: for other partners, after a refresh, and once the own position changed.
         launch {
-            conversations.filterNotNull().map { l -> l.mapTo(HashSet()) { it.c.userUid } }.distinctUntilChanged()
-                .combine(refreshing) { _, busy -> busy }.filter { !it }.conflate()
+            combine(conversations.filterNotNull().map { l -> l.mapTo(HashSet()) { it.c.userUid } }.distinctUntilChanged(), refreshing, moves) { _, busy, _ -> busy }.filter { !it }.conflate()
                 .collect { places.value = placesOf(active(conversations.value.orEmpty().map { it.c }), true) }
         }
         // Back in the app the connection is a moment away: one fetch once it stands, not one before and one after.
@@ -208,7 +206,7 @@ class ConversationsViewModel(
                 again = false
                 if (pulled) {
                     pulled = false
-                    note.value = locate()
+                    locate()
                 }
                 fetch()
             } while (again)

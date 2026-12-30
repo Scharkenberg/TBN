@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import tbn.core.Account
 import tbn.core.locationModes
+import tbn.core.Moment
 import tbn.design.*
 
 private val labels = mapOf("real" to "Precise", "approximative" to "Approximate", "ghost" to "Hidden")
@@ -27,11 +28,13 @@ fun LocationScreen(account: Account, locate: suspend () -> Located, onBack: () -
     var city by remember { mutableStateOf(prefs.city) }
     var sent by remember { mutableStateOf(prefs.updated) }
     var fix by remember { mutableStateOf(prefs.fix) }
+    var attempts by remember { mutableStateOf(prefs.attempts) }
     LaunchedEffect(prefs) {
         prefs.changes.collect {
             city = prefs.city
             sent = prefs.updated
             fix = prefs.fix
+            attempts = prefs.attempts
         }
     }
     val task = rememberTask()
@@ -82,7 +85,7 @@ fun LocationScreen(account: Account, locate: suspend () -> Located, onBack: () -
                 listOf(
                     // Approximate access: Android refreshes the position itself, at most every 10 min.
                     if (!system) "Long press the map to set it" else if (context.preciseLocation()) "Sent on open and refresh" else "Approximate, every 10 min",
-                    listOfNotNull(city, if (system && sent > 0) hhmm(sent) else null, if (system && sent > 0) fix else null).filter { it.isNotEmpty() }.joinToString(" · "),
+                    listOfNotNull(city, if (system && sent > 0) Moment(sent, sent).label(short = true) else null, if (system && sent > 0) fix else null).filter { it.isNotEmpty() }.joinToString(" · "),
                 ).filter { it.isNotEmpty() }.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = p.textSecondary) }
             }
             if (system) Group { ListRow("Update now", { pickDevice() }) }
@@ -96,6 +99,12 @@ fun LocationScreen(account: Account, locate: suspend () -> Located, onBack: () -
                     prefs.display = was.orEmpty()
                 }) { account.setLocationDisplay(mode) }
             })
+            if (system && attempts.isNotEmpty()) {
+                SectionHeader("Last updates")
+                Column(Modifier.padding(horizontal = Space.row, vertical = Space.sm)) {
+                    attempts.forEach { (at, line) -> Text("${Moment(at, at).label(short = true)} $line", style = MaterialTheme.typography.bodySmall, color = p.textSecondary) }
+                }
+            }
         }
     }
 }

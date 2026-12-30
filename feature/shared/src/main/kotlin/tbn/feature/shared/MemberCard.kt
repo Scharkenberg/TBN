@@ -268,8 +268,12 @@ fun MemberDetails(
     // While open and in sight: the member as the site has it now (status, last seen, favorite), and again every minute.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(m.uid) {
+        var wait = fresh
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            if (fresh) delay(CARD_REFRESH_MS)
+            if (wait) {
+                wait = false
+                delay(CARD_REFRESH_MS)
+            }
             while (true) {
                 attempt({}) { refresh() }
                 delay(CARD_REFRESH_MS)

@@ -1,8 +1,7 @@
 package tbn.app
 
-import kotlinx.coroutines.awaitCancellation
-import android.os.SystemClock
 import kotlinx.coroutines.withTimeoutOrNull
+import tbn.feature.account.LocationPrefs
 import tbn.feature.shared.locationOn
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -187,8 +186,8 @@ private suspend fun compare(app: App, status: Unread, first: Boolean) {
     else changed.forEach { app.missed.emit(it.userUid to (it.lastDate > (known[it.uid]?.lastDate ?: 0))) }
 }
 
-/** Away this long, the user may be somewhere else. */
-private const val AWAY_MS = 5 * 60_000L
+/** A position sent this recently holds: a turn of the screen or a glance at another app sends none. */
+private const val SENT_MS = 60_000L
 
 /** While the app is in front: unread counts, the device's position, and the position again when location is switched on. */
 @OptIn(FlowPreview::class)
@@ -197,8 +196,6 @@ internal fun ForegroundSync(app: App, tab: () -> Tab, unread: MutableIntState, v
     val site = app.site
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    // When the app was left. A new window (also after a swipe from recents while Live kept the process), or a return after a while: a fresh fix at once.
-    val left = remember { longArrayOf(-AWAY_MS) }
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             var first = true
@@ -209,14 +206,7 @@ internal fun ForegroundSync(app: App, tab: () -> Tab, unread: MutableIntState, v
                 first = false
             }
             launch { ChatDb.get(context).dao().unreadTotal().collect { unread.intValue = it } }
-            launch { app.locate(force = SystemClock.elapsedRealtime() - left[0] >= AWAY_MS) }
-            launch {
-                try {
-                    awaitCancellation()
-                } finally {
-                    left[0] = SystemClock.elapsedRealtime()
-                }
-            }
+            if (System.currentTimeMillis() - LocationPrefs(context).updated >= SENT_MS) launch { app.locate("open") }
             // The phone's location switched on while the app is open: the position is sent at once, freshly.
             launch {
                 callbackFlow {
@@ -228,7 +218,7 @@ internal fun ForegroundSync(app: App, tab: () -> Tab, unread: MutableIntState, v
                     ContextCompat.registerReceiver(context, r, IntentFilter(LocationManager.PROVIDERS_CHANGED_ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)
                     awaitClose { context.unregisterReceiver(r) }
                 }.debounce(1_000).collect {
-                    if (context.locationOn()) app.locate()
+                    if (context.locationOn()) app.locate("switched on")
                 }
             }
             launch { snapshotFlow { tab() }.collect { if (it == Tab.Chats) app.chatsSeen = true } }

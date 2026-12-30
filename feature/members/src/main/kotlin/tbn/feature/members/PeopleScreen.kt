@@ -27,11 +27,9 @@ import tbn.core.ListKind
 import tbn.core.People
 import tbn.design.*
 
-class PeopleViewModel(private val people: People, val kind: ListKind, private val locate: suspend () -> String?) : ViewModel() {
+class PeopleViewModel(private val people: People, val kind: ListKind, private val locate: suspend () -> Unit) : ViewModel() {
     val pager = Pager(viewModelScope, 20, { "${it.id}/${it.uid}" }, { people.ids(kind) }, { people.cards(kind, it) })
     val error = MutableStateFlow<String?>(null)
-    /** Why a pull found no new position. */
-    val note = MutableStateFlow<String?>(null)
 
     init {
         pager.items.value = people.shown[kind]
@@ -45,7 +43,7 @@ class PeopleViewModel(private val people: People, val kind: ListKind, private va
     }
 
     /** The blocklist does not depend on where one is. */
-    fun pull() = if (kind == ListKind.Visits) pager.refresh { note.value = locate() } else pager.refresh()
+    fun pull() = if (kind == ListKind.Visits) pager.refresh(locate) else pager.refresh()
 
     fun remove(item: Listed) = guarded(error) {
         people.remove(kind, item)
@@ -55,7 +53,7 @@ class PeopleViewModel(private val people: People, val kind: ListKind, private va
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PeopleScreen(people: People, kind: ListKind, locate: suspend () -> String?, onBack: () -> Unit, onOpen: (String) -> Unit) {
+fun PeopleScreen(people: People, kind: ListKind, locate: suspend () -> Unit, onBack: () -> Unit, onOpen: (String) -> Unit) {
     val vm = viewModel(key = "people${kind.name}") { PeopleViewModel(people, kind, locate) }
     if (kind == ListKind.Visits) ClearNotification(NotificationTag.VISITS)
     val items by vm.pager.items.collectAsStateWithLifecycle()
@@ -66,10 +64,11 @@ fun PeopleScreen(people: People, kind: ListKind, locate: suspend () -> String?, 
     var confirm by remember { mutableStateOf<Listed?>(null) }
     val list = rememberLazyGridState()
     OnNearEnd(list, 6, vm.pager)
+    // Not while further down: the first page would take the rest's place.
+    OnShownAgain { if (list.firstVisibleItemIndex == 0) vm.pager.refresh() }
     Column(Modifier.fillMaxSize().background(p.background)) {
         TopBar(kind.label, onBack)
         Notice(error, error = true)
-        Notice(vm.note.collectAsStateWithLifecycle().value) { vm.note.value = null }
         RefreshError(vm.pager, loadError)
         val l = items
         val e = loadError

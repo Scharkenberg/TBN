@@ -1,7 +1,7 @@
 package tbn.feature.chat
 
 import tbn.feature.shared.rememberLocationPermission
-import tbn.feature.shared.deviceLocation
+import tbn.feature.shared.deviceFixes
 import android.location.Location
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -44,6 +44,7 @@ import coil3.compose.AsyncImage
 import java.io.File
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.NonCancellable
@@ -120,7 +121,7 @@ internal fun Composer(vm: ThreadViewModel, initialText: String, replyTo: Message
     fun locate() = scope.launch {
         locating = true
         try {
-            location = deviceLocation(context, 0)
+            location = deviceFixes(context).firstOrNull()
         } finally {
             locating = false
         }

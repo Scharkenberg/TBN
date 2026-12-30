@@ -299,6 +299,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                 val toast = LocalToast.current
                 val notify = LocalNotify.current
                 LaunchedEffect(Unit) { app.toasts.collect { news -> toast(news(openChat) { pendingOpen.value = it }) } }
+                LaunchedEffect(Unit) { app.locationNotes.collect(notify) }
                 // The site counts the visits as seen once the list opens.
                 val openVisits = {
                     visits.intValue = 0
@@ -312,7 +313,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                         Shown(tab == Tab.Map && pages.isEmpty()) { MapScreen(
                             site.map, !locationPrefs.system, tab == Tab.Map, openProfile, site::setFixedPosition, mapFocus, trimmed,
                             memberFilter, app.uiPrefs.mapFavoritesFirst.on, membersVm::apply,
-                            cardSource, moves, { app.locate() }, visits::intValue, openVisits,
+                            cardSource, moves, { app.locate("map") }, visits::intValue, openVisits,
                         ) { mapFilters = true } }
                     }
                 }
@@ -329,7 +330,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                                         },
                                         visits::intValue, openVisits,
                                     )
-                                    Tab.Chats -> ChatScreen(site.chat, site.albums, site.profiles, app::mediaSources, chatWith, { chatWith = null }, pendingShare.value, { pendingShare.value = null }, openProfile, memberPrompt, app::locateForPull)
+                                    Tab.Chats -> ChatScreen(site.chat, site.albums, site.profiles, app::mediaSources, chatWith, { chatWith = null }, pendingShare.value, { pendingShare.value = null }, openProfile, memberPrompt, app::locateForPull, site.moves)
                                     Tab.Settings -> SettingsScreen(
                                         site, site.albums, app::mediaSources, app, BuildConfig.VERSION_NAME, live,
                                         onLive = {
@@ -347,7 +348,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                                         onSignOut = onSignOut,
                                         onList = { kind -> nav.push { ListPage(it, kind) } },
                                         lock = app.lock,
-                                        locate = { app.locate() },
+                                        locate = { app.locate("update") },
                                     )
                                     Tab.Videos -> VideosScreen(site.videos, app::mediaSources, openProfile, showMine)
                                     Tab.Map -> {}
@@ -368,7 +369,7 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                         when (page) {
                             is ListPage -> PeopleScreen(site.people, page.kind, app::locateForPull, onBack = nav::pop, onOpen = openProfile)
                             is ChatPage -> ChatWith(site.chat, site.albums, site.profiles, app::mediaSources, page.user, openProfile, memberPrompt, nav::pop)
-                            is ProfilePage -> ProfileScreen(site.profiles, page.uid, app::mediaSources, distance, onBack = nav::pop, onMessage = openChat, onShowOnMap = showOnMap, onHashtag = searchWord)
+                            is ProfilePage -> ProfileScreen(site.profiles, page.uid, app::mediaSources, distance, onBack = nav::pop, onMessage = openChat, onShowOnMap = showOnMap, onHashtag = searchWord, moves = moves)
                         }
                     }
                 }

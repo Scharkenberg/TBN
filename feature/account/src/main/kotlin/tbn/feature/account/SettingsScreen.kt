@@ -125,6 +125,7 @@ fun SettingsScreen(
     var tries by remember { mutableIntStateOf(0) }
     val online = LocalOnline.current
     OnChange(online) { if (online) tries++ }
+    OnShownAgain { tries++ }
     LaunchedEffect(tries) {
         // The status call and the settings page (one page, read once, answers the three below) side by side.
         run { available.read(account::availableNow) }

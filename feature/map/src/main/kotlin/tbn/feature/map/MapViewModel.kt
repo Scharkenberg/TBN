@@ -62,15 +62,14 @@ class MapViewModel(private val map: MemberMap, private val member: suspend (Stri
         bounds?.let { load(it, regionZoom.toDouble(), force = true) }
     }
 
-    /** The own position changed: the centre read again and the shown area asked again. */
+    /** The own position changed: the centre read again; the next look at the area, there or here, asks the site. */
     suspend fun recenter() {
-        centerLoaded.value = false
-        loadCenter()
-        reloadArea()
+        loadedAt = 0
+        loadCenter(again = true)
     }
 
-    suspend fun loadCenter() {
-        if (centerLoaded.value) return
+    suspend fun loadCenter(again: Boolean = false) {
+        if (centerLoaded.value && !again) return
         attempt({ error.value = it }) {
             center.value = map.center()
             centerLoaded.value = true

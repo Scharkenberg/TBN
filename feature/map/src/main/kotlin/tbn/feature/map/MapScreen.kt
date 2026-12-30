@@ -195,11 +195,19 @@ fun MapScreen(
         cells.within(map.projection.visibleRegion.latLngBounds).forEach(::loadAvatar)
     }
 
+    /** Where the own marker stands. */
+    fun own() = users.firstOrNull { it.status == MapStatus.Self }?.let { LatLng(it.lat, it.lng) } ?: center?.let { LatLng(it.first, it.second) }
     var seenMoves by remember { mutableIntStateOf(moved) }
     LaunchedEffect(moved, visible) {
         if (visible && moved != seenMoves) {
             seenMoves = moved
+            val was = own()
             vm.recenter()
+            val to = vm.center.value?.let { LatLng(it.first, it.second) }
+            val map = mapRef
+            // Followed only where the own marker was in view: its idle asks for the area there. Else only the marker moves.
+            if (map != null && was != null && to != null && map.projection.visibleRegion.latLngBounds.contains(was)) map.fly(effects, CameraUpdateFactory.newLatLng(to))
+            else vm.reloadArea()
         }
     }
 
@@ -236,6 +244,7 @@ fun MapScreen(
         }
     }
 
+    // Once: a later move of the own position goes through the effect above.
     LaunchedEffect(loaded) {
         if (!loaded) return@LaunchedEffect
         val c = center ?: FRANCE
@@ -387,7 +396,7 @@ fun MapScreen(
         var locating by remember { mutableStateOf(false) }
         IconAction(
             if (locating) Icons.Rounded.LocationSearching else Icons.Rounded.MyLocation, if (locating) "Locating" else "My location", {
-                val me = users.firstOrNull { it.status == MapStatus.Self }?.let { LatLng(it.lat, it.lng) } ?: center?.let { LatLng(it.first, it.second) }
+                val me = own()
                 if (me != null) mapView.getMapAsync { it.fly(effects, CameraUpdateFactory.newLatLngZoom(me, 14.0)) }
                 if (!locating) scope.launch {
                     locating = true
