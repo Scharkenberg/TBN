@@ -77,13 +77,14 @@ consolidated, verified using the latest developer knowledge base."
 iOS/
   PLAN.md
   project.yml            the Xcode project, generated on the runner (XcodeGen); no .xcodeproj in git
-  App/                   TwoBalloonsApp, scenes, shell, sync, notifications, intents, Info.plist, assets
+  App/                   the target itself: its `main`, icon, Info.plist (generated)
   Extensions/            share extension, widget and control
   Kit/Package.swift      one local package, one module: split up, every type would need `public` and a written-out initializer
   Kit/Sources/Core       models (as :core)
   Kit/Sources/Site       session, parsing, endpoints, socket (as :site), one file per Android file
   Kit/Sources/Store      SQLite chat cache, preferences
   Kit/Sources/Design     palettes, tokens, components, picture pipeline, media viewer
+  Kit/Sources/App        TwoBalloonsApp, scenes, shell, sync, notifications, intents: in the module, so that nothing needs `public`
   Kit/Sources/Features   Members, Map, Chat, Profile, Videos, Account
   Kit/Sources/LAME       only if MP3 is needed
 ```

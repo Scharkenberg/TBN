@@ -42,9 +42,25 @@ final class Flow<T: Sendable>: Sendable {
     }
 }
 
-/// A flow made with a value: what it holds now.
 extension Flow {
+    /// Of one made with a value: what it holds now.
     var value: T { state.withLock { $0.value! } }
+
+    /// Whether a value that `passes` comes in time; the first `skipped` do not count.
+    func first(within limit: Duration, skipping skipped: Int = 0, _ passes: @escaping @Sendable (T) -> Bool) async -> Bool {
+        await withTaskGroup(of: Bool.self) { group in
+            group.addTask {
+                for await value in self.stream.dropFirst(skipped) where passes(value) { return true }
+                return false
+            }
+            group.addTask {
+                try? await Task.sleep(for: limit)
+                return false
+            }
+            defer { group.cancelAll() }
+            return await group.next()!
+        }
+    }
 }
 
 /// One at a time across suspensions, in the order asked for.
