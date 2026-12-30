@@ -1,6 +1,6 @@
 import SwiftUI
 
-// How things move and what they are made of, as on Android. The Effects switch ends all of it at once (`Themed`).
+// How things move and what they are made of, as on Android. The Effects switch and the system's Reduce Motion end all of it at once (`Themed`).
 
 extension Animation {
     /// The one curve for what eases from one state to another.
@@ -53,16 +53,16 @@ extension View {
 
 /// Three dots, one after the other lifted and lit.
 struct Dots: View {
-    @Environment(Preferences.self) private var prefs
+    @Environment(\.moves) private var moves
     @Environment(\.palette) private var p
 
     var body: some View {
-        TimelineView(.animation(paused: !prefs.effects)) { time in
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !moves)) { time in
             let t = time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.05) / 0.35
             HStack(spacing: 4) {
                 ForEach(0..<3, id: \.self) { i in
                     let d = (t - Double(i) + 3).truncatingRemainder(dividingBy: 3)
-                    let lift = prefs.effects && d < 1 ? sin(d * .pi) : 0
+                    let lift = moves && d < 1 ? sin(d * .pi) : 0
                     Circle().fill(p.textSecondary).frame(width: 7, height: 7).opacity(0.45 + 0.55 * lift).offset(y: -4 * lift)
                 }
             }

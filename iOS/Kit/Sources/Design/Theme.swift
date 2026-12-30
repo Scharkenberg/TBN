@@ -115,21 +115,26 @@ enum ThemeChoice: String, CaseIterable, Identifiable {
 
 extension EnvironmentValues {
     @Entry var palette = Palette.lightColorful
+    /// Whether anything may move.
+    @Entry var moves = true
 }
 
-/// The chosen palette for everything in a window; the Effects switch, which ends every animation at once.
+/// The chosen palette for everything in a window; the Effects switch and Reduce Motion, which end every animation at once.
 struct Themed: ViewModifier {
     @Environment(Preferences.self) private var prefs
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var still
 
     func body(content: Content) -> some View {
         let p = palette
+        let moves = prefs.effects && !still
         content
             .foregroundStyle(p.text)
             .tint(p.accentInk)
             .environment(\.palette, p)
+            .environment(\.moves, moves)
             .preferredColorScheme(prefs.theme == .system ? nil : p.dark ? .dark : .light)
-            .transaction { if !prefs.effects { $0.disablesAnimations = true; $0.animation = nil } }
+            .transaction { if !moves { $0.disablesAnimations = true; $0.animation = nil } }
     }
 
     private var palette: Palette {

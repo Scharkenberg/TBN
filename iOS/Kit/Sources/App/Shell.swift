@@ -36,8 +36,8 @@ private struct Root: View {
             case .ready: Tabs(notices: notices, kept: $kept)
             }
         }
-        // Under the tab bar where that is at the top.
-        .overlay(alignment: .top) { NoticeArea(notices: notices).padding(.top, width == .regular ? 56 : 0) }
+        // An iPad's wide window has the tab bar at the top: 44 pt under the clock, measured in a picture, and a gap of 12.
+        .overlay(alignment: .top) { NoticeArea(notices: notices).padding(.top, UIDevice.current.userInterfaceIdiom == .pad && width == .regular ? 56 : 0) }
         .environment(notices)
         .background {
             // Also while the app switcher shows the window.

@@ -8,28 +8,35 @@ import SwiftUI
 struct Ticks: View {
     let read: Bool
     @Environment(\.palette) private var p
+    @ScaledMetric(relativeTo: .caption) private var height: CGFloat = 9
 
-    var body: some View { Self.text(read, p).accessibilityLabel(read ? "Read" : "Sent") }
+    var body: some View { Self.text(read, p, height).accessibilityLabel(read ? "Read" : "Sent") }
 
-    static func text(_ read: Bool, _ p: Palette) -> Text { Text(Image(uiImage: read ? two : one).renderingMode(.template)).foregroundStyle(read ? p.accentInk : p.textSecondary) }
+    static func text(_ read: Bool, _ p: Palette, _ height: CGFloat) -> Text {
+        Text(Image(uiImage: drawn(read ? 2 : 1, height)).renderingMode(.template)).foregroundStyle(read ? p.accentInk : p.textSecondary)
+    }
 
-    private static let (one, two) = (drawn(1), drawn(2))
+    /// By count and height, which follows the text size.
+    private static var held: [[CGFloat]: UIImage] = [:]
 
     /// Fine, round strokes: a font's own ticks are neither.
-    private static func drawn(_ n: Int) -> UIImage {
-        let h: CGFloat = 9
-        return UIGraphicsImageRenderer(size: CGSize(width: n == 2 ? 15 : 10.5, height: h)).image { _ in
+    private static func drawn(_ n: Int, _ h: CGFloat) -> UIImage {
+        let size = CGSize(width: h * (n == 2 ? 1.67 : 1.17), height: h)
+        if let image = held[[size.width, h]] { return image }
+        let image = UIGraphicsImageRenderer(size: size).image { _ in
             let path = UIBezierPath()
             for i in 0..<n {
-                let x = 1 + CGFloat(i) * h * 0.5
+                let x = h / 9 + CGFloat(i) * h * 0.5
                 path.move(to: CGPoint(x: x, y: h * 0.55))
                 path.addLine(to: CGPoint(x: x + h * 0.35, y: h * 0.88))
                 path.addLine(to: CGPoint(x: x + h * 0.95, y: h * 0.12))
             }
-            (path.lineWidth, path.lineCapStyle, path.lineJoinStyle) = (1.4, .round, .round)
+            (path.lineWidth, path.lineCapStyle, path.lineJoinStyle) = (1.4 * h / 9, .round, .round)
             UIColor.black.setStroke()
             path.stroke()
         }
+        held[[size.width, h]] = image
+        return image
     }
 }
 
@@ -53,6 +60,8 @@ struct MessageBubble: View {
     @Environment(AppModel.self) private var app
     @Environment(\.palette) private var p
     @ScaledMetric(relativeTo: .body) private var line: CGFloat = 24
+    /// Beside the time, which is a little smaller than a caption.
+    @ScaledMetric(relativeTo: .caption2) private var tick: CGFloat = 9
 
     private var m: Message { row.m }
     private var media: Bool { !m.mediaRef.isEmpty && !m.deleted }
@@ -94,7 +103,7 @@ struct MessageBubble: View {
     private var progress: Text {
         guard row.own else { return Text(verbatim: "") }
         if let pending = row.pending { return Text(" \(Image(systemName: pending.failed ? "exclamationmark.circle" : "clock"))").font(.caption2).foregroundStyle(pending.failed ? p.error : p.textSecondary) }
-        return Text(" \(Ticks.text(m.read, p))").font(.caption2)
+        return Text(" \(Ticks.text(m.read, p, tick))").font(.caption2)
     }
 
     @ViewBuilder private var picture: some View {
