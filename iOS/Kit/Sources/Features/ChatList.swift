@@ -5,11 +5,10 @@ struct ChatsView: View {
     @Environment(Nav.self) private var nav
 
     var body: some View {
-        @Bindable var nav = nav
         NavigationSplitView {
             ChatList()
         } detail: {
-            NavigationStack(path: $nav.pages[.chats, default: []]) {
+            NavigationStack(path: nav.path(.chats)) {
                 Group {
                     if let chat = nav.chat { ChatPage(userUid: chat).id(chat) } else { ContentUnavailableView("No chat open", systemImage: "bubble.left.and.bubble.right").page() }
                 }

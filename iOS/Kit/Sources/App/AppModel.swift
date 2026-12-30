@@ -115,7 +115,7 @@ final class AppModel {
     }
 
     /// `work` with the live connection, or without when it takes too long.
-    func connected(_ work: () async throws -> Void) async rethrows {
+    func connected(_ work: @MainActor () async throws -> Void) async rethrows {
         holding += 1
         defer {
             holding -= 1

@@ -69,7 +69,7 @@ final class Notices {
 
 /// Runs a user's action; what fails is told, a cancellation is not.
 @MainActor
-func attempt(_ onError: (String) -> Void = { _ in }, _ work: () async throws -> Void) async {
+func attempt(_ onError: (String) -> Void = { _ in }, _ work: @MainActor () async throws -> Void) async {
     do { try await work() } catch { if !error.isCancellation { onError(error.friendly) } }
 }
 

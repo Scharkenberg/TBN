@@ -72,7 +72,8 @@ final class Turn: Sendable {
 
     private let state = Mutex(State())
 
-    func run<T>(isolation: isolated (any Actor)? = #isolation, _ work: () async throws -> T) async rethrows -> T {
+    /// `work` runs where it is asked for.
+    nonisolated(nonsending) func run<T>(_ work: nonisolated(nonsending) () async throws -> T) async rethrows -> T {
         await withCheckedContinuation { c in
             let free = state.withLock {
                 if $0.busy { $0.waiting.append(c) }

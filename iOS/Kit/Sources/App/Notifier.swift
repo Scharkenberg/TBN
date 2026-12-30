@@ -10,7 +10,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     static let task = "dev.Scharkenberg.TB.check"
 
     private unowned let app: AppModel
-    private var center: UNUserNotificationCenter { .current() }
+    private nonisolated var center: UNUserNotificationCenter { .current() }
     /// How many of each, by chat or kind, need no telling; nil until the app has been left once.
     private var told = Shared.defaults.dictionary(forKey: "told") as? [String: Int] {
         didSet { Shared.defaults.set(told, forKey: "told") }
@@ -140,12 +140,18 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
     // MARK: What the user does with one
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions { .list }
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) { done(.list) }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
         let about = response.notification.request.content.userInfo
-        guard let kind = (about["kind"] as? String).flatMap(ChatNews.Kind.init), let chat = about["chat"] as? String, let user = about["user"] as? String else { return }
-        await act(response.actionIdentifier, kind, chat, user, (response as? UNTextInputNotificationResponse)?.userText.trimmed.nonEmpty)
+        guard let kind = (about["kind"] as? String).flatMap(ChatNews.Kind.init), let chat = about["chat"] as? String, let user = about["user"] as? String else { return done() }
+        let (action, text) = (response.actionIdentifier, (response as? UNTextInputNotificationResponse)?.userText.trimmed.nonEmpty)
+        // The system insists on its answer on the main thread, or ends the app.
+        nonisolated(unsafe) let answered = done
+        Task { @MainActor in
+            await act(action, kind, chat, user, text)
+            answered()
+        }
     }
 
     private func act(_ action: String, _ kind: ChatNews.Kind, _ chat: String, _ user: String, _ text: String?) async {

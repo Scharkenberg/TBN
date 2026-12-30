@@ -54,6 +54,9 @@ final class Nav {
         }
     }
 
+    /// For the stack that shows them.
+    func path(_ tab: AppTab) -> Binding<[Page]> { Binding { self.pages[tab, default: []] } set: { self.pages[tab] = $0 } }
+
     func open(_ page: Page) {
         card = nil
         pages[shown, default: []].append(page)

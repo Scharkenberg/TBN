@@ -58,40 +58,48 @@ private struct Tabs: View {
     @Environment(\.scenePhase) private var phase
     @Namespace private var space
 
+    // In three parts: as one expression it is more than the compiler works out in time.
     var body: some View {
+        window
+            .onAppear { nav.kept = kept }
+            .task { await app.notifier.ask() }
+            .task { for await news in app.chats.news.stream { tell(news) } }
+            .onChange(of: app.prefs.discreet || app.lock.on) { app.chats.index() }
+            .onChange(of: app.arrival, initial: true) { arrived() }
+            .onChange(of: phase) { arrived() }
+            .onChange(of: nav.tab) { moved() }
+            .onChange(of: nav.chat) { moved() }
+            .onChange(of: nav.pages) { moved() }
+    }
+
+    private var tabs: some View {
         TabView(selection: $nav.tab) {
             ForEach(AppTab.allCases) { tab in
-                Tab(tab.rawValue, systemImage: tab.symbol, value: tab) {
-                    if tab == .chats { ChatsView() } else {
-                        NavigationStack(path: $nav.pages[tab, default: []]) { TabRoot(tab: tab).pages() }
-                    }
-                }
-                .badge(tab == .chats ? app.chats.unread : 0)
+                Tab(tab.rawValue, systemImage: tab.symbol, value: tab) { content(tab) }.badge(tab == .chats ? app.chats.unread : 0)
             }
         }
         .tabViewStyle(.sidebarAdaptable)
         .tabBarMinimizeBehavior(.onScrollDown)
-        .modifier(MemberAsks(ask: $nav.ask, notices: notices))
-        .sheet(item: $nav.card) { card in
-            MemberCard(card: card)
-                .overlay(alignment: .top) { NoticeArea(notices: notices) }
-                .navigationTransition(.zoom(sourceID: card.spot, in: space))
-        }
-        .environment(\.cardSpace, space)
-        .environment(nav)
-        .onAppear { nav.kept = kept }
-        .focusedSceneValue(\.nav, nav)
-        .task { await app.notifier.ask() }
-        .onChange(of: app.arrival, initial: true, arrived)
-        .onChange(of: phase, arrived)
-        .onOpenURL { if $0 == Outside.chats { app.arrival = .chats } }
-        .onContinueUserActivity(chatActivity) { if let user = $0.chat { nav.openChat(user) } }
-        .onContinueUserActivity(CSSearchableItemActionType) { if let user = $0.chat { nav.openChat(user) } }
-        .onChange(of: app.prefs.discreet || app.lock.on) { app.chats.index() }
-        .task { for await news in app.chats.news.stream { tell(news) } }
-        .onChange(of: nav.tab, moved)
-        .onChange(of: nav.chat, moved)
-        .onChange(of: nav.pages, moved)
+    }
+
+    @ViewBuilder private func content(_ tab: AppTab) -> some View {
+        if tab == .chats { ChatsView() } else { NavigationStack(path: nav.path(tab)) { TabRoot(tab: tab).pages() } }
+    }
+
+    private var window: some View {
+        tabs
+            .modifier(MemberAsks(ask: $nav.ask, notices: notices))
+            .sheet(item: $nav.card) { card in
+                MemberCard(card: card)
+                    .overlay(alignment: .top) { NoticeArea(notices: notices) }
+                    .navigationTransition(.zoom(sourceID: card.spot, in: space))
+            }
+            .environment(\.cardSpace, space)
+            .environment(nav)
+            .focusedSceneValue(\.nav, nav)
+            .onOpenURL { if $0 == Outside.chats { app.arrival = .chats } }
+            .onContinueUserActivity(chatActivity) { if let user = $0.chat { nav.openChat(user) } }
+            .onContinueUserActivity(CSSearchableItemActionType) { if let user = $0.chat { nav.openChat(user) } }
     }
 
     /// Not while the list shows it anyway, or the lock covers the window. Discreet mode: only what kind it is.

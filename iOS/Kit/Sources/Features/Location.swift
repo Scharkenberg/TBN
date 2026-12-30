@@ -306,7 +306,7 @@ struct LocationView: View {
         return [locator.city, sent ? Moment(from: locator.sentAt, to: locator.sentAt).label(short: true) : "", sent ? locator.fix : ""].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    private func run(_ work: () async throws -> Void) async {
+    private func run(_ work: @MainActor () async throws -> Void) async {
         busy = true
         error = nil
         await attempt({ error = $0 }, work)
