@@ -1,0 +1,11 @@
+.DS_Store
+.build/
+.swiftpm/
+DerivedData/
+*.xcodeproj/
+xcuserdata/
+*.xcuserstate
+Local.xcconfig
+App/Info.plist
+Extensions/*/Info.plist
+*.entitlements

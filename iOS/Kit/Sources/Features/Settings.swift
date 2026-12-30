@@ -1,0 +1,257 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Nav.self) private var nav
+    @Environment(Notices.self) private var notices
+    @Environment(\.openURL) private var openURL
+    @Environment(\.palette) private var p
+    @State private var premium = false
+    @State private var tries = 0
+    @State private var leaving = false
+
+    var body: some View {
+        @Bindable var prefs = app.prefs
+        let account = app.site
+        let known = account.lastSwitches
+        ScrollViewReader { scroll in
+            Form {
+                Group {
+                    Section("Status") {
+                        SiteSwitch("Available now", "bolt.fill", known: known.available, tries: tries) { try await account.availableNow() } save: { try await app.setAvailable($0) }.id("top")
+                        SiteSwitch("Invisible", "eye.slash", known: known.invisible, tries: tries) { try await account.invisible() } save: { try await account.setInvisible($0) }
+                        Toggle("Show my visits", systemImage: "eye", isOn: $prefs.showVisits)
+                        SiteSwitch("Discreet mode", "circle.dotted", known: prefs.discreet, tries: tries) { try await app.readDiscreet() } save: { try await app.setDiscreet($0) }
+                    }
+                    Section("Me") {
+                        link("My profile", "person", .profile(app.uid))
+                        link("Edit profile", "pencil", .setting(.edit))
+                        link("Media", "photo.on.rectangle", .setting(.media))
+                        link("Location", "location", .setting(.location))
+                        // Hiding the age is a premium option: without premium the switch stays put.
+                        SiteSwitch("Show my age", "birthday.cake", known: known.ageShown, tries: premium ? tries + 1 : 0) { try await account.ageShown() } save: { try await account.setAgeShown($0) }.disabled(!premium)
+                        link("Blocklist", "nosign", .blocked)
+                    }
+                    Section("App") {
+                        link("Theme", "paintpalette", .setting(.theme), value: prefs.theme.rawValue)
+                        Toggle("Notify while open", systemImage: "bell.badge", isOn: $prefs.notifyOpen)
+                        Toggle("Effects", systemImage: "sparkles", isOn: $prefs.effects)
+                        Toggle("Favorites first on the map", systemImage: "map", isOn: $prefs.mapFavoritesFirst)
+                        link("Site settings", "slider.horizontal.3", .setting(.site))
+                        link("Storage", "internaldrive", .setting(.storage))
+                        link("App lock", "lock.shield", .setting(.lock), value: app.lock.on ? app.lock.when.rawValue : "Off")
+                        // One tap away while the lock is set.
+                        if app.lock.on { Button("Lock now", systemImage: "lock") { app.lock.close() } }
+                    }
+                    Section("About") {
+                        web("Help and contact", "questionmark.bubble", "en/help-contact")
+                        web("Terms of use", "doc.text", "en/infos-cgu")
+                    }
+                    Section("Account") {
+                        web("Export data", "square.and.arrow.down", "en/export-datas")
+                        Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right") { leaving = true }
+                    }
+                    Section { NavigationLink(value: Page.setting(.delete)) { Label("Delete account", systemImage: "trash").foregroundStyle(p.error) } } footer: {
+                        // The notice the LGPL asks for the bundled encoder; its licence is in the app.
+                        VStack(spacing: Space.xs) {
+                            Text("TwoBalloons \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")")
+                            Link("Voice messages: LAME 3.100, LGPL 2", destination: URL(string: "https://lame.sourceforge.io")!)
+                        }
+                        .font(.caption).frame(maxWidth: .infinity).padding(.top, Space.xl)
+                    }
+                }
+                .listRowBackground(p.surface1)
+            }
+            .foregroundStyle(p.text)
+            .onChange(of: nav.again[.settings]) { withAnimation { scroll.scrollTo("top", anchor: .top) } }
+        }
+        .page()
+        .navigationTitle("Settings")
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: tries) { await attempt { premium = try await account.premium() } }
+        .onAppear { tries += 1 }
+        // A switch never stays dead.
+        .onChange(of: app.online) { if app.online { tries += 1 } }
+        .alert("Sign out?", isPresented: $leaving) {
+            Button("Sign out", role: .destructive) { app.signOut() }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private func link(_ title: String, _ symbol: String, _ page: Page, value: String = "") -> some View {
+        NavigationLink(value: page) { LabeledContent { Text(value) } label: { Label(title, systemImage: symbol) } }
+    }
+
+    private func web(_ title: String, _ symbol: String, _ path: String) -> some View {
+        Button { openURL(URL(string: "\(site)/\(path)")!) } label: {
+            LabeledContent { Image(systemName: "arrow.up.right").font(.footnote) } label: { Label(title, systemImage: symbol) }
+        }
+        .accessibilityHint("Opens the browser")
+    }
+}
+
+/// A switch the site keeps: as last known from the first frame, then as the site has it; moved at once, and back when that fails.
+private struct SiteSwitch: View {
+    let title: String
+    let symbol: String
+    let known: Bool?
+    /// Read again at each change; 0: not at all.
+    let tries: Int
+    let read: @MainActor () async throws -> Bool
+    let save: @MainActor (Bool) async throws -> Void
+    @Environment(Notices.self) private var notices
+    @State private var on: Bool?
+    @State private var saving = false
+
+    init(_ title: String, _ symbol: String, known: Bool?, tries: Int, read: @escaping @MainActor () async throws -> Bool, save: @escaping @MainActor (Bool) async throws -> Void) {
+        (self.title, self.symbol, self.known, self.tries, self.read, self.save) = (title, symbol, known, tries, read, save)
+    }
+
+    var body: some View {
+        Toggle(title, systemImage: symbol, isOn: Binding { on ?? known ?? false } set: { new in
+            on = new
+            saving = true
+            Task {
+                await attempt({
+                    on = !new
+                    notices.fail($0)
+                }) { try await save(new) }
+                saving = false
+            }
+        })
+        .disabled(saving || on ?? known == nil)
+        .task(id: tries) {
+            guard tries > 0, !saving else { return }
+            await attempt {
+                let new = try await read()
+                // Unless the user moved it meanwhile.
+                if !saving { on = new }
+            }
+        }
+    }
+}
+
+struct SettingPage: View {
+    let setting: Page.Setting
+    @Environment(AppModel.self) private var app
+    @Environment(\.palette) private var p
+
+    var body: some View {
+        let account = app.site
+        switch setting {
+        case .edit: SiteForm(title: "Edit profile", load: { try await account.profileForm() }, save: { try await account.saveProfile($0) }) { EmptyView() }
+        case .site:
+            @Bindable var prefs = app.prefs
+            SiteForm(title: "Site settings", load: { try await account.settingsForm() }, save: { try await account.saveSettings($0) }, known: { v in
+                // The two that also act in the app.
+                if let on = v["daltonien"] { prefs.colorblind = on == "1" }
+                if let on = v["chat_sound"] { prefs.chatSound = on == "1" }
+            }) {
+                Section("Chat list") {
+                    Toggle("Moderators on top", systemImage: Rank.moderator.symbol, isOn: $prefs.moderatorsFirst)
+                    Toggle("Boosted chats on top", systemImage: Rank.boosted.symbol, isOn: $prefs.boostedFirst)
+                }
+            }
+        case .media: AlbumsView()
+        case .location: LocationView()
+        case .theme:
+            @Bindable var prefs = app.prefs
+            Form { Picker("Theme", selection: $prefs.theme) { ForEach(ThemeChoice.allCases) { Text($0.rawValue) } }.pickerStyle(.inline).labelsHidden().listRowBackground(p.surface1) }
+                .page().navigationTitle("Theme")
+        case .storage: StorageView()
+        case .lock: LockSettings()
+        case .delete: DeleteAccount()
+        }
+    }
+}
+
+private struct LockSettings: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.palette) private var p
+
+    var body: some View {
+        @Bindable var lock = app.lock
+        Form {
+            Section {
+                Toggle("App lock", isOn: Binding { lock.on } set: { on in Task { await lock.turn(on) } }).disabled(!AppLock.available)
+                if lock.on { Picker("Lock", selection: $lock.when) { ForEach(AppLock.When.allCases) { Text($0.rawValue) } } }
+            } footer: { Text(AppLock.available ? "Opens with Face ID, Touch ID or the passcode." : "Set a passcode on the device first.") }
+                .listRowBackground(p.surface1)
+        }
+        .page()
+        .navigationTitle("App lock")
+    }
+}
+
+private struct StorageView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.palette) private var p
+    @State private var pictures = 0
+    @State private var chats = 0
+
+    var body: some View {
+        Form {
+            Section("On this device") {
+                LabeledContent("Pictures and thumbnails") {
+                    HStack(spacing: Space.lg) {
+                        Text(pictures.formatted(.byteCount(style: .file)))
+                        Button("Clear") {
+                            app.pictures.clear()
+                            measure()
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                }
+                LabeledContent("Chats", value: chats.formatted(.byteCount(style: .file)))
+            }
+            .listRowBackground(p.surface1)
+        }
+        .page()
+        .navigationTitle("Storage")
+        .onAppear(perform: measure)
+    }
+
+    private func measure() {
+        pictures = app.pictures.size
+        // Beside the file itself, what is not yet written into it.
+        chats = ["", "-wal"].reduce(0) { $0 + ((try? URL(filePath: ChatDb.file.path + $1).resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+    }
+}
+
+private struct DeleteAccount: View {
+    @Environment(AppModel.self) private var app
+    @Environment(Notices.self) private var notices
+    @Environment(\.palette) private var p
+    @State private var reason = ""
+    @State private var typed = ""
+    @State private var busy = false
+
+    var body: some View {
+        Form {
+            Group {
+                Section {
+                    TextField("Reason (optional)", text: $reason, axis: .vertical).lineLimit(1...5)
+                    TextField("Type DELETE to confirm", text: $typed).textInputAutocapitalization(.characters).autocorrectionDisabled()
+                } header: {
+                    Text("Your profile, media and messages are removed from the site. Your email cannot sign up again for 30 days.").textCase(nil)
+                }
+                Section {
+                    Button("Delete account", role: .destructive) {
+                        busy = true
+                        Task {
+                            await attempt(notices.fail) {
+                                try await app.site.deleteAccount(reason: reason.trimmed)
+                                app.signOut()
+                            }
+                            busy = false
+                        }
+                    }
+                    .disabled(busy || typed.trimmed != "DELETE")
+                }
+            }
+            .listRowBackground(p.surface1)
+        }
+        .page()
+        .navigationTitle("Delete account")
+    }
+}
