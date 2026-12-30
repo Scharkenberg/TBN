@@ -72,7 +72,7 @@ struct MemberCard: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = min($0 + 72, 620) }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .bar(.bottom) { actions(m) }
+        .bar(.bottom, clear: true) { actions(m) }
     }
 
     private func strip(_ m: Member) -> some View {

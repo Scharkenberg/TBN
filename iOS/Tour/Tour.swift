@@ -132,6 +132,9 @@ final class Tour: XCTestCase {
         wait(2)
         shot("video, sideways")
         XCUIDevice.shared.orientation = .portrait
+        // The demo's one message, a minute after the start: its card drops in.
+        find(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'coming along'")).firstMatch, for: 90)
+        shot("news")
     }
 
     func test4Settings() {
@@ -196,8 +199,8 @@ final class Tour: XCTestCase {
     private func member(_ name: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch }
 
     @discardableResult
-    private func find(_ element: XCUIElement, line: UInt = #line) -> Bool {
-        if element.waitForExistence(timeout: 10) { return true }
+    private func find(_ element: XCUIElement, for seconds: Double = 10, line: UInt = #line) -> Bool {
+        if element.waitForExistence(timeout: seconds) { return true }
         shot("not found, line \(line)")
         XCTFail("Not found: \(element)", line: line)
         return false

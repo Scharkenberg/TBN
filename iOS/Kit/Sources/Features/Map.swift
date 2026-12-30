@@ -386,7 +386,7 @@ private struct MemberMapView: View {
         let first = prefs.mapFavoritesFirst ? app.favorites.reduce(into: favorites) { all, change in if change.value { all.insert(change.key) } else { all.remove(change.key) } } : []
         MapSurface(model: model, look: Look(palette: p, discreet: prefs.discreet, first: first)) { if !app.locator.device { placing = $0 } }
             .ignoresSafeArea()
-            .bar(.top) {
+            .bar(.top, clear: true) {
                 VStack(spacing: Space.md) {
                     PillBar { Pills(options: MemberMode.allCases, selection: $prefs.memberFilter.mode, label: \.rawValue) }
                     if let hint = model.error ?? (model.centered && model.center == nil ? app.locator.device ? "No location yet" : "Long press the map to set your location" : nil) {

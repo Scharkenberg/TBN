@@ -181,7 +181,11 @@ extension View {
 private struct PageGround: ViewModifier {
     @Environment(\.palette) private var p
 
-    func body(content: Content) -> some View { content.scrollContentBackground(.hidden).background(p.background, ignoresSafeAreaEdges: .all) }
+    func body(content: Content) -> some View {
+        let page = content.scrollContentBackground(.hidden).background(p.background, ignoresSafeAreaEdges: .all)
+        // An iPad's wide bar has next to nothing under it by itself: rows and photos would be seen through the tabs.
+        if UIDevice.current.userInterfaceIdiom == .pad { page.toolbarBackground(p.background, for: .navigationBar).toolbarBackgroundVisibility(.visible, for: .navigationBar) } else { page }
+    }
 }
 
 private struct Card: ViewModifier {

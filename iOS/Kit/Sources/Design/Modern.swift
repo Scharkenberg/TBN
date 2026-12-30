@@ -16,9 +16,10 @@ extension View {
         } else { buttonStyle(Frosted(prominent: prominent)) }
     }
 
-    /// A bar the page scrolls under; before iOS 26 on the system's bar material.
-    @ViewBuilder func bar(_ edge: VerticalEdge, @ViewBuilder content: () -> some View) -> some View {
-        if #available(iOS 26, *) { safeAreaBar(edge: edge, content: content) } else {
+    /// A bar the page scrolls under, on the page's own colour out to the edge of the screen: nothing is read through it. `clear`: over a map or a
+    /// sheet of another colour. Before iOS 26 on the system's bar material.
+    @ViewBuilder func bar(_ edge: VerticalEdge, clear: Bool = false, @ViewBuilder content: () -> some View) -> some View {
+        if #available(iOS 26, *) { safeAreaBar(edge: edge) { content().modifier(BarGround(edge: edge, clear: clear)) } } else {
             safeAreaInset(edge: edge, spacing: 0) { content().frame(maxWidth: .infinity).background(.bar) }
         }
     }
@@ -46,6 +47,14 @@ extension View {
     @ViewBuilder func swipeable() -> some View {
         if #available(iOS 27, *) { swipeActionsContainer() } else { self }
     }
+}
+
+private struct BarGround: ViewModifier {
+    let edge: VerticalEdge
+    let clear: Bool
+    @Environment(\.palette) private var p
+
+    func body(content: Content) -> some View { content.frame(maxWidth: .infinity).background(clear ? .clear : p.background, ignoresSafeAreaEdges: edge == .top ? .top : .bottom) }
 }
 
 /// Glass shapes near each other, drawn as one.

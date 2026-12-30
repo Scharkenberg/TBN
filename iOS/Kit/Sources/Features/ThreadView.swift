@@ -46,7 +46,6 @@ private struct ThreadView: View {
             .safeAreaInset(edge: .top) { if model.suspicious { warning } }
             .bar(.bottom) { Composer(model: model, partner: chat?.name ?? "", replyTo: $replyTo) }
             .navigationBarTitleDisplayMode(.inline)
-            .evenBar(p.background)
             .toolbar {
                 ToolbarItem(placement: .principal) { header }
                 ToolbarItem(placement: .primaryAction) { menu.tint(.primary) }
@@ -157,13 +156,6 @@ private struct ThreadView: View {
     }
 }
 
-private extension View {
-    /// An iPad's wide bar has nothing but a blur under it, in which half a photo stands out as a block.
-    @ViewBuilder func evenBar(_ color: Color) -> some View {
-        if UIDevice.current.userInterfaceIdiom == .pad { toolbarBackground(color, for: .navigationBar).toolbarBackgroundVisibility(.visible, for: .navigationBar) } else { self }
-    }
-}
-
 private struct MessageList: View {
     let model: ThreadModel
     let name: String
@@ -176,17 +168,28 @@ private struct MessageList: View {
     /// Left at its end by the user, it stays there whatever happens to its size: the keyboard, a turn, a while in the background.
     @State private var stays = true
     @State private var width: CGFloat = 320
+    /// Its room: width, height and what the keyboard takes.
+    @State private var room: [CGFloat] = []
 
     var body: some View {
-        ScrollViewReader { reader in list.onChange(of: model.toEnd) { Task { await showEnd(reader) } } }
+        ScrollViewReader { reader in
+            list.onChange(of: model.toEnd) { Task { await showEnd(reader) } }
+                // Once, when its room has settled, and without a glide.
+                .task(id: room) {
+                    guard stays, (try? await Task.sleep(for: .milliseconds(100))) != nil, stays, let end else { return }
+                    reader.scrollTo(end, anchor: .bottom)
+                }
+        }
     }
+
+    private var end: String? { model.typing ? "typing" : model.rows?.last?.id }
 
     /// Once the new row is laid out, and again once the keyboard and the message box have their size. By the row and not through `position`:
     /// that one does nothing when it was last sent to the end too.
     private func showEnd(_ reader: ScrollViewProxy) async {
         for wait in [50, 350] {
             try? await Task.sleep(for: .milliseconds(wait))
-            guard let end = model.typing ? "typing" : model.rows?.last?.id else { return }
+            guard let end else { return }
             withAnimation(.spring(duration: 0.3)) { reader.scrollTo(end, anchor: .bottom) }
         }
     }
@@ -217,7 +220,7 @@ private struct MessageList: View {
         .scrollDismissesKeyboard(.interactively)
         .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height - $0.visibleRect.maxY < 80 } action: { atEnd = $1 }
         .onScrollPhaseChange { _, phase in if phase == .interacting { stays = false } else if phase == .idle { stays = atEnd } }
-        .onScrollGeometryChange(for: [CGFloat].self) { [$0.containerSize.width, $0.containerSize.height, $0.contentInsets.bottom] } action: { _, _ in if stays { model.toEnd += 1 } }
+        .onScrollGeometryChange(for: [CGFloat].self) { [$0.containerSize.width, $0.containerSize.height, $0.contentInsets.bottom] } action: { room = $1 }
         // As far as 86 % of the row, short of a stripe too long to read on a wide screen.
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = min(($0 - 2 * Space.lg) * 0.86, 520) }
         .overlay { if rows.isEmpty { if model.synced { ContentUnavailableView("No messages yet", systemImage: "bubble.left") } else { Waiting() } } }
