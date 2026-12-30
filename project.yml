@@ -34,4 +34,6 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         NSFaceIDUsageDescription: Unlocks the app when you turn its lock on.
+        NSLocationWhenInUseUsageDescription: Shows members near you and how far they are. Sent to the site only while you use the app.
+        NSPhotoLibraryAddUsageDescription: Saves pictures and videos you choose.
         ITSAppUsesNonExemptEncryption: false

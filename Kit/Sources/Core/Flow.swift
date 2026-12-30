@@ -91,3 +91,13 @@ final class Turn: Sendable {
         return try await work()
     }
 }
+
+/// What `task` answers, when in time; it goes on either way.
+func answer<T: Sendable>(of task: Task<T, any Error>, within limit: Duration) async -> T? {
+    let done = Flow(false)
+    Task {
+        _ = try? await task.value
+        done.send(true)
+    }
+    return await done.first(within: limit) { $0 } ? try? await task.value : nil
+}

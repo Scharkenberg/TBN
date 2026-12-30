@@ -1,10 +1,12 @@
+import AVFoundation
 import SwiftUI
 
 public struct TwoBalloonsApp: App {
     @State private var app = AppModel.shared
     @Environment(\.scenePhase) private var phase
 
-    public init() {}
+    /// Nothing the app plays muted stops the music of another; what plays aloud says so itself.
+    public init() { try? AVAudioSession.sharedInstance().setCategory(.ambient) }
 
     public var body: some Scene {
         WindowGroup {
@@ -50,6 +52,7 @@ private struct Tabs: View {
     @Binding var kept: String
     @Environment(AppModel.self) private var app
     @State private var nav = Nav()
+    @Namespace private var space
 
     var body: some View {
         TabView(selection: $nav.tab) {
@@ -64,6 +67,13 @@ private struct Tabs: View {
         }
         .tabViewStyle(.sidebarAdaptable)
         .tabBarMinimizeBehavior(.onScrollDown)
+        .modifier(MemberAsks(ask: $nav.ask, notices: notices))
+        .sheet(item: $nav.card) { card in
+            MemberCard(card: card)
+                .overlay(alignment: .top) { NoticeArea(notices: notices) }
+                .navigationTransition(.zoom(sourceID: card.spot, in: space))
+        }
+        .environment(\.cardSpace, space)
         .environment(nav)
         .onAppear { nav.kept = kept }
         .onChange(of: nav.tab, moved)
@@ -80,11 +90,22 @@ private struct Tabs: View {
 private struct TabRoot: View {
     let tab: AppTab
 
-    var body: some View { ContentUnavailableView(tab.rawValue, systemImage: tab.symbol).page().navigationTitle(tab.rawValue) }
+    var body: some View {
+        switch tab {
+        case .members: MembersView()
+        default: ContentUnavailableView(tab.rawValue, systemImage: tab.symbol).page().navigationTitle(tab.rawValue)
+        }
+    }
 }
 
 private struct PageView: View {
     let page: Page
 
-    var body: some View { ContentUnavailableView("Not here yet", systemImage: "hammer").page() }
+    var body: some View {
+        switch page {
+        case .visits: PeopleView(kind: .visits)
+        case .blocked: PeopleView(kind: .blocked)
+        default: ContentUnavailableView("Not here yet", systemImage: "hammer").page()
+        }
+    }
 }

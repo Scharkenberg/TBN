@@ -22,7 +22,6 @@ final class SiteProfiles: Sendable {
     /// Takes the linked accounts of each profile opened.
     private let keepSocials: @Sendable (String, [Social]) async -> Void
     private let state = Mutex(State())
-    let favoriteChanged = Flow<FavoriteChange>()
 
     init(_ session: Session, _ socket: Socket, _ moments: Moments, keepSocials: @escaping @Sendable (String, [Social]) async -> Void) {
         s = session
@@ -94,9 +93,7 @@ final class SiteProfiles: Sendable {
     @discardableResult
     func toggleFavorite(_ uid: String) async throws -> Bool {
         // "status" only says the toggle went through; "is_favorite" is what the member now is, as the site's own script reads it.
-        let on = try await s.post("actions.php", ["action": "send_favorite", "to_uid": uid]).done()["is_favorite"].int > 0
-        favoriteChanged.send(FavoriteChange(uid: uid, on: on))
-        return on
+        try await s.post("actions.php", ["action": "send_favorite", "to_uid": uid]).done()["is_favorite"].int > 0
     }
 
     func canComment(_ uid: String) async throws -> Bool {

@@ -30,6 +30,11 @@ final class Nav {
     }
 
     var pages: [AppTab: [Page]] = [:]
+    /// The member card over whatever is open.
+    var card: OpenCard?
+    var ask: MemberAsk?
+    /// Where the map is to go next.
+    var mapTarget: Place?
     /// Taps on the shown tab's own button, per tab: it goes back to its first view.
     private(set) var again: [AppTab: Int] = [:]
     private var shown = AppTab.members
@@ -41,7 +46,23 @@ final class Nav {
         }
     }
 
-    func open(_ page: Page) { pages[shown, default: []].append(page) }
+    func open(_ page: Page) {
+        card = nil
+        pages[shown, default: []].append(page)
+    }
+
+    /// The first view of `tab`, wherever the user is.
+    func jump(_ tab: AppTab) {
+        card = nil
+        pages[tab] = []
+        shown = tab
+    }
+
+    /// The members found by a word of a bio.
+    func search(_ word: String, _ prefs: Preferences) {
+        prefs.memberFilter.keyword = word
+        jump(.members)
+    }
 
     /// One line for the system to keep over restarts.
     var kept: String {

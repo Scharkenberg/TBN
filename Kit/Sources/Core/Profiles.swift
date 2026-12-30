@@ -1,9 +1,3 @@
-/// A favorite set or cleared: lists and cards follow at once, wherever it was toggled.
-struct FavoriteChange: Sendable {
-    let uid: String
-    let on: Bool
-}
-
 struct Photo: Sendable, Hashable, Identifiable {
     let uid: String
     var url: String

@@ -106,8 +106,6 @@ actor ChatDb {
         watch(.conversations) { $0.rows("SELECT \(Self.conversationColumns) FROM conversation WHERE uid = ?", uid, read: Self.conversation).first }
     }
 
-    func unreadTotal() -> AsyncStream<Int> { watch(.conversations) { $0.first("SELECT SUM(unread) FROM conversation") ?? 0 } }
-
     func all() -> [Conversation] { db.rows("SELECT \(Self.conversationColumns) FROM conversation", read: Self.conversation) }
 
     func conversation(_ uid: String) -> Conversation? {

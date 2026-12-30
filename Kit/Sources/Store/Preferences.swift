@@ -28,7 +28,13 @@ final class Preferences {
     var boostedFirst: Bool = Preferences.flag("boosted_first", true) { didSet { keep(boostedFirst, "boosted_first") } }
     /// Chats pinned on this device only (conversation uids).
     var pinned: Set<String> = Set(Preferences.defaults.stringArray(forKey: "pinned_chats") ?? []) { didSet { keep(Array(pinned), "pinned_chats") } }
+    /// The members' and the map's, one and the same.
     var memberFilter: MemberFilter = Preferences.defaults.data(forKey: "member_filter").flatMap { try? JSONDecoder().decode(MemberFilter.self, from: $0) } ?? MemberFilter() {
-        didSet { keep(try? JSONEncoder().encode(memberFilter), "member_filter") }
+        didSet {
+            // The keyword only until the app closes.
+            var kept = memberFilter
+            kept.keyword = ""
+            keep(try? JSONEncoder().encode(kept), "member_filter")
+        }
     }
 }

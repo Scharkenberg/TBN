@@ -19,13 +19,23 @@ final class AppModel {
     let pictures: Pictures
     let prefs = Preferences()
     let lock = AppLock()
+    let locator: Locator
 
     private(set) var start: Start
     private(set) var online = true
     /// Unread messages, from the chat cache, and new visits, from the site's status.
     private(set) var unread = 0
     private(set) var visits = 0
-    private var uid = ""
+    /// Counts changes of the own position: what is sorted by distance searches again.
+    private(set) var moves = 0
+    private(set) var uid = ""
+    /// From the chat cache, by member: the exact last connection and unread messages; from profiles opened the linked accounts.
+    private(set) var seenInChat: [String: Int] = [:]
+    private(set) var unreadFrom: [String: Int] = [:]
+    private(set) var socials: [String: [Social]] = [:]
+    /// Changed since the lists were read: every list, tile and card goes by these.
+    private(set) var favorites: [String: Bool] = [:]
+    private(set) var blocked: Set<String> = []
     private var front = false
     private var verified = false
     /// What runs while the app is in front, online and signed in.
@@ -36,6 +46,7 @@ final class AppModel {
         self.db = db
         site = Site(cookies: .shared, defaults: .standard) { await db.keepSocials($0, $1) }
         pictures = Pictures(site.session)
+        locator = Locator(site)
         // A stored session: the cached screens from the first frame.
         start = site.cachedUid() ? .ready : .loading
         Task {
@@ -51,7 +62,17 @@ final class AppModel {
             }
         }
         Task { for await gone in site.session.expired.stream where gone { signOut(SiteError.expired.friendly) } }
-        Task { for await n in await db.unreadTotal() { unread = n } }
+        Task {
+            for await chats in await db.conversations() {
+                unread = chats.reduce(0) { $0 + $1.unread }
+                let seen = Dictionary(chats.lazy.filter { $0.lastSeen > 0 }.map { ($0.userUid, $0.lastSeen) }) { a, _ in a }
+                if seen != seenInChat { seenInChat = seen }
+                let new = Dictionary(chats.lazy.filter { $0.unread > 0 }.map { ($0.userUid, $0.unread) }) { a, _ in a }
+                if new != unreadFrom { unreadFrom = new }
+            }
+        }
+        Task { for await n in site.moves.stream { moves = n } }
+        Task { for await all in await db.socials() { socials = all } }
         Task { for await event in site.socket.events.stream where event.kind == .visit { await look() } }
     }
 
@@ -78,7 +99,8 @@ final class AppModel {
             await site.logout()
             try? await db.clear()
             pictures.clear()
-            visits = 0
+            locator.clear()
+            (visits, favorites, blocked) = (0, [:], [])
             start = .login(message)
         }
     }
@@ -111,6 +133,8 @@ final class AppModel {
         running = Task {
             await before?.value
             guard possible else { return await site.socket.stop() }
+            // Goes on by itself: a new start does not wait for it.
+            Task { await sendPosition() }
             async let connection: Void = connect()
             async let discreet: Void = readDiscreet()
             await watch()
@@ -150,7 +174,47 @@ final class AppModel {
         await attempt { prefs.discreet = try await site.discreet() }
     }
 
+    /// One sent less than a minute ago holds: a glance at another app sends none.
+    private func sendPosition() async {
+        if now - locator.sentAt >= 60_000 { _ = await locator.locate("open") }
+    }
+
     private func look() async {
         await attempt { visits = try await site.chat.unread(active: true).visits }
+    }
+
+    /// Every visit counted as seen, here at once.
+    func visitsSeen() async {
+        await attempt {
+            try await site.people.markVisitsSeen()
+            visits = 0
+        }
+    }
+
+    // MARK: Members
+
+    func isFavorite(_ m: Member) -> Bool { favorites[m.uid] ?? m.favorite }
+
+    func toggleFavorite(_ uid: String) async throws {
+        let on = try await site.profiles.toggleFavorite(uid)
+        favorites[uid] = on
+        await db.setFavorite(uid, on)
+    }
+
+    func block(_ uid: String) async throws {
+        try await site.profiles.block(uid)
+        blocked.insert(uid)
+        if let chat = await db.conversation(with: uid) { await db.delete([chat.uid]) }
+    }
+
+    func unblocked(_ uid: String) { blocked.remove(uid) }
+
+    /// From the member's own position when it has one, so any member, however far, gets a distance. Only with the own location known already:
+    /// a search just for a label is not worth it.
+    func distance(to uid: String) async -> String? {
+        if let known = site.map.knownDistance(uid) { return distanceLabel(known) }
+        guard let here = site.members.knownCenter else { return nil }
+        if let known = (try? await site.map.distances())?[uid] { return distanceLabel(known) }
+        return ((try? await site.profiles.location(uid)) ?? nil).map { distanceLabel(here.km(to: $0)) }
     }
 }

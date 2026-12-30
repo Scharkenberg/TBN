@@ -80,6 +80,8 @@ struct RankBadge: View {
 /// Moderator or boosted, verified, premium, favorite: the marks a member carries, in one order everywhere.
 struct Marks: View {
     let member: Member
+    var favorite = true
+    @Environment(AppModel.self) private var app
 
     var body: some View {
         HStack(spacing: 3) {
@@ -87,7 +89,7 @@ struct Marks: View {
             // White on a dark disc, so it reads on any picture and in every theme.
             if member.certified { Badge(symbol: "checkmark", label: "Verified", fill: .black.opacity(0.75)) }
             if member.premium { PremiumBadge() }
-            if member.favorite { Badge(symbol: "heart.fill", label: "Favorite") }
+            if favorite, app.isFavorite(member) { Badge(symbol: "heart.fill", label: "Favorite") }
         }
     }
 }
@@ -142,12 +144,40 @@ struct NameAge: View {
     }
 }
 
+/// Opens the member's card, grown out of this.
+struct CardLink<Label: View>: View {
+    let uid: String
+    /// The member, where the list has them already.
+    var member: Member?
+    @ViewBuilder let label: Label
+    @Environment(Nav.self) private var nav
+    @Environment(\.cardSpace) private var space
+    @State private var spot = UUID()
+
+    var body: some View {
+        let link = Button { nav.card = OpenCard(uid: uid, member: member, spot: spot) } label: { label }.buttonStyle(.plain)
+        if let space { link.matchedTransitionSource(id: spot, in: space) } else { link }
+    }
+}
+
+struct OpenCard: Identifiable {
+    let uid: String
+    let member: Member?
+    let spot: UUID
+    var id: UUID { spot }
+}
+
+extension EnvironmentValues {
+    @Entry var cardSpace: Namespace.ID?
+}
+
 /// Unread messages from a member, quietly: a small chat glyph and the count. Nothing when there are none.
 struct UnreadMark: View {
     let n: Int
+    var onMedia = false
     @Environment(\.palette) private var p
 
     var body: some View {
-        if n > 0 { Label(countLabel(n), systemImage: "bubble.left.fill").font(.caption.weight(.medium)).labelIconToTitleSpacing(3).foregroundStyle(p.accentInk).accessibilityLabel("\(n) unread") }
+        if n > 0 { Label(countLabel(n), systemImage: "bubble.left.fill").font(.caption.weight(.medium)).labelIconToTitleSpacing(3).foregroundStyle(onMedia ? p.onMedia : p.accentInk).accessibilityLabel("\(n) unread") }
     }
 }

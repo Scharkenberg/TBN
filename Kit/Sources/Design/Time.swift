@@ -59,6 +59,15 @@ extension Moment {
     }
 }
 
+/// Last online, one way everywhere: "Online", else day and time (`short`: "13:27" today). A chat partner's exact time (`inChat`) when it fits
+/// what the site says now (it may have moved on since), else the site's.
+func seenLabel(_ m: Member, inChat exact: Int?, short: Bool = false) -> String {
+    var at = m.seen
+    if m.presence != .online, let exact, at.map({ $0.from - ($0.to - $0.from) / 2 ... $0.to + 60_000 ~= exact }) ?? true { at = Moment(from: exact, to: exact) }
+    guard let at else { return m.presence == .online ? "Online" : "" }
+    return short ? at.label(short: true) : seen(at.label())
+}
+
 /// A length of play: "0:07", "1:02:07".
 func playTime(_ seconds: Double) -> String {
     let s = seconds.isFinite ? Int(seconds) : 0
