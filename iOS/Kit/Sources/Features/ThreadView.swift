@@ -49,7 +49,7 @@ private struct ThreadView: View {
             .evenBar(p.background)
             .toolbar {
                 ToolbarItem(placement: .principal) { header }
-                ToolbarItem(placement: .primaryAction) { menu }
+                ToolbarItem(placement: .primaryAction) { menu.tint(.primary) }
             }
             // A phone's message box takes the tab bar's place.
             .toolbarVisibility(width == .compact ? .hidden : .automatic, for: .tabBar)
@@ -173,6 +173,8 @@ private struct MessageList: View {
     @Environment(\.palette) private var p
     @State private var position = ScrollPosition(idType: String.self)
     @State private var atEnd = true
+    /// Left at its end by the user, it stays there whatever happens to its size: the keyboard, a turn, a while in the background.
+    @State private var stays = true
     @State private var width: CGFloat = 320
 
     var body: some View {
@@ -214,6 +216,8 @@ private struct MessageList: View {
         .scrollPosition($position, anchor: .bottom)
         .scrollDismissesKeyboard(.interactively)
         .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height - $0.visibleRect.maxY < 80 } action: { atEnd = $1 }
+        .onScrollPhaseChange { _, phase in if phase == .interacting { stays = false } else if phase == .idle { stays = atEnd } }
+        .onScrollGeometryChange(for: [CGFloat].self) { [$0.containerSize.width, $0.containerSize.height, $0.contentInsets.bottom] } action: { _, _ in if stays { model.toEnd += 1 } }
         // As far as 86 % of the row, short of a stripe too long to read on a wide screen.
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = min(($0 - 2 * Space.lg) * 0.86, 520) }
         .overlay { if rows.isEmpty { if model.synced { ContentUnavailableView("No messages yet", systemImage: "bubble.left") } else { Waiting() } } }
@@ -229,7 +233,7 @@ private struct MessageList: View {
             guard let old, let new, old.id != new.id else { return }
             var mine = false
             if case .msg(let r) = new { mine = r.own }
-            if atEnd || mine { model.toEnd += 1 }
+            if stays || mine { model.toEnd += 1 }
         }
     }
 }

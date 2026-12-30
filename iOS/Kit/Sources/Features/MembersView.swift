@@ -12,8 +12,8 @@ final class MembersModel {
     @ObservationIgnored private var freshPositions = false
     /// `distances` are from the place the user left.
     @ObservationIgnored private var displaced = false
-    /// The members on screen, in no order Apple promises.
-    @ObservationIgnored var visible: [String] = []
+    /// The members on screen.
+    @ObservationIgnored var visible: Set<String> = []
     /// When the status of those shown was last read.
     @ObservationIgnored private var presenceAt = 0
     /// The search and the own place the list is for.
@@ -147,16 +147,18 @@ private struct MembersList: View {
                         .contextMenu { MemberMenu(member: m) }
                         .swipeActions(edge: .leading) { if prefs.membersAsList, m.uid != app.uid { FavoriteButton(member: m).tint(p.accent) } }
                         .swipeActions { if prefs.membersAsList, m.uid != app.uid { Button("Message", systemImage: "bubble.left") { nav.open(.chat(m.uid)) }.tint(p.accent) } }
-                        .onAppear { model.pager.shown(m) }
+                        .onAppear {
+                            model.visible.insert(m.uid)
+                            model.pager.shown(m)
+                        }
+                        .onDisappear { model.visible.remove(m.uid) }
                     }
                 }
-                .scrollTargetLayout()
                 .padding(.horizontal, prefs.membersAsList ? 0 : Space.xs)
             }
             .swipeable()
+            // By its edge only: as scroll targets the tiles would pull the grid sideways, over its margin.
             .scrollPosition($position)
-            // Told here and not by the position: a position that follows a tile pushes the grid sideways when the window turns.
-            .onScrollTargetVisibilityChange(idType: String.self) { model.visible = $0 }
             .refreshable { await model.pull(notices.fail) }
         }
         .page()

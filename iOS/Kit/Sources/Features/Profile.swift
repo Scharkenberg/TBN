@@ -38,8 +38,8 @@ struct ProfileView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .page()
         .navigationTitle(shown?.member.name ?? "")
-        // Wide, the name stands beside the photos, in sight.
-        .toolbar(removing: width == .regular ? .title : nil)
+        // The name stands right under the photos or beside them.
+        .toolbar(removing: .title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { if let pr = shown { actions(pr) } }
         .task(id: tries) { if tries > 0 || now - readAt > 120_000 { await load() } }
@@ -103,7 +103,7 @@ struct ProfileView: View {
         } else {
             ToolbarItemGroup(placement: .primaryAction) {
                 FavoriteButton(member: pr.member)
-                Button("Message", systemImage: "bubble.left") { nav.open(.chat(uid)) }
+                Button("Message", systemImage: "bubble.left") { nav.open(.chat(uid)) }.tint(.primary)
                 Menu("More", systemImage: "ellipsis") {
                     Button("Send a flash", systemImage: "bolt") { nav.ask = MemberAsk(kind: .flash, uid: uid, name: pr.member.name) }
                     ShowOnMap(uid: uid)
@@ -111,6 +111,7 @@ struct ProfileView: View {
                     Button("Report", systemImage: "flag") { nav.ask = MemberAsk(kind: .report, uid: uid, name: pr.member.name) }
                     Button("Block", systemImage: "nosign", role: .destructive) { nav.ask = MemberAsk(kind: .block, uid: uid, name: pr.member.name) }
                 }
+                .tint(.primary)
             }
         }
     }

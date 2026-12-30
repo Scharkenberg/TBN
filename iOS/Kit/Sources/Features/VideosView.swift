@@ -172,8 +172,8 @@ struct VideoView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
-                Button("Save to Photos", systemImage: "square.and.arrow.down", action: save).disabled(link.isEmpty)
-                Button("Report", systemImage: "flag") { reporting = true }
+                Button("Save to Photos", systemImage: "square.and.arrow.down", action: save).tint(.primary).disabled(link.isEmpty)
+                Button("Report", systemImage: "flag") { reporting = true }.tint(.primary)
             }
         }
         .sheet(isPresented: $reporting) {

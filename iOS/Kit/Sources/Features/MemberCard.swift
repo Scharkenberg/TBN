@@ -152,6 +152,8 @@ struct FavoriteButton: View {
                 .foregroundStyle(on ? p.accentInk : p.text)
                 .padding(.vertical, 5)
         }
+        // In a bar only the tint counts.
+        .tint(on ? p.accentInk : .primary)
         .disabled(asked != nil)
         .sensoryFeedback(.selection, trigger: on)
     }

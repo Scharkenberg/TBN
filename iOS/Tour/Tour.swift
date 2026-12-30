@@ -40,9 +40,7 @@ final class Tour: XCTestCase {
         app.swipeUp()
         shot("profile, lower")
         back()
-        // A narrow bar keeps its buttons in a menu.
-        if !app.buttons["Filters"].waitForExistence(timeout: 3) { tap(app.navigationBars.buttons["More"]) }
-        tap(app.buttons["Filters"])
+        inBar("Filters")
         wait(1)
         shot("filters")
         app.swipeUp()
@@ -53,7 +51,7 @@ final class Tour: XCTestCase {
         wait(1)
         shot("members as a list, scrolled")
         app.swipeDown()
-        tap(app.buttons["Visits"])
+        inBar("Visits")
         wait(2)
         shot("visits")
         back()
@@ -75,7 +73,7 @@ final class Tour: XCTestCase {
         chat.press(forDuration: 1.2)
         wait(1)
         shot("chat preview")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
         wait(1)
         shot("after the preview")
         if !app.buttons["Attach"].exists { tap(chat) }
@@ -214,7 +212,18 @@ final class Tour: XCTestCase {
 
     private func tab(_ name: String, line: UInt = #line) {
         let bar = app.tabBars.buttons[name]
+        // Shrunk while a page was read: it grows again on the way up.
+        for _ in 0..<2 where !bar.exists && !app.buttons[name].exists {
+            app.swipeDown()
+            wait(1)
+        }
         tap(bar.exists ? bar : app.buttons[name].firstMatch, line: line)
+    }
+
+    /// A narrow bar keeps some of its buttons in a menu.
+    private func inBar(_ name: String, line: UInt = #line) {
+        if !app.buttons[name].waitForExistence(timeout: 3) { tap(app.navigationBars.buttons["More"], line: line) }
+        tap(app.buttons[name], line: line)
     }
 
     /// The bar's first button.
