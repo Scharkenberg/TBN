@@ -77,12 +77,18 @@ final class Tour: XCTestCase {
         wait(3)
         shot("chat")
         let box = app.textViews["Message"].exists ? app.textViews["Message"] : app.textFields["Message"]
-        tap(box)
+        // From further up, and on the rim beside the text: the keyboard comes, and with the message its place at the end.
+        app.swipeDown()
+        wait(1)
+        box.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: -8, dy: 0)).tap()
+        wait(2)
+        shot("writing, keyboard \(app.keyboards.firstMatch.exists ? "up" : "missing")")
         app.typeText("On my way")
-        shot("writing")
+        app.swipeDown()
         tap(app.buttons["Send"])
         wait(2)
-        shot("sent")
+        let mine = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'On my way'")).firstMatch
+        shot("sent, \(mine.exists && mine.isHittable ? "in view" : "out of view")")
         tap(app.buttons["Attach"])
         wait(1)
         shot("plus menu")

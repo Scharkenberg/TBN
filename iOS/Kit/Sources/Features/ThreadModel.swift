@@ -64,6 +64,8 @@ final class ThreadModel {
     /// Shown, not kept.
     private(set) var translations: [String: String] = [:]
     private(set) var window = 60
+    /// Counts up to bring the newest message into view.
+    var toEnd = 0
 
     private let app: AppModel
     private let notices: Notices

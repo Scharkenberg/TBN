@@ -80,7 +80,12 @@ struct Composer: View {
                 .lineLimit(1...6)
                 .focused($typing)
                 .padding(.horizontal, Space.xl).padding(.vertical, 10)
-                .glass(in: .rect(cornerRadius: 20))
+                // Glass that answers touches takes taps from the text, and the rim around the text is none of its own: a tap anywhere here writes.
+                .glass(interactive: false, in: .rect(cornerRadius: 20))
+                .contentShape(.rect(cornerRadius: 20))
+                .onTapGesture { typing = true }
+                // Writing goes on at the chat's end, but an answer keeps what it is to in view.
+                .onChange(of: typing) { if typing, replyTo == nil { model.toEnd += 1 } }
                 .onChange(of: text) { if typing, !text.isEmpty { model.typed() } }
                 // Return on a real keyboard sends, with Shift it breaks the line; the one on screen has no such key press.
                 .onKeyPress(.return, phases: .down) { press in

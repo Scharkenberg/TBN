@@ -168,6 +168,20 @@ private struct MessageList: View {
     @State private var width: CGFloat = 320
 
     var body: some View {
+        ScrollViewReader { reader in list.onChange(of: model.toEnd) { Task { await showEnd(reader) } } }
+    }
+
+    /// Once the new row is laid out, and again once the keyboard and the message box have their size. By the row and not through `position`:
+    /// that one does nothing when it was last sent to the end too.
+    private func showEnd(_ reader: ScrollViewProxy) async {
+        for wait in [50, 350] {
+            try? await Task.sleep(for: .milliseconds(wait))
+            guard let end = model.typing ? "typing" : model.rows?.last?.id else { return }
+            withAnimation(.spring(duration: 0.3)) { reader.scrollTo(end, anchor: .bottom) }
+        }
+    }
+
+    @ViewBuilder private var list: some View {
         let rows = model.rows ?? []
         ScrollView {
             LazyVStack(spacing: 0) {
@@ -181,11 +195,12 @@ private struct MessageList: View {
                     .onAppear { if rows.prefix(6).contains(where: { $0.id == row.id }) { model.older() } }
                     .transition(.opacity)
                 }
-                if model.typing { TypingDots().frame(maxWidth: .infinity, alignment: .leading).padding(.top, Space.md).transition(.opacity) }
+                if model.typing { TypingDots().frame(maxWidth: .infinity, alignment: .leading).padding(.top, Space.md).transition(.opacity).id("typing") }
             }
             .scrollTargetLayout()
-            .padding(.horizontal, Space.lg).padding(.vertical, Space.md)
+            .padding(.horizontal, Space.lg)
         }
+        .contentMargins(.vertical, Space.md, for: .scrollContent)
         // Opens on its end and stays there as rows, the keyboard or the message box grow; older ones come in above without moving it.
         .defaultScrollAnchor(.bottom)
         .scrollPosition($position, anchor: .bottom)
@@ -196,7 +211,7 @@ private struct MessageList: View {
         .overlay { if rows.isEmpty { if model.synced { ContentUnavailableView("No messages yet", systemImage: "bubble.left") } else { Waiting() } } }
         .overlay(alignment: .bottomTrailing) {
             if !atEnd, !rows.isEmpty {
-                Button("Latest", systemImage: "chevron.down") { withAnimation { position.scrollTo(edge: .bottom) } }
+                Button("Latest", systemImage: "chevron.down") { model.toEnd += 1 }
                     .labelStyle(.iconOnly).glassButton().padding(Space.lg).transition(.opacity)
             }
         }
@@ -205,8 +220,8 @@ private struct MessageList: View {
         .onChange(of: rows.last) { old, new in
             guard let old, let new, old.id != new.id else { return }
             var mine = false
-            if case .msg(let r) = new { mine = r.pending != nil }
-            if atEnd || mine { withAnimation(.spring(duration: 0.3)) { position.scrollTo(edge: .bottom) } }
+            if case .msg(let r) = new { mine = r.own }
+            if atEnd || mine { model.toEnd += 1 }
         }
     }
 }
