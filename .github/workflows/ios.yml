@@ -1,0 +1,56 @@
+name: iOS
+
+# On demand only: Actions > iOS > Run workflow. The iPhone and iPad app is on the branch "ios"; GitHub offers the button only for
+# workflows on the default branch.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Macs are scarce: a second start waits.
+  group: ios
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      # The newest Xcode whose simulator runtime is on the image as well: the app icon's compiler needs it.
+      XCODE: "27.2"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ios
+      - name: Project
+        run: |
+          sudo xcode-select -s "/Applications/Xcode_$XCODE.app"
+          xcodebuild -version
+          brew install xcodegen
+          xcodegen
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build -project TwoBalloons.xcodeproj -scheme TwoBalloons -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} | tee build.log | grep -E "error:|warning:|BUILD" | sort -u
+      # Not signed for a device: Sideloadly, AltStore or SideStore do that with the Apple account of whoever installs it.
+      - name: IPA
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/TwoBalloons.app Payload/
+          codesign --force --deep --sign - Payload/TwoBalloons.app
+          zip -qry "TwoBalloons-${{ github.run_number }}.ipa" Payload
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          archive: false
+          path: "*.ipa"
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          archive: false
+          path: build.log
+          if-no-files-found: ignore
+          retention-days: 3
