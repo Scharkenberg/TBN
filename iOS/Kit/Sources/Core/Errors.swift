@@ -15,7 +15,7 @@ func must<T>(_ value: T?, _ what: String) throws -> T {
 
 extension Error {
     var friendly: String {
-        switch self {
+        switch self as any Error {
         case SiteError.expired: "Signed out"
         case SiteError.rejected: "Not available"
         case SiteError.refused(let message, _): message

@@ -140,14 +140,17 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
     // MARK: What the user does with one
 
-    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions { .list }
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions { .list }
 
-    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let about = response.notification.request.content.userInfo
         guard let kind = (about["kind"] as? String).flatMap(ChatNews.Kind.init), let chat = about["chat"] as? String, let user = about["user"] as? String else { return }
-        switch response.actionIdentifier {
-        case "reply": await answer(chat, user, (response as? UNTextInputNotificationResponse)?.userText.trimmed.nonEmpty)
-        case "read": await answer(chat, user, nil)
+        await act(response.actionIdentifier, kind, chat, user, (response as? UNTextInputNotificationResponse)?.userText.trimmed.nonEmpty)
+    }
+
+    private func act(_ action: String, _ kind: ChatNews.Kind, _ chat: String, _ user: String, _ text: String?) async {
+        switch action {
+        case "reply", "read": await answer(chat, user, text)
         case UNNotificationDefaultActionIdentifier: app.arrival = .news(kind, user)
         default: break
         }
