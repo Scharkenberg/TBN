@@ -76,15 +76,17 @@ What people ask about most:
 | **Discreet mode** | Blurs people's pictures everywhere. Notifications make no sound and show no names. |
 | **Location** | Use the phone's location or a fixed one, and show it as precise, approximate or not at all. |
 | **App lock** | A PIN, or your phone's own lock or fingerprint. |
-| **Live messages** | Keeps a connection open, so messages arrive right away. |
-| **Push from the site** | Lets the site wake the app when something is new. Experimental. |
+| **Live messages** | Android only. Keeps a connection open, so messages arrive right away. |
+| **Push from the site** | Android only. Lets the site wake the app when something is new. Experimental. |
 | **Theme** | Six looks, light and dark, including pure black for OLED screens. |
 | **Effects** | Turns animations off if you don't like them. |
 | **Storage** | Shows what the app keeps on your phone, and clears it. |
 
 ## Notifications
 
-The app normally checks for news every 15 minutes, and a few extra times just after you leave it. If that's too slow for you, turn on **Live messages**.
+On Android, the app normally checks for news every 15 minutes, and a few extra times just after you leave it. If that's too slow for you, turn on **Live messages**.
+
+On the iPhone and iPad, the system decides when the app may check. That can take a while, and there is no setting to speed it up.
 
 You can answer or mark a message as read from the notification. On Android 11 and newer, a chat can also float over other apps as a bubble.
 
