@@ -340,6 +340,12 @@ private fun Main(app: App, pendingChat: MutableState<String?>, pendingShare: Mut
                                                 if (!app.live.value) notify("Notifications are off for this app")
                                             }
                                         },
+                                        push = app.push.on.takeIf { app.push.available },
+                                        lastPush = app.push.last,
+                                        onPush = {
+                                            if (it) askNotifications()
+                                            app.push.set(it)
+                                        },
                                         onNotifyOpen = {
                                             if (it) askNotifications()
                                             app.uiPrefs.notifyOpen.set(it)

@@ -144,7 +144,7 @@ fun markOpened(app: App) {
 
 /**
  * The periodic check: every 15 min (5 min flex, so the system can batch it), hourly once the app has not been opened for a day,
- * none while signed out or with notifications off. WorkManager is touched only when that choice changes.
+ * or while the site's pushes come, none while signed out or with notifications off. WorkManager is touched only when that choice changes.
  */
 fun scheduleSync(app: App) {
     val prefs = app.prefs(WORK_PREFS)
@@ -152,7 +152,7 @@ fun scheduleSync(app: App) {
     val wanted = when {
         app.site.session.uid.value.isEmpty() && !app.site.cachedUid() -> ""
         !NotificationManagerCompat.from(app).areNotificationsEnabled() -> ""
-        now - prefs.getLong(LAST_OPEN, now) > IDLE_AFTER_MS -> SYNC_IDLE
+        now - prefs.getLong(LAST_OPEN, now) > IDLE_AFTER_MS || app.push.works -> SYNC_IDLE
         else -> SYNC_FAST
     }
     val current = prefs.getString(SCHEDULED, null)
@@ -169,8 +169,9 @@ fun scheduleSync(app: App) {
     prefs.edit().putString(SCHEDULED, wanted).apply()
 }
 
-/** Three checks after leaving the app: +2, +6, +14 min; restart = false keeps a running chain. Callers have checked notifications are on. */
+/** Three checks after leaving the app: +2, +6, +14 min; restart = false keeps a running chain. None while the site's pushes come. Callers have checked notifications are on. */
 fun scheduleBurst(context: Context, restart: Boolean = true) {
+    if (context.app.push.works) return
     val step = { minutes: Long -> OneTimeWorkRequestBuilder<SyncWorker>().setInitialDelay(minutes, TimeUnit.MINUTES).setConstraints(network).build() }
     WorkManager.getInstance(context).beginUniqueWork(BURST, if (restart) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP, step(2)).then(step(4)).then(step(8)).enqueue()
 }

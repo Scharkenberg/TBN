@@ -174,6 +174,8 @@ private class DemoSite(private val context: Context) : Interceptor {
             "/gphoto/" in path -> "image/png" to draw(path)
             "/smiley/" in path -> "image/png" to smiley()
             path.endsWith("clip.mp4") -> "video/mp4" to context.assets.open("clip.mp4").readBytes()
+            // Google's part of the site's pushes.
+            url.host.endsWith("googleapis.com") -> "application/json" to """{"fid":"f","refreshToken":"r","authToken":{"token":"a"},"token":"demo"}""".toByteArray()
             chain.request().method == "GET" -> "text/html" to page(path, url.queryParameter("uid") ?: url.queryParameter("vars").orEmpty().substringAfter("|")).toByteArray()
             else -> "application/json" to obj("results" to reply(path, field("action"), fields, ::field).put("complete", 1)).toString().toByteArray()
         }

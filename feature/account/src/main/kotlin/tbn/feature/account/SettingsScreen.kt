@@ -2,6 +2,7 @@ package tbn.feature.account
 
 import tbn.feature.shared.Located
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.BlurOn
@@ -48,12 +49,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.exoplayer.source.MediaSource
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import tbn.core.Account
 import tbn.core.Albums
 import tbn.core.ListKind
+import tbn.core.Moment
 import tbn.core.SITE
 import tbn.core.Storage
 import tbn.core.StorageItem
@@ -86,6 +90,10 @@ fun SettingsScreen(
     version: String,
     live: Boolean,
     onLive: (Boolean) -> Unit,
+    /** The site's own pushes, null where the phone cannot get them; the last one that came, and what was new then. */
+    push: StateFlow<Boolean>?,
+    lastPush: StateFlow<Pair<Long, String>>,
+    onPush: suspend (Boolean) -> Unit,
     onNotifyOpen: (Boolean) -> Unit,
     onProfile: () -> Unit,
     onSignOut: () -> Unit,
@@ -186,6 +194,18 @@ fun SettingsScreen(
             Divider()
             ToggleRow("Live messages", live, onLive, icon = Icons.Rounded.NotificationsActive)
             Divider()
+            if (push != null) {
+                val on by push.collectAsStateWithLifecycle()
+                val (at, what) = lastPush.collectAsStateWithLifecycle().value
+                var moving by remember { mutableStateOf<Boolean?>(null) }
+                ToggleRow("Push from the site", moving ?: on, { v ->
+                    if (moving == null) {
+                        moving = v
+                        run { try { withContext(NonCancellable) { onPush(v) } } finally { moving = null } }
+                    }
+                }, icon = Icons.Rounded.CloudDownload, note = if (!on) "" else if (at == 0L) "None yet" else "Last: ${Moment(at, at).label(short = true)} · $what")
+                Divider()
+            }
             ToggleRow("Notify while open", prefs.notifyOpen.on, onNotifyOpen, icon = Icons.Rounded.NotificationAdd)
             Divider()
             ToggleRow("Effects", prefs.effects.on, prefs.effects::set, icon = Icons.Rounded.AutoAwesome)

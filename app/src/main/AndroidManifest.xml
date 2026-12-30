@@ -12,6 +12,9 @@
     <!-- Save to gallery on Android 9 and older; MediaStore needs no permission from 10 on. -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
 
+    <!-- Its push service is asked for an address (Push.kt). -->
+    <queries><package android:name="com.google.android.gms" /></queries>
+
     <application
         android:name=".App"
         android:networkSecurityConfig="@xml/network_security_config"
@@ -53,6 +56,12 @@
         <meta-data android:name="asset_statements" android:resource="@string/asset_statements" />
         <receiver android:name=".ChatActionReceiver" android:exported="false" />
         <receiver android:name=".PausedCheck" android:exported="false" />
+        <receiver android:name=".PushReceiver" android:exported="true" android:permission="com.google.android.c2dm.permission.SEND">
+            <intent-filter>
+                <action android:name="com.google.android.c2dm.intent.RECEIVE" />
+                <action android:name="com.google.android.c2dm.intent.REGISTRATION" />
+            </intent-filter>
+        </receiver>
         <service android:name=".LiveService" android:exported="false" android:foregroundServiceType="remoteMessaging" />
         <service
             android:name=".AvailableTile"

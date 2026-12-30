@@ -281,6 +281,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
                 readThrift()
                 WorkManager.getInstance(this@App).cancelUniqueWork(BURST)
                 markOpened(this@App)
+                scope.launch { push.renew() }
             }
 
             override fun onStop(owner: LifecycleOwner) {
@@ -381,6 +382,8 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
             trimmed.value++
         } else if (level >= TRIM_MEMORY_UI_HIDDEN) cache.trimToSize(cache.size / 2)
     }
+
+    val push by lazy { Push(this) }
 
     private var locating: Job? = null
     private var located: CompletableDeferred<Located>? = null
@@ -506,6 +509,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
         setLive(false)
         locating?.cancel()
         Outbox.clear()
+        push.forget()
         site.logout()
         withContext(Dispatchers.IO) {
             ChatDb.get(this@App).clearAllTables()

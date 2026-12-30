@@ -59,6 +59,7 @@ class Site(private val dir: File, cacheDir: File, keepSocials: suspend (uid: Str
     val map = SiteMap(session, cacheDir, members, profiles)
     val people = SitePeople(session, socket, moments)
     val albums = SiteAlbums(session)
+    val push = SitePush(session)
 
     /** Lets the UI paint from cache first. */
     fun cachedUid(): Boolean {

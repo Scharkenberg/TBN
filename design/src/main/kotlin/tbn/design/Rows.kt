@@ -152,7 +152,7 @@ fun ListRow(
  * with [enabled] false the row is dimmed and does not switch.
  */
 @Composable
-fun ToggleRow(label: String, checked: Boolean?, onChange: (Boolean) -> Unit, enabled: Boolean = true, premium: Boolean = false, icon: ImageVector? = null) {
+fun ToggleRow(label: String, checked: Boolean?, onChange: (Boolean) -> Unit, enabled: Boolean = true, premium: Boolean = false, icon: ImageVector? = null, note: String = "") {
     val haptic = LocalHapticFeedback.current
     val p = LocalPalette.current
     Row(
@@ -167,7 +167,10 @@ fun ToggleRow(label: String, checked: Boolean?, onChange: (Boolean) -> Unit, ena
     ) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) RowIcon(icon)
-            Text(label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.weight(1f, fill = false)) {
+                Text(label, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (note.isNotEmpty()) Text(note, style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
+            }
             if (premium) PremiumBadge(modifier = Modifier.padding(start = Space.sm))
         }
         Toggle(checked)
