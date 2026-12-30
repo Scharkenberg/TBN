@@ -97,7 +97,7 @@ private struct ThreadView: View {
                     once = own
                     link = own.absoluteString
                 }
-                viewing = Viewing(pages: [MediaPage(preview: m.expiring ? "" : m.photoUrl, video: m.video, once: m.expiring) { link }]) { model.viewed(m) }
+                viewing = Viewing(pages: [MediaPage(preview: m.expiring ? "" : m.photoUrl, video: m.video, once: m.expiring) { [link] in link }]) { model.viewed(m) }
             }
             opening = false
         }

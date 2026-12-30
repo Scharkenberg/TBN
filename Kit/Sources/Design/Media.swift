@@ -66,6 +66,8 @@ struct PlayMark: View {
 /// The preview of a press and hold: a photo whole, or a video playing muted on its thumbnail. Discreet mode holds here too, and plays none.
 struct PeekMedia: View {
     let photo: Photo
+    /// The video's file, when it is not a profile's.
+    var link: (@MainActor () async throws -> String)?
     @Environment(AppModel.self) private var app
     @State private var player: AVPlayer?
 
@@ -80,7 +82,8 @@ struct PeekMedia: View {
             .task {
                 guard photo.video, !app.prefs.discreet else { return }
                 await attempt {
-                    let player = AVPlayer(playerItem: AVPlayerItem(asset: try app.asset(await app.site.profiles.videoURL(photo))))
+                    let file = if let link { try await link() } else { try await app.site.profiles.videoURL(photo) }
+                    let player = AVPlayer(playerItem: AVPlayerItem(asset: try app.asset(file)))
                     player.isMuted = true
                     player.play()
                     self.player = player

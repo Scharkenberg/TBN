@@ -72,6 +72,12 @@ final class Pictures: Sendable {
         return filters.createCGImage(all.clampedToExtent().applyingGaussianBlur(sigma: 4), from: all.extent) ?? image
     }
 
+    /// Changed on the site under the same link: read again when next shown.
+    func forget(_ url: String) {
+        for hazy in [false, true] { memory.removeObject(forKey: key(url, hazy)) }
+        if let path = URL(string: Self.path(url)) { disk.removeCachedResponse(for: URLRequest(url: path)) }
+    }
+
     var size: Int { disk.currentDiskUsage }
 
     func clear() {

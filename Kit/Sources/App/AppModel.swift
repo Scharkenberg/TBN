@@ -128,9 +128,9 @@ final class AppModel {
             // Goes on by itself: a new start does not wait for it.
             Task { await sendPosition() }
             async let connection: Void = connect()
-            async let discreet: Void = readDiscreet()
+            async let discreet = readDiscreet()
             await watch()
-            _ = await (connection, discreet)
+            _ = await (connection, try? discreet)
         }
     }
 
@@ -162,8 +162,11 @@ final class AppModel {
     }
 
     /// The site's setting, changed here or in a browser.
-    private func readDiscreet() async {
-        await attempt { show(discreet: try await site.discreet()) }
+    @discardableResult
+    func readDiscreet() async throws -> Bool {
+        let on = try await site.discreet()
+        show(discreet: on)
+        return on
     }
 
     /// Off: what was kept with censored pictures is read again, now that the site gives the plain ones.
@@ -202,6 +205,9 @@ final class AppModel {
     }
 
     // MARK: Members
+
+    /// Read just now: what was changed here before counts no more.
+    func saw(_ m: Member) { if favorites[m.uid] != nil { favorites[m.uid] = m.favorite } }
 
     func isFavorite(_ m: Member) -> Bool { favorites[m.uid] ?? m.favorite }
 

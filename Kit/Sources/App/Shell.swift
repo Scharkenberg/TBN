@@ -95,7 +95,10 @@ private struct Tabs: View {
         }
         let quiet = app.prefs.discreet
         notices.news = News(tag: n.tag, symbol: symbol, title: quiet ? title : n.name, text: quiet ? "" : n.text, avatar: quiet ? nil : n.avatar, count: quiet ? 1 : n.count) {
-            if chat { nav.openChat(n.userUid) } else if n.kind == .testimonial { nav.open(.profile(app.uid)) } else { nav.jump(.videos) }
+            if chat { nav.openChat(n.userUid) } else if n.kind == .testimonial { nav.open(.profile(app.uid)) } else {
+                app.prefs.videoFilter.visited = VideoFilter.mine
+                nav.jump(.videos)
+            }
         }
     }
 
@@ -112,6 +115,8 @@ private struct TabRoot: View {
     var body: some View {
         switch tab {
         case .members: MembersView()
+        case .videos: VideosView()
+        case .settings: SettingsView()
         default: ContentUnavailableView(tab.rawValue, systemImage: tab.symbol).page().navigationTitle(tab.rawValue)
         }
     }
@@ -130,7 +135,9 @@ private struct PageView: View {
         case .visits: PeopleView(kind: .visits)
         case .blocked: PeopleView(kind: .blocked)
         case .chat(let uid): ChatPage(userUid: uid)
-        default: ContentUnavailableView("Not here yet", systemImage: "hammer").page()
+        case .profile(let uid): ProfileView(uid: uid)
+        case .video(let video): VideoView(video: video)
+        case .setting(let setting): SettingPage(setting: setting)
         }
     }
 }

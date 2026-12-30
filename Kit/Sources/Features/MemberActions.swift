@@ -28,13 +28,7 @@ struct MemberMenu: View {
             }
             Button("Send a flash", systemImage: "bolt") { ask(.flash) }
         }
-        Button("Show on map", systemImage: "map") {
-            act {
-                guard let place = try await app.site.profiles.location(member.uid) else { return notices.say("Location hidden") }
-                nav.mapTarget = place
-                nav.jump(.map)
-            }
-        }
+        ShowOnMap(uid: member.uid)
         if other {
             Divider()
             Button("Report", systemImage: "flag") { ask(.report) }
@@ -45,6 +39,25 @@ struct MemberMenu: View {
     private func ask(_ kind: MemberAsk.Kind) { nav.ask = MemberAsk(kind: kind, uid: member.uid, name: member.name) }
 
     private func act(_ work: @escaping @MainActor () async throws -> Void) { Task { await attempt(notices.fail, work) } }
+}
+
+struct ShowOnMap: View {
+    let uid: String
+    @Environment(AppModel.self) private var app
+    @Environment(Nav.self) private var nav
+    @Environment(Notices.self) private var notices
+
+    var body: some View {
+        Button("Show on map", systemImage: "map") {
+            Task {
+                await attempt(notices.fail) {
+                    guard let place = try await app.site.profiles.location(uid) else { return notices.say("Location hidden") }
+                    nav.mapTarget = place
+                    nav.jump(.map)
+                }
+            }
+        }
+    }
 }
 
 /// The flash, block and report questions, the same wherever they come up.

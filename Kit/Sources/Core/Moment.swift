@@ -7,7 +7,7 @@ let dayMs = 86_400_000
 
 /// When something was, as the window it fell in: the site only says "2 hours ago", rounded down, for all but messages.
 /// A window of a minute or two is as good as exact.
-struct Moment: Sendable, Hashable {
+struct Moment: Sendable, Hashable, Codable {
     let from: Int
     let to: Int
     var at: Int { (from + to) / 2 }

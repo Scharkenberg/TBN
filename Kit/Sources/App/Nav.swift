@@ -16,9 +16,11 @@ enum AppTab: String, CaseIterable, Identifiable, Codable {
     }
 }
 
-/// A page over a tab: a member's profile, the chat with a member, a list of people.
+/// A page over a tab: a member's profile, the chat with a member, a list of people, a video, a page of the settings.
 enum Page: Hashable, Codable {
-    case profile(String), chat(String), visits, blocked
+    enum Setting: Codable { case edit, media, location, theme, site, storage, lock, delete }
+
+    case profile(String), chat(String), visits, blocked, video(Video), setting(Setting)
 }
 
 /// A window's place: the tab, and the pages over each.
@@ -70,11 +72,16 @@ final class Nav {
         jump(.chats)
     }
 
+    func back() { _ = pages[shown]?.popLast() }
+
     /// A chat that is gone, wherever it is open.
     func close(chat userUid: String) {
         if chat == userUid { chat = nil }
         for tab in pages.keys { pages[tab]?.removeAll { $0 == .chat(userUid) } }
     }
+
+    /// What the shown tab shows on top, if a page.
+    var top: Page? { pages[shown]?.last }
 
     /// The members found by a word of a bio.
     func search(_ word: String, _ prefs: Preferences) {

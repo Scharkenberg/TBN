@@ -1,4 +1,4 @@
-struct Video: Sendable, Equatable, Identifiable {
+struct Video: Sendable, Hashable, Codable, Identifiable {
     let uid: String
     let uuid: String
     let userUid: String
@@ -21,6 +21,9 @@ struct VideoFilter: Sendable, Codable, Equatable {
     var visited = "all"
     var minAge = 18
     var maxAge = 99
+
+    /// The own videos, as `visited`.
+    static let mine = "my_videos"
 
     var key: String { "\(order)|\(visited)|\(minAge)|\(maxAge)|\(keyword)" }
 }

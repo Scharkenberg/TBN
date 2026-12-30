@@ -27,6 +27,9 @@ final class AppLock {
         if on, when == .leaving { locked = true }
     }
 
+    /// By hand. It opens again on a tap, not by itself.
+    func close() { (locked, asked) = (true, true) }
+
     func ask() async {
         guard locked, !asked else { return }
         asked = true
