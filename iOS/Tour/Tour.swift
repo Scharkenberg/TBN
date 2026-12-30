@@ -1,0 +1,164 @@
+import XCTest
+
+/// A walk through the app with the demo's made-up people, a picture of each screen into `shots` beside this file. It checks only that the way
+/// goes on: what cannot be found is noted, and the walk continues.
+@MainActor
+final class Tour: XCTestCase {
+    private let app = XCUIApplication()
+    private let folder = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "shots")
+    private var device: String { UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone" }
+    private var count = 0
+
+    func testSignIn() {
+        launch("login")
+        count = 50
+        shot("sign in")
+        tap(app.textFields["Email"])
+        app.typeText("demo@example.org")
+        tap(app.secureTextFields["Password"])
+        app.typeText("demo\n")
+        find(app.navigationBars["Members"])
+        shot("signed in")
+    }
+
+    func testWalk() {
+        launch("yes")
+        allow()
+        // The boosted lead the list.
+        let first = member("Ida")
+        find(first)
+        wait(3)
+        shot("members")
+        tap(first)
+        find(app.buttons["Message"])
+        wait(2)
+        shot("card")
+        tap(app.buttons["Profile"])
+        wait(3)
+        shot("profile")
+        app.swipeUp()
+        shot("profile, lower")
+        back()
+        tap(app.buttons["Filters"])
+        wait(1)
+        shot("filters")
+        app.swipeUp()
+        tap(app.switches["Show as list"].switches.firstMatch)
+        tap(app.buttons["Apply"])
+        wait(1)
+        app.swipeUp()
+        wait(1)
+        shot("members as a list, scrolled")
+        app.swipeDown()
+        tap(app.buttons["Visits"])
+        wait(2)
+        shot("visits")
+        back()
+
+        tab("Map")
+        wait(8)
+        shot("map")
+
+        tab("Chats")
+        wait(2)
+        shot("chats")
+        let chat = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Emil'")).firstMatch
+        find(chat)
+        chat.press(forDuration: 1.2)
+        wait(1)
+        shot("chat preview")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).tap()
+        wait(1)
+        tap(chat)
+        wait(3)
+        shot("chat")
+        let box = app.textViews["Message"].exists ? app.textViews["Message"] : app.textFields["Message"]
+        tap(box)
+        app.typeText("On my way")
+        shot("writing")
+        tap(app.buttons["Send"])
+        wait(2)
+        shot("sent")
+        tap(app.buttons["Attach"])
+        wait(1)
+        shot("plus menu")
+        tap(app.buttons["Smileys"])
+        wait(1)
+        shot("smileys")
+        if device == "iPhone" { back() }
+
+        tab("Videos")
+        wait(3)
+        shot("videos")
+        tap(member("Bread, step by step"))
+        wait(4)
+        shot("video")
+        back()
+
+        tab("Settings")
+        wait(2)
+        shot("settings")
+        for page in ["Edit profile", "Media", "Location", "Theme", "Site settings", "Storage"] {
+            let link = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", page)).firstMatch
+            for _ in 0..<4 where !link.isHittable { app.swipeUp(velocity: .slow) }
+            tap(link)
+            wait(2)
+            shot(page.lowercased())
+            if page == "Theme" { tap(app.buttons["Dark (AMOLED)"]) }
+            back()
+        }
+        shot("settings, dark")
+        tab("Members")
+        wait(2)
+        shot("members, dark")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        wait(2)
+        shot("members, sideways")
+        tab("Chats")
+        wait(2)
+        shot("chats, sideways")
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    // MARK: Steps
+
+    private func launch(_ demo: String) {
+        app.launchArguments = ["-demo", demo]
+        app.launch()
+    }
+
+    /// The system's question about notifications.
+    private func allow() {
+        let button = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
+        if button.waitForExistence(timeout: 15) { button.tap() }
+    }
+
+    private func wait(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
+
+    private func member(_ name: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch }
+
+    @discardableResult
+    private func find(_ element: XCUIElement, line: UInt = #line) -> Bool {
+        if element.waitForExistence(timeout: 10) { return true }
+        shot("not found, line \(line)")
+        XCTFail("Not found: \(element)", line: line)
+        return false
+    }
+
+    private func tap(_ element: XCUIElement, line: UInt = #line) { if find(element, line: line) { element.tap() } }
+
+    private func tab(_ name: String, line: UInt = #line) {
+        let bar = app.tabBars.buttons[name]
+        tap(bar.exists ? bar : app.buttons[name].firstMatch, line: line)
+    }
+
+    /// The bar's first button.
+    private func back(line: UInt = #line) { tap(app.navigationBars.buttons.firstMatch, line: line) }
+
+    private func shot(_ name: String) {
+        count += 1
+        let number = count < 10 ? "0\(count)" : "\(count)"
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: folder.appending(path: "\(device) \(number) \(name).png"))
+    }
+}

@@ -86,6 +86,7 @@ iOS/
   project.yml            the Xcode project, generated on the runner (XcodeGen); no .xcodeproj in git
   App/                   the target itself: its `main`, icon, Info.plist (generated)
   Extensions/            share extension, widget and control
+  Tour/                  the walk through the demo (Site/Demo.swift, simulator only) and its page of pictures
   Kit/Package.swift      one local package, one module: split up, every type would need `public` and a written-out initializer
   Kit/Sources/Core       models (as :core)
   Kit/Sources/Site       session, parsing, endpoints, socket (as :site), one file per Android file

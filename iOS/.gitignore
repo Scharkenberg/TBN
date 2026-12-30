@@ -7,5 +7,7 @@ xcuserdata/
 *.xcuserstate
 Local.xcconfig
 App/Info.plist
+Tour/shots/
+Tour/tour.html
 Extensions/*/Info.plist
 *.entitlements

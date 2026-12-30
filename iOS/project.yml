@@ -106,3 +106,32 @@ targets:
               NSExtensionActivationSupportsWebURLWithMaxCount: 1
               NSExtensionActivationSupportsImageWithMaxCount: 10
               NSExtensionActivationSupportsMovieWithMaxCount: 3
+  # The walk through the simulator's demo. Not in Swift 6: XCTest makes its cases off the main actor.
+  Tour:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [{ path: Tour, includes: ["*.swift"] }]
+    dependencies:
+      - target: TwoBalloons
+    settings:
+      base:
+        SWIFT_VERSION: "5.0"
+        PRODUCT_BUNDLE_IDENTIFIER: dev.Scharkenberg.TB.tour
+        GENERATE_INFOPLIST_FILE: true
+schemes:
+  TwoBalloons:
+    build:
+      targets:
+        TwoBalloons: all
+    run:
+      config: Debug
+    archive:
+      config: Release
+  Tour:
+    build:
+      targets:
+        TwoBalloons: all
+        Tour: [test]
+    test:
+      config: Debug
+      targets: [Tour]

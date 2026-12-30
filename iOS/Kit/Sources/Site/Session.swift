@@ -8,6 +8,17 @@ let siteURL = URL(string: "\(site)/")!
 let userAgent =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0"
 
+extension URLSessionConfiguration {
+    /// For everything asked of the site.
+    static var site: URLSessionConfiguration {
+        let c = URLSessionConfiguration.default
+        #if targetEnvironment(simulator)
+        if Demo.mode != nil { c.protocolClasses = [Demo.self] }
+        #endif
+        return c
+    }
+}
+
 /// A form's fields, in their order.
 struct Fields: ExpressibleByDictionaryLiteral, Sendable {
     var fields: [(String, String)]
@@ -76,7 +87,7 @@ final class Session: Sendable {
 
     init(cookies: HTTPCookieStorage) {
         self.cookies = cookies
-        let c = URLSessionConfiguration.default
+        let c = URLSessionConfiguration.site
         c.httpCookieStorage = cookies
         c.timeoutIntervalForRequest = 20
         // The site's own cache headers only.
@@ -133,7 +144,8 @@ final class Session: Sendable {
         r.httpMethod = "POST"
         r.setValue(type, forHTTPHeaderField: "Content-Type")
         r.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
-        let (data, response) = if let file { try await http.upload(for: r, fromFile: file) } else { try await http.upload(for: r, from: body) }
+        if file == nil { r.httpBody = body }
+        let (data, response) = if let file { try await http.upload(for: r, fromFile: file) } else { try await http.data(for: r) }
         try check(response)
         return String(decoding: data, as: UTF8.self)
     }

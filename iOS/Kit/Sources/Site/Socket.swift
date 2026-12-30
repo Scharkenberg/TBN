@@ -45,6 +45,9 @@ actor Socket {
 
     func start() {
         guard task == nil else { return }
+        #if targetEnvironment(simulator)
+        if Demo.mode != nil { return connected.send(true) }
+        #endif
         var r = URLRequest(url: URL(string: "https://socket.theblowers.com/socket.io/?EIO=4&transport=websocket")!)
         r.setValue(site, forHTTPHeaderField: "Origin")
         // The server pings; the watchdog below knows how often.

@@ -22,7 +22,7 @@ final class Pictures: Sendable {
 
     init(_ session: Session) {
         way = session.way
-        let c = URLSessionConfiguration.default
+        let c = URLSessionConfiguration.site
         c.httpCookieStorage = session.cookies
         c.httpAdditionalHeaders = ["User-Agent": userAgent]
         c.urlCache = nil

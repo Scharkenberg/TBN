@@ -17,7 +17,7 @@ You need an account on the site, so you must be an adult. The app isn't made or 
 | | |
 |---|---|
 | **Android** | Android 7.0 or newer. The map needs OpenGL ES 3.0, which nearly every phone has. |
-| **iPhone and iPad** | iOS or iPadOS 18 or newer. It looks best on 26 and up. This version is written but not tested yet, so don't expect it to work today. |
+| **iPhone and iPad** | iOS or iPadOS 18 or newer. It looks best on 26 and up. This version builds, but nobody has used it on a real device yet. |
 | **Account** | One you already have. Sign up and buy Premium on the website; the app can't do either. |
 
 ## Getting it
@@ -180,7 +180,7 @@ The demo is the best place to start. You can tap anything without bothering a re
 | Interface | SwiftUI, with UIKit where SwiftUI falls short |
 | Everything else | Apple's own frameworks; LAME is the only outside code |
 
-**It hasn't been run yet.** All of it was written without a Mac, so expect rough edges until this line is gone.
+**It hasn't been used on a real device yet.** All of it was written without a Mac, so expect rough edges until this line is gone.
 
 The app's code is in the package `iOS/Kit`, in the same layers as on Android. Widgets, the share sheet and the Control Center button are in `iOS/Extensions`. The Xcode project isn't in git; [XcodeGen](https://github.com/yonaskolb/XcodeGen) makes it:
 
@@ -189,6 +189,8 @@ cd iOS
 xcodegen
 open TwoBalloons.xcodeproj
 ```
+
+In the simulator, the launch argument `-demo yes` gives you made-up people and no requests to the site, like the demo on Android. `iOS/Tour` walks through that demo and takes a picture of every screen; on GitHub, choose **demo** when you start the iOS build and you get them all on one page.
 
 iOS doesn't let an app keep a connection open in the background. News arrives whenever the system lets the app check, which can take a while.
 
