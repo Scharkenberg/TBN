@@ -201,9 +201,9 @@ private struct MessageList: View {
                         }
                     }
                     .onAppear { if rows.prefix(6).contains(where: { $0.id == row.id }) { model.older() } }
-                    .transition(.opacity)
+                    .transition(row.arrival)
                 }
-                if model.typing { TypingDots().frame(maxWidth: .infinity, alignment: .leading).padding(.top, Space.md).transition(.opacity).id("typing") }
+                if model.typing { TypingDots().frame(maxWidth: .infinity, alignment: .leading).padding(.top, Space.md).transition(.message(own: false)).id("typing") }
             }
             .scrollTargetLayout()
             .padding(.horizontal, Space.lg)
@@ -220,11 +220,11 @@ private struct MessageList: View {
         .overlay(alignment: .bottomTrailing) {
             if !atEnd, !rows.isEmpty {
                 Button("Latest", systemImage: "chevron.down") { model.toEnd += 1 }
-                    .labelStyle(.iconOnly).glassButton().padding(Space.lg).transition(.opacity)
+                    .labelStyle(.iconOnly).glassButton().padding(Space.lg).transition(.pop)
             }
         }
-        .animation(.default, value: atEnd)
-        .animation(.spring(duration: 0.3), value: model.typing)
+        .animation(.pop, value: atEnd)
+        .animation(.message, value: model.typing)
         .onChange(of: rows.last) { old, new in
             guard let old, let new, old.id != new.id else { return }
             var mine = false
@@ -234,14 +234,15 @@ private struct MessageList: View {
     }
 }
 
+private extension ThreadRow {
+    var arrival: AnyTransition { if case .msg(let r) = self { .message(own: r.own) } else { .opacity } }
+}
+
 private struct TypingDots: View {
     @Environment(\.palette) private var p
 
     var body: some View {
-        Image(systemName: "ellipsis").font(.title2).foregroundStyle(p.textSecondary).symbolEffect(.variableColor.iterative)
-            .padding(.horizontal, Space.lg).padding(.vertical, Space.lg)
-            .background(p.bubbleOther, in: .rect(cornerRadius: 18))
-            .accessibilityLabel("Typing")
+        Dots().padding(.horizontal, Space.lg).padding(.vertical, 14).bubble(p.bubbleOther, p, in: .rect(cornerRadius: 18))
     }
 }
 
@@ -284,10 +285,11 @@ private struct Bubble: View {
                 .font(.subheadline)
             }
             if !m.reacts.isEmpty, !m.deleted {
-                Text(reacted.joined(separator: " ")).font(.footnote).padding(.horizontal, Space.md).padding(.vertical, 2).background(p.bubbleOther, in: .capsule).overlay { Capsule().strokeBorder(p.border.opacity(0.5)) }
+                Text(reacted.joined(separator: " ")).font(.footnote).padding(.horizontal, Space.md).padding(.vertical, 2).bubble(p.bubbleOther, p, in: .capsule).transition(.pop)
             }
         }
         .frame(maxWidth: .infinity, alignment: row.own ? .trailing : .leading)
+        .animation(.pop, value: m.reacts)
         .contentShape(.rect)
         // To the left for both sides: to the right the system goes back.
         .simultaneousGesture(

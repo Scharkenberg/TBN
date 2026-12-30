@@ -11,7 +11,26 @@ struct Ticks: View {
 
     var body: some View { Self.text(read, p).accessibilityLabel(read ? "Read" : "Sent") }
 
-    static func text(_ read: Bool, _ p: Palette) -> Text { Text(verbatim: read ? "✓✓" : "✓").kerning(read ? -4 : 0).foregroundStyle(read ? p.accentInk : p.textSecondary) }
+    static func text(_ read: Bool, _ p: Palette) -> Text { Text(Image(uiImage: read ? two : one).renderingMode(.template)).foregroundStyle(read ? p.accentInk : p.textSecondary) }
+
+    private static let (one, two) = (drawn(1), drawn(2))
+
+    /// Fine, round strokes: a font's own ticks are neither.
+    private static func drawn(_ n: Int) -> UIImage {
+        let h: CGFloat = 9
+        return UIGraphicsImageRenderer(size: CGSize(width: n == 2 ? 15 : 10.5, height: h)).image { _ in
+            let path = UIBezierPath()
+            for i in 0..<n {
+                let x = 1 + CGFloat(i) * h * 0.5
+                path.move(to: CGPoint(x: x, y: h * 0.55))
+                path.addLine(to: CGPoint(x: x + h * 0.35, y: h * 0.88))
+                path.addLine(to: CGPoint(x: x + h * 0.95, y: h * 0.12))
+            }
+            (path.lineWidth, path.lineCapStyle, path.lineJoinStyle) = (1.4, .round, .round)
+            UIColor.black.setStroke()
+            path.stroke()
+        }
+    }
 }
 
 struct DayLabel: View {
@@ -60,9 +79,7 @@ struct MessageBubble: View {
             if let translation { Text(translation).font(.subheadline).italic().foregroundStyle(p.textSecondary) }
         }
         .padding(.horizontal, media ? Space.xs : 10).padding(.vertical, media ? Space.xs : 7)
-        .background(row.own ? p.bubbleSelf : p.bubbleOther, in: shape)
-        // A soft sheen at the top and a rim that catches the light.
-        .overlay { shape.strokeBorder(LinearGradient(colors: [.white.opacity(p.dark ? 0.16 : 0.9), p.dark ? .white.opacity(0.1) : .black.opacity(0.13)], startPoint: .top, endPoint: .bottom), lineWidth: 0.5).allowsHitTesting(false) }
+        .bubble(row.own ? p.bubbleSelf : p.bubbleOther, p, in: shape)
         .frame(maxWidth: width, alignment: row.own ? .trailing : .leading)
         .task { if m.text.contains("[e:") { await app.smileys.load(app.pictures) } }
     }

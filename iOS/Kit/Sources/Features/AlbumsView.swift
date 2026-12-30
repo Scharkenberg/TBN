@@ -79,7 +79,7 @@ struct AlbumsView: View {
                             toPrivate = hidden
                             picking = true
                         } label: { Image(systemName: "plus").font(.title2).foregroundStyle(p.accentInk).frame(maxWidth: .infinity, maxHeight: .infinity).aspectRatio(1, contentMode: .fit).card() }
-                            .buttonStyle(.plain).disabled(busy).accessibilityLabel(hidden ? "Add to private" : "Add to public")
+                            .buttonStyle(.press).disabled(busy).accessibilityLabel(hidden ? "Add to private" : "Add to public")
                         ForEach(Array(items.enumerated()), id: \.element.id) { i, item in tile(item, avatar: item.uid == data.avatarUid) { view(items, i) } }
                     } header: { Text(hidden ? "Private" : "Public").font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding(.top, Space.md) }
                 }
@@ -97,7 +97,7 @@ struct AlbumsView: View {
                 .overlay(alignment: .bottomLeading) { if avatar { Tag("Profile", .solid(p.accent)).padding(Space.sm) } }
                 .clipShape(.rect(cornerRadius: Radius.md))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .accessibilityLabel(item.video ? "Video" : "Photo")
         .contextMenu {
             if !item.isPrivate, !item.video { Button("Use as profile photo", systemImage: "person.crop.circle") { run { try await albums.setAvatar(item) } } }

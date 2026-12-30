@@ -114,7 +114,7 @@ struct Tag: View {
         }
         let shape = RoundedRectangle(cornerRadius: round ? 100 : Radius.xs)
         Text(text)
-            .font(.caption.weight(.medium)).monospacedDigit().lineLimit(1)
+            .font(.caption.weight(.medium)).monospacedDigit().contentTransition(.numericText()).lineLimit(1)
             .foregroundStyle(ink)
             .padding(.horizontal, 5).padding(.vertical, 1)
             .background(fill, in: shape)
@@ -152,7 +152,7 @@ struct CardLink<Label: View>: View {
     @ViewBuilder let label: Label
     @Environment(Nav.self) private var nav
 
-    var body: some View { Button { nav.card = OpenCard(uid: uid, member: member) } label: { label }.buttonStyle(.plain) }
+    var body: some View { Button { nav.card = OpenCard(uid: uid, member: member) } label: { label }.buttonStyle(.press) }
 }
 
 struct OpenCard: Identifiable {

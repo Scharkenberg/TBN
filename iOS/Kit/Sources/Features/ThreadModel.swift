@@ -134,7 +134,17 @@ final class ThreadModel {
         guard let cached else { return }
         let open = outbox.open(cached)
         let all = open.isEmpty ? cached : (open.reversed().map { $0.message(uid, app.uid) } + cached).enumerated().sorted { ($1.element.date, $0.offset) < ($0.element.date, $1.offset) }.map(\.element)
-        rows = ThreadRow.rows(all, me: app.uid, pending: Dictionary(open.map { ($0.key, $0) }) { a, _ in a }, keys: outbox.sentKeys)
+        let new = ThreadRow.rows(all, me: app.uid, pending: Dictionary(open.map { ($0.key, $0) }) { a, _ in a }, keys: outbox.sentKeys)
+        // What comes at the end or goes moves; the first ones and older ones above are just there.
+        guard let rows, rows.last?.id != new.last?.id || new.count < rows.count else {
+            self.rows = new
+            return
+        }
+        withAnimation(.message) {
+            // The dots end with the message they announced: it takes their place.
+            if rows.last?.id != new.last?.id, case .msg(let r)? = new.last, !r.own { typing = false }
+            self.rows = new
+        }
     }
 
     private func sync(_ due: AsyncStream<Void>) async {

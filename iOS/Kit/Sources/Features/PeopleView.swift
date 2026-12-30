@@ -86,7 +86,7 @@ private struct ListedRow: View {
                 .frame(maxWidth: .infinity, minHeight: AvatarSize.lg, alignment: .leading)
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press)
         }
     }
 }

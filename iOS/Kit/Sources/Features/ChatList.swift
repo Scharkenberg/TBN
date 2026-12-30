@@ -87,6 +87,8 @@ private struct ChatList: View {
                 }
             }
             .listStyle(.plain)
+            // A chat goes to its new place in sight; the first ones are just there.
+            .animation(chats.read ? .motion : nil, value: shown.map(\.userUid))
             // The row's own colour says which chat is open; no frame around it.
             .focusEffectDisabled()
             .refreshable {
@@ -178,8 +180,9 @@ private struct ChatRow: View {
                     if c.flash, unsent == nil { Image(systemName: "bolt.fill").font(.caption).foregroundStyle(p.accentInk).accessibilityLabel("Flash") }
                     SmileyText(unsent ?? c.preview).font(.subheadline.weight(new ? .medium : .regular)).foregroundStyle(new ? p.text : p.textSecondary).lineLimit(1)
                     Spacer(minLength: 0)
-                    if new { Tag(countLabel(c.unread), .solid(p.accent), round: true).accessibilityLabel("\(c.unread) unread") }
+                    if new { Tag(countLabel(c.unread), .solid(p.accent), round: true).accessibilityLabel("\(c.unread) unread").transition(.pop) }
                 }
+                .animation(.pop, value: c.unread)
             }
         }
         .accessibilityElement(children: .combine)

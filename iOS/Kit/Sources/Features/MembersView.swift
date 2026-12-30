@@ -201,6 +201,7 @@ private struct MemberTile: View {
     let member: Member
     let distance: String?
     @Environment(AppModel.self) private var app
+    @Environment(Nav.self) private var nav
     @Environment(\.palette) private var p
 
     var body: some View {
@@ -229,6 +230,7 @@ private struct MemberTile: View {
                 }
                 .padding(Space.xs)
             }
+            .chosen(nav.card?.uid == member.uid, p, in: .rect(cornerRadius: Radius.md))
             .clipShape(.rect(cornerRadius: Radius.md))
             .accessibilityElement()
             .accessibilityLabel(member.spoken(app.isFavorite(member), distance))
@@ -239,6 +241,7 @@ private struct MemberRow: View {
     let member: Member
     let distance: String?
     @Environment(AppModel.self) private var app
+    @Environment(Nav.self) private var nav
     @Environment(\.palette) private var p
 
     var body: some View {
@@ -263,6 +266,7 @@ private struct MemberRow: View {
             .padding(.horizontal, Space.xl).padding(.vertical, Space.md)
             Divider().padding(.leading, Space.xl + AvatarSize.lg + Space.lg)
         }
+        .chosen(nav.card?.uid == member.uid, p, in: .rect)
         .contentShape(.rect)
         .accessibilityElement()
         .accessibilityLabel(member.spoken(app.isFavorite(member), distance))

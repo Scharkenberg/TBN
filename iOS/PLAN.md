@@ -49,6 +49,8 @@ consolidated, verified using the latest developer knowledge base."
 
 ## Platform: where iOS does it its own way
 
+- **Motion and materials** (`Design/Motion.swift`): one curve, one pop, one message spring; bubbles, cards and presses as on Android,
+  the system's glass for bars and controls. New messages grow out of their sender's corner; chats glide to their new place.
 - **Shell:** `TabView` with the same five tabs, the system's glass tab bar on iPhone, a tab bar at the top on iPad
   (no sidebar: five tabs need none); `NavigationStack` per tab, `NavigationSplitView` for Chats on wide windows (Settings is one form
   in its tab's stack).

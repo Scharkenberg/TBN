@@ -35,14 +35,16 @@ struct Composer: View {
                     Quote(author: q.senderUid == app.uid ? "You" : partner, text: q.text.nonEmpty ?? q.kind, lines: 1).frame(maxWidth: .infinity, alignment: .leading)
                     Button("Cancel reply", systemImage: "xmark") { replyTo = nil }.labelStyle(.iconOnly).tint(p.textSecondary)
                 }
+                .transition(.fromBox)
             }
             if locating { Label("Locating…", systemImage: "location").font(.footnote).foregroundStyle(p.textSecondary).frame(maxWidth: .infinity, alignment: .leading) }
-            if smileys { smileyRow }
+            if smileys { smileyRow.transition(.fromBox) }
             if let recorder { RecorderBar(recorder: recorder, cancel: { stop(send: false) }, send: { stop(send: true) }) } else { field }
         }
         .padding(.horizontal, Space.lg).padding(.vertical, Space.md)
-        .animation(.spring(duration: 0.3), value: replyTo)
-        .animation(.spring(duration: 0.3), value: smileys)
+        .animation(.message, value: replyTo)
+        .animation(.message, value: smileys)
+        .animation(.motion, value: locating)
         .sensoryFeedback(.impact(weight: .light), trigger: sent)
         .onAppear { text = app.chats.drafts[model.uid] ?? "" }
         .onChange(of: text) { app.chats.drafts[model.uid] = text.nonEmpty }
@@ -95,13 +97,15 @@ struct Composer: View {
                 }
             let ready = !text.trimmed.isEmpty
             Button("Send", systemImage: "arrow.up", action: send)
-                .labelStyle(.iconOnly).font(.headline)
+                .labelStyle(.iconOnly).font(.headline).symbolEffect(.bounce.up, value: sent)
                 .foregroundStyle(ready ? p.onAccent : p.textSecondary)
                 .frame(width: 40, height: 40)
                 .glass(ready ? p.accent : nil, interactive: ready)
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .disabled(!ready)
-                .animation(.spring(duration: 0.3), value: ready)
+                // A quiet disc with nothing to send; with text it lights up and grows to full size.
+                .scaleEffect(ready ? 1 : 0.88)
+                .animation(.pop, value: ready)
         }
     }
 
@@ -133,7 +137,7 @@ struct Composer: View {
                 } label: {
                     ZStack { if let image = app.smileys.image(id, height: 40) { image } else { Text("🙂").font(.largeTitle) } }.frame(maxWidth: .infinity, minHeight: 48).contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .accessibilityLabel("Send smiley \(id)")
             }
         }

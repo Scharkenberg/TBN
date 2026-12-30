@@ -91,7 +91,7 @@ private struct VideoTile: View {
             }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .contextMenu {
             Button("Open", systemImage: "play") { nav.open(.video(v)) }
             Button("Open profile", systemImage: "person") { nav.open(.profile(v.userUid)) }

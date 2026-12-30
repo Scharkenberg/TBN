@@ -91,6 +91,8 @@ final class Tour: XCTestCase {
         app.typeText("On my way")
         app.swipeDown()
         tap(app.buttons["Send"])
+        // The message on its way in.
+        for _ in 0..<4 { shot("sending") }
         wait(2)
         let mine = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'On my way'")).firstMatch
         shot("sent, \(mine.exists && mine.isHittable ? "in view" : "out of view")")

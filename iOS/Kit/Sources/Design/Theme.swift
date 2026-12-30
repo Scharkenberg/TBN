@@ -183,6 +183,13 @@ private struct Card: ViewModifier {
     @Environment(\.palette) private var p
 
     func body(content: Content) -> some View {
-        content.background(p.surface1, in: .rect(cornerRadius: Radius.md)).overlay { RoundedRectangle(cornerRadius: Radius.md).strokeBorder(p.border) }
+        let shape = RoundedRectangle(cornerRadius: Radius.md)
+        // Lit faintly from its top edge and raised by a soft shadow; pure black stays pure black.
+        content.background {
+            shape.fill(p.surface1)
+                .overlay { shape.fill(LinearGradient(colors: [p.text.opacity(p.background == Color(0x000000) ? 0 : 0.045), .clear], startPoint: .top, endPoint: .bottom)) }
+                .shadow(color: .black.opacity(p.dark ? 0 : 0.12), radius: 3, y: 1.5)
+        }
+        .overlay { RoundedRectangle(cornerRadius: Radius.md).strokeBorder(p.border) }
     }
 }

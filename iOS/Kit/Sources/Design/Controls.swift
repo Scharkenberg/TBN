@@ -15,7 +15,8 @@ struct Pills<Value: Hashable>: View {
                 .foregroundStyle(on ? p.accentInk : p.text)
                 .padding(.horizontal, Space.lg).padding(.vertical, 7)
                 .glass(on ? p.accentSoft : nil)
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
+                .animation(.motion, value: on)
                 .accessibilityAddTraits(on ? .isSelected : [])
         }
     }

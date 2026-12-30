@@ -31,7 +31,7 @@ struct CommentCard: View {
                 if comment.rating > 0 { Stars(n: comment.rating) }
                 if comment.deletable, let delete { Button("Delete", systemImage: "trash", action: delete).labelStyle(.iconOnly).foregroundStyle(p.textSecondary) }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press)
             if !comment.text.isEmpty {
                 Text(comment.text).font(.subheadline).padding(.leading, Space.lg).overlay(alignment: .leading) { Capsule().fill(p.accent.opacity(0.5)).frame(width: 3) }
             }
