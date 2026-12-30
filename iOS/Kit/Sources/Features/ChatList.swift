@@ -219,7 +219,8 @@ private struct ChatPeek: View {
         .background(p.background)
         .foregroundStyle(p.text)
         .task {
-            guard let cached = await app.db.messages(chat.uid, limit: 12).first(where: { _ in true }) else { return }
+            var stored = await app.db.messages(chat.uid, limit: 12).makeAsyncIterator()
+            guard let cached = await stored.next() else { return }
             var all = cached
             if cached.first?.date ?? 0 < chat.lastDate {
                 all.insert(Message(id: 0, conversationUid: chat.uid, senderUid: chat.lastFromMe ? app.uid : chat.userUid, date: chat.lastDate, text: chat.preview, type: chat.flash ? "flash" : "text", read: chat.lastRead, postId: "last"), at: 0)
