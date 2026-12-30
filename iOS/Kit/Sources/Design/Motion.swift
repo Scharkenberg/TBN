@@ -38,16 +38,16 @@ extension View {
     /// One material for every bubble: fill, a soft sheen at the top, a rim that catches the light and, on light themes, a breath of shadow.
     func bubble(_ fill: Color, _ p: Palette, in shape: some InsettableShape) -> some View {
         background {
-            shape.fill(fill)
+            // The shadow on the fill alone: on the whole, the sheen would cast its own, grey on the white.
+            shape.fill(fill).shadow(color: .black.opacity(p.dark ? 0 : 0.16), radius: 1, y: 0.5)
                 .overlay { shape.fill(LinearGradient(stops: [.init(color: .white.opacity(p.dark ? 0.05 : 0.3), location: 0), .init(color: .white.opacity(0), location: 0.6)], startPoint: .top, endPoint: .bottom)) }
-                .shadow(color: .black.opacity(p.dark ? 0 : 0.16), radius: 1, y: 0.5)
         }
         .overlay { shape.strokeBorder(LinearGradient(colors: [.white.opacity(p.dark ? 0.16 : 0.9), p.dark ? .white.opacity(0.1) : .black.opacity(0.13)], startPoint: .top, endPoint: .bottom), lineWidth: 0.5).allowsHitTesting(false) }
     }
 
     /// The tile or row whose card is open: an accent rim and a light tint, eased in and out.
     func chosen(_ on: Bool, _ p: Palette, in shape: some InsettableShape) -> some View {
-        overlay { ZStack { shape.fill(p.accentSoft.opacity(0.6)); shape.strokeBorder(p.accent, lineWidth: 2) }.opacity(on ? 1 : 0).allowsHitTesting(false) }.animation(.motion, value: on)
+        overlay { ZStack { shape.fill(p.accent.opacity(0.12)); shape.strokeBorder(p.accent, lineWidth: 2) }.opacity(on ? 1 : 0).allowsHitTesting(false) }.animation(.motion, value: on)
     }
 }
 

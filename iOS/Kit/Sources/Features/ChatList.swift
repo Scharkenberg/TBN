@@ -75,9 +75,7 @@ private struct ChatList: View {
                 ForEach(shown, id: \.userUid) { c in
                     ChatRow(chat: c, place: chats.places[c.userUid], pinned: app.prefs.pinned.contains(c.uid), unsent: chats.unsent[c.uid])
                         .listRowBackground(nav.chat == c.userUid ? p.accentSoft : p.accent.opacity(c.unread > 0 ? 0.06 : 0))
-                        // The row's own colour says which chat is open; no frame around it.
-                        .focusEffectDisabled()
-                        .listRowSeparator(.hidden, edges: .top)
+                        .listRowSeparator(c.userUid == shown.first?.userUid ? .hidden : .automatic, edges: .top)
                         .listRowInsets(EdgeInsets(top: Space.md, leading: 16, bottom: Space.md, trailing: 16))
                         .swipeActions(edge: .leading) { pin(c).tint(p.accent) }
                         .swipeActions { Button("Delete", systemImage: "trash") { archiving = c }.tint(p.error) }

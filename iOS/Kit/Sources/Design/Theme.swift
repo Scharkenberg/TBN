@@ -195,9 +195,8 @@ private struct Card: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: Radius.md)
         // Lit faintly from its top edge and raised by a soft shadow; pure black stays pure black.
         content.background {
-            shape.fill(p.surface1)
+            shape.fill(p.surface1).shadow(color: .black.opacity(p.dark ? 0 : 0.12), radius: 3, y: 1.5)
                 .overlay { shape.fill(LinearGradient(colors: [p.text.opacity(p.background == Color(0x000000) ? 0 : 0.045), .clear], startPoint: .top, endPoint: .bottom)) }
-                .shadow(color: .black.opacity(p.dark ? 0 : 0.12), radius: 3, y: 1.5)
         }
         .overlay { RoundedRectangle(cornerRadius: Radius.md).strokeBorder(p.border) }
     }

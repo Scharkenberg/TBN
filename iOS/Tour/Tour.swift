@@ -43,8 +43,9 @@ final class Tour: XCTestCase {
         inBar("Filters")
         wait(1)
         shot("filters")
-        app.swipeUp()
-        tap(app.switches["Show as list"].switches.firstMatch)
+        let asList = app.switches["Show as list"].switches.firstMatch
+        for _ in 0..<4 where !asList.exists || !asList.isHittable { app.swipeUp() }
+        tap(asList)
         tap(app.buttons["Apply"])
         wait(1)
         app.swipeUp()
@@ -89,8 +90,6 @@ final class Tour: XCTestCase {
         app.typeText("On my way")
         app.swipeDown()
         tap(app.buttons["Send"])
-        // The message on its way in.
-        for _ in 0..<4 { shot("sending") }
         wait(2)
         let mine = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'On my way'")).firstMatch
         shot("sent, \(mine.exists && mine.isHittable ? "in view" : "out of view")")
@@ -215,9 +214,9 @@ final class Tour: XCTestCase {
 
     private func tab(_ name: String, line: UInt = #line) {
         let bar = app.tabBars.buttons[name]
-        // Shrunk while a page was read: it grows again on the way up.
-        for _ in 0..<2 where !bar.exists && !app.buttons[name].exists {
-            app.swipeDown()
+        // Away in a chat the app opened again, or shrunk while a page was read: it grows again on the way up.
+        for _ in 0..<3 where !bar.exists && !app.buttons[name].exists {
+            if app.buttons["Attach"].exists { back() } else { app.swipeDown() }
             wait(1)
         }
         tap(bar.exists ? bar : app.buttons[name].firstMatch, line: line)
