@@ -141,6 +141,7 @@ struct VideoView: View {
     @Environment(Notices.self) private var notices
     @Environment(\.palette) private var p
     @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.verticalSizeClass) private var height
     @State private var player: AVPlayer?
     @State private var playing = false
     @State private var link = ""
@@ -156,12 +157,15 @@ struct VideoView: View {
     @State private var rating = false
 
     var body: some View {
-        let layout = width == .regular ? AnyLayout(HStackLayout(alignment: .top, spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+        // A phone on its side: the video as large as it gets, no tab bar over what is beside it.
+        let flat = height == .compact
+        let layout = beside ? AnyLayout(HStackLayout(alignment: .top, spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
         layout {
-            screen.frame(maxWidth: .infinity, maxHeight: width == .regular ? .infinity : nil)
-            about.frame(maxWidth: width == .regular ? 420 : .infinity)
+            screen.frame(maxWidth: .infinity, maxHeight: beside ? .infinity : nil)
+            about.frame(maxWidth: flat ? 290 : beside ? 420 : .infinity)
         }
         .page()
+        .toolbar(flat ? .hidden : .automatic, for: .tabBar)
         .navigationTitle(video.title.nonEmpty ?? video.userName)
         .subtitle("\(video.userName) · \(video.duration)")
         .navigationBarTitleDisplayMode(.inline)
@@ -210,6 +214,9 @@ struct VideoView: View {
         }
     }
 
+    /// Whether the rest stands beside the video instead of under it.
+    private var beside: Bool { width == .regular || height == .compact }
+
     private func read() async throws {
         let new = try await app.site.videos.details(video.uid)
         (details, note, comment) = (new, new.mine, new.myComment)
@@ -234,7 +241,7 @@ struct VideoView: View {
             Color.black
             if let player { PlayerPage(player: player) } else if let error { Failed(message: error) { tries += 1 } } else { Picture(url: video.thumb, mode: .fit) }
         }
-        .aspectRatio(width == .regular ? nil : 4 / 3, contentMode: .fit)
+        .aspectRatio(beside ? nil : 4 / 3, contentMode: .fit)
     }
 
     private var about: some View {

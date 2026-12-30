@@ -93,6 +93,11 @@ final class Tour: XCTestCase {
         tap(member("Bread, step by step"))
         wait(4)
         shot("video")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        wait(2)
+        shot("video, sideways")
+        XCUIDevice.shared.orientation = .portrait
+        wait(1)
         back()
 
         tab("Settings")
