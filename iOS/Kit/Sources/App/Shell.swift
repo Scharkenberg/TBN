@@ -106,7 +106,7 @@ private struct Tabs: View {
     /// Not while the list shows it anyway, or the lock covers the window. Discreet mode: only what kind it is.
     private func tell(_ n: ChatNews) {
         let chat = n.kind.chat
-        if app.lock.locked || chat && (app.chats.isShown("chats") && n.kind != .reaction || app.chats.isShown(n.tag)) { return }
+        if !app.front || app.lock.locked || chat && (app.chats.isShown("chats") && n.kind != .reaction || app.chats.isShown(n.tag)) { return }
         let quiet = app.prefs.discreet
         notices.news = News(tag: n.tag, symbol: n.kind.symbol, title: quiet ? n.kind.title : n.name, text: quiet ? "" : n.text, avatar: quiet ? nil : n.avatar, count: quiet ? 1 : n.count) { show(n.kind, n.userUid) }
     }

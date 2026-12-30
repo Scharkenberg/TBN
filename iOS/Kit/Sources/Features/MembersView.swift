@@ -12,6 +12,8 @@ final class MembersModel {
     @ObservationIgnored private var freshPositions = false
     /// `distances` are from the place the user left.
     @ObservationIgnored private var displaced = false
+    /// The first member on screen.
+    @ObservationIgnored var first: String?
     /// When the status of those shown was last read.
     @ObservationIgnored private var presenceAt = 0
     /// The search and the own place the list is for.
@@ -64,7 +66,7 @@ final class MembersModel {
     }
 
     /// Runs while the list is in sight: a new search when the filter or the own place changed since, then the status of those shown every 2 min.
-    func run(first: () -> String?) async {
+    func run() async {
         let state = (app.prefs.memberFilter, app.site.moves.value)
         if shown.map({ $0 != state }) ?? true {
             if let shown, shown.moves != state.1 {
@@ -84,7 +86,7 @@ final class MembersModel {
         defer { rest?.cancel() }
         while !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(max(presenceAt + 120_000 - now, 1000)))
-            if !Task.isCancelled { await refreshPresence(around: first()) }
+            if !Task.isCancelled { await refreshPresence() }
         }
     }
 
@@ -97,7 +99,7 @@ final class MembersModel {
     }
 
     /// Presence and last seen of the 40 members around the first one on screen, merged in place: nothing moves.
-    private func refreshPresence(around first: String?) async {
+    private func refreshPresence() async {
         presenceAt = now
         guard !pager.loading, let items = pager.items, !items.isEmpty else { return }
         let from = max((items.firstIndex { $0.uid == first } ?? 0) - 8, 0)
@@ -120,7 +122,7 @@ private struct MembersList: View {
     @Environment(Notices.self) private var notices
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.palette) private var p
-    @State private var position = ScrollPosition(idType: String.self)
+    @State private var position = ScrollPosition(edge: .top)
     @State private var filters = false
     @State private var keyword = ""
 
@@ -129,6 +131,7 @@ private struct MembersList: View {
     private struct Search: Equatable {
         let filter: MemberFilter
         let moves: Int
+        let front: Bool
     }
 
     var body: some View {
@@ -152,6 +155,8 @@ private struct MembersList: View {
             }
             .swipeable()
             .scrollPosition($position)
+            // Told here and not by the position: a position that follows a tile pushes the grid sideways when the window turns.
+            .onScrollTargetVisibilityChange(idType: String.self) { model.first = $0.first }
             .refreshable { await model.pull(notices.fail) }
         }
         .page()
@@ -177,7 +182,7 @@ private struct MembersList: View {
             Button("Visits", systemImage: "eye") { nav.open(.visits) }.tint(.primary).badge(app.visits)
         }
         .sheet(isPresented: $filters) { MemberFilters(filter: prefs.memberFilter, layout: true) { prefs.memberFilter = $0 } }
-        .task(id: Search(filter: prefs.memberFilter, moves: app.moves)) { await model.run { position.viewID(type: String.self) } }
+        .task(id: Search(filter: prefs.memberFilter, moves: app.moves, front: app.front)) { if app.front { await model.run() } }
         .onChange(of: model.pager.resets) { position.scrollTo(edge: .top) }
         .onChange(of: nav.again[.members]) { withAnimation { position.scrollTo(edge: .top) } }
         // Only the site's own pictures were hidden: the plain ones come with new links.
@@ -209,8 +214,9 @@ private struct MemberTile: View {
                     if member.presence != .offline { Circle().fill(member.presence.color(p)).frame(width: 8, height: 8).padding(1.5).background(p.onMedia, in: .circle) }
                     Text(member.name).font(.subheadline.weight(.medium)).lineLimit(1)
                     Text(member.age).font(.footnote).opacity(0.75).fixedSize()
-                    NowNew(member: member)
-                    UnreadMark(n: app.chats.unreadFrom[member.uid] ?? 0, onMedia: true).fixedSize()
+                    // A tile has room for one of them.
+                    let unread = app.chats.unreadFrom[member.uid] ?? 0
+                    if unread > 0 { UnreadMark(n: unread, onMedia: true).fixedSize() } else { NowNew(member: member).fixedSize() }
                 }
                 .foregroundStyle(p.onMedia)
                 .padding(.horizontal, Space.sm).padding(.vertical, 5)

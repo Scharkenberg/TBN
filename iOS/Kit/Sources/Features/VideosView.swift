@@ -18,7 +18,7 @@ private struct VideoGrid: View {
     @State private var pager: Pager<Video>
     @Environment(AppModel.self) private var app
     @Environment(Nav.self) private var nav
-    @State private var position = ScrollPosition(idType: String.self)
+    @State private var position = ScrollPosition(edge: .top)
     @State private var keyword = ""
     @State private var searched: VideoFilter?
 
@@ -32,7 +32,6 @@ private struct VideoGrid: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 158), spacing: Space.md, alignment: .top)], spacing: Space.lg) {
                     ForEach(videos) { v in VideoTile(video: v).onAppear { pager.shown(v) } }
                 }
-                .scrollTargetLayout()
                 .padding(.horizontal, Space.md).padding(.bottom, Space.md)
             }
             .scrollPosition($position)
@@ -140,7 +139,6 @@ struct VideoView: View {
     @Environment(Nav.self) private var nav
     @Environment(Notices.self) private var notices
     @Environment(\.palette) private var p
-    @Environment(\.horizontalSizeClass) private var width
     @Environment(\.verticalSizeClass) private var height
     @State private var player: AVPlayer?
     @State private var playing = false
@@ -157,15 +155,18 @@ struct VideoView: View {
     @State private var rating = false
 
     var body: some View {
-        // A phone on its side: the video as large as it gets, no tab bar over what is beside it.
-        let flat = height == .compact
-        let layout = beside ? AnyLayout(HStackLayout(alignment: .top, spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
-        layout {
-            screen.frame(maxWidth: .infinity, maxHeight: beside ? .infinity : nil)
-            about.frame(maxWidth: flat ? 290 : beside ? 420 : .infinity)
+        GeometryReader { window in
+            // The rest under the video, or beside it where there is more width than height; the keyboard changes nothing about that.
+            let beside = window.size.width > window.size.height + window.safeAreaInsets.top + window.safeAreaInsets.bottom
+            let layout = beside ? AnyLayout(HStackLayout(alignment: .top, spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+            layout {
+                screen.aspectRatio(beside ? nil : 4 / 3, contentMode: .fit).frame(maxWidth: .infinity, maxHeight: beside ? .infinity : nil)
+                about.frame(maxWidth: beside ? min(420, window.size.width * 0.42) : .infinity)
+            }
         }
         .page()
-        .toolbar(flat ? .hidden : .automatic, for: .tabBar)
+        // On a phone held sideways it would cover what stands there.
+        .toolbar(height == .compact ? .hidden : .automatic, for: .tabBar)
         .navigationTitle(video.title.nonEmpty ?? video.userName)
         .subtitle("\(video.userName) · \(video.duration)")
         .navigationBarTitleDisplayMode(.inline)
@@ -214,9 +215,6 @@ struct VideoView: View {
         }
     }
 
-    /// Whether the rest stands beside the video instead of under it.
-    private var beside: Bool { width == .regular || height == .compact }
-
     private func read() async throws {
         let new = try await app.site.videos.details(video.uid)
         (details, note, comment) = (new, new.mine, new.myComment)
@@ -241,7 +239,6 @@ struct VideoView: View {
             Color.black
             if let player { PlayerPage(player: player) } else if let error { Failed(message: error) { tries += 1 } } else { Picture(url: video.thumb, mode: .fit) }
         }
-        .aspectRatio(beside ? nil : 4 / 3, contentMode: .fit)
     }
 
     private var about: some View {

@@ -12,8 +12,7 @@ final class Recorder {
     private let raw = URL.temporaryDirectory.appending(path: "\(UUID()).wav")
 
     init() throws {
-        try AVAudioSession.sharedInstance().setCategory(.record)
-        try AVAudioSession.sharedInstance().setActive(true)
+        try Sound.record()
         recorder = try AVAudioRecorder(url: raw, settings: [
             AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: Double(rate), AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false,
         ])

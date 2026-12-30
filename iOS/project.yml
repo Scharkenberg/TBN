@@ -55,7 +55,8 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
-        UIBackgroundModes: [fetch]
+        # The last two for videos in a small window and for Live messages.
+        UIBackgroundModes: [fetch, location, audio]
         BGTaskSchedulerPermittedIdentifiers: [dev.Scharkenberg.TB.check]
         NSUserActivityTypes: [dev.Scharkenberg.TB.chat, INSendMessageIntent]
         CFBundleURLTypes:
@@ -66,7 +67,7 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         NSFaceIDUsageDescription: Unlocks the app when you turn its lock on.
-        NSLocationWhenInUseUsageDescription: Shows members near you and how far they are. Sent to the site only while you use the app.
+        NSLocationWhenInUseUsageDescription: Shows members near you and how far they are. Live messages can use it to keep the app awake. Sent to the site only while you use the app.
         NSMicrophoneUsageDescription: Records the voice messages you send.
         NSPhotoLibraryAddUsageDescription: Saves pictures and videos you choose.
         ITSAppUsesNonExemptEncryption: false

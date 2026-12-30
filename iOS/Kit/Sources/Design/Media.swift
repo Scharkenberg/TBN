@@ -93,15 +93,61 @@ struct PeekMedia: View {
 }
 
 /// Out loud, or beside another app's music.
+@MainActor
 enum Sound {
+    private static let session = AVAudioSession.sharedInstance()
+    /// A video, a voice message or a recording has the sound.
+    private static var taken = false
+    /// Keeps the app awake while it is out of sight.
+    private static var silence: AVAudioPlayer?
+    /// Ten seconds of it, 8 kHz mono, as a WAV file.
+    private static let nothing: Data = {
+        func le<T: FixedWidthInteger>(_ n: T) -> Data { withUnsafeBytes(of: n.littleEndian) { Data($0) } }
+        let (rate, bytes) = (UInt32(8_000), UInt32(160_000))
+        let parts: [Data] = [
+            Data("RIFF".utf8), le(bytes + 36), Data("WAVEfmt ".utf8), le(UInt32(16)), le(UInt16(1)), le(UInt16(1)), le(rate), le(rate * 2), le(UInt16(2)), le(UInt16(16)),
+            Data("data".utf8), le(bytes), Data(count: Int(bytes)),
+        ]
+        return Data(parts.joined())
+    }()
+
     /// Heard with the ring switch off too, as every player.
     static func play() {
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
-        try? AVAudioSession.sharedInstance().setActive(true)
+        taken = true
+        try? session.setCategory(.playback, mode: .moviePlayback)
+        try? session.setActive(true)
+    }
+
+    static func record() throws {
+        taken = true
+        try session.setCategory(.record)
+        try session.setActive(true)
     }
 
     static func rest() {
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-        try? AVAudioSession.sharedInstance().setCategory(.ambient)
+        taken = false
+        try? session.setActive(false, options: .notifyOthersOnDeactivation)
+        if silence == nil { try? session.setCategory(.ambient) } else { resumeSilence() }
+    }
+
+    static func silence(_ on: Bool) {
+        if on {
+            silence = try? AVAudioPlayer(data: nothing)
+            silence?.numberOfLoops = -1
+            // What plays now goes on; when it ends, `rest` takes over.
+            if taken { silence?.play() } else { resumeSilence() }
+        } else {
+            silence?.stop()
+            silence = nil
+            if !taken { try? session.setCategory(.ambient) }
+        }
+    }
+
+    /// Under another app's music, never in its place; again after a call.
+    static func resumeSilence() {
+        guard let silence, !taken else { return }
+        try? session.setCategory(.playback, options: .mixWithOthers)
+        try? session.setActive(true)
+        if !silence.isPlaying { silence.play() }
     }
 }

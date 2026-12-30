@@ -34,6 +34,7 @@ struct SettingsView: View {
                     }
                     Section("App") {
                         link("Theme", "paintpalette", .setting(.theme), value: prefs.theme.rawValue)
+                        link("Live messages", "antenna.radiowaves.left.and.right", .setting(.live), value: prefs.awake.rawValue)
                         Toggle("Notify while open", systemImage: "bell.badge", isOn: $prefs.notifyOpen)
                         Toggle("Effects", systemImage: "sparkles", isOn: $prefs.effects)
                         Toggle("Favorites first on the map", systemImage: "map", isOn: $prefs.mapFavoritesFirst)
@@ -158,10 +159,54 @@ struct SettingPage: View {
             @Bindable var prefs = app.prefs
             Form { Picker("Theme", selection: $prefs.theme) { ForEach(ThemeChoice.allCases) { Text($0.rawValue) } }.pickerStyle(.inline).labelsHidden().listRowBackground(p.surface1) }
                 .page().navigationTitle("Theme")
+        case .live: LiveSettings()
         case .storage: StorageView()
         case .lock: LockSettings()
         case .delete: DeleteAccount()
         }
+    }
+}
+
+private struct LiveSettings: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.palette) private var p
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        @Bindable var prefs = app.prefs
+        let choice = prefs.awake
+        Form {
+            Group {
+                Section {
+                    Picker("Stay awake with", selection: $prefs.awake) { ForEach(StayAwake.Choice.allCases) { Text($0.rawValue) } }.pickerStyle(.inline).labelsHidden()
+                } header: {
+                    HStack {
+                        Text("Stay awake with")
+                        Tag("Experimental", .accent)
+                    }
+                } footer: {
+                    Text("iOS puts apps to sleep soon after you leave them. Messages then wait until it lets the app look again, which can take hours. With one of these the app stays awake, and they arrive right away.")
+                }
+                if choice.locates, app.awake.refused {
+                    Section {
+                        Button("Open iOS settings") { openURL(URL(string: UIApplication.openSettingsURLString)!) }
+                    } footer: { Text("This needs location access, “While Using the App” is enough. Right now it's off, so the location can't keep the app awake.").foregroundStyle(p.error) }
+                }
+                if choice != .off {
+                    Section("Good to know") {
+                        Text("This will cost you battery, more than anything else in the app.")
+                        if choice.locates { Text("iOS shows that the app is using your location. The app only does it to stay awake: while it's in the background, it doesn't send your location anywhere.") }
+                        if choice.sounds { Text("The app plays a sound you can't hear. Your music and podcasts carry on as usual. After a phone call it may stop until you open the app again.") }
+                        if choice == .both { Text("If iOS stops one of them, the other one keeps going. That's the safest choice, and the hungriest.") }
+                        Text("If you swipe the app away or restart your device, open it once to get going again. iOS can still put it to sleep when it needs to, so a message may be late now and then.")
+                    }
+                }
+            }
+            .listRowBackground(p.surface1)
+        }
+        .page()
+        .navigationTitle("Live messages")
+        .onChange(of: choice) { if choice.locates { app.awake.ask() } }
     }
 }
 

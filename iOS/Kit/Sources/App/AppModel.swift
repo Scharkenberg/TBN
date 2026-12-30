@@ -20,6 +20,7 @@ final class AppModel {
     let pictures: Pictures
     let prefs = Preferences()
     let lock = AppLock()
+    let awake = StayAwake()
     let locator: Locator
     let smileys = Smileys()
     @ObservationIgnored private(set) lazy var chats = Chats(self)
@@ -69,7 +70,7 @@ final class AppModel {
         Task { for await gone in site.session.expired.stream where gone { signOut(SiteError.expired.friendly) } }
         Task { for await n in site.moves.stream { moves = n } }
         Task { for await all in await db.socials() { socials = all } }
-        Task { for await event in site.socket.events.stream where event.kind == .visit { await look() } }
+        Task { for await event in site.socket.events.stream where event.kind == .visit { if front { await look() } else { await notifier.check() } } }
         chats.start()
         notifier.start()
     }
@@ -93,6 +94,7 @@ final class AppModel {
     func signOut(_ message: String? = nil) {
         guard start == .ready else { return }
         start = .loading
+        awake.stop()
         Task {
             await site.logout()
             try? await db.clear()
@@ -105,9 +107,9 @@ final class AppModel {
         }
     }
 
-    /// The session for work in the background; in front there is one.
+    /// The session for work in the background; in front or kept awake there is one.
     func wake() async throws {
-        if front { return }
+        if front || awake.on { return }
         guard try await site.resume(active: false) else {
             signOut(SiteError.expired.friendly)
             throw SiteError.expired
@@ -119,7 +121,7 @@ final class AppModel {
         holding += 1
         defer {
             holding -= 1
-            if holding == 0, !front { Task { await site.socket.stop() } }
+            if holding == 0, !front, !awake.on { Task { await site.socket.stop() } }
         }
         await site.socket.start()
         _ = await site.socket.connected.first(within: .seconds(5)) { $0 }
@@ -134,6 +136,7 @@ final class AppModel {
     // MARK: In front
 
     func phase(_ phase: ScenePhase) {
+        if phase == .active { awake.stop() } else if front, start == .ready { awake.start(prefs.awake) }
         switch phase {
         case .active where !front:
             front = true
@@ -158,19 +161,21 @@ final class AppModel {
     private func run() {
         let before = running
         before?.cancel()
-        let possible = front && online && !uid.isEmpty
+        let possible = (front || awake.on) && online && !uid.isEmpty
         running = Task {
             await before?.value
             guard possible else {
                 if holding == 0 { await site.socket.stop() }
                 return
             }
-            // Goes on by itself: a new start does not wait for it.
-            Task { await sendPosition() }
+            if front {
+                // They go on by themselves: a new start does not wait for them. Out of sight no position is sent.
+                Task { await sendPosition() }
+                Task { try? await readDiscreet() }
+            }
             async let connection: Void = connect()
-            async let discreet = readDiscreet()
             await watch()
-            _ = await (connection, try? discreet)
+            await connection
         }
     }
 
@@ -192,12 +197,16 @@ final class AppModel {
 
     /// Once the connection stands, a moment away, then at every reconnect and as the site's own page does every 2 min, 35 s without the
     /// connection: events come from the sender's device, which may send none, and the site shows the user online only while it is asked.
+    /// Kept awake out of sight, every 10 min is enough, and it does not count as being online.
     private func watch() async {
         let connected = site.socket.connected
         _ = await connected.first(within: .milliseconds(1500)) { $0 }
         while !Task.isCancelled {
-            await look()
-            _ = await connected.first(within: .seconds(connected.value ? 120 : 35), skipping: 1) { $0 }
+            if front { await look() } else {
+                Sound.resumeSilence()
+                await notifier.check()
+            }
+            _ = await connected.first(within: .seconds(!connected.value ? 35 : front ? 120 : 600), skipping: 1) { $0 }
         }
     }
 

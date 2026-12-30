@@ -435,7 +435,7 @@ private struct MemberMapView: View {
                 model.open = show
                 model.use(prefs.memberFilter)
             }
-            .task { await model.run() }
+            .task(id: app.front) { if app.front { await model.run() } }
             .task(id: prefs.mapFavoritesFirst) { if prefs.mapFavoritesFirst { await attempt { favorites = try await app.site.map.favorites() } } }
             .onChange(of: prefs.memberFilter) { model.use(prefs.memberFilter) }
             .onChange(of: app.moves) { Task { await model.recenter() } }

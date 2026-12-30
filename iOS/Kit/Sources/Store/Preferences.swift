@@ -23,6 +23,8 @@ final class Preferences {
     var showVisits: Bool = Preferences.flag("show_visits") { didSet { keep(showVisits, "show_visits") } }
     /// System notifications also while the app is open, silently, beside its own.
     var notifyOpen: Bool = Preferences.flag("notify_open") { didSet { keep(notifyOpen, "notify_open") } }
+    /// Live messages: what keeps the app awake after it was left.
+    var awake: StayAwake.Choice = Preferences.defaults.string(forKey: "awake").flatMap { StayAwake.Choice(rawValue: $0) } ?? .off { didSet { keep(awake.rawValue, "awake") } }
     /// As the site lists them: the moderators' chats first, then the boosted.
     var moderatorsFirst: Bool = Preferences.flag("moderators_first", true) { didSet { keep(moderatorsFirst, "moderators_first") } }
     var boostedFirst: Bool = Preferences.flag("boosted_first", true) { didSet { keep(boostedFirst, "boosted_first") } }

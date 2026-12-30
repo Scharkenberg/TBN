@@ -22,7 +22,8 @@ struct MemberCard: View {
         .presentationDetents([.height(height), .large])
         .presentationBackground(p.surface1)
         .presentationDragIndicator(.visible)
-        .task(id: tries) {
+        .task(id: "\(tries) \(app.front)") {
+            guard app.front else { return }
             // As the site has them now, and again every minute while open.
             error = nil
             while !Task.isCancelled {
@@ -108,9 +109,9 @@ struct MemberCard: View {
         GlassGroup {
             HStack(spacing: Space.md) {
                 if m.uid == app.uid {
-                    wide("Profile", "person.fill") { nav.open(.profile(m.uid)) }.glassButton(prominent: true).tint(p.accent)
+                    wide("Profile", "person.fill") { nav.open(.profile(m.uid)) }.foregroundStyle(p.onAccent).glassButton(prominent: true).tint(p.accent)
                 } else {
-                    wide("Message", "bubble.left.fill") { nav.open(.chat(m.uid)) }.glassButton(prominent: true).tint(p.accent)
+                    wide("Message", "bubble.left.fill") { nav.open(.chat(m.uid)) }.foregroundStyle(p.onAccent).glassButton(prominent: true).tint(p.accent)
                     wide("Profile", "person.fill") { nav.open(.profile(m.uid)) }.glassButton()
                     FavoriteButton(member: m).glassButton()
                 }

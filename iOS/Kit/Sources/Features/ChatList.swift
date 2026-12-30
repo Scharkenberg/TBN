@@ -3,10 +3,13 @@ import SwiftUI
 /// The Chats tab: the list, and the open chat beside it or over it.
 struct ChatsView: View {
     @Environment(Nav.self) private var nav
+    @Environment(\.palette) private var p
 
     var body: some View {
         NavigationSplitView {
             ChatList()
+                .navigationSplitViewColumnWidth(min: 300, ideal: 340, max: 420)
+                .containerBackground(p.background, for: .navigationSplitView)
         } detail: {
             NavigationStack(path: nav.path(.chats)) {
                 Group {
@@ -121,7 +124,7 @@ private struct ChatList: View {
         }
         .onChange(of: chats.error) { if let error = chats.error, !shown.isEmpty { notices.fail(error) } }
         .inView("chats")
-        .task { await chats.live() }
+        .task(id: app.front) { if app.front { await chats.live() } }
         // Partners' distances are from the place just left.
         .onChange(of: app.moves) { Task { await chats.findPlaces(ask: true) } }
     }

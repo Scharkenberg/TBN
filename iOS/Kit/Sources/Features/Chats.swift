@@ -64,7 +64,8 @@ final class Chats {
     /// What was typed and not sent, by chat.
     @ObservationIgnored var drafts: [String: String] = [:]
     /// What is on screen, in any window: chats, and "chats" for the list.
-    @ObservationIgnored private var inView: [String] = []
+    @ObservationIgnored private var open: [String] = []
+    private var inView: [String] { app.front ? open : [] }
 
     private unowned let app: AppModel
     private var site: SiteChat { app.site.chat }
@@ -317,9 +318,9 @@ final class Chats {
 
     func shown(_ tag: String, _ on: Bool) {
         if on {
-            inView.append(tag)
+            open.append(tag)
             app.notifier.clear([tag])
-        } else if let i = inView.firstIndex(of: tag) { inView.remove(at: i) }
+        } else if let i = open.firstIndex(of: tag) { open.remove(at: i) }
     }
 
     func isShown(_ tag: String) -> Bool { inView.contains(tag) }

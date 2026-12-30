@@ -19,6 +19,7 @@ final class Tour: XCTestCase {
         app.typeText("demo\n")
         find(app.navigationBars["Members"])
         shot("signed in")
+        leave("without live messages")
     }
 
     func testWalk() {
@@ -39,6 +40,8 @@ final class Tour: XCTestCase {
         app.swipeUp()
         shot("profile, lower")
         back()
+        // A narrow bar keeps its buttons in a menu.
+        if !app.buttons["Filters"].waitForExistence(timeout: 3) { tap(app.navigationBars.buttons["More"]) }
         tap(app.buttons["Filters"])
         wait(1)
         shot("filters")
@@ -69,7 +72,8 @@ final class Tour: XCTestCase {
         shot("chat preview")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).tap()
         wait(1)
-        tap(chat)
+        shot("after the preview")
+        if !app.buttons["Attach"].exists { tap(chat) }
         wait(3)
         shot("chat")
         let box = app.textViews["Message"].exists ? app.textViews["Message"] : app.textFields["Message"]
@@ -103,16 +107,26 @@ final class Tour: XCTestCase {
         tab("Settings")
         wait(2)
         shot("settings")
-        for page in ["Edit profile", "Media", "Location", "Theme", "Site settings", "Storage"] {
+        for page in ["Edit profile", "Media", "Location", "Theme", "Live messages", "Site settings", "Storage"] {
             let link = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", page)).firstMatch
             for _ in 0..<4 where !link.isHittable { app.swipeUp(velocity: .slow) }
             tap(link)
             wait(2)
             shot(page.lowercased())
+            if page == "Live messages" {
+                tap(app.buttons["Both"])
+                let allowed = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow While Using App"]
+                if allowed.waitForExistence(timeout: 5) { allowed.tap() }
+                wait(1)
+                shot("live messages, both")
+            }
             if page == "Theme" { tap(app.buttons["Dark (AMOLED)"]) }
             back()
         }
         shot("settings, dark")
+        leave("with live messages")
+        app.activate()
+        wait(2)
         tab("Members")
         wait(2)
         shot("members, dark")
@@ -136,6 +150,13 @@ final class Tour: XCTestCase {
     private func allow() {
         let button = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
         if button.waitForExistence(timeout: 15) { button.tap() }
+    }
+
+    /// Out of sight for longer than iOS leaves an app awake by itself: whether it still runs.
+    private func leave(_ how: String) {
+        XCUIDevice.shared.press(.home)
+        wait(45)
+        shot("left \(how), \(app.state == .runningBackground ? "awake" : app.state == .runningBackgroundSuspended ? "asleep" : "ended")")
     }
 
     private func wait(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }

@@ -63,7 +63,7 @@ consolidated, verified using the latest developer knowledge base."
   granted; the same rules and the same attempt log as Android after Review 7.
 - **Notifications:** local notifications built from the same check as Android's `checkAndNotify`: per chat, grouped by
   thread identifier, with Reply (text input) and Mark read actions, communication style with the sender's picture, discreet
-  mode showing only the kind. In the background iOS allows no held connection: `BGAppRefreshTask` runs the check when the
+  mode showing only the kind. In the background iOS allows no held connection (unless Live messages keeps the app awake, `StayAwake`): `BGAppRefreshTask` runs the check when the
   system grants it, which is not prompt.
 - **Real push:** the site's Firebase cannot push to this app. Prompt notifications on iOS need Apple's push service, which
   needs a paid Apple Developer membership and a sender of our own: the relay on the owner's VPS. Keep one entry point

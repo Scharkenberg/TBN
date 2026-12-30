@@ -54,7 +54,8 @@ private struct ThreadView: View {
             .toolbarVisibility(width == .compact ? .hidden : .automatic, for: .tabBar)
             .inView(model.uid)
             .userActivity(chatActivity) { [user = model.userUid] in $0.userInfo = ["user": user] }
-            .task { await model.live() }
+            // Out of sight nothing is read, and the other member is not told it was.
+            .task(id: app.front) { if app.front { await model.live() } }
             .task(id: model.window) { await model.follow() }
             .onChange(of: model.outbox.pending) { model.arrange() }
             .task {
@@ -254,7 +255,7 @@ private struct Bubble: View {
             }
             if row.asks {
                 HStack {
-                    Button("Accept", systemImage: "video.fill") { model.outbox.send("Yes, let's do it", replyTo: m) }.glassButton(prominent: true).tint(p.accent)
+                    Button("Accept", systemImage: "video.fill") { model.outbox.send("Yes, let's do it", replyTo: m) }.foregroundStyle(p.onAccent).glassButton(prominent: true).tint(p.accent)
                     Button("Refuse", systemImage: "xmark") { model.outbox.send("Not now, sorry", replyTo: m) }.glassButton()
                 }
                 .font(.subheadline)

@@ -18,7 +18,7 @@ enum AppTab: String, CaseIterable, Identifiable, Codable {
 
 /// A page over a tab: a member's profile, the chat with a member, a list of people, a video, a page of the settings.
 enum Page: Hashable, Codable {
-    enum Setting: Codable { case edit, media, location, theme, site, storage, lock, delete }
+    enum Setting: Codable { case edit, media, location, theme, live, site, storage, lock, delete }
 
     case profile(String), chat(String), visits, blocked, video(Video), setting(Setting)
 }

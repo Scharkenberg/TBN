@@ -138,7 +138,7 @@ struct NameAge: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            Text(name).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+            Text(name).font(.subheadline.weight(.semibold)).lineLimit(1)
             if !age.isEmpty { Tag(age, .accent) }
         }
     }

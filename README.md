@@ -76,7 +76,7 @@ What people ask about most:
 | **Discreet mode** | Blurs people's pictures everywhere. Notifications make no sound and show no names. |
 | **Location** | Use the phone's location or a fixed one, and show it as precise, approximate or not at all. |
 | **App lock** | A PIN, or your phone's own lock or fingerprint. |
-| **Live messages** | Android only. Keeps a connection open, so messages arrive right away. |
+| **Live messages** | Keeps the app connected after you leave it, so messages arrive right away. On the iPhone and iPad this is an experiment and costs a lot of battery. |
 | **Push from the site** | Android only. Lets the site wake the app when something is new. Experimental. |
 | **Theme** | Six looks, light and dark, including pure black for OLED screens. |
 | **Effects** | Turns animations off if you don't like them. |
@@ -86,7 +86,7 @@ What people ask about most:
 
 On Android, the app normally checks for news every 15 minutes, and a few extra times just after you leave it. If that's too slow for you, turn on **Live messages**.
 
-On the iPhone and iPad, the system decides when the app may check. That can take a while, and there is no setting to speed it up.
+On the iPhone and iPad, the system decides when the app may check, and that can take hours. **Live messages** gets around this: it keeps the app awake with your location, with silent audio, or with both. It's experimental and hard on the battery. The app doesn't send your location while it's in the background.
 
 You can answer or mark a message as read from the notification. On Android 11 and newer, a chat can also float over other apps as a bubble.
 
@@ -194,7 +194,7 @@ open TwoBalloons.xcodeproj
 
 In the simulator, the launch argument `-demo yes` gives you made-up people and no requests to the site, like the demo on Android. `iOS/Tour` walks through that demo and takes a picture of every screen; on GitHub, choose **demo** when you start the iOS build and you get them all on one page.
 
-iOS doesn't let an app keep a connection open in the background. News arrives whenever the system lets the app check, which can take a while.
+iOS doesn't let an app keep a connection open in the background, so news arrives whenever the system lets the app check. Live messages (`App/StayAwake.swift`) works around that by following the location or playing silence. Then only the socket and a check every 10 minutes keep running; every loop that belongs to a screen stops when the app leaves the front.
 
 ## Builds on GitHub
 

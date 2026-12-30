@@ -31,7 +31,13 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             UNNotificationCategory(identifier: "plain", actions: [], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: "News", options: []),
         ])
         // In front the app tells by its own cards; asked to, it leaves them in the Notification Center too.
-        Task { for await news in app.chats.news.stream where app.prefs.notifyOpen { await show(news, quiet: true) } }
+        // Kept awake out of sight, they are all there is.
+        Task {
+            for await news in app.chats.news.stream where !app.front || app.prefs.notifyOpen {
+                if !app.front, news.kind != .reaction { told?[news.tag] = news.kind.chat ? news.count : (told?[news.tag] ?? 0) + 1 }
+                await show(news, quiet: app.front)
+            }
+        }
     }
 
     /// The system asks once.
