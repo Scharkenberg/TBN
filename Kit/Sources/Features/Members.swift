@@ -71,10 +71,13 @@ final class MembersModel {
                 displaced = true
                 near?.cancel()
             }
+            let same = shown?.filter == state.0
             shown = state
-            // This search's last first page shows at once; the fresh one takes its place.
-            let kept = await members.cached(state.0)
-            if !kept.isEmpty { pager.items = kept }
+            // A new search's last first page shows at once; the fresh one takes its place. After a mere move the shown list stands until then.
+            if !same || pager.items == nil {
+                let kept = await members.cached(state.0)
+                if !kept.isEmpty { pager.items = kept }
+            }
             await pager.refresh()
         }
         // Out of sight the far rings wait for the next search.
