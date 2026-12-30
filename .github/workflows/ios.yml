@@ -3,24 +3,30 @@ name: iOS
 # On demand only: Actions > iOS > Run workflow.
 on:
   workflow_dispatch:
+    inputs:
+      xcode:
+        description: Xcode (Macs with 27 are scarce, those with 26 are not)
+        type: choice
+        # 27.2 is the newest whose simulator runtime is on the image as well: the app icon's compiler needs it.
+        options: ["27.2", "26.6"]
+        default: "27.2"
 
 permissions:
   contents: read
 
 concurrency:
   # Macs are scarce: a second start waits.
-  group: ios
+  group: ios-${{ inputs.xcode }}
 
 jobs:
   build:
-    runs-on: xcode-27
+    runs-on: ${{ startsWith(inputs.xcode, '27') && 'xcode-27' || 'macos-26' }}
     timeout-minutes: 45
     defaults:
       run:
         working-directory: iOS
     env:
-      # The newest Xcode whose simulator runtime is on the image as well: the app icon's compiler needs it.
-      XCODE: "27.2"
+      XCODE: ${{ inputs.xcode }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Project
