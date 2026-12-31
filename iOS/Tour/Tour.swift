@@ -234,6 +234,8 @@ final class Tour: XCTestCase {
     }
 
     private func media(_ name: String) {
+        // A preview still closing covers the rows.
+        for _ in 0..<8 where row(name)?.isHittable != true { wait(1) }
         row(name)?.tap()
         wait(2)
         tap(app.buttons["More"].firstMatch)
