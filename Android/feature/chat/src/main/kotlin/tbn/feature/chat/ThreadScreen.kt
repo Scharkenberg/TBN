@@ -144,10 +144,8 @@ fun ThreadScreen(
     }
 }
 
-/** Under a chat's name: when last online, exact where the chat list told it ("Seen yesterday 23:10" rather than "Active today"), and where. */
-internal fun whereabouts(c: Conversation?, presence: Presence, place: String?) = listOfNotNull(
-    if (presence != Presence.Online && c != null && c.lastSeen > 0) seen(seenTime(c.lastSeen)) else presence.label(), place,
-).joinToString(" · ")
+/** Under a chat's name: when last online, exact where the chat list told it ("Seen yesterday 23:10" rather than "Active today"). */
+internal fun lastOnline(c: Conversation, presence: Presence) = if (presence != Presence.Online && c.lastSeen > 0) seen(seenTime(c.lastSeen)) else presence.label()
 
 @Composable
 private fun ThreadTopBar(vm: ThreadViewModel, known: String?, opening: Boolean, onBack: () -> Unit, onOpenProfile: (String) -> Unit, onMedia: () -> Unit, onPrompt: (Prompt) -> Unit) {
@@ -172,7 +170,8 @@ private fun ThreadTopBar(vm: ThreadViewModel, known: String?, opening: Boolean, 
         // A bubble has no page behind it; it offers the app instead.
         onBack = onBack.takeIf { window.toApp == null },
         // Always a line, so the name never moves.
-        subtitle = if (conversation == null) "" else if (typing) "typing…" else whereabouts(conversation, presence, place),
+        subtitle = if (conversation == null) "" else if (typing) "typing…" else lastOnline(conversation, presence),
+        place = place.takeIf { conversation != null && !typing },
         subtitleColor = if (typing) LocalPalette.current.accentInk else LocalPalette.current.textSecondary,
         leading = { if (conversation != null) Avatar(conversation.avatar, presence, AvatarSize.sm, uid = conversation.userUid) },
         onTitleClick = { if (conversation != null) onOpenProfile(conversation.userUid) },

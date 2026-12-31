@@ -1,6 +1,5 @@
 package tbn.design
 
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.text.style.TextAlign
@@ -90,11 +89,13 @@ import kotlinx.coroutines.delay
 
 // Screen furniture: the top bar, states (loading, empty, error), notices, dialogs, sheets, progress.
 
+/** [place]: ends the [subtitle], fading in where it comes later. */
 @Composable
 fun TopBar(
     title: String,
     onBack: (() -> Unit)? = null,
     subtitle: String? = null,
+    place: String? = null,
     subtitleColor: Color = LocalPalette.current.textSecondary,
     leading: (@Composable () -> Unit)? = null,
     onTitleClick: (() -> Unit)? = null,
@@ -116,7 +117,12 @@ fun TopBar(
                 Column {
                     // Every page's title one size, a step above section heads and rows: the same ladder on every screen.
                     Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (subtitle != null) FitText(subtitle, style = MaterialTheme.typography.labelMedium, color = subtitleColor)
+                    if (subtitle != null) Row {
+                        val style = MaterialTheme.typography.labelMedium
+                        FitText(subtitle, style = style, color = subtitleColor)
+                        val arriving = Modifier.arriving(place != null)
+                        if (place != null) FitText(" · $place", Modifier.weight(1f, false).then(arriving), style, subtitleColor)
+                    }
                 }
             }
             actions()

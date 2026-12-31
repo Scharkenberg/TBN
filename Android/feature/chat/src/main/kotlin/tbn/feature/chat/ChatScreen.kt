@@ -23,8 +23,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -76,7 +77,7 @@ fun ChatScreen(
     val dao = ChatDb.get(LocalContext.current).dao()
     val prefs = LocalUiPrefs.current
     val placesOf = LocalPlaces.current
-    val list = viewModel { ConversationsViewModel(chat, dao, prefs.discreet::on, locate, placesOf, moves) { Moment(it, it).label(short = true) } }
+    val list = viewModel { ConversationsViewModel(chat, dao, prefs.discreet::on, locate, placesOf, moves, prefs::listed) { Moment(it, it).label(short = true) } }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     // Only while the list itself is in view.
@@ -174,6 +175,13 @@ fun DayLabel(t: Long) = Text(
 )
 
 /**
+ * As the list shows them: pinned chats first, then as on the site the moderators' and the boosted; the sort is stable, so each group
+ * keeps the newest-first order.
+ */
+private fun UiPrefs.listed(l: List<ChatItem>) =
+    l.sortedByDescending { (c) -> if (c.uid in pinned) 3 else if (c.rank == MODERATOR && moderatorsFirst.on || c.rank == BOOSTED && boostedFirst.on) c.rank else 0 }
+
+/**
  * [shown]: no thread over the list ([open] may stand beside it); under one it keeps its last rows and stops watching the table, which every message
  * in the thread writes. [onCancelShare]: set while something shared waits for a chat; the header then says so, with a way out.
  */
@@ -200,13 +208,11 @@ private fun ConversationList(vm: ConversationsViewModel, shown: Boolean, open: S
         rows.requestScrollToItem(rows.firstVisibleItemIndex, rows.firstVisibleItemScrollOffset)
         onDispose {}
     }
-    // Pinned chats first, then as on the site the moderators' and the boosted; the sort is stable, so each group keeps the newest-first order.
     val moderators = prefs.moderatorsFirst.on
     val boosted = prefs.boostedFirst.on
     val unsent by vm.unsent.collectAsStateWithLifecycle()
     val list = remember(items, query, filter, pinned, moderators, boosted) {
-        items?.filter { (query.isBlank() || it.c.name.contains(query.trim(), ignoreCase = true)) && filter.has(it.c) }
-            ?.sortedByDescending { (c) -> if (c.uid in pinned) 3 else if (c.rank == MODERATOR && moderators || c.rank == BOOSTED && boosted) c.rank else 0 }
+        items?.filter { (query.isBlank() || it.c.name.contains(query.trim(), ignoreCase = true)) && filter.has(it.c) }?.let(prefs::listed)
     }
     // At the top it stays at the top: a chat that a new message moves there is seen, not hidden above.
     // As it is applied, before the next measure: a LaunchedEffect could come after it, with the row already above.
@@ -321,11 +327,21 @@ private fun ConversationRow(
             PersonLines(
                 c.avatar, if (c.online) Presence.Online else Presence.Offline, uid = c.userUid,
                 top = {
-                    NameAge(c.name, c.age, Modifier.weight(1f), uid = c.userUid)
-                    // Beside an open chat the list is narrow, and the chat's own header tells the place.
-                    // It gives way to the name: narrower on a small phone or with large text, then gone.
-                    val room = LocalConfiguration.current.run { screenWidthDp / fontScale - 290 }
-                    if (place != null && !isWide() && room >= 48) Chip(place, Modifier.padding(start = Space.sm).widthIn(max = room.dp.coerceAtMost(120.dp)), compact = true)
+                    // The place has only the room the name leaves, where that is 48 dp: one that comes later moves nothing.
+                    val arriving = Modifier.arriving(place != null)
+                    Layout({
+                        NameAge(c.name, c.age, uid = c.userUid)
+                        // Beside an open chat the list is narrow, and the chat's own header tells the place.
+                        if (place != null && !isWide()) Chip(place, arriving, compact = true)
+                    }, Modifier.weight(1f)) { parts, room ->
+                        val name = parts[0].measure(room.copy(minWidth = 0))
+                        val left = room.maxWidth - name.width - Space.sm.roundToPx()
+                        val chip = parts.getOrNull(1)?.takeIf { left >= 48.dp.roundToPx() }?.measure(Constraints(maxWidth = minOf(left, 120.dp.roundToPx())))
+                        layout(room.maxWidth, name.height) {
+                            name.place(0, 0)
+                            chip?.place(room.maxWidth - chip.width, (name.height - chip.height) / 2)
+                        }
+                    }
                     if (c.rank > 0) Icon(
                         rankIcon(c.rank), null,
                         Modifier.padding(start = Space.sm).size(IconSize.xs), tint = p.accentInk,
@@ -360,7 +376,7 @@ private fun ConversationPeek(c: Conversation, place: String?, recent: () -> Flow
     val presence = if (c.online) Presence.Online else Presence.Offline
     // Not at the top of the screen: the bar needs no room for the status bar.
     Column(Modifier.fillMaxWidth().consumeWindowInsets(WindowInsets.statusBars).heightIn(max = 520.dp).layer(Level.Overlay, CardShape).background(LocalPalette.current.background)) {
-        TopBar(c.name, subtitle = whereabouts(c, presence, place), leading = { Avatar(c.avatar, presence, AvatarSize.sm) })
+        TopBar(c.name, subtitle = lastOnline(c, presence), place = place, leading = { Avatar(c.avatar, presence, AvatarSize.sm) })
         ThreadEnd(rows, c.name, Modifier.weight(1f, false))
     }
 }

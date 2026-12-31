@@ -9,7 +9,7 @@ import tbn.design.attempt
  * Chat partners' cities, for the chat rows and the thread's header: kept in the chat cache, and with [ask] read again from
  * the members' cards (40 a request) when a partner was active since (a move comes with activity; at most every 15 min),
  * else daily. Without a city, the distance where already known
- * (without [ask] from memory alone, which waits for nothing). [active]: each partner's last activity, now if online.
+ * (without [ask] from memory alone, which waits for nothing). [active]: each partner's last activity, now if online; the first are asked for first.
  */
 suspend fun places(dao: ChatDao, members: Members, map: MemberMap, active: Map<String, Long>, ask: Boolean): Map<String, String> {
     var known = dao.places().associateBy { it.userUid }

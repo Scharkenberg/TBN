@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.*
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.spring
@@ -42,6 +43,13 @@ fun <T> pop() = spring<T>(dampingRatio = 0.6f, stiffness = 700f)
 /** The one way small things appear and go: popped in from a little smaller, eased out. */
 val PopIn = scaleIn(pop(), 0.6f) + fadeIn(motion(120))
 val PopOut = scaleOut(motion(120), 0.6f) + fadeOut(motion(120))
+
+/** For what comes once the rest is shown, in room kept for it: it fades in. There from the start, it just stands. */
+@Composable
+fun Modifier.arriving(there: Boolean): Modifier {
+    val alpha = animateFloatAsState(if (there) 1f else 0f, motion(), label = "arriving")
+    return graphicsLayer { this.alpha = alpha.value }
+}
 
 /**
  * The one tab switch, fade-through: the old tab goes quickly, the new one fades in, growing from just under full size.
