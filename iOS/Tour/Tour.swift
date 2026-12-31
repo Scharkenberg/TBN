@@ -130,7 +130,7 @@ final class Tour: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         wait(2)
         // Read by now: a preview with more than one message.
-        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Emil'")).allElementsBoundByIndex.first { $0.frame.minX <= 20 }?.press(forDuration: 1.2)
+        row("Emil")?.press(forDuration: 1.2)
         wait(2)
         shot("chat preview, longer")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).tap()
@@ -228,8 +228,13 @@ final class Tour: XCTestCase {
 
     // MARK: Steps
 
+    /// A chat's row: the open chat beside it, or left out of the window, names its member too.
+    private func row(_ name: String) -> XCUIElement? {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", name)).allElementsBoundByIndex.first { (0...20).contains($0.frame.minX) }
+    }
+
     private func media(_ name: String) {
-        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", name)).allElementsBoundByIndex.first { $0.frame.minX <= 20 }?.tap()
+        row(name)?.tap()
         wait(2)
         tap(app.buttons["More"].firstMatch)
         tap(app.buttons["Media"].firstMatch)
@@ -242,9 +247,9 @@ final class Tour: XCTestCase {
         app.launch()
     }
 
-    /// The system's question about notifications.
+    /// The system's question about notifications or photos.
     private func allow() {
-        let button = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
+        let button = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"].firstMatch
         if button.waitForExistence(timeout: 6) { button.tap() }
     }
 
