@@ -16,6 +16,10 @@ final class Tour: XCTestCase {
         app.typeText("demo@example.org")
         tap(app.secureTextFields["Password"])
         app.typeText("demo\n")
+        // The system offers to save the password, over the app.
+        let later = [app, XCUIApplication(bundleIdentifier: "com.apple.springboard")].map { $0.buttons["Not Now"].firstMatch }
+        for _ in 0..<8 where !later.contains(where: \.exists) { wait(1) }
+        later.first(where: \.exists)?.tap()
         find(app.navigationBars["Members"])
         shot("signed in")
         leave("without live messages")
@@ -103,11 +107,13 @@ final class Tour: XCTestCase {
         tap(app.buttons["Attach"])
         tap(app.buttons["Smileys"])
         shot("chat, before leaving")
+        let before = process
         XCUIDevice.shared.press(.home)
         wait(10)
         app.activate()
         wait(4)
-        shot("chat, back in the app")
+        // Ended while away, it would start anew here: another picture altogether.
+        shot("chat, back in the app, \(process == before ? "same process" : "started anew")")
         wait(4)
         shot("chat, back a while")
         XCUIDevice.shared.orientation = .landscapeLeft
@@ -119,13 +125,17 @@ final class Tour: XCTestCase {
         wait(1)
         shot("chats, sideways")
         XCUIDevice.shared.orientation = .portrait
+        wait(2)
+        // Read by now: a preview with more than one message.
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Emil'")).allElementsBoundByIndex.first { $0.frame.minX <= 20 }?.press(forDuration: 1.2)
+        wait(2)
+        shot("chat preview, longer")
     }
 
     func test3Videos() {
         count = 50
         // Dark on the iPad: with the iPhone's, the news card is seen on both grounds.
-        XCUIDevice.shared.appearance = device == "iPad" ? .dark : .light
-        launch("yes")
+        launch("yes", theme: device == "iPad" ? "Dark (colorful)" : "Light (colorful)")
         allow()
         tab("Videos")
         wait(3)
@@ -148,7 +158,6 @@ final class Tour: XCTestCase {
         }
         shot("news", picture)
         shot("news, after")
-        XCUIDevice.shared.appearance = .light
     }
 
     func test4Settings() {
@@ -189,9 +198,9 @@ final class Tour: XCTestCase {
 
     // MARK: Steps
 
-    private func launch(_ demo: String) {
+    private func launch(_ demo: String, theme: String? = nil) {
         XCUIDevice.shared.orientation = .portrait
-        app.launchArguments = ["-demo", demo]
+        app.launchArguments = ["-demo", demo] + (theme.map { ["-theme", $0] } ?? [])
         app.launch()
     }
 
@@ -208,7 +217,10 @@ final class Tour: XCTestCase {
         shot("left \(how), \(app.state == .runningBackground ? "awake" : app.state == .runningBackgroundSuspended ? "asleep" : "ended")")
     }
 
-    private func wait(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
+    /// The run loop goes on: without it `app.state` stays what it was.
+    private func wait(_ seconds: Double) { RunLoop.current.run(until: .now + seconds) }
+
+    private var process: Substring? { app.debugDescription.firstMatch(of: #/pid: (\d+)/#)?.1 }
 
     private func member(_ name: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch }
 

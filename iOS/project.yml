@@ -54,7 +54,8 @@ targets:
       properties:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        UILaunchScreen: {}
+        # The page's ground, so that a start does not flash white.
+        UILaunchScreen: { UIColorName: Ground }
         # The last two for videos in a small window and for Live messages.
         UIBackgroundModes: [fetch, location, audio]
         BGTaskSchedulerPermittedIdentifiers: [dev.Scharkenberg.TB.check]

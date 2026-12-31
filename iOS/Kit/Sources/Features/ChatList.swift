@@ -19,9 +19,38 @@ struct ChatsView: View {
             }
         }
         .navigationSplitViewStyle(.balanced)
+        .background { TabBarRoom().frame(width: 1, height: 1) }
         // Behind the status bar too, which neither column reaches.
         .page()
     }
+}
+
+/// An iPad looks for a split view in a tab only when the tab is opened, and SwiftUI puts it there just after: the columns then stand too low,
+/// with the tab bar's room twice, until the window turns. A change of size, undone before it is drawn, makes it look again.
+/// A plain view, for a second controller in the tab would hide the split view from it for good.
+private struct TabBarRoom: UIViewRepresentable {
+    final class Mark: UIView {
+        private var done = false
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if window == nil || done || traitCollection.userInterfaceIdiom != .pad { return }
+            done = true
+            DispatchQueue.main.async {
+                var next: UIResponder? = self
+                while next != nil, !(next is UITabBarController) { next = next?.next }
+                guard let bar = (next as? UITabBarController)?.view else { return }
+                let frame = bar.frame
+                for height in [frame.height - 1, frame.height] {
+                    bar.frame.size.height = height
+                    bar.layoutIfNeeded()
+                }
+            }
+        }
+    }
+
+    func makeUIView(context: Context) -> Mark { Mark() }
+    func updateUIView(_ view: Mark, context: Context) {}
 }
 
 private enum ChatFilter: String, CaseIterable, Identifiable {
@@ -208,34 +237,49 @@ private struct ChatPeek: View {
             }
             .padding(Space.lg)
             Divider()
-            Color.clear
-                .overlay(alignment: .bottom) {
-                    VStack(spacing: 0) {
-                        ForEach(rows) { row in
-                            switch row {
-                            case .day(let t): DayLabel(t: t)
-                            case .msg(let r): MessageBubble(row: r, name: chat.name, width: 300).frame(maxWidth: .infinity, alignment: r.own ? .trailing : .leading).padding(.top, r.first ? Space.md : 2)
-                            }
+            LastOf(height: 400) {
+                VStack(spacing: 0) {
+                    ForEach(rows.isEmpty ? ThreadRow.rows([last], me: app.uid) : rows) { row in
+                        switch row {
+                        case .day(let t): DayLabel(t: t)
+                        case .msg(let r): MessageBubble(row: r, name: chat.name, width: 300).frame(maxWidth: .infinity, alignment: r.own ? .trailing : .leading).padding(.top, r.first ? Space.md : 2)
                         }
                     }
-                    .padding(Space.md)
-                    .fixedSize(horizontal: false, vertical: true)
                 }
-                .clipped()
+                .padding(Space.md)
+            }
+            .clipped()
         }
         // An iPad gives it less: it shrinks then, where a fixed size would be cut off.
-        .frame(minWidth: 0, idealWidth: 360, maxWidth: 360, minHeight: 0, idealHeight: 460, maxHeight: 460)
+        .frame(minWidth: 0, idealWidth: 360, maxWidth: 360)
         .background(p.background)
         .foregroundStyle(p.text)
         .task {
             var stored = await app.db.messages(chat.uid, limit: 12).makeAsyncIterator()
             guard let cached = await stored.next() else { return }
             var all = cached
-            if cached.first?.date ?? 0 < chat.lastDate {
-                all.insert(Message(id: 0, conversationUid: chat.uid, senderUid: chat.lastFromMe ? app.uid : chat.userUid, date: chat.lastDate, text: chat.preview, type: chat.flash ? "flash" : "text", read: chat.lastRead, postId: "last"), at: 0)
-            }
+            if cached.first?.date ?? 0 < chat.lastDate { all.insert(last, at: 0) }
             rows = ThreadRow.rows(all, me: app.uid)
         }
+    }
+
+    /// As the list knows it.
+    private var last: Message {
+        Message(id: 0, conversationUid: chat.uid, senderUid: chat.lastFromMe ? app.uid : chat.userUid, date: chat.lastDate, text: chat.preview, type: chat.flash ? "flash" : "text", read: chat.lastRead, postId: "last")
+    }
+}
+
+/// As tall as what it shows, up to `height` or what there is; of more than that, the end.
+private struct LastOf: Layout {
+    let height: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let whole = subviews[0].sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: whole.width, height: min(whole.height, height, proposal.height ?? height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.maxY), anchor: .bottomLeading, proposal: ProposedViewSize(width: bounds.width, height: nil))
     }
 }
 
