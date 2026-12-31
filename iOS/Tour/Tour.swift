@@ -108,9 +108,13 @@ final class Tour: XCTestCase {
         app.activate()
         wait(4)
         shot("chat, back in the app")
+        wait(4)
+        shot("chat, back a while")
         XCUIDevice.shared.orientation = .landscapeLeft
         wait(2)
         shot("chat, sideways")
+        wait(4)
+        shot("chat, sideways a while")
         if device == "iPhone" { back() }
         wait(1)
         shot("chats, sideways")
@@ -119,6 +123,8 @@ final class Tour: XCTestCase {
 
     func test3Videos() {
         count = 50
+        // Dark on the iPad: with the iPhone's, the news card is seen on both grounds.
+        XCUIDevice.shared.appearance = device == "iPad" ? .dark : .light
         launch("yes")
         allow()
         tab("Videos")
@@ -132,8 +138,17 @@ final class Tour: XCTestCase {
         shot("video, sideways")
         XCUIDevice.shared.orientation = .portrait
         // The demo's one message comes with the second look for news, two minutes after the start: its card drops in.
-        find(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'coming along'")).firstMatch, for: 150)
-        shot("news")
+        // It stays 4.5 seconds, less than a slow Mac takes to find it and then take the picture: one is taken before each look.
+        let card = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'coming along'")).firstMatch
+        let until = Date.now + 150
+        var picture = XCUIScreen.main.screenshot()
+        while !card.exists, Date.now < until {
+            wait(1)
+            picture = XCUIScreen.main.screenshot()
+        }
+        shot("news", picture)
+        shot("news, after")
+        XCUIDevice.shared.appearance = .light
     }
 
     func test4Settings() {
@@ -231,10 +246,10 @@ final class Tour: XCTestCase {
     /// The bar's first button.
     private func back(line: UInt = #line) { tap(app.navigationBars.buttons.firstMatch, line: line) }
 
-    private func shot(_ name: String) {
+    private func shot(_ name: String, _ picture: XCUIScreenshot = XCUIScreen.main.screenshot()) {
         count += 1
         let number = count < 10 ? "0\(count)" : "\(count)"
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: folder.appending(path: "\(device) \(number) \(name).png"))
+        try? picture.pngRepresentation.write(to: folder.appending(path: "\(device) \(number) \(name).png"))
     }
 }
