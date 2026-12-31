@@ -216,6 +216,15 @@ private struct MessageList: View {
                         case .msg(let r): Bubble(model: model, row: r, name: name, width: width, open: open, reply: reply, delete: delete).padding(.top, r.first ? Space.md : 2)
                         }
                     }
+                    // The end is where the last row ends, not where the content does: that is a guess while rows above are not drawn.
+                    .background(alignment: .bottom) {
+                        if row.id == rows.last?.id {
+                            Color.clear.frame(height: 1)
+                                .onGeometryChange(for: Bool.self) { 1 - ($0.bounds(of: .named("messages"))?.maxY ?? 0) < 80 } action: { atEnd = $0 }
+                                // Left in one jump, it is gone before it can tell.
+                                .onDisappear { if model.rows?.last?.id == row.id { atEnd = false } }
+                        }
+                    }
                     .onAppear { if rows.prefix(6).contains(where: { $0.id == row.id }) { model.older() } }
                     .transition(row.arrival)
                 }
@@ -228,8 +237,8 @@ private struct MessageList: View {
         // Opens on its end and stays there as rows, the keyboard or the message box grow; older ones come in above without moving it.
         .defaultScrollAnchor(.bottom)
         .scrollPosition($position, anchor: .bottom)
+        .coordinateSpace(.named("messages"))
         .scrollDismissesKeyboard(.interactively)
-        .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height - $0.visibleRect.maxY < 80 } action: { atEnd = $1 }
         .onScrollPhaseChange { _, phase in if phase == .interacting { stays = false } else if phase == .idle, !settling { stays = atEnd } }
         .onScrollGeometryChange(for: [CGFloat].self) { [$0.containerSize.width, $0.containerSize.height, $0.contentInsets.bottom] } action: { (settling, room) = (true, $1) }
         // As far as 86 % of the row, short of a stripe too long to read on a wide screen.
