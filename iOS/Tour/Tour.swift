@@ -84,6 +84,9 @@ final class Tour: XCTestCase {
         if !app.buttons["Attach"].exists { tap(chat) }
         wait(3)
         shot("chat")
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.width * 0.75, dy: 8)).tap()
+        wait(2)
+        shot("chat, status bar tapped")
         let box = app.textViews["Message"].exists ? app.textViews["Message"] : app.textFields["Message"]
         // From further up, and on the rim beside the text: the keyboard comes, and with the message its place at the end.
         app.swipeDown()
@@ -157,6 +160,9 @@ final class Tour: XCTestCase {
             picture = XCUIScreen.main.screenshot()
         }
         shot("news", picture)
+        let gone = Date.now + 20
+        while card.exists, Date.now < gone { wait(1) }
+        wait(1)
         shot("news, after")
     }
 

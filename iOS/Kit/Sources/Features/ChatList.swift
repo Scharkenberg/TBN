@@ -162,16 +162,9 @@ private struct ChatList: View {
         .onChange(of: app.moves) { Task { await chats.findPlaces(ask: true) } }
     }
 
-    /// Pinned first, then as on the site the moderators' and the boosted; each group the newest first.
     private var shown: [Conversation] {
-        let prefs = app.prefs
         let word = query.trimmed
-        func place(_ c: Conversation) -> Int {
-            if prefs.pinned.contains(c.uid) { return 3 }
-            return c.rank == .moderator && prefs.moderatorsFirst || c.rank == .boosted && prefs.boostedFirst ? c.rank.rawValue : 0
-        }
-        return (app.chats.all ?? []).filter { filter.has($0) && (word.isEmpty || $0.name.localizedStandardContains(word)) }
-            .map { ($0, place($0)) }.sorted { ($0.1, $0.0.lastDate) > ($1.1, $1.0.lastDate) }.map(\.0)
+        return app.chats.listed((app.chats.all ?? []).filter { filter.has($0) && (word.isEmpty || $0.name.localizedStandardContains(word)) })
     }
 
     private func pin(_ c: Conversation) -> some View {
@@ -197,8 +190,18 @@ private struct ChatRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: Space.sm) {
                     NameAge(name: c.name, age: c.age).layoutPriority(1)
-                    Spacer(minLength: 0)
-                    if let place { Tag(place).frame(maxWidth: 120, alignment: .trailing) }
+                    // Only the room left between name and time, where 48 points are: a place that comes later fades in and moves nothing.
+                    Color.clear.frame(height: 0)
+                        .overlay(alignment: .trailing) {
+                            if let place {
+                                ViewThatFits(in: .horizontal) {
+                                    Tag(place).frame(idealWidth: 48, maxWidth: 120, alignment: .trailing)
+                                    Color.clear
+                                }
+                                .transition(.opacity)
+                            }
+                        }
+                        .animation(.motion, value: place == nil)
                     if c.rank != .none { Image(systemName: c.rank.symbol).font(.caption).foregroundStyle(p.accentInk).accessibilityLabel(c.rank.label) }
                     if pinned { Image(systemName: "pin.fill").font(.caption).foregroundStyle(p.textSecondary).accessibilityLabel("Pinned") }
                     Text(Moment(from: c.lastDate, to: c.lastDate).label(short: true)).font(.caption).foregroundStyle(new ? p.accentInk : p.textSecondary).fixedSize()
@@ -232,7 +235,7 @@ private struct ChatPeek: View {
                 Avatar(url: chat.avatar, presence: chat.online ? .online : .offline, size: AvatarSize.sm)
                 VStack(alignment: .leading) {
                     Text(chat.name).font(.subheadline.weight(.semibold))
-                    Text(whereabouts(chat, chat.online ? .online : .offline, place)).font(.caption).foregroundStyle(p.textSecondary)
+                    Whereabouts(chat: chat, presence: chat.online ? .online : .offline, place: place).foregroundStyle(p.textSecondary)
                 }
             }
             .padding(Space.lg)
@@ -283,7 +286,19 @@ private struct LastOf: Layout {
     }
 }
 
-/// Under a chat's name: when last online, exact where the list told it, and where.
-func whereabouts(_ c: Conversation, _ presence: Presence, _ place: String?) -> String {
-    [presence != .online && c.lastSeen > 0 ? seen(seenTime(c.lastSeen)) : presence.label, place ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+/// Under a chat's name: when last online, exact where the list told it, and where. A place that comes later fades in behind.
+struct Whereabouts: View {
+    let chat: Conversation
+    let presence: Presence
+    let place: String?
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Text(presence != .online && chat.lastSeen > 0 ? seen(seenTime(chat.lastSeen)) : presence.label).layoutPriority(1)
+            if let place { Text(" · \(place)").transition(.opacity) }
+        }
+        .font(.caption)
+        .lineLimit(1)
+        .animation(.motion, value: place == nil)
+    }
 }

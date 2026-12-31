@@ -91,6 +91,8 @@ final class Chats {
     func start() {
         Task {
             for await chats in await db.conversations() {
+                // What is kept of their cities comes with the first rows, not after.
+                if places.isEmpty { await findPlaces(ask: false) }
                 all = chats
                 unread = chats.reduce(0) { $0 + $1.unread }
                 let seen = Dictionary(chats.lazy.filter { $0.lastSeen > 0 }.map { ($0.userUid, $0.lastSeen) }) { a, _ in a }
@@ -101,7 +103,6 @@ final class Chats {
                 if new != unreadFrom { unreadFrom = new }
                 app.notifier.mark(unread, read: Array(readBefore.subtracting(first)))
                 index()
-                if places.isEmpty { await findPlaces(ask: false) }
             }
         }
         Task { for await rows in await db.unsent() { unsent = Dictionary(rows.map { ($0.uid, $0.text) }) { _, b in b } } }
@@ -249,18 +250,30 @@ final class Chats {
             && (!c.lastFromMe || c.lastRead || !h.online && h.lastSeen <= c.lastSeen)
     }
 
+    /// As the list shows them: pinned first, then as on the site the moderators' and the boosted; each group the newest first.
+    func listed(_ chats: [Conversation]) -> [Conversation] {
+        let prefs = app.prefs
+        func group(_ c: Conversation) -> Int {
+            if prefs.pinned.contains(c.uid) { return 3 }
+            return c.rank == .moderator && prefs.moderatorsFirst || c.rank == .boosted && prefs.boostedFirst ? c.rank.rawValue : 0
+        }
+        return chats.map { ($0, group($0)) }.sorted { ($0.1, $0.0.lastDate) > ($1.1, $1.0.lastDate) }.map(\.0)
+    }
+
     /// Partners' cities, kept and, with `ask`, read again from their cards when they were active since (a move comes with activity; at most
-    /// every 15 min), else daily. Without a city, the distance where already known.
+    /// every 15 min), else daily; the list's first rows first. Without a city, the distance where already known.
     func findPlaces(ask: Bool) async {
-        guard let all, !all.isEmpty else { return }
+        // From the cache: `all` may not have a refresh's chats yet.
+        let all = await db.all()
+        if all.isEmpty { return }
         let active = Dictionary(all.map { ($0.userUid, $0.online ? now : $0.lastSeen) }) { a, _ in a }
         var known = Dictionary(await db.places().map { ($0.userUid, $0) }) { a, _ in a }
         // One request a pass: a first open with many partners catches up over the next refreshes, not in a burst.
-        let due = !ask ? [] : active.filter { uid, seen in
+        let due = !ask ? [] : listed(all).map(\.userUid).filter { uid in
             let at = known[uid]?.at ?? 0
-            return now - at > dayMs || seen > at && now - at > 900_000
-        }.keys.prefix(40).map(\.self)
-        if !due.isEmpty, let cards = try? await app.site.members.cards(due, keep: false) {
+            return now - at > dayMs || active[uid] ?? 0 > at && now - at > 900_000
+        }.prefix(40)
+        if !due.isEmpty, let cards = try? await app.site.members.cards(Array(due), keep: false) {
             let found = Dictionary(cards.map { ($0.uid, $0.city) }) { a, _ in a }
             let fresh = due.map { PlaceRow(userUid: $0, city: found[$0] ?? "", at: now) }
             await db.keep(fresh)

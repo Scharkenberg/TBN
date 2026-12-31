@@ -113,9 +113,12 @@ private struct ThreadView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(c.name).font(.subheadline.weight(.semibold))
                         // Always a line, so the name never moves.
-                        Text(model.typing ? "typing…" : whereabouts(c, model.presence, app.chats.places[c.userUid])).font(.caption).foregroundStyle(model.typing ? p.accentInk : p.textSecondary)
+                        if model.typing { Text("typing…").font(.caption).foregroundStyle(p.accentInk) }
+                        else { Whereabouts(chat: c, presence: model.presence, place: app.chats.places[c.userUid]).foregroundStyle(p.textSecondary) }
                     }
                     .lineLimit(1)
+                    // The bar centres it: with a width of its own, "typing…" or a place that comes later does not shift it.
+                    .frame(minWidth: 160, alignment: .leading)
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Opens the profile")
