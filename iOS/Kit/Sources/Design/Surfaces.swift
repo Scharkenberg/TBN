@@ -49,6 +49,8 @@ final class Notices {
         let id = UUID()
         let text: String
         let failed: Bool
+        /// Of a download, from 0 to 1; 0 until its size is known. The line stays as long.
+        var progress: Double?
     }
 
     fileprivate(set) var line: Line?
@@ -58,6 +60,17 @@ final class Notices {
 
     /// Stays until tapped, or until the place it happened in is left.
     func fail(_ text: String) { show(Line(text: text, failed: true)) }
+
+    /// A download: shown until its `end`, or until another line takes its place.
+    func start(_ text: String) -> UUID {
+        let line = Line(text: text, failed: false, progress: 0)
+        show(line)
+        return line.id
+    }
+
+    func reached(_ progress: Double, of id: UUID) { if line?.id == id { line?.progress = progress } }
+
+    func end(_ id: UUID) { if line?.id == id { line = nil } }
 
     func left() { if line?.failed == true { line = nil } }
 
@@ -83,7 +96,9 @@ struct NoticeArea: View {
             if let news = notices.news { NewsCard(news: news) { notices.news = nil }.id(news.id).transition(.drop) }
             if let line = notices.line {
                 Button { notices.line = nil } label: {
-                    Label(line.text, systemImage: line.failed ? "exclamationmark.triangle.fill" : "checkmark")
+                    Label { Text(line.text) } icon: {
+                        if let progress = line.progress { ProgressRing(progress: progress) } else { Image(systemName: line.failed ? "exclamationmark.triangle.fill" : "checkmark") }
+                    }
                         .font(.footnote.weight(.medium))
                         .foregroundStyle(line.failed ? p.error : p.text)
                         .padding(.horizontal, Space.xl).padding(.vertical, 10)
@@ -92,12 +107,25 @@ struct NoticeArea: View {
                 .buttonStyle(.plain)
                 .id(line.id)
                 .transition(.drop)
-                .task { if !line.failed, (try? await Task.sleep(for: .seconds(3))) != nil { notices.line = nil } }
+                .task { if !line.failed, line.progress == nil, (try? await Task.sleep(for: .seconds(3))) != nil { notices.line = nil } }
             }
         }
         .padding(.horizontal, Space.lg)
         .animation(.spring(duration: 0.35, bounce: 0.25), value: notices.news?.id)
         .animation(.spring(duration: 0.35, bounce: 0.25), value: notices.line?.id)
+    }
+}
+
+private struct ProgressRing: View {
+    let progress: Double
+    @Environment(\.palette) private var p
+
+    var body: some View {
+        if progress > 0 {
+            Circle().stroke(p.border, lineWidth: 2)
+                .overlay { Circle().trim(from: 0, to: progress).stroke(p.accentInk, style: StrokeStyle(lineWidth: 2, lineCap: .round)).rotationEffect(.degrees(-90)) }
+                .frame(width: 14, height: 14)
+        } else { ProgressView().controlSize(.mini) }
     }
 }
 

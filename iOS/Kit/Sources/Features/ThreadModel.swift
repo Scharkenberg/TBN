@@ -64,6 +64,8 @@ final class ThreadModel {
     /// Shown, not kept.
     private(set) var translations: [String: String] = [:]
     private(set) var window = 60
+    /// The site holds older messages than the cache.
+    private(set) var hasMore = false
     /// Counts up to bring the newest message into view.
     var toEnd = 0
 
@@ -73,7 +75,6 @@ final class ThreadModel {
     private var db: ChatDb { app.db }
     @ObservationIgnored private var cached: [Message]?
     @ObservationIgnored private var asked = false
-    @ObservationIgnored private var hasMore = false
     @ObservationIgnored private var loadingOlder = false
     /// The gaps there were as the newest page was read: with none since, no receipt, reaction or removal was missed.
     @ObservationIgnored private var wholeAt: Int?
@@ -252,14 +253,37 @@ final class ThreadModel {
             defer { loadingOlder = false }
             await attempt(fail) {
                 if await db.count(uid) <= window {
-                    guard hasMore, let oldest = await db.oldest(uid) else { return }
-                    let page = try await site.previous(uid, oldest)
-                    await db.keep(page.messages)
-                    hasMore = page.hasMore
+                    guard hasMore else { return }
+                    _ = try await fetchOlder()
                 }
                 window += 60
             }
         }
+    }
+
+    private func fetchOlder() async throws -> [Message] {
+        guard let oldest = await db.oldest(uid) else { return [] }
+        let page = try await site.previous(uid, oldest)
+        hasMore = page.hasMore
+        await db.keep(page.messages)
+        return page.messages
+    }
+
+    /// Further back until there is some, three pages at a time: a chat may hold thousands of messages without any.
+    func olderMedia() async throws {
+        for _ in 0..<3 where hasMore {
+            if try await fetchOlder().contains(where: { !$0.mediaRef.isEmpty && !$0.deleted }) { return }
+        }
+    }
+
+    /// The chat's photos and videos, swiped as they stand in it. Those to view once stay out: they open by a tap only.
+    func gallery(from m: Message) async -> Viewing? {
+        for await all in await db.media(uid) {
+            let shown = Array(all.filter { !$0.expiring }.reversed())
+            let pages = shown.map { one in MediaPage(preview: one.photoUrl, video: one.video) { [site] in try await site.mediaURL(one) } }
+            return Viewing(pages: pages, start: shown.firstIndex { $0.postId == m.postId } ?? 0)
+        }
+        return nil
     }
 
     // MARK: Doing

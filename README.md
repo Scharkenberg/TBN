@@ -58,6 +58,8 @@ In a chat, the plus button has everything else you can send: photos and videos, 
 
 Swipe a message to reply to it. Hold it to react, copy, translate, save or delete.
 
+Tap a photo or video, then swipe through the others in that chat. To see them all at once, pick Media in the menu at the top of the chat. View-once photos and videos are never part of the swiping: they only open when you tap them.
+
 If a message can't be sent, it stays there and you can try again.
 
 ### Videos

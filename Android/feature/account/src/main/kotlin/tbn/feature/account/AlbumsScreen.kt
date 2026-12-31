@@ -25,7 +25,6 @@ import coil3.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import tbn.core.AlbumData
 import tbn.core.AlbumItem
 import tbn.core.Albums
 import tbn.core.SiteError
@@ -146,7 +145,7 @@ fun AlbumsScreen(albums: Albums, mediaSources: (Boolean) -> MediaSource.Factory,
         val section = data?.items.orEmpty().filter { it.private == item.private }
         MediaViewer(
             section.map { galleryPage(thumb(it), it.video, large?.get(it.uid)) }, section.indexOf(item).coerceAtLeast(0), mediaSources, { viewingUid = null },
-            resolveVideo = { albums.videoUrl(section[it]) },
+            resolve = { albums.videoUrl(section[it]) },
             saveUrl = { i ->
                 val it = section[i]
                 if (it.video) albums.videoUrl(it) else (large ?: albums.largePhotos().also { large = it })[it.uid] ?: throw SiteError("Not available")

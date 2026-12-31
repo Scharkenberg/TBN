@@ -18,6 +18,17 @@ final class Demo: URLProtocol {
     override func startLoading() {
         let url = request.url!
         let path = url.path
+        // The clip, saved: slowly, for its progress to be seen.
+        if url.isFileURL {
+            let clip = try! Data(contentsOf: url)
+            client?.urlProtocol(self, didReceive: URLResponse(url: url, mimeType: "video/mp4", expectedContentLength: clip.count, textEncodingName: nil), cacheStoragePolicy: .notAllowed)
+            for start in stride(from: 0, to: clip.count, by: clip.count / 10) {
+                Thread.sleep(forTimeInterval: 0.4)
+                client?.urlProtocol(self, didLoad: clip.dropFirst(start).prefix(clip.count / 10))
+            }
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
         let (type, body): (String, Data)
         if path.contains("/gphoto/") {
             (type, body) = ("image/jpeg", landscape(path))
@@ -243,7 +254,7 @@ private struct World {
             let more = "\(p.i % 3 == 0 ? accounts : "")<div class=\"uc_comments_title\">\(p.i % 4) testimonies</div>\(comments(p.i % 4, "comment"))"
             return card(p, "u_card", more) + "<script>datas.tako = \"\(uid)\"; datas.toka = \"\(uid)\"</script>"
         case "user_galerie.php":
-            if let chat = q["conversation_uid"] { return "<div data-post_id=\"\(q["file_id", default: ""])\" data-filePath=\"\(picture("public-photo", index(chat), "large"))\"></div>" }
+            if let id = q["file_id"] { return "<div data-post_id=\"\(id)\" data-filePath=\"\(picture("public-photo", photo(of: id), "large"))\"></div>" }
             let p = person(uid)
             return (0..<p.photos).map { "<div data-uid=\"\($0 == 0 ? "first" : "ph\($0)")\" data-filePath=\"\(picture("public-photo", p.i * 10 + $0, "large"))\"></div>" }.joined()
         case "chat_conversation.php":
@@ -292,11 +303,19 @@ private struct World {
             return ["conv_uid": c, "card_html": 1...40 ~= index(c) || added[c] != nil ? chatCard(c) : ""]
         case "load_base_messages":
             unread[f["uid"]] = nil
-            return ["haveMoreMessage": 0, "other_user_status": "24h_online", "messages_list": messages(f["uid"])]
+            return ["haveMoreMessage": f["uid"] == "c1" ? 1 : 0, "other_user_status": "24h_online", "messages_list": messages(f["uid"])]
         case "load_new_messages":
             let last = Int(f["last_message_id"]) ?? 0
             return ["messages_list": messages(f["uid"]).filter { ($0["id"] as! Int) > last }]
-        case "load_previous_messages": return ["messages_list": []]
+        case "load_previous_messages":
+            // One chat goes further back: two pages, photos in the older one only.
+            let from = (Int(f["last_message_id"]) ?? 0) - 1000
+            return ["haveMoreMessage": from > -40 ? 1 : 0, "messages_list": (from - 40..<from).filter { $0 >= -80 }.map { n -> [String: Any] in
+                var m = message(1, n, lines[(n + 80) % lines.count], n % 3 == 0, start - (14 - n) * 9_000_000)
+                m["read"] = 1
+                if n < -40, n % 5 == 0 { (m["message"], m["photo_url"]) = ("[photo:x|f\(n)]", picture("chat-photo", photo(of: "c1-\(n)"), "thumb")) }
+                return m
+            }]
         case "send_message": added[f["uid"], default: []].append((f["message"], true, now))
         case "get_list": return ["items_list": (1...35).map(String.init)]
         case "get_cards":
@@ -382,7 +401,9 @@ private struct World {
             m["read_date"] = date(start - (13 - n) * 9_000_000)
             switch n {
             case 4: m["message"] = "[audio:\(c)|voice]"
-            case 5: (m["message"], m["photo_url"], m["is_live"]) = ("[photo:x|f\(n)]", picture("chat-photo", i, "thumb"), 1)
+            case 2, 3, 5, 6, 11:
+                (m["message"], m["photo_url"]) = ("[\(n == 2 ? "short" : n == 6 ? "video" : "photo"):x|f\(n)]", picture("chat-photo", photo(of: "\(c)-\(n)"), "thumb"))
+                m["is_live"] = n == 5 ? 1 : 0
             case 7: m["message"] = "[position:51.05,13.74]"
             case 8:
                 m["message"] = "<q>Respond to : \(lines[1])</q>Not yet, tomorrow maybe"
@@ -396,6 +417,9 @@ private struct World {
         }
         return old + (added[c] ?? []).enumerated().map { message(i, 14 + $0, $1.text, $1.own, $1.at) }
     }
+
+    /// A picture's number, by its message.
+    private func photo(of post: String) -> Int { post.utf8.reduce(7) { ($0 * 31 + Int($1)) % 9_973 } }
 
     private func message(_ i: Int, _ n: Int, _ text: String, _ own: Bool, _ at: Int) -> [String: Any] {
         ["id": i * 1000 + n, "post_id": "c\(i)-\(n)", "user_uid": own ? me : "u\(i)", "date": date(at), "message": text, "type": "text", "read": 0]

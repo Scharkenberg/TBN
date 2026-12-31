@@ -167,7 +167,7 @@ internal fun Bubble(
     vm: ThreadViewModel,
     r: ChatRow.Msg,
     name: String,
-    save: (MediaKind, suspend () -> String) -> Unit,
+    save: Saver,
     modifier: Modifier,
     translation: String?,
     audioSources: MediaSource.Factory,
@@ -355,7 +355,7 @@ internal fun QuoteBlock(author: String?, text: String, modifier: Modifier = Modi
 
 @Composable
 private fun BubbleMenu(
-    vm: ThreadViewModel, r: ChatRow.Msg, open: Boolean, translation: String?, save: (MediaKind, suspend () -> String) -> Unit, onDismiss: () -> Unit,
+    vm: ThreadViewModel, r: ChatRow.Msg, open: Boolean, translation: String?, save: Saver, onDismiss: () -> Unit,
     onReply: () -> Unit, onDelete: () -> Unit,
 ) {
     val p = LocalPalette.current

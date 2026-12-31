@@ -12,9 +12,12 @@ import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -28,6 +31,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.exoplayer.source.MediaSource
 import coil3.compose.AsyncImage
 import java.io.File
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import tbn.core.Albums
 import tbn.core.Chat
@@ -52,7 +56,8 @@ private sealed interface Prompt {
     class DeleteMessage(val m: Message) : Prompt
 }
 
-private class Viewing(val page: MediaPage, val once: Boolean, val m: Message)
+/** [once]: a single one to view once, from its private [file]. */
+private class Viewing(val all: List<Message>, val start: Int = 0, val once: Boolean = false, val file: String = "")
 
 @Composable
 fun ThreadScreen(
@@ -103,10 +108,13 @@ fun ThreadScreen(
         opening = true
         scope.launch {
             try {
-                attempt({ vm.error.value = it }) {
-                    // View-once media is fetched once into a private file: shown and saved from there, deleted on close.
-                    val url = vm.mediaUrl(m)
-                    viewing = Viewing(MediaPage(if (m.expiring) fetchOnce(url) else url, m.video), m.expiring, m)
+                if (!m.expiring) {
+                    // Swiped as they stand in the chat. Those to view once stay out: they open by a tap only.
+                    val all = vm.media.first().filterNot { it.expiring }.asReversed()
+                    viewing = Viewing(all, all.indexOfFirst { it.postId == m.postId })
+                } else attempt({ vm.error.value = it }) {
+                    // Fetched once into a private file: shown and saved from there, deleted on close.
+                    viewing = Viewing(listOf(m), once = true, file = fetchOnce(vm.mediaUrl(m)))
                 }
             } finally {
                 opening = false
@@ -122,25 +130,27 @@ fun ThreadScreen(
         if (LocalConfiguration.current.screenHeightDp < 480 && typing) Spacer(Modifier.statusBarsPadding())
         else ThreadTopBar(vm, place, opening, onBack, onOpenProfile, { showMedia = true }) { prompt = it }
         Notice(error, error = true) { vm.error.value = null }
-        Notice(notice) { vm.notice.value = null }
+        // One saver for the chat: a menu's own would go when the menu closes, mid-download.
+        val save = rememberSaveMedia { vm.notice.value = it }
+        Notice(notice, save) { vm.notice.value = null }
         val suspicious by vm.suspicious.collectAsStateWithLifecycle()
         Notice(
             if (suspicious) "This member seems suspicious. Keep your contact details private." else null, error = true,
             action = "Report" to { prompt = Prompt.Report },
         ) { vm.suspicious.value = false }
-        MessageList(vm, mediaSources, Modifier.weight(1f), ::open, { replyTo = it }) { prompt = Prompt.DeleteMessage(it) }
+        MessageList(vm, save, mediaSources, Modifier.weight(1f), ::open, { replyTo = it }) { prompt = Prompt.DeleteMessage(it) }
         Composer(vm, initialText, replyTo) { replyTo = null }
     }
     ThreadPrompts(vm, prompt, memberPrompt) { prompt = null }
-    if (showMedia) MediaList(vm, { showMedia = false }) {
-        showMedia = false
-        open(it)
-    }
+    if (showMedia) MediaOverview(vm, { showMedia = false }, ::open)
     viewing?.let { v ->
-        MediaViewer(listOf(v.page), 0, mediaSources, {
-            if (v.once) File(Uri.parse(v.page.url).path!!).delete()
-            viewing = null
-        }, cache = !v.once, onShown = { vm.shown(v.m) })
+        MediaViewer(
+            v.all.map { MediaPage(v.file, it.video, preview = if (v.once) "" else it.photoUrl) }, v.start, mediaSources, {
+                if (v.once) File(Uri.parse(v.file).path!!).delete()
+                viewing = null
+            }, cache = !v.once, onShown = { if (v.once) vm.shown(v.all[0]) },
+            resolve = { if (v.once) v.file else vm.mediaUrl(v.all[it]) },
+        )
     }
 }
 
@@ -228,6 +238,7 @@ private fun Modifier.listItem(scope: LazyItemScope): Modifier = with(scope) {
 @Composable
 private fun MessageList(
     vm: ThreadViewModel,
+    save: Saver,
     mediaSources: (Boolean) -> MediaSource.Factory,
     modifier: Modifier,
     onOpen: (Message) -> Unit,
@@ -240,8 +251,6 @@ private fun MessageList(
     val writing by vm.typing.collectAsStateWithLifecycle()
     val translations by vm.translations.collectAsStateWithLifecycle()
     val name = vm.conversation.collectAsStateWithLifecycle().value?.name.orEmpty()
-    // One saver for the list: a menu's own would go when the menu closes, mid-download.
-    val save = rememberSaveMedia { vm.notice.value = it }
     val p = LocalPalette.current
     val list = rememberLazyListState()
     OnNearEnd(list, 5, vm::older)
@@ -300,19 +309,47 @@ internal fun ThreadEnd(rows: List<ChatRow>, name: String, modifier: Modifier) =
         }
     }
 
-/** Media of the cached conversation, newest first. */
+/** The chat's photos and videos, newest first; older ones come as its end is reached. */
 @Composable
-private fun MediaList(vm: ThreadViewModel, onDismiss: () -> Unit, onOpen: (Message) -> Unit) {
+private fun MediaOverview(vm: ThreadViewModel, onDismiss: () -> Unit, onOpen: (Message) -> Unit) = TbnSheet(onDismiss) {
     val p = LocalPalette.current
-    var items by remember { mutableStateOf<List<Message>?>(null) }
-    LaunchedEffect(Unit) { items = vm.media() }
-    PickerDialog("Media", items, "No media", onDismiss) { list ->
-        TileGrid(list, { it.postId }) { m ->
-            val hidden = m.expiring && m.senderUid != vm.myUid
-            Box(Modifier.matchParentSize().background(p.media).clickable { onOpen(m) })
-            if (!hidden) AsyncImage(peopleImage(m.photoUrl), if (m.video) "Video" else "Photo", Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-            if (hidden) Icon(Icons.Rounded.Timer, "View once", Modifier.align(Alignment.Center).size(28.dp), tint = p.onMedia)
-            else if (m.video) PlayMark(Modifier.align(Alignment.Center))
+    val items by vm.media.collectAsStateWithLifecycle(null)
+    val more by vm.hasMore.collectAsStateWithLifecycle()
+    val error by vm.error.collectAsStateWithLifecycle()
+    Column(Modifier.fillMaxSize()) {
+        Text("Media", Modifier.padding(horizontal = Space.lg, vertical = Space.md), style = MaterialTheme.typography.titleMedium)
+        Notice(error, error = true) { vm.error.value = null }
+        val all = items ?: return@Column
+        if (all.isEmpty() && !more) return@Column EmptyState("No media")
+        LazyVerticalGrid(
+            GridCells.Adaptive(Grid.album), contentPadding = PaddingValues(Space.md) + WindowInsets.navigationBars.asPaddingValues(),
+            horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs),
+        ) {
+            items(all, key = { it.postId }) { m ->
+                Box(Modifier.aspectRatio(1f).clip(CardShape).background(p.media).clickable { onOpen(m) }) {
+                    if (m.expiring && m.senderUid != vm.myUid) Icon(Icons.Rounded.Timer, "View once", Modifier.align(Alignment.Center).size(28.dp), tint = p.onMedia)
+                    else {
+                        AsyncImage(peopleImage(m.photoUrl), if (m.video) "Video" else "Photo", Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                        if (m.video) PlayMark(Modifier.align(Alignment.Center))
+                    }
+                }
+            }
+            if (more) item("older", { GridItemSpan(maxLineSpan) }) { Older(vm, all.size) }
         }
+    }
+}
+
+/** In sight at the end of the overview: looks further back, and by a tap when that brought nothing. */
+@Composable
+private fun Older(vm: ThreadViewModel, count: Int) {
+    var tries by remember { mutableIntStateOf(0) }
+    var looking by remember { mutableStateOf(true) }
+    LaunchedEffect(count, tries) {
+        looking = true
+        vm.olderMedia()
+        looking = false
+    }
+    Box(Modifier.fillMaxWidth().height(56.dp), contentAlignment = Alignment.Center) {
+        if (looking) Progress(small = true) else TbnTextButton({ tries++ }) { Text("Load older") }
     }
 }

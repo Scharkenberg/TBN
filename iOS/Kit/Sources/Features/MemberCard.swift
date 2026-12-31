@@ -101,12 +101,7 @@ struct MemberCard: View {
     }
 
     private func save(_ photo: Photo) {
-        Task {
-            await attempt(notices.fail) {
-                if photo.video { try await app.saveVideo(await app.site.profiles.videoURL(photo)) } else { try await app.savePhoto(photoFile(photo.url, "large")) }
-                notices.say("Saved to Photos")
-            }
-        }
+        Task { await app.save(video: photo.video, notices) { try await photo.video ? app.site.profiles.videoURL(photo) : photoFile(photo.url, "large") } }
     }
 
     private func actions(_ m: Member) -> some View {

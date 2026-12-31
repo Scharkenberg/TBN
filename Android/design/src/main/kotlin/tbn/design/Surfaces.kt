@@ -60,6 +60,7 @@ import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
@@ -191,7 +192,7 @@ fun EmptyState(text: String, modifier: Modifier = Modifier, icon: ImageVector = 
  * every screen: hidden here until its text changes, and [onDone] told where given. [action]: a button at its end.
  */
 @Composable
-fun Notice(text: String?, error: Boolean = false, minHeight: Dp = 0.dp, action: Pair<String, () -> Unit>? = null, onDone: (() -> Unit)? = null) {
+fun Notice(text: String?, error: Boolean = false, minHeight: Dp = 0.dp, action: Pair<String, () -> Unit>? = null, progress: (() -> Float)? = null, onDone: (() -> Unit)? = null) {
     if (text != null && !error && onDone != null) LaunchedEffect(text) {
         delay(3_000)
         onDone()
@@ -216,6 +217,10 @@ fun Notice(text: String?, error: Boolean = false, minHeight: Dp = 0.dp, action: 
                 color = if (error) p.error else p.text, style = MaterialTheme.typography.bodySmall,
             )
             action?.let { (label, act) -> TbnTextButton(act, color = p.error) { Text(label) } }
+            progress?.let {
+                val known by remember { derivedStateOf { it() >= 0 } }
+                if (known) Progress(it) else Progress(small = true)
+            }
         }
     }
 }

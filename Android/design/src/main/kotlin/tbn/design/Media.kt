@@ -235,7 +235,7 @@ fun PlayMark(modifier: Modifier = Modifier, size: Dp = 28.dp, description: Strin
     Icons.Rounded.PlayArrow, description, modifier.size(size).background(LocalPalette.current.scrim, CircleShape).padding(size / 5), tint = LocalPalette.current.onMedia,
 )
 
-/** [preview]: a smaller copy already at hand (the thumbnail), shown until [url] has loaded. */
+/** [preview]: a smaller copy already at hand (the thumbnail), shown until [url] has loaded. An empty [url] is asked for as the page shows. */
 class MediaPage(val url: String, val video: Boolean, val preview: String = "")
 
 /**
@@ -276,7 +276,7 @@ fun galleryPage(thumb: String, video: Boolean, large: String? = null) =
 
 /**
  * [cache] false keeps view-once media out of every cache and off screenshots; [onShown] fires once a page is visible.
- * [saveUrl] gives the largest variant the site offers for a page, which is what Save downloads.
+ * [resolve]: the file of a video, or of a photo that came without its url. [saveUrl] gives the largest variant the site offers for a page, which is what Save downloads.
  */
 @Composable
 fun MediaViewer(
@@ -286,8 +286,8 @@ fun MediaViewer(
     onDismiss: () -> Unit,
     cache: Boolean = true,
     onShown: () -> Unit = {},
-    resolveVideo: suspend (Int) -> String = { pages[it].url },
-    saveUrl: suspend (Int) -> String = { if (pages[it].video) resolveVideo(it) else pages[it].url },
+    resolve: suspend (Int) -> String = { pages[it].url },
+    saveUrl: suspend (Int) -> String = { if (pages[it].video) resolve(it) else pages[it].url.ifEmpty { resolve(it) } },
 ) {
     val p = LocalPalette.current
     val secure = if (cache) SecureFlagPolicy.Inherit else SecureFlagPolicy.SecureOn
@@ -297,6 +297,8 @@ fun MediaViewer(
         var notice by remember { mutableStateOf<String?>(null) }
         val save = rememberSaveMedia { notice = it }
         var zoomed by remember { mutableStateOf(false) }
+        // Photos swiped back to are not asked for again.
+        val links = remember { HashMap<Int, String>() }
         // Its own window: dark bars with light icons over the media colour; nothing is drawn under them.
         val view = LocalView.current
         SideEffect {
@@ -314,8 +316,8 @@ fun MediaViewer(
                 val label = if (pages.size > 1) "${if (page.video) "Video" else "Photo"} ${i + 1} of ${pages.size}" else null
                 if (page.video) {
                     // Resolved only once settled: neighbours are not requested from the site.
-                    if (pager.settledPage == i) VideoPage(i, page.preview, resolveVideo, mediaSources(cache), cache, onShown) else VideoCover(page.preview)
-                } else ZoomableImage(page.url, page.preview, cache, label, onShown, onZoom = { zoomed = it })
+                    if (pager.settledPage == i) VideoPage(i, page.preview, resolve, mediaSources(cache), cache, onShown) else VideoCover(page.preview)
+                } else ZoomableImage({ page.url.ifEmpty { links.getOrPut(i) { resolve(i) } } }, page.preview, cache, label, onShown, onZoom = { zoomed = it })
             }
             if (pages.size > 1) Text(
                 "${pager.currentPage + 1}/${pages.size}",
@@ -330,8 +332,8 @@ fun MediaViewer(
                 IconAction(Icons.Rounded.Close, "Close", onDismiss, tint = p.onMedia)
             }
             // The viewer is its own window, so it carries its own notice line.
-            if (notice != null) Box(Modifier.align(Alignment.BottomCenter).padding(Space.lg).bar(CardShape, hairlineBottom = false)) {
-                Notice(notice) { notice = null }
+            if (notice != null || save.busy) Box(Modifier.align(Alignment.BottomCenter).padding(Space.lg).bar(CardShape, hairlineBottom = false)) {
+                Notice(notice, save) { notice = null }
             }
         }
     }
@@ -367,14 +369,21 @@ private fun VideoPage(i: Int, preview: String, resolve: suspend (Int) -> String,
 private enum class Load { Loading, Shown, Failed }
 
 @Composable
-private fun ZoomableImage(url: String, preview: String, cache: Boolean, label: String?, onShown: () -> Unit, onZoom: (Boolean) -> Unit) {
+private fun ZoomableImage(resolve: suspend () -> String, preview: String, cache: Boolean, label: String?, onShown: () -> Unit, onZoom: (Boolean) -> Unit) {
     val p = LocalPalette.current
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var box by remember { mutableStateOf(IntSize.Zero) }
     var tries by remember { mutableIntStateOf(0) }
-    var state by remember(url, tries) { mutableStateOf(Load.Loading) }
+    var state by remember(tries) { mutableStateOf(Load.Loading) }
     var error by remember { mutableStateOf("") }
+    var url by remember { mutableStateOf("") }
+    LaunchedEffect(tries) {
+        attempt({
+            error = it
+            state = Load.Failed
+        }) { url = resolve() }
+    }
     fun clamp(o: Offset): Offset {
         val maxX = box.width * (scale - 1) / 2
         val maxY = box.height * (scale - 1) / 2
@@ -396,7 +405,7 @@ private fun ZoomableImage(url: String, preview: String, cache: Boolean, label: S
         // from nothing while the copy beneath went in the same frame, a dip on every first load; the full size simply
         // takes the copy's place, the same picture sharper.
         // Discreet mode holds here too, but for view-once media, which opens only this once.
-        if (box != IntSize.Zero) key(tries) { AsyncImage(
+        if (box != IntSize.Zero && url.isNotEmpty()) key(tries) { AsyncImage(
             if (cache && LocalUiPrefs.current.discreet.on) peopleImage(url) else ImageRequest.Builder(LocalContext.current).data(url).size(box.width * 3 / 2, box.height * 3 / 2).apply {
                 if (!cache) diskCachePolicy(CachePolicy.DISABLED).memoryCachePolicy(CachePolicy.DISABLED)
             }.build(),

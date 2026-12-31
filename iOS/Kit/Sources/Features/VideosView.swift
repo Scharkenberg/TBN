@@ -226,12 +226,7 @@ struct VideoView: View {
     }
 
     private func save() {
-        Task {
-            await attempt(notices.fail) {
-                try await app.saveVideo(link)
-                notices.say("Saved to Photos")
-            }
-        }
+        Task { await app.save(video: true, notices) { link } }
     }
 
     private var screen: some View {

@@ -27,7 +27,11 @@ import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
 import okhttp3.Response
+import okhttp3.ResponseBody.Companion.asResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
+import okio.buffer
+import okio.Throttler
 import org.json.JSONArray
 import org.json.JSONObject
 import tbn.app.App
@@ -176,10 +180,16 @@ private class DemoSite(private val context: Context) : Interceptor {
             path.endsWith("clip.mp4") -> "video/mp4" to context.assets.open("clip.mp4").readBytes()
             // Google's part of the site's pushes.
             url.host.endsWith("googleapis.com") -> "application/json" to """{"fid":"f","refreshToken":"r","authToken":{"token":"a"},"token":"demo"}""".toByteArray()
+            // A chat's photo, whole.
+            url.queryParameter("conversation_uid") != null -> url.queryParameter("file_id")!!.let { "text/html" to """<div data-post_id="$it" data-filePath="${picture("public-photo", photoOf(it), "large")}"></div>""".toByteArray() }
             chain.request().method == "GET" -> "text/html" to page(path, url.queryParameter("uid") ?: url.queryParameter("vars").orEmpty().substringAfter("|")).toByteArray()
             else -> "application/json" to obj("results" to reply(path, field("action"), fields, ::field).put("complete", 1)).toString().toByteArray()
         }
-        return Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(body.toResponseBody(type.toMediaType())).build()
+        return Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(
+            // On a slow network a video takes its time.
+            if (net > 0 && type == "video/mp4") Throttler().apply { bytesPerSecond(body.size / 6L, 1024, 4096) }.source(Buffer().write(body)).buffer().asResponseBody(type.toMediaType(), body.size.toLong())
+            else body.toResponseBody(type.toMediaType()),
+        ).build()
     }
 
     private fun page(path: String, uid: String): String = when {
@@ -251,10 +261,13 @@ private class DemoSite(private val context: Context) : Interceptor {
         }
         path.endsWith("load_base_messages") -> field("uid").let { c ->
             unread.remove(c)
-            obj("haveMoreMessage" to 0, "other_user_status" to "24h_online", "messages_list" to list(messages(c)))
+            obj("haveMoreMessage" to if (c == "c1") 1 else 0, "other_user_status" to "24h_online", "messages_list" to list(messages(c)))
         }
         path.endsWith("load_new_messages") -> obj("messages_list" to list(messages(field("uid")).filter { it.getLong("id") > field("last_message_id").toLong() }))
-        path.endsWith("load_previous_messages") -> obj("messages_list" to JSONArray())
+        // One chat goes further back: two pages, photos in the older one only.
+        path.endsWith("load_previous_messages") -> (field("last_message_id").toInt() - 1000).let { from ->
+            obj("haveMoreMessage" to if (from > -40) 1 else 0, "messages_list" to list((from - 40 until from).filter { it >= -80 }.map { message(1, it, lines[(it + 80) % lines.size], it % 3 == 0, start - (14 - it) * 9_000_000L) }))
+        }
         path.endsWith("send_message") -> obj().also {
             add(field("uid"), field("message"))
             // The other member starts to write.
@@ -298,10 +311,18 @@ private class DemoSite(private val context: Context) : Interceptor {
         return all.mapIndexed { at, text ->
             val n = at + 14 - old
             val mine = if (n >= 14) !text.startsWith(THEIRS) else n % 3 == 1 && !(i == 6 && n == 13)
-            obj("id" to i * 1000L + n, "post_id" to "$c-$n", "user_uid" to if (mine) ME else "u$i", "date" to date(if (n < 14) start - (14 - n) * 9_000_000L else times[c]!![n - 14]), "message" to if (i == 6 && n == 13) WEBCAM_REQUEST else if (n == 5) "[photo:x|f$n]" else text.removePrefix(THEIRS),
-                "type" to if (n in 9..10 || n == 12) "flash" else "text", "deleted" to if (n == 9) 1 else 0, "read" to if (n < 12) 1 else 0, "read_date" to date(start - (13 - n) * 9_000_000L), "is_live" to if (n == 5) 1 else 0, "photo_url" to if (n == 5) picture("chat-photo", i, "thumb") else "", "suspicious" to if (i == 6 && n == 8) 1 else 0)
+            message(i, n, if (i == 6 && n == 13) WEBCAM_REQUEST else text.removePrefix(THEIRS), mine, if (n < 14) start - (14 - n) * 9_000_000L else times[c]!![n - 14])
         }
     }
+
+    private fun message(i: Int, n: Int, text: String, mine: Boolean, at: Long): JSONObject {
+        val kind = when (n) { 2 -> "short"; 3, 5, 11 -> "photo"; 6 -> "video"; else -> if (n < -40 && n % 5 == 0) "photo" else null }
+        return obj("id" to i * 1000L + n, "post_id" to "c$i-$n", "user_uid" to if (mine) ME else "u$i", "date" to date(at), "message" to if (kind != null) "[$kind:x|f$n]" else text,
+            "type" to if (n in 9..10 || n == 12) "flash" else "text", "deleted" to if (n == 9) 1 else 0, "read" to if (n < 12) 1 else 0, "read_date" to date(start - (13 - n) * 9_000_000L), "is_live" to if (n == 5) 1 else 0,
+            "photo_url" to if (kind != null) picture("chat-photo", photoOf("c$i-$n"), "thumb") else "", "suspicious" to if (i == 6 && n == 8) 1 else 0)
+    }
+
+    private fun photoOf(postId: String) = postId.hashCode() and 0xFFFF
 
     private fun smiley(): ByteArray {
         val b = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)

@@ -158,7 +158,7 @@ interface ChatDao {
     fun messages(uid: String, limit: Int): Flow<List<Message>>
 
     @Query("SELECT * FROM MessageEntity WHERE conversationUid = :uid AND mediaRef != '' AND deleted = 0 ORDER BY date DESC, id DESC")
-    suspend fun media(uid: String): List<Message>
+    fun media(uid: String): Flow<List<Message>>
 
     @Query("SELECT COUNT(*) FROM MessageEntity WHERE conversationUid = :uid")
     suspend fun count(uid: String): Int

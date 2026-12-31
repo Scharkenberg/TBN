@@ -328,7 +328,7 @@ private fun Details(pr: Profile, distance: String?, onHashtag: (String) -> Unit)
 private fun Viewer(vm: ProfileViewModel, pr: Profile, start: Int, mediaSources: (Boolean) -> MediaSource.Factory, onDismiss: () -> Unit) {
     MediaViewer(
         pr.photos.map { galleryPage(it.url, it.video) }, start, mediaSources, onDismiss,
-        resolveVideo = { vm.videoUrl(pr.photos[it]) }, saveUrl = { vm.fullUrl(pr.photos[it]) },
+        resolve = { vm.videoUrl(pr.photos[it]) }, saveUrl = { vm.fullUrl(pr.photos[it]) },
     )
 }
 

@@ -18,14 +18,24 @@ nonisolated func saveToPhotos(_ add: @escaping @Sendable (PHAssetCreationRequest
 }
 
 extension AppModel {
+    /// Into the photo library; `notices` shows how far it is, then that it is there.
+    func save(video: Bool, _ notices: Notices, link: @MainActor () async throws -> String) async {
+        let line = notices.start("Saving…")
+        await attempt(notices.fail) {
+            if video { try await saveVideo(try await link()) { done in Task { @MainActor in notices.reached(done, of: line) } } } else { try await savePhoto(try await link()) }
+            notices.say("Saved to Photos")
+        }
+        notices.end(line)
+    }
+
     /// The library does not take the site's WebP.
-    func savePhoto(_ url: String) async throws {
+    private func savePhoto(_ url: String) async throws {
         let jpeg = try must(UIImage(data: await pictures.data(url))?.jpegData(compressionQuality: 0.95), "Picture")
         try await saveToPhotos { $0.addResource(with: .photo, data: jpeg, options: nil) }
     }
 
-    func saveVideo(_ url: String) async throws {
-        let (file, _) = try await site.session.http.download(from: must(URL(string: url), "Video"))
+    private func saveVideo(_ url: String, onProgress: @escaping @Sendable (Double) -> Void) async throws {
+        let (file, _) = try await site.session.http.download(from: must(URL(string: url), "Video"), delegate: DownloadWatch(onProgress))
         let movie = URL.temporaryDirectory.appending(path: "\(UUID()).mp4")
         try FileManager.default.moveItem(at: file, to: movie)
         defer { try? FileManager.default.removeItem(at: movie) }
@@ -33,6 +43,24 @@ extension AppModel {
     }
 
     func asset(_ url: String) throws -> AVURLAsset { AVURLAsset(url: try must(URL(string: url), "Video"), options: [AVURLAssetHTTPUserAgentKey: userAgent]) }
+}
+
+/// Tells in whole percents how much of a download is in.
+private final class DownloadWatch: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let tell: @Sendable (Double) -> Void
+    private var watch: NSKeyValueObservation?
+    private var last = 0.0
+
+    init(_ tell: @escaping @Sendable (Double) -> Void) { self.tell = tell }
+
+    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+        watch = task.progress.observe(\.fractionCompleted) { [weak self] progress, _ in
+            let done = (progress.fractionCompleted * 100).rounded(.down) / 100
+            guard let self, done > self.last else { return }
+            self.last = done
+            self.tell(done)
+        }
+    }
 }
 
 /// A player's picture and nothing else.

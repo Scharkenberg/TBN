@@ -63,11 +63,7 @@ struct MediaViewer: View {
         saving = true
         let page = viewing.pages[at]
         Task {
-            await attempt(notices.fail) {
-                let link = try await page.link()
-                if page.video { try await app.saveVideo(link) } else { try await app.savePhoto(link) }
-                notices.say("Saved to Photos")
-            }
+            await app.save(video: page.video, notices, link: page.link)
             saving = false
         }
     }

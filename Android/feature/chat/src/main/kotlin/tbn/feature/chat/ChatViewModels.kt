@@ -280,7 +280,8 @@ class ThreadViewModel(
     /** Shown, not stored. */
     val translations = MutableStateFlow<Map<String, String>>(emptyMap())
     val predefined = MutableStateFlow<List<Pair<String, String>>?>(null)
-    private var hasMore = false
+    /** The site holds older messages than the cache. */
+    val hasMore = MutableStateFlow(false)
     private var loadingOlder = false
     private var synced = false
     /** The first sync, or older messages on their way. */
@@ -384,7 +385,7 @@ class ThreadViewModel(
         // A gap between the cache and the newest page: drop the older cache instead of showing a silent hole.
         if (oldest != null && dao.message(oldest.postId) == null) dao.deleteOlder(uid, oldest.date)
         took(page.messages, sent, unread)
-        hasMore = page.hasMore
+        hasMore.value = page.hasMore
         presence.value = page.presence
         error.value = null
         whole = held && connected
@@ -438,12 +439,9 @@ class ThreadViewModel(
         guarded(error) {
             try {
                 if (dao.count(uid) <= window.value) {
-                    if (!hasMore) return@guarded
-                    val oldest = dao.oldest(uid) ?: return@guarded
+                    if (!hasMore.value) return@guarded
                     loading.value = true
-                    val page = chat.previous(uid, oldest)
-                    dao.upsertMessages(page.messages)
-                    hasMore = page.hasMore
+                    fetchOlder()
                 }
                 window.value += PAGE
             } finally {
@@ -451,6 +449,18 @@ class ThreadViewModel(
                 loading.value = false
             }
         }
+    }
+
+    private suspend fun fetchOlder(): List<Message> {
+        val page = chat.previous(uid, dao.oldest(uid) ?: return emptyList())
+        hasMore.value = page.hasMore
+        dao.upsertMessages(page.messages)
+        return page.messages
+    }
+
+    /** Further back until there is some, three pages at a time: a chat may hold thousands of messages without any. */
+    suspend fun olderMedia() = attempt({ error.value = it }) {
+        repeat(3) { if (!hasMore.value || fetchOlder().any { it.mediaRef.isNotEmpty() && !it.deleted }) return@attempt }
     }
 
     fun onInput() {
@@ -476,7 +486,8 @@ class ThreadViewModel(
         dao.deleteConversation(uid)
     }
 
-    suspend fun media() = dao.media(uid)
+    /** Photos and videos of the cached messages, newest first. */
+    val media = dao.media(uid)
 
     fun toggleFavorite() = guarded(error) {
         val on = profiles.toggleFavorite(userUid())

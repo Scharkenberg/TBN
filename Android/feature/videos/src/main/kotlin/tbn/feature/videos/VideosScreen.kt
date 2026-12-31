@@ -289,7 +289,7 @@ private fun PlayerScreen(vm: VideosViewModel, v: Video, sources: MediaSource.Fac
                 source?.let { s -> IconAction(Icons.Rounded.Download, "Save to gallery", { save(MediaKind.Video) { s } }, tint = p.textSecondary) }
                 IconAction(Icons.Rounded.Flag, "Report", { reporting = true }, tint = p.textSecondary)
             }
-            Notice(notice) { vm.notice.value = null }
+            Notice(notice, save) { vm.notice.value = null }
             Notice(error, error = true)
         }
         Split(if (alone) 1f else 0.55f, Modifier.weight(1f), {

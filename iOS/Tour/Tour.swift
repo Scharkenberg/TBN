@@ -133,10 +133,34 @@ final class Tour: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Emil'")).allElementsBoundByIndex.first { $0.frame.minX <= 20 }?.press(forDuration: 1.2)
         wait(2)
         shot("chat preview, longer")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).tap()
+        wait(1)
+        // Its photos and videos: all, one, the one before it, saved.
+        media("Emil")
+        shot("chat media")
+        tap(app.buttons.matching(identifier: "Photo").firstMatch)
+        wait(3)
+        shot("chat photo")
+        app.swipeRight()
+        wait(3)
+        tap(app.buttons["Save to Photos"])
+        wait(2)
+        shot("chat video, saving")
+        allow()
+        wait(2)
+        shot("chat video, saved")
+        tap(app.buttons["Close"].firstMatch)
+        wait(1)
+        tap(app.buttons["Close"].firstMatch)
+        if device == "iPhone" { back() }
+        // The first two pages before the cache hold none: found further back.
+        media("Anna")
+        wait(2)
+        shot("chat media, further back")
     }
 
     func test3Videos() {
-        count = 50
+        count = 60
         // Dark on the iPad: with the iPhone's, the news card is seen on both grounds.
         launch("yes", theme: device == "iPad" ? "Dark (colorful)" : "Light (colorful)")
         allow()
@@ -167,7 +191,7 @@ final class Tour: XCTestCase {
     }
 
     func test4Settings() {
-        count = 60
+        count = 70
         launch("yes")
         allow()
         tab("Settings")
@@ -203,6 +227,14 @@ final class Tour: XCTestCase {
     }
 
     // MARK: Steps
+
+    private func media(_ name: String) {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", name)).allElementsBoundByIndex.first { $0.frame.minX <= 20 }?.tap()
+        wait(2)
+        tap(app.buttons["More"].firstMatch)
+        tap(app.buttons["Media"].firstMatch)
+        wait(2)
+    }
 
     private func launch(_ demo: String, theme: String? = nil) {
         XCUIDevice.shared.orientation = .portrait

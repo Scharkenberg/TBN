@@ -189,8 +189,8 @@ actor ChatDb {
         watch(.messages) { $0.rows("SELECT \(Self.messageColumns) FROM message WHERE conversationUid = ? ORDER BY date DESC, id DESC LIMIT ?", uid, limit, read: Self.message) }
     }
 
-    func media(_ uid: String) -> [Message] {
-        db.rows("SELECT \(Self.messageColumns) FROM message WHERE conversationUid = ? AND mediaRef != '' AND deleted = 0 ORDER BY date DESC, id DESC", uid, read: Self.message)
+    func media(_ uid: String) -> AsyncStream<[Message]> {
+        watch(.messages) { $0.rows("SELECT \(Self.messageColumns) FROM message WHERE conversationUid = ? AND mediaRef != '' AND deleted = 0 ORDER BY date DESC, id DESC", uid, read: Self.message) }
     }
 
     func count(_ uid: String) -> Int { db.first("SELECT COUNT(*) FROM message WHERE conversationUid = ?", uid) ?? 0 }

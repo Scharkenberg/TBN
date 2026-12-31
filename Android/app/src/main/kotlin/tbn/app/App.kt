@@ -44,6 +44,7 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.ImageResult
 import coil3.SingletonImageLoader
 import java.io.File
+import java.io.FilterInputStream
 import java.io.InputStream
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -449,11 +450,11 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
     }
 
     /** Into Pictures, Movies or Music, the app's folder: an http URL through the media client, or a file. */
-    suspend fun saveMedia(url: String, kind: MediaKind) {
+    suspend fun saveMedia(url: String, kind: MediaKind, onProgress: (Float) -> Unit) {
         if (url.startsWith("file:")) withContext(Dispatchers.IO) {
             val file = File(Uri.parse(url).path!!)
             file.inputStream().use { write(it, MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension), kind) }
-        } else download(url) { body -> write(body.byteStream(), body.contentType()?.let { "${it.type}/${it.subtype}" }, kind) }
+        } else download(url) { body -> write(Counted(body.byteStream(), body.contentLength(), onProgress), body.contentType()?.let { "${it.type}/${it.subtype}" }, kind) }
     }
 
     /** [url]'s body through the media client (site cookies and user agent), on IO; the call is cancelled with the caller. */
@@ -537,4 +538,15 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
             add(OkHttpNetworkFetcherFactory(callFactory = { mediaClient }))
         }
         .build()
+}
+
+/** Tells in whole percents how much of [size] has been read; nothing where the size is not known. */
+private class Counted(input: InputStream, private val size: Long, private val onProgress: (Float) -> Unit) : FilterInputStream(input) {
+    private var read = 0L
+
+    override fun read(b: ByteArray, off: Int, len: Int) = super.read(b, off, len).also {
+        if (it <= 0 || size <= 0) return@also
+        read += it
+        onProgress((read * 100 / size) / 100f)
+    }
 }

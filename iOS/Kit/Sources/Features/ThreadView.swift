@@ -74,7 +74,7 @@ private struct ThreadView: View {
                 Button("Cancel", role: .cancel) {}
             }
             .sheet(isPresented: $showMedia) {
-                MediaSheet(uid: model.uid) { m in
+                MediaSheet(model: model) { m in
                     showMedia = false
                     open(m)
                 }
@@ -90,16 +90,14 @@ private struct ThreadView: View {
         if opening || m.deleted || m.mediaRef.isEmpty || m.expiring && m.viewed && m.senderUid != app.uid { return }
         opening = true
         Task {
-            await attempt(notices.fail) {
-                var link = try await app.site.chat.mediaURL(m)
-                if m.expiring {
-                    let (file, _) = try await app.site.session.http.download(from: must(URL(string: link), "Media"))
+            if !m.expiring { viewing = await model.gallery(from: m) } else {
+                await attempt(notices.fail) {
+                    let (file, _) = try await app.site.session.http.download(from: must(URL(string: try await app.site.chat.mediaURL(m)), "Media"))
                     let own = URL.temporaryDirectory.appending(path: "\(UUID()).\(m.video ? "mp4" : "img")")
                     try FileManager.default.moveItem(at: file, to: own)
                     once = own
-                    link = own.absoluteString
+                    viewing = Viewing(pages: [MediaPage(video: m.video, once: true) { own.absoluteString }]) { model.viewed(m) }
                 }
-                viewing = Viewing(pages: [MediaPage(preview: m.expiring ? "" : m.photoUrl, video: m.video, once: m.expiring) { [link] in link }]) { model.viewed(m) }
             }
             opening = false
         }
@@ -378,13 +376,7 @@ private struct Bubble: View {
     }
 
     private func save(_ m: Message) {
-        Task {
-            await attempt(notices.fail) {
-                let link = try await app.site.chat.mediaURL(m)
-                if m.video { try await app.saveVideo(link) } else { try await app.savePhoto(link) }
-                notices.say("Saved to Photos")
-            }
-        }
+        Task { await app.save(video: m.video, notices) { try await app.site.chat.mediaURL(m) } }
     }
 }
 
@@ -403,23 +395,27 @@ private enum Emoji {
 }
 
 /// Media of the cached conversation, newest first.
+/// The chat's photos and videos, newest first; older ones come as its end is reached.
 private struct MediaSheet: View {
-    let uid: String
+    let model: ThreadModel
+    /// One to view once, in the chat.
     let open: (Message) -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.palette) private var p
     @State private var all: [Message]?
+    @State private var viewing: Viewing?
 
     var body: some View {
-        TileSheet(title: "Media", items: all, id: \.postId, empty: "No media") { m in
-            Button { open(m) } label: {
+        TileSheet(title: "Media", items: all, id: \.postId, empty: "No media", older: model.hasMore ? model.olderMedia : nil) { m in
+            Button { if m.expiring { open(m) } else { Task { viewing = await model.gallery(from: m) } } } label: {
                 if m.expiring, m.senderUid != app.uid { p.media.overlay { Image(systemName: "timer").font(.title2).foregroundStyle(p.onMedia) } }
                 else { Picture(url: m.photoUrl).background(p.media).overlay { if m.video { PlayMark() } } }
             }
             .buttonStyle(.plain)
             .accessibilityLabel(m.expiring ? "View once" : m.video ? "Video" : "Photo")
         } action: { EmptyView() }
-        .task { all = await app.db.media(uid) }
+        .task { for await media in await app.db.media(model.uid) { all = media } }
+        .fullScreenCover(item: $viewing) { MediaViewer($0) }
     }
 }
 
@@ -430,6 +426,8 @@ struct TileSheet<Item, Tile: View, Action: View>: View {
     let items: [Item]?
     let id: KeyPath<Item, String>
     let empty: String
+    /// Where there may be more than `items`: fetches it.
+    var older: (@MainActor () async throws -> Void)?
     @ViewBuilder let tile: (Item) -> Tile
     @ViewBuilder let action: Action
     @Environment(\.dismiss) private var dismiss
@@ -438,11 +436,15 @@ struct TileSheet<Item, Tile: View, Action: View>: View {
         NavigationStack {
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: Space.xs)], spacing: Space.xs) {
-                    ForEach(items ?? [], id: id) { tile($0).aspectRatio(1, contentMode: .fill).clipShape(.rect(cornerRadius: Radius.md)) }
+                    Section {
+                        ForEach(items ?? [], id: id) { tile($0).aspectRatio(1, contentMode: .fill).clipShape(.rect(cornerRadius: Radius.md)) }
+                    } footer: {
+                        if let older, let items { Older(count: items.count, look: older) }
+                    }
                 }
                 .padding(Space.md)
             }
-            .overlay { if let items { if items.isEmpty { ContentUnavailableView(empty, systemImage: "photo") } } else { Waiting() } }
+            .overlay { if let items { if items.isEmpty, older == nil { ContentUnavailableView(empty, systemImage: "photo") } } else { Waiting() } }
             .page()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
@@ -452,5 +454,30 @@ struct TileSheet<Item, Tile: View, Action: View>: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+}
+
+/// In sight at the end of the tiles: looks further back, and by a tap when that brought nothing.
+private struct Older: View {
+    let count: Int
+    let look: @MainActor () async throws -> Void
+    @Environment(\.palette) private var p
+    @State private var tries = 0
+    @State private var looking = true
+    @State private var error: String?
+
+    var body: some View {
+        VStack(spacing: Space.md) {
+            if looking { ProgressView() } else {
+                if let error { Text(error).font(.footnote).foregroundStyle(p.error) }
+                Button("Load older") { tries += 1 }.glassButton()
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 56)
+        .task(id: "\(count) \(tries)") {
+            (looking, error) = (true, nil)
+            await attempt({ error = $0 }) { try await look() }
+            if !Task.isCancelled { looking = false }
+        }
     }
 }
