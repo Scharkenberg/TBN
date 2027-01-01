@@ -25,6 +25,7 @@ private struct ShareView: View {
     @State private var query = ""
     @State private var chosen: Conversation?
     @State private var sending = false
+    @State private var progress = 0.0
     @State private var error: String?
 
     private var shown: [Conversation] { (chats ?? []).filter { query.isEmpty || $0.name.localizedStandardContains(query) } }
@@ -39,7 +40,7 @@ private struct ShareView: View {
             }
             .disabled(sending)
             .overlay {
-                if let error { ContentUnavailableView(error, systemImage: "exclamationmark.bubble") } else if chats == nil || sending { ProgressView() } else if shown.isEmpty { ContentUnavailableView("No chats", systemImage: "bubble.left.and.bubble.right") }
+                if let error { ContentUnavailableView(error, systemImage: "exclamationmark.bubble") } else if progress > 0 { ProgressView(value: progress).padding(.horizontal, 60) } else if chats == nil || sending { ProgressView() } else if shown.isEmpty { ContentUnavailableView("No chats", systemImage: "bubble.left.and.bubble.right") }
             }
             .searchable(text: $query)
             .navigationTitle("Send to")
@@ -68,7 +69,7 @@ private struct ShareView: View {
 
     private func send(to c: Conversation) {
         guard let site else { return }
-        (sending, error) = (true, nil)
+        (sending, error, progress) = (true, nil, 0)
         Task {
             do {
                 var (words, added): ([String], [String]) = ([], [])
@@ -76,7 +77,7 @@ private struct ShareView: View {
                     if [UTType.image, .movie].contains(where: { item.hasItemConformingToTypeIdentifier($0.identifier) }) {
                         let file = try await item.load(Upload.self)
                         defer { try? FileManager.default.removeItem(at: file.file) }
-                        added += try await site.albums.add(file)
+                        added += try await site.albums.add(file) { done in Task { @MainActor in progress = done } }
                     } else if item.hasItemConformingToTypeIdentifier(UTType.url.identifier) { words.append(try await item.load(URL.self).absoluteString) } else { words.append(try await item.load(String.self)) }
                 }
                 if !added.isEmpty { try await site.chat.sendMedia(c.uid, to: c.userUid, added, expiring: false) }

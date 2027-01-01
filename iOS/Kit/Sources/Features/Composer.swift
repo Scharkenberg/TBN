@@ -76,7 +76,7 @@ struct Composer: View {
     private var field: some View {
         HStack(alignment: .bottom, spacing: Space.md) {
             if model.busy {
-                ZStack { if let done = model.progress { ProgressView(value: done).progressViewStyle(.circular) } else { ProgressView() } }.frame(width: 40, height: 40)
+                ProgressRing(progress: model.progress).frame(width: 40, height: 40)
             } else { plus }
             TextField("Message", text: $text, axis: .vertical)
                 .lineLimit(1...6)

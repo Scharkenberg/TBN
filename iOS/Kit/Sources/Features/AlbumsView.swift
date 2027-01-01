@@ -11,7 +11,7 @@ struct AlbumsView: View {
     @State private var error: String?
     @State private var tries = 0
     @State private var busy = false
-    @State private var progress: Double?
+    @State private var progress = 0.0
     @State private var picked: PhotosPickerItem?
     @State private var picking = false
     @State private var toPrivate = false
@@ -31,7 +31,7 @@ struct AlbumsView: View {
         .page()
         .navigationTitle("Media")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { if busy { ToolbarItem { if let progress { ProgressView(value: progress).progressViewStyle(.circular) } else { ProgressView() } } } }
+        .toolbar { if busy { ToolbarItem { ProgressRing(progress: progress) } } }
         .task(id: tries) {
             error = nil
             await attempt({ error = $0 }) { data = try await albums.albums() }
@@ -64,7 +64,7 @@ struct AlbumsView: View {
                 try await work()
                 data = try await albums.albums()
             }
-            (busy, progress) = (false, nil)
+            (busy, progress) = (false, 0)
             time.end()
         }
     }

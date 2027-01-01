@@ -29,6 +29,7 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.asResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.blackholeSink
 import okio.Buffer
 import okio.buffer
 import okio.Throttler
@@ -57,6 +58,7 @@ private const val HOST = "https://www.theblowers.com"
 private const val ME = "u0"
 /** Marks a message of the other member among those that came since the start. */
 private const val THEIRS = "<"
+private const val PHOTO = "[photo]"
 private const val BOOSTED = 9
 private const val MODERATOR = 12
 private const val LAT = 51.05
@@ -103,6 +105,10 @@ private val lines = listOf(
 
 /** The site's discreet mode: it applies a second after the switch, and names censored files while on. */
 private var discreetAt = 0L
+
+// The own album.
+private var shown = 11
+private var hidden = 4
 private var discreetTo = false
 private val discreet get() = if (System.currentTimeMillis() - discreetAt > 1_000) discreetTo else !discreetTo
 
@@ -178,6 +184,11 @@ private class DemoSite(private val context: Context) : Interceptor {
         val (type, body) = when {
             "/gphoto/" in path -> "image/png" to draw(path)
             "/smiley/" in path -> "image/png" to smiley()
+            // An upload, slowly, for its progress to be seen.
+            path.endsWith("upload.php") -> {
+                Throttler().apply { bytesPerSecond(400_000, 1024, 4096) }.sink(blackholeSink()).buffer().use { chain.request().body!!.writeTo(it) }
+                "application/json" to """{"cleanFileName":"demo.jpg"}""".toByteArray()
+            }
             path.endsWith("clip.mp4") -> "video/mp4" to context.assets.open("clip.mp4").readBytes()
             // Google's part of the site's pushes.
             url.host.endsWith("googleapis.com") -> "application/json" to """{"fid":"f","refreshToken":"r","authToken":{"token":"a"},"token":"demo"}""".toByteArray()
@@ -290,12 +301,14 @@ private class DemoSite(private val context: Context) : Interceptor {
         action == "v5_favoritesDisplay_getList" -> obj("resultList" to if (field("type") == "favoris") people.filter { it.favorite }.joinToString(",") { it.uid } else "u5,u8,u13")
         action == "v5_favoritesDisplay_cards" -> obj("html" to fields["uids"].orEmpty().joinToString("") { listed(person(it).i, "") })
         action == "send_favorite" -> person(field("to_uid")).run { favorite = !favorite; obj("status" to 1, "is_favorite" to if (favorite) 1 else 0) }
+        path.endsWith("send_medias") -> obj().also { add(field("uid"), PHOTO) }
+        action == "v5_addAlbumsData" -> obj().also { if (field("type") == "private") hidden++ else shown++ }
         action == "setDiscretMode" -> JSONObject().also {
             discreetTo = field("dstatus") == "1"
             discreetAt = System.currentTimeMillis()
         }
-        action == "v5_getAlbumsDatas" -> obj("avatar_uid" to "a1", "photos_public" to list((1..11).map { obj("uid" to "a$it", "type" to "image", "thumbnail" to picture("public-photo", it, "croped_thumb")) }),
-            "photos_private" to list((1..4).map { obj("uid" to "b$it", "type" to "image", "thumbnail" to picture("private-photo", 40 + it, "croped_thumb")) }))
+        action == "v5_getAlbumsDatas" -> obj("avatar_uid" to "a1", "photos_public" to list((1..shown).map { obj("uid" to "a$it", "type" to "image", "thumbnail" to picture("public-photo", it, "croped_thumb")) }),
+            "photos_private" to list((1..hidden).map { obj("uid" to "b$it", "type" to "image", "thumbnail" to picture("private-photo", 40 + it, "croped_thumb")) }))
         action == "switch_hideAge" -> obj("show_age" to 1)
         else -> obj("displayCity" to "Dresden", "city" to "Dresden")
     }
@@ -317,7 +330,7 @@ private class DemoSite(private val context: Context) : Interceptor {
     }
 
     private fun message(i: Int, n: Int, text: String, mine: Boolean, at: Long): JSONObject {
-        val kind = when (n) { 2 -> "short"; 3, 5, 11 -> "photo"; 6 -> "video"; else -> if (n < -40 && n % 5 == 0) "photo" else null }
+        val kind = when (n) { 2 -> "short"; 3, 5, 11 -> "photo"; 6 -> "video"; else -> if (text == PHOTO || n < -40 && n % 5 == 0) "photo" else null }
         return obj("id" to i * 1000L + n, "post_id" to "c$i-$n", "user_uid" to if (mine) ME else "u$i", "date" to date(at), "message" to if (kind != null) "[$kind:x|f$n]" else text,
             "type" to if (n in 9..10 || n == 12) "flash" else "text", "deleted" to if (n == 9) 1 else 0, "read" to if (n < 12) 1 else 0, "read_date" to date(start - (13 - n) * 9_000_000L), "is_live" to if (n == 5) 1 else 0,
             "photo_url" to if (kind != null) picture("chat-photo", photoOf("c$i-$n"), "thumb") else "", "suspicious" to if (i == 6 && n == 8) 1 else 0)

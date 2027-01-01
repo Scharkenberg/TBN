@@ -8,9 +8,11 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.Serializable
+import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
-import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.RequestBody
+import okio.BufferedSink
 import tbn.core.AlbumData
 import tbn.core.AlbumItem
 import tbn.core.Albums
@@ -18,6 +20,21 @@ import tbn.core.SiteError
 import tbn.core.Upload
 
 private const val CHUNK = 1 shl 20
+
+/** The first [size] of [bytes], sent in small steps; [sent] hears how far it is. */
+private class Chunk(private val type: MediaType, private val bytes: ByteArray, private val size: Int, private val sent: (Int) -> Unit) : RequestBody() {
+    override fun contentType() = type
+
+    override fun contentLength() = size.toLong()
+
+    override fun writeTo(sink: BufferedSink) {
+        for (at in 0 until size step 8192) {
+            val n = minOf(8192, size - at)
+            sink.write(bytes, at, n)
+            sent(at + n)
+        }
+    }
+}
 
 class SiteAlbums(private val s: Session) : Albums {
     @Serializable
@@ -82,11 +99,10 @@ class SiteAlbums(private val s: Session) : Albums {
                     .addFormDataPart("chunk", "$i")
                     .addFormDataPart("chunks", "$chunks")
                     .addFormDataPart("upload_uid", id)
-                    .addFormDataPart("file", "blob", buffer.toRequestBody(file.mime.toMediaType(), 0, n))
+                    .addFormDataPart("file", "blob", Chunk(file.mime.toMediaType(), buffer, n) { onProgress((i.toLong() * CHUNK + it) * 100 / file.size / 100f) })
                     .build()
                 val reply = json.parseToJsonElement(s.send("version5/_js/plupload/upload.php", body)).jsonObject
                 clean = reply.str("cleanFileName").ifEmpty { clean }
-                onProgress((i + 1f) / chunks)
             }
             // The size was wrong if anything is left.
             if (withContext(Dispatchers.IO) { input.read() } >= 0) throw SiteError("Upload failed")

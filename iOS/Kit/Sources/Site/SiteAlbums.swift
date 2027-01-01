@@ -46,7 +46,7 @@ final class SiteAlbums: Sendable {
 
     /// The site's uploader: 1 MB chunks under one name; the last reply carries the file's name there.
     /// Into the private album, for a chat. The add call returns no uid, so the new item is found by comparing the album before and after.
-    func add(_ file: Upload, progress: @Sendable (Double) -> Void = { _ in }) async throws -> [String] {
+    func add(_ file: Upload, progress: @escaping @Sendable (Double) -> Void) async throws -> [String] {
         let before = Set(try await albums().items.map(\.uid))
         try await upload(file, isPrivate: true, progress: progress)
         let added = try await albums().items.filter { $0.isPrivate && !before.contains($0.uid) }.map(\.uid)
@@ -54,7 +54,7 @@ final class SiteAlbums: Sendable {
         return added
     }
 
-    func upload(_ upload: Upload, isPrivate: Bool, progress: @Sendable (Double) -> Void) async throws {
+    func upload(_ upload: Upload, isPrivate: Bool, progress: @escaping @Sendable (Double) -> Void) async throws {
         let input = try FileHandle(forReadingFrom: upload.file)
         defer { try? input.close() }
         let size = Int(try input.seekToEnd())
@@ -73,11 +73,13 @@ final class SiteAlbums: Sendable {
                 body += Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(key)\"\r\n\r\n\(value)\r\n".utf8)
             }
             body += Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"blob\"\r\nContent-Type: \(upload.mime)\r\n\r\n".utf8)
-            body += try input.read(upToCount: chunk) ?? Data()
+            let part = try input.read(upToCount: chunk) ?? Data()
+            body += part
             body += Data("\r\n--\(boundary)--\r\n".utf8)
-            let reply = try JSON(parsing: await s.send("version5/_js/plupload/upload.php", body, type: "multipart/form-data; boundary=\(boundary)"))
+            let reply = try JSON(parsing: await s.send("version5/_js/plupload/upload.php", body, type: "multipart/form-data; boundary=\(boundary)") { sent in
+                progress(((Double(i * chunk) + sent * Double(part.count)) / Double(size) * 100).rounded(.down) / 100)
+            })
             clean = reply["cleanFileName"].string.nonEmpty ?? clean
-            progress(Double(i + 1) / Double(chunks))
         }
         guard !clean.isEmpty else { throw SiteError.refused("Upload rejected") }
         try await s.post("actions.php", [

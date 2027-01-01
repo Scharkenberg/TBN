@@ -60,7 +60,7 @@ final class ThreadModel {
     var suspicious = false
     private(set) var busy = false
     /// Of an upload.
-    private(set) var progress: Double?
+    private(set) var progress = 0.0
     /// Shown, not kept.
     private(set) var translations: [String: String] = [:]
     private(set) var window = 60
@@ -329,7 +329,7 @@ final class ThreadModel {
     func send(_ file: Upload, once: Bool) {
         working { [self] in
             defer {
-                progress = nil
+                progress = 0
                 try? FileManager.default.removeItem(at: file.file)
             }
             let added = try await app.site.albums.add(file) { done in Task { @MainActor in if self.busy { self.progress = done } } }

@@ -67,6 +67,16 @@ final class RightOfWay: Sendable {
     }
 }
 
+private final class UploadWatch: NSObject, URLSessionTaskDelegate {
+    private let tell: @Sendable (Double) -> Void
+
+    init(_ tell: @escaping @Sendable (Double) -> Void) { self.tell = tell }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData sent: Int64, totalBytesSent: Int64, totalBytesExpectedToSend: Int64) {
+        tell(Double(totalBytesSent) / Double(totalBytesExpectedToSend))
+    }
+}
+
 /// The site's requests: its cookies, its one-time tokens, its way of saying no.
 final class Session: Sendable {
     private struct State {
@@ -138,14 +148,14 @@ final class Session: Sendable {
         return head
     }
 
-    /// The raw reply to a POST; `file` is sent as the body itself.
-    func send(_ path: String, _ body: Data = Data(), type: String = "application/x-www-form-urlencoded", file: URL? = nil) async throws -> String {
+    /// The raw reply to a POST; `file` is sent as the body itself. `sent` hears which share of the body is out.
+    func send(_ path: String, _ body: Data = Data(), type: String = "application/x-www-form-urlencoded", file: URL? = nil, sent: (@Sendable (Double) -> Void)? = nil) async throws -> String {
         var r = request(path)
         r.httpMethod = "POST"
         r.setValue(type, forHTTPHeaderField: "Content-Type")
         r.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
         if file == nil { r.httpBody = body }
-        let (data, response) = if let file { try await http.upload(for: r, fromFile: file) } else { try await http.data(for: r) }
+        let (data, response) = if let file { try await http.upload(for: r, fromFile: file) } else { try await http.data(for: r, delegate: sent.map(UploadWatch.init)) }
         try check(response)
         return String(decoding: data, as: UTF8.self)
     }

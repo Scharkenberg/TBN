@@ -119,7 +119,7 @@ struct NoticeArea: View {
         if let line = notices.line {
             Button { notices.line = nil } label: {
                 Label { Text(line.text) } icon: {
-                    if let progress = line.progress { ProgressRing(progress: progress) } else { Image(systemName: line.failed ? "exclamationmark.triangle.fill" : "checkmark") }
+                    if let progress = line.progress { ProgressRing(progress: progress, size: 14) } else { Image(systemName: line.failed ? "exclamationmark.triangle.fill" : "checkmark") }
                 }
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(line.failed ? p.error : p.text)
@@ -133,16 +133,18 @@ struct NoticeArea: View {
     }
 }
 
-private struct ProgressRing: View {
+/// How much is done; turning until that is known. The system's own only ever turns on iOS.
+struct ProgressRing: View {
     let progress: Double
+    var size: CGFloat = 20
     @Environment(\.palette) private var p
 
     var body: some View {
         if progress > 0 {
             Circle().stroke(p.border, lineWidth: 2)
                 .overlay { Circle().trim(from: 0, to: progress).stroke(p.accentInk, style: StrokeStyle(lineWidth: 2, lineCap: .round)).rotationEffect(.degrees(-90)) }
-                .frame(width: 14, height: 14)
-        } else { ProgressView().controlSize(.mini) }
+                .frame(width: size, height: size)
+        } else { ProgressView().controlSize(size < 20 ? .mini : .regular) }
     }
 }
 
