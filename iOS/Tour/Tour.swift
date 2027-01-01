@@ -133,8 +133,9 @@ final class Tour: XCTestCase {
         row("Emil")?.press(forDuration: 1.2)
         wait(2)
         shot("chat preview, longer")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).tap()
-        wait(1)
+        // Below the camera's island: a tap on that never reaches the app.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        wait(2)
         // Its photos and videos: all, one, the one before it, saved.
         media("Emil")
         shot("chat media")
@@ -246,8 +247,6 @@ final class Tour: XCTestCase {
     }
 
     private func media(_ name: String) {
-        // A preview still closing covers the rows.
-        for _ in 0..<8 where row(name)?.isHittable != true { wait(1) }
         row(name)?.tap()
         wait(2)
         tap(app.buttons["More"].firstMatch)
