@@ -210,7 +210,7 @@ final class Tour: XCTestCase {
         tab("Settings")
         wait(2)
         shot("settings")
-        for page in ["Edit profile", "Media", "Location", "Theme", "Live messages", "Site settings", "Storage"] {
+        for page in ["Edit profile", "Media", "Location", "Blocklist", "Theme", "Live messages", "Site settings", "Storage", "Delete account"] {
             let link = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", page)).firstMatch
             for _ in 0..<4 where !link.isHittable { app.swipeUp(velocity: .slow) }
             tap(link)

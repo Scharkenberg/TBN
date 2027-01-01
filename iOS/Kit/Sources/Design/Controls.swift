@@ -45,6 +45,8 @@ struct RowLabel: View {
     let title: String
     let symbol: String
     @Environment(\.dynamicTypeSize) private var size
+    /// As wide as the widest symbol of the settings, the struck-through eye, at every text size: the names start on one line.
+    @ScaledMetric(relativeTo: .body) private var column: CGFloat = 24
 
     init(_ title: String, _ symbol: String) { (self.title, self.symbol) = (title, symbol) }
 
@@ -52,8 +54,8 @@ struct RowLabel: View {
         Group {
             if size.isAccessibilitySize {
                 HStack(spacing: Space.md) {
-                    Image(systemName: symbol).frame(minWidth: 44)
-                    name
+                    Image(systemName: symbol).frame(width: column)
+                    name.alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                 }
             } else { Label { name } icon: { Image(systemName: symbol) } }
         }
@@ -62,6 +64,52 @@ struct RowLabel: View {
     }
 
     private var name: some View { FitText { Text(title) } }
+}
+
+/// A form row's name and its value. With very large text a form would put the value on a line of its own.
+struct ValueRow: View {
+    let title: String
+    let symbol: String
+    let value: String
+    @Environment(\.dynamicTypeSize) private var size
+
+    var body: some View {
+        if size.isAccessibilitySize {
+            NameValue {
+                RowLabel(title, symbol)
+                shown.foregroundStyle(.secondary)
+            }
+        } else { LabeledContent { shown } label: { RowLabel(title, symbol) } }
+    }
+
+    private var shown: some View { FitText { Text(value) }.accessibilityLabel(value) }
+}
+
+/// As Android's rows: the name keeps its width, the value the rest and never less than two fifths when it needs them.
+private struct NameValue: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let (name, value) = widths(proposal.width, subviews)
+        let height = max(subviews[0].sizeThatFits(.init(width: name, height: nil)).height, subviews[1].sizeThatFits(.init(width: value, height: nil)).height)
+        return CGSize(width: proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? name + Space.md + value, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let (name, value) = widths(bounds.width, subviews)
+        subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: .init(width: name, height: nil))
+        subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .init(width: value, height: nil))
+    }
+
+    /// The separator starts at the name, as in the other rows.
+    func explicitAlignment(of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGFloat? {
+        subviews[0].dimensions(in: .init(width: widths(bounds.width, subviews).name, height: nil))[explicit: guide]
+    }
+
+    private func widths(_ room: CGFloat?, _ subviews: Subviews) -> (name: CGFloat, value: CGFloat) {
+        let name = subviews[0].sizeThatFits(.unspecified).width, value = subviews[1].sizeThatFits(.unspecified).width
+        guard let room, room.isFinite else { return (name, value) }
+        let given = min(value, max(room - name - Space.md, room * 0.4))
+        return (max(min(name, room - given - Space.md), 0), given)
+    }
 }
 
 /// Under a searchable tab's field: one of a row to choose from.

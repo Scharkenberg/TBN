@@ -81,8 +81,7 @@ struct SettingsView: View {
 
     private func link(_ title: String, _ symbol: String, _ page: Page, value: String = "") -> some View {
         NavigationLink(value: page) {
-            // Without a value nothing beside the name: with very large text it would take a line of its own.
-            if value.isEmpty { RowLabel(title, symbol) } else { LabeledContent { FitText { Text(value) }.accessibilityLabel(value) } label: { RowLabel(title, symbol) } }
+            if value.isEmpty { RowLabel(title, symbol) } else { ValueRow(title: title, symbol: symbol, value: value) }
         }
     }
 
