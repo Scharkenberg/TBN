@@ -114,7 +114,7 @@ private struct FlashSheet: View {
                             }
                         }
                         .foregroundStyle(p.text)
-                        .listRowBackground(p.surface1)
+                        .listRowBackground(p.row)
                     }
                     .overlay { if texts.isEmpty { ContentUnavailableView("No flash texts", systemImage: "bolt") } }
                 } else if let error { Failed(message: error) { Task { await load() } } } else { Waiting() }
@@ -150,19 +150,22 @@ struct ReportSheet: View {
             Form {
                 Section {
                     Picker("Reason", selection: $type) { ForEach(reportTypes) { Text($0.label).tag(Optional($0.id)) } }.pickerStyle(.inline).labelsHidden()
-                } header: { Text("Serious cases only. False reports can get you banned.").textCase(nil) }
-                .listRowBackground(p.surface1)
-                Section {
-                    if type == stolenPhotos {
-                        Picker("Whose photos", selection: $mine) {
+                } header: { Text("Serious cases only. False reports can get you banned.").leadText() }
+                .listRowBackground(p.row)
+                if type == stolenPhotos {
+                    Section("Whose photos?") {
+                        Picker("Whose photos?", selection: $mine) {
                             Text("Mine").tag(Optional(true))
                             Text("Someone else's").tag(Optional(false))
                         }
-                        .pickerStyle(.segmented)
+                        .pickerStyle(.inline).labelsHidden()
                     }
+                    .listRowBackground(p.row)
+                }
+                Section {
                     TextField("Details", text: $message, axis: .vertical).lineLimit(3...8)
                 } footer: { if let error { Text(error).foregroundStyle(p.error) } }
-                .listRowBackground(p.surface1)
+                .listRowBackground(p.row)
             }
             .page()
             .navigationTitle("Report")

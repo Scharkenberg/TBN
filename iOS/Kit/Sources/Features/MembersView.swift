@@ -322,7 +322,7 @@ struct MemberFilters: View {
                     several("Mobility", mobilities, $filter.mobility)
                     if layout { Section("Layout") { Toggle("Show as list", isOn: $prefs.membersAsList) } }
                 }
-                .listRowBackground(p.surface1)
+                .listRowBackground(p.row)
             }
             .page()
             .navigationTitle("Filters")

@@ -60,7 +60,7 @@ object Grid {
 }
 
 object RowHeight {
-    val compact = 40.dp // fields, segments
+    val compact = 40.dp // fields
     val list = 48.dp // settings and menu rows, list rows with a control
 }
 

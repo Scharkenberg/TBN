@@ -69,7 +69,7 @@ fun LocationScreen(account: Account, locate: suspend () -> Located, onBack: () -
         Notice(error, error = true)
         Column(Modifier.verticalScroll(rememberScrollState()).readable().padding(start = Space.lg, end = Space.lg, bottom = Space.lg + LocalBottomInset.current)) {
             SectionHeader("Source")
-            Segmented(listOf(true to "Device", false to "Fixed"), system, { device ->
+            ChoiceList(listOf(true to "Device", false to "Fixed"), system, { device ->
                 if (device) pickDevice()
                 else {
                     val was = system
@@ -80,17 +80,19 @@ fun LocationScreen(account: Account, locate: suspend () -> Located, onBack: () -
                         prefs.system = was
                     }) { account.disableGeoloc() }
                 }
-            }, Modifier.padding(horizontal = Space.row))
-            Column(Modifier.padding(horizontal = Space.row, vertical = Space.sm)) {
-                listOf(
-                    // Approximate access: Android refreshes the position itself, at most every 10 min.
-                    if (!system) "Long press the map to set it" else if (context.preciseLocation()) "Sent on open and refresh" else "Approximate, every 10 min",
-                    listOfNotNull(city, if (system && sent > 0) Moment(sent, sent).label(short = true) else null, if (system && sent > 0) fix else null).filter { it.isNotEmpty() }.joinToString(" · "),
-                ).filter { it.isNotEmpty() }.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = p.textSecondary) }
+            })
+            Column(Modifier.padding(start = Space.row, end = Space.row, top = Space.sm)) {
+                // Approximate access: Android refreshes the position itself, at most every 10 min.
+                Note(if (!system) "Long press the map to set it" else if (context.preciseLocation()) "Sent on open and refresh" else "Approximate, every 10 min")
+                if (!system && city.isNotEmpty()) Note(city)
             }
-            if (system) Group { ListRow("Update now", { pickDevice() }) }
+            if (system) {
+                Spacer(Modifier.height(Space.lg))
+                val last = listOfNotNull(city, if (sent > 0) Moment(sent, sent).label(short = true) else null, if (sent > 0) fix else null).filter { it.isNotEmpty() }.joinToString(" · ")
+                Group { ListRow("Update now", { pickDevice() }, value = last.ifEmpty { null }, stacked = true) }
+            }
             SectionHeader("Shown on the map")
-            Segmented(locationModes.map { it to labels.getValue(it) }, display, { mode ->
+            ChoiceList(locationModes.map { it to labels.getValue(it) }, display, { mode ->
                 val was = display
                 display = mode
                 prefs.display = mode
@@ -98,13 +100,18 @@ fun LocationScreen(account: Account, locate: suspend () -> Located, onBack: () -
                     display = was
                     prefs.display = was.orEmpty()
                 }) { account.setLocationDisplay(mode) }
-            }, Modifier.padding(horizontal = Space.row))
+            })
             if (system && attempts.isNotEmpty()) {
                 SectionHeader("Last updates")
-                Column(Modifier.padding(horizontal = Space.row, vertical = Space.sm)) {
-                    attempts.forEach { (at, line) -> Text("${Moment(at, at).label(short = true)} $line", style = MaterialTheme.typography.bodySmall, color = p.textSecondary) }
+                Group {
+                    Column(Modifier.padding(horizontal = Space.row, vertical = Space.lg), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                        attempts.forEach { (at, line) -> Note("${Moment(at, at).label(short = true)} $line") }
+                    }
                 }
             }
         }
     }
 }
+
+@Composable
+private fun Note(text: String) = Text(text, style = MaterialTheme.typography.bodySmall, color = LocalPalette.current.textSecondary)

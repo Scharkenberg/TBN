@@ -87,8 +87,8 @@ class SiteVideos(private val s: Session, private val socket: Socket, private val
     /** "3 grades • 115 views • 5 months ago": the counts, and when it was posted. */
     private fun stats(e: Element, uid: String, at: (String, String) -> Moment?): Pair<String, Moment?> {
         val line = e.select(".uv_details").text()
-        val posted = at("video$uid", line.substringAfterLast('•')) ?: return line to null
-        return line.substringBeforeLast('•', "").trim() to posted
+        val posted = at("video$uid", line.substringAfterLast('•')) ?: return line.replace('•', '·') to null
+        return line.substringBeforeLast('•', "").trim().replace('•', '·') to posted
     }
 
     fun reset() {

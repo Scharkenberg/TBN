@@ -3,6 +3,7 @@ package tbn.feature.members
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.*
@@ -109,7 +110,10 @@ private fun ListedRow(m: Listed, kind: ListKind, onOpen: () -> Unit, onRemove: (
         secondary = listOf(m.at?.label().orEmpty(), m.city).filter { it.isNotEmpty() }.joinToString(" · "),
         onClick = onOpen,
         marks = { if (kind == ListKind.Visits && m.unread) Box(Modifier.padding(start = Space.sm).size(DotSize.sm).background(p.accent, CircleShape)) },
-        // Its label, not its padding, ends where the rows' text and separators do.
-        trailing = { TbnTextButton(onRemove, Modifier.align(Alignment.CenterVertically).offset(x = Space.lg), color = p.textSecondary) { Text(if (kind == ListKind.Blocked) "Unblock" else "Remove") } },
+        // The label or cross, not the room around it, ends where the separators do.
+        trailing = {
+            if (kind == ListKind.Blocked) TbnTextButton(onRemove, Modifier.offset(x = Space.lg), color = p.accentInk) { Text("Unblock") }
+            else IconAction(Icons.Rounded.Close, "Remove", onRemove, Modifier.offset(x = Space.xl), tint = p.textSecondary, small = true)
+        },
     )
 }

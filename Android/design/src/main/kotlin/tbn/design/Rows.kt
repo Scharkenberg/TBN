@@ -123,7 +123,7 @@ fun ListRow(
     val p = LocalPalette.current
     Row(
         Modifier.fillMaxWidth().heightIn(min = RowHeight.list).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = Space.row, vertical = if (lines > 1) Space.sm else 0.dp),
+            .padding(horizontal = Space.row),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) RowIcon(icon, if (color == p.error) p.error else p.accentInk)
@@ -131,7 +131,7 @@ fun ListRow(
             Text(label, style = MaterialTheme.typography.bodyLarge, color = color)
             Text(value, style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
         } else {
-            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = color, maxLines = lines, overflow = TextOverflow.Ellipsis)
+            Text(label, Modifier.weight(1f).padding(vertical = Space.sm), style = MaterialTheme.typography.bodyLarge, color = color, maxLines = lines, overflow = TextOverflow.Ellipsis)
             if (value != null) Text(
                 value, Modifier.padding(start = Space.lg).widthIn(max = 200.dp), style = MaterialTheme.typography.bodyMedium, color = p.textSecondary,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End,
@@ -190,7 +190,7 @@ fun <T> ChoiceList(options: List<Pair<T, String>>, selected: T?, onSelect: (T) -
 /** [ChoiceList] for several at once: a check on each of [selected]; a tap toggles. */
 @Composable
 fun <T> MultiChoiceList(options: List<Pair<T, String>>, selected: Set<T>, onToggle: (T) -> Unit, modifier: Modifier = Modifier) =
-    Choices(options, { it in selected }, onToggle, modifier, 1)
+    Choices(options, { it in selected }, onToggle, modifier, 2)
 
 
 @Composable
@@ -234,7 +234,7 @@ fun PersonLines(avatar: String, presence: Presence?, modifier: Modifier = Modifi
     Divider()
 }
 
-/** A person in a list: avatar, name and age with [marks], [secondary] beneath, any [body], then [trailing]. */
+/** A person in a list: avatar, name and age with [marks], [secondary] beneath, then [trailing]. */
 @Composable
 fun PersonRow(
     avatar: String,
@@ -247,14 +247,13 @@ fun PersonRow(
     avatarSize: Dp = AvatarSize.lg,
     onClick: (() -> Unit)? = null,
     marks: @Composable RowScope.() -> Unit = {},
-    body: @Composable ColumnScope.() -> Unit = {},
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     val p = LocalPalette.current
     Row(
         modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = Space.row, vertical = Space.md),
-        verticalAlignment = Alignment.Top,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Avatar(avatar, presence, avatarSize, uid = uid.ifEmpty { null })
         Column(Modifier.weight(1f).padding(start = Space.lg)) {
@@ -263,7 +262,6 @@ fun PersonRow(
                 marks()
             }
             if (secondary.isNotEmpty()) Text(secondary, style = MaterialTheme.typography.bodySmall, color = p.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            body()
         }
         trailing()
     }

@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -89,11 +90,11 @@ fun AlbumsScreen(albums: Albums, mediaSources: (Boolean) -> MediaSource.Factory,
                     verticalArrangement = Arrangement.spacedBy(Space.sm),
                 ) {
                     listOf(false to "Public", true to "Private").forEach { (private, label) ->
-                        item(span = { GridItemSpan(maxLineSpan) }) { Text(label, Modifier.padding(Space.xs), style = MaterialTheme.typography.titleMedium) }
+                        item(span = { GridItemSpan(maxLineSpan) }) { SectionHeader(label) }
                         item(key = "add$private") {
                             // Dimmed while an upload or change runs: a tap then does nothing.
                             Box(
-                                Modifier.aspectRatio(1f).background(p.surface3, CardShape).combinedClickable(enabled = !busy, onClickLabel = "Add to ${label.lowercase()}", onClick = {
+                                Modifier.aspectRatio(1f).layer(Level.Card).combinedClickable(enabled = !busy, onClickLabel = "Add to ${label.lowercase()}", onClick = {
                                     uploadPrivate = private
                                     pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                                 }),
@@ -102,7 +103,7 @@ fun AlbumsScreen(albums: Albums, mediaSources: (Boolean) -> MediaSource.Factory,
                         }
                         items(d.items.filter { it.private == private }, key = { it.uid }) { item ->
                             Box(
-                                Modifier.aspectRatio(1f).background(p.media, CardShape)
+                                Modifier.aspectRatio(1f).clip(CardShape).background(p.media)
                                     .combinedClickable(onLongClickLabel = "More", onLongClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         menu = item

@@ -235,7 +235,7 @@ private struct ReplySheet: View {
                     dismiss()
                     pick(reply.id)
                 }
-                .foregroundStyle(p.text).lineLimit(3).listRowBackground(p.surface1)
+                .foregroundStyle(p.text).lineLimit(3).listRowBackground(p.row)
             }
             .overlay {
                 if let error { Failed(message: error) { tries += 1 } } else if let all { if all.isEmpty { ContentUnavailableView("No quick replies", systemImage: "text.bubble") } } else { Waiting() }

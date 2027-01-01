@@ -23,7 +23,10 @@ fun ReportDialog(onDismiss: () -> Unit, onSend: (String, String, Boolean?) -> Un
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(Space.md)) {
             ChoiceList(reportTypes, type, { type = it })
-            if (type == STOLEN_PHOTOS) Segmented(listOf(true to "Mine", false to "Someone else's"), mine, { mine = it })
+            if (type == STOLEN_PHOTOS) Column {
+                SectionHeader("Whose photos?")
+                ChoiceList(listOf(true to "Mine", false to "Someone else's"), mine, { mine = it })
+            }
             CompactField(message, { message = it }, "Details", Modifier.fillMaxWidth(), singleLine = false, maxLines = 5)
         }
     }

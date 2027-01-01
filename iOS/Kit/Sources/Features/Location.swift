@@ -277,30 +277,32 @@ struct LocationView: View {
                     Text("Device").tag(true)
                     Text("Fixed").tag(false)
                 }
-                .pickerStyle(.segmented)
-                if locator.device { Button("Update now") { pick(device: true) } }
+                .pickerStyle(.inline).labelsHidden()
             } header: {
                 Text("Source")
             } footer: {
                 VStack(alignment: .leading) {
                     Text(locator.device ? "Sent on open and refresh" : "Long press the map to set it")
-                    Text(last)
+                    if !locator.device { Text(last) }
                     if let error { Text(error).foregroundStyle(p.error) }
                 }
             }
-            .listRowBackground(p.surface1)
+            .listRowBackground(p.row)
+            if locator.device {
+                Section { Button("Update now") { pick(device: true) } } footer: { Text(last) }.listRowBackground(p.row)
+            }
             Section("Shown on the map") {
                 Picker("Shown on the map", selection: Binding { locator.display } set: { show($0) }) {
                     ForEach(LocationMode.allCases, id: \.self) { Text($0.label).tag(Optional($0)) }
                 }
-                .pickerStyle(.segmented)
+                .pickerStyle(.inline).labelsHidden()
             }
-            .listRowBackground(p.surface1)
+            .listRowBackground(p.row)
             if locator.device, !locator.attempts.isEmpty {
                 Section("Last updates") {
                     ForEach(locator.attempts) { Text("\(Moment(from: $0.at, to: $0.at).label(short: true)) \($0.line)").font(.footnote).foregroundStyle(p.textSecondary) }
                 }
-                .listRowBackground(p.surface1)
+                .listRowBackground(p.row)
             }
         }
         .readable().page()

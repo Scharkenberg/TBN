@@ -1,7 +1,6 @@
 package tbn.design
 
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -44,17 +42,12 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 
-// Buttons and switches: icon actions, control buttons, pills, segments, text buttons, the toggle.
+// Buttons and switches: icon actions, control buttons, pills, text buttons, the toggle.
 
 /**
  * The icon button. [filled]: a circle with the chips' fill and rim, beside fields and over the map; [active] takes the
@@ -120,43 +113,6 @@ fun Pill(selected: Boolean, label: String, onClick: () -> Unit, modifier: Modifi
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = if (selected) p.text else p.textSecondary, maxLines = 1)
-    }
-}
-
-/** Single choice: segments in one outline, each as wide as the widest label needs; where they do not fit side by side, one under the other. */
-@Composable
-fun <T> Segmented(options: List<Pair<T, String>>, selected: T?, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
-    val p = LocalPalette.current
-    val shape = RoundedCornerShape(Radius.sm)
-    val style = MaterialTheme.typography.labelLarge.copy(textAlign = TextAlign.Center)
-    val measurer = rememberTextMeasurer()
-    // By the heavier weight of a chosen one, so that choosing moves nothing.
-    val widest = remember(options.map { it.second }, style, measurer) { options.maxOf { measurer.measure(it.second, style.copy(fontWeight = FontWeight.SemiBold)).size.width } }
-    Layout({
-        options.forEach { (value, label) ->
-            val on = value == selected
-            // Eased like the pills, not snapped.
-            val fill by animateColorAsState(if (on) p.accentSoft else p.accentSoft.copy(alpha = 0f), motion(), label = "segment")
-            Box(
-                Modifier.background(fill).selectable(on, role = Role.RadioButton) { onSelect(value) }.padding(horizontal = Space.sm, vertical = Space.xs),
-                contentAlignment = Alignment.Center,
-            ) { Text(label, style = style, color = if (on) p.accentInk else p.text, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium) }
-        }
-        repeat(options.size - 1) { Box(Modifier.background(p.border)) }
-    }, modifier.clip(shape).border(Hairline, p.border, shape)) { all, room ->
-        val (cells, rules) = all.take(options.size) to all.drop(options.size)
-        val rule = Hairline.roundToPx()
-        val wanted = maxOf(widest + 2 * Space.sm.roundToPx(), 88.dp.roundToPx())
-        val beside = wanted * cells.size + rule * rules.size <= room.maxWidth
-        val w = if (beside) wanted else wanted.coerceAtMost(room.maxWidth)
-        val h = maxOf(cells.maxOf { it.maxIntrinsicHeight(w) }, RowHeight.compact.roundToPx())
-        val n = cells.size - 1
-        val segments = cells.map { it.measure(Constraints.fixed(w, h)) }
-        val lines = rules.map { it.measure(if (beside) Constraints.fixed(rule, h) else Constraints.fixed(w, rule)) }
-        layout(if (beside) w * (n + 1) + rule * n else w, if (beside) h else h * (n + 1) + rule * n) {
-            segments.forEachIndexed { i, s -> if (beside) s.placeRelative(i * (w + rule), 0) else s.place(0, i * (h + rule)) }
-            lines.forEachIndexed { i, l -> if (beside) l.placeRelative(i * (w + rule) + w, 0) else l.place(0, i * (h + rule) + h) }
-        }
     }
 }
 

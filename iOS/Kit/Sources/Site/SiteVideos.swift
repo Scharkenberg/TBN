@@ -82,8 +82,8 @@ final class SiteVideos: Sendable {
     /// "3 grades • 115 views • 5 months ago": the counts, and when it was posted.
     private func stats(_ e: HTML, _ uid: String, _ at: Int = now) -> (String, Moment?) {
         let parts = e.all(".uv_details").text.split(separator: "•").map { $0.trimmingCharacters(in: .whitespaces) }
-        guard let last = parts.last, let posted = moments.at("video\(uid)", last, at) else { return (parts.joined(separator: " • "), nil) }
-        return (parts.dropLast().joined(separator: " • "), posted)
+        guard let last = parts.last, let posted = moments.at("video\(uid)", last, at) else { return (parts.joined(separator: " · "), nil) }
+        return (parts.dropLast().joined(separator: " · "), posted)
     }
 
     func source(_ uuid: String) async throws -> String {

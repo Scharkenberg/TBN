@@ -6,6 +6,8 @@ struct Palette: Sendable, Equatable {
     let surface1: Color
     let surface2: Color
     let surface3: Color
+    /// A form's rows, which have no rim: on black they need a fill of their own.
+    var row: Color { surface1 == background ? surface2 : surface1 }
     let border: Color
     let text: Color
     let textSecondary: Color
@@ -180,6 +182,9 @@ extension View {
     /// A form's rows no wider than reads well, in the middle of a wide window.
     func readable() -> some View { modifier(Readable()) }
 
+    /// A sentence above a form's first rows: text to read, not a heading.
+    func leadText() -> some View { modifier(LeadText()) }
+
     /// Raised from the page: cards and groups.
     func card() -> some View { modifier(Card()) }
 }
@@ -192,6 +197,12 @@ private struct Readable: ViewModifier {
         content.contentMargins(.horizontal, width > readableWidth + 40 ? (width - readableWidth) / 2 : nil, for: .scrollContent)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
+}
+
+private struct LeadText: ViewModifier {
+    @Environment(\.palette) private var p
+
+    func body(content: Content) -> some View { content.font(.subheadline.weight(.regular)).foregroundStyle(p.textSecondary).textCase(nil) }
 }
 
 private struct PageGround: ViewModifier {

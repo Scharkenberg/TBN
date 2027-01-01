@@ -75,7 +75,7 @@ struct SiteForm<More: View>: View {
                 }
                 more
             }
-            .listRowBackground(p.surface1)
+            .listRowBackground(p.row)
         }
         .scrollDismissesKeyboard(.interactively)
     }

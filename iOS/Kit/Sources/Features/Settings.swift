@@ -61,7 +61,7 @@ struct SettingsView: View {
                         .font(.caption).frame(maxWidth: .infinity).padding(.top, Space.xl)
                     }
                 }
-                .listRowBackground(p.surface1)
+                .listRowBackground(p.row)
             }
             .foregroundStyle(p.text)
             .onChange(of: nav.again[.settings]) { withAnimation { scroll.scrollTo("top", anchor: .top) } }
@@ -157,7 +157,7 @@ struct SettingPage: View {
         case .location: LocationView()
         case .theme:
             @Bindable var prefs = app.prefs
-            Form { Picker("Theme", selection: $prefs.theme) { ForEach(ThemeChoice.allCases) { Text($0.rawValue) } }.pickerStyle(.inline).labelsHidden().listRowBackground(p.surface1) }
+            Form { Picker("Theme", selection: $prefs.theme) { ForEach(ThemeChoice.allCases) { Text($0.rawValue) } }.pickerStyle(.inline).labelsHidden().listRowBackground(p.row) }
                 .readable().page().navigationTitle("Theme")
         case .live: LiveSettings()
         case .storage: StorageView()
@@ -202,7 +202,7 @@ private struct LiveSettings: View {
                     }
                 }
             }
-            .listRowBackground(p.surface1)
+            .listRowBackground(p.row)
         }
         .readable().page()
         .navigationTitle("Live messages")
@@ -221,7 +221,7 @@ private struct LockSettings: View {
                 Toggle("App lock", isOn: Binding { lock.on } set: { on in Task { await lock.turn(on) } }).disabled(!AppLock.available)
                 if lock.on { Picker("Lock", selection: $lock.when) { ForEach(AppLock.When.allCases) { Text($0.rawValue) } } }
             } footer: { Text(AppLock.available ? "Opens with Face ID, Touch ID or the passcode." : "Set a passcode on the device first.") }
-                .listRowBackground(p.surface1)
+                .listRowBackground(p.row)
         }
         .readable().page()
         .navigationTitle("App lock")
@@ -244,12 +244,12 @@ private struct StorageView: View {
                             app.pictures.clear()
                             measure()
                         }
-                        .buttonStyle(.borderless)
+                        .buttonStyle(.borderless).foregroundStyle(p.accentInk)
                     }
                 }
                 LabeledContent("Chats", value: chats.formatted(.byteCount(style: .file)))
             }
-            .listRowBackground(p.surface1)
+            .listRowBackground(p.row)
         }
         .readable().page()
         .navigationTitle("Storage")
@@ -278,7 +278,7 @@ private struct DeleteAccount: View {
                     TextField("Reason (optional)", text: $reason, axis: .vertical).lineLimit(1...5)
                     TextField("Type DELETE to confirm", text: $typed).textInputAutocapitalization(.characters).autocorrectionDisabled()
                 } header: {
-                    Text("Your profile, media and messages are removed from the site. Your email cannot sign up again for 30 days.").textCase(nil)
+                    Text("Your profile, media and messages are removed from the site. Your email cannot sign up again for 30 days.").leadText()
                 }
                 Section {
                     Button("Delete account", role: .destructive) {
@@ -294,7 +294,7 @@ private struct DeleteAccount: View {
                     .disabled(busy || typed.trimmed != "DELETE")
                 }
             }
-            .listRowBackground(p.surface1)
+            .listRowBackground(p.row)
         }
         .readable().page()
         .navigationTitle("Delete account")

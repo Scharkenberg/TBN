@@ -306,19 +306,20 @@ private fun PlayerScreen(vm: VideosViewModel, v: Video, sources: MediaSource.Fac
                 contentPadding = PaddingValues(start = Space.md, end = Space.md, top = Space.md, bottom = Space.md + LocalBottomInset.current),
                 verticalArrangement = Arrangement.spacedBy(Space.md),
             ) {
+                // What stands outside a card starts where the text of a profile does, a little inside the cards' edge.
                 item {
                     // The uploader as a person everywhere is: picture (its card on a tap), presence, name and age (the profile).
                     // The video pauses for the profile; the card opens over it.
                     val open = LocalOpenProfile.current
                     val uploader = memberOf(v.userUid)
                     CompositionLocalProvider(LocalOpenProfile provides { _: String -> openProfile() }.takeIf { open != null }) {
-                        PersonRow(uploader?.avatar.orEmpty(), uploader?.presence, v.userName, v.userAge, v.userUid, avatarSize = AvatarSize.sm, secondary = statsLine(details?.stats ?: v.stats, details?.posted ?: v.posted))
+                        PersonRow(uploader?.avatar.orEmpty(), uploader?.presence, v.userName, v.userAge, v.userUid, Modifier.offset(x = -Space.md), avatarSize = AvatarSize.sm, secondary = statsLine(details?.stats ?: v.stats, details?.posted ?: v.posted))
                     }
                 }
                 item { RateForm(vm, details?.mine ?: 0, details?.myComment.orEmpty()) }
                 item { FromUploader(vm, v, sources) }
                 details?.let { d ->
-                    item { Text(d.commentsTitle, Modifier.padding(top = Space.xs), style = MaterialTheme.typography.titleMedium) }
+                    item { Text(d.commentsTitle, Modifier.padding(start = Space.sm, top = Space.xs), style = MaterialTheme.typography.titleMedium) }
                     items(d.comments, key = { it.id }) { CommentCard(it) }
                 }
             }
@@ -379,13 +380,13 @@ private fun FromUploader(vm: VideosViewModel, v: Video, sources: MediaSource.Fac
     val list by vm.fromUploader.collectAsStateWithLifecycle()
     val l = list
     when {
-        l == null -> TbnTextButton({ vm.loadUploader() }, color = p.accentInk) {
+        l == null -> TbnTextButton({ vm.loadUploader() }, Modifier.offset(x = -Space.sm), color = p.accentInk) {
             Text("More from ${v.userName}")
             if (vm.loadingUploader.collectAsStateWithLifecycle().value) Progress(Modifier.padding(start = Space.sm), small = true)
         }
-        l.isEmpty() -> Text("No other videos", style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
+        l.isEmpty() -> Text("No other videos", Modifier.padding(start = Space.sm), style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
         else -> Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-            Text("More from ${v.userName}", style = MaterialTheme.typography.titleMedium)
+            Text("More from ${v.userName}", Modifier.padding(start = Space.sm), style = MaterialTheme.typography.titleMedium)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                 items(l, key = { it.uid }) { o -> Box(Modifier.width(Grid.video)) { VideoTile(o, sources, { vm.sourceOf(o) }) { vm.play(o) } } }
             }

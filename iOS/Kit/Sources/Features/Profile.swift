@@ -247,7 +247,7 @@ private struct Testimonial: View {
                 case true?:
                     Form {
                         Section { TextField("Your words", text: $text, axis: .vertical).lineLimit(5...12).focused($typing) } footer: { if let error { Text(error).foregroundStyle(p.error) } }
-                            .listRowBackground(p.surface1)
+                            .listRowBackground(p.row)
                     }
                     .onAppear { typing = true }
                 case false?: ContentUnavailableView("Chat with this member first", systemImage: "bubble.left.and.bubble.right")

@@ -327,12 +327,12 @@ private fun DeleteAccountScreen(account: Account, onBack: () -> Unit, onDeleted:
         Body {
             Text(
                 "Your profile, media and messages are removed from the site. Your email cannot sign up again for 30 days.",
-                Modifier.padding(start = Space.row, end = Space.row, top = Space.xl, bottom = Space.sm), style = MaterialTheme.typography.bodyMedium, color = p.textSecondary,
+                Modifier.padding(start = Space.row, end = Space.row, top = Space.xl, bottom = Space.lg), style = MaterialTheme.typography.bodyMedium, color = p.textSecondary,
             )
             Group {
                 CompactField(reason, { reason = it }, "Optional", Modifier.fillMaxWidth(), label = "Reason", singleLine = false, maxLines = 5, boxed = false)
                 Divider()
-                CompactField(typed, { typed = it }, "DELETE", Modifier.fillMaxWidth(), label = "Type DELETE to confirm", boxed = false)
+                CompactField(typed, { typed = it }, "", Modifier.fillMaxWidth(), label = "Type DELETE to confirm", boxed = false)
             }
             Spacer(Modifier.height(Space.xl))
             val ready = typed.trim() == "DELETE" && !busy
@@ -366,13 +366,14 @@ private fun StorageScreen(storage: Storage, onBack: () -> Unit) {
                 list.forEachIndexed { i, s ->
                     if (i > 0) Divider()
                     val clear = s.clear
-                    ListRow(s.name, null, value = Formatter.formatShortFileSize(context, s.bytes), trailing = {
+                    ListRow(s.name, null, value = Formatter.formatShortFileSize(context, s.bytes), stacked = true, trailing = {
+                        // Its label, not its padding, ends where the separators do.
                         if (clear != null) TbnTextButton({
                             task.run {
                                 clear()
                                 items = storage.usage()
                             }
-                        }, Modifier.padding(start = Space.sm), color = p.accentInk) { Text("Clear") }
+                        }, Modifier.offset(x = Space.lg), enabled = s.bytes > 0, color = p.accentInk) { Text("Clear") }
                     })
                 }
             } }

@@ -24,6 +24,7 @@ import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
@@ -187,10 +188,10 @@ private fun NavItem(t: Tab, on: Boolean, unread: Int, onSelect: (Tab) -> Unit, m
             Box(Modifier.background(pill, CircleShape).padding(horizontal = Space.row, vertical = 3.dp)) { Icon(t.icon, null, Modifier.size(IconSize.lg).graphicsLayer { scaleX = grow; scaleY = grow }, tint = tint) }
             if (t == Tab.Chats) CountBadge(unread, Modifier.align(Alignment.TopEnd))
         }
-        // Cap at 1.3× so five tabs fit at 200 %.
+        // Grows to 1.3× at most, less on a narrow phone: five tabs fit at any text size.
         val scale = LocalDensity.current.fontScale
         Text(
-            t.label, style = MaterialTheme.typography.labelSmall.let { it.copy(fontSize = it.fontSize * (minOf(scale, 1.3f) / scale)) },
+            t.label, style = MaterialTheme.typography.labelSmall.let { it.copy(fontSize = it.fontSize * (minOf(scale, 1.3f, LocalConfiguration.current.screenWidthDp / 266f) / scale)) },
             color = if (on) p.text else p.textSecondary, maxLines = 1,
         )
     }

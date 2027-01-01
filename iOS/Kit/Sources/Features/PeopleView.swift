@@ -40,7 +40,7 @@ private struct PeopleList: View {
             .listStyle(.plain)
             .refreshable { await pager.refresh { if kind == .visits { await app.locator.locateForPull(notices.fail) } } }
         }
-        .page()
+        .readable().page()
         .navigationTitle(kind.rawValue)
         .navigationBarTitleDisplayMode(.inline)
         .task {
