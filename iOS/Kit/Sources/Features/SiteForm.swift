@@ -34,7 +34,7 @@ struct SiteForm<More: View>: View {
         .navigationBarBackButtonHidden(changed)
         .toolbar {
             if changed { ToolbarItem(placement: .cancellationAction) { Button("Back", systemImage: "chevron.left") { discarding = true } } }
-            ToolbarItem(placement: .confirmationAction) { if busy { ProgressView() } else { Button("Save", action: submit).disabled(!changed) } }
+            ToolbarItem(placement: .confirmationAction) { if busy { ProgressView() } else { Button(action: submit) { Text("Save").opacity(changed ? 1 : 0.4) }.disabled(!changed) } }
         }
         .alert("Discard changes?", isPresented: $discarding) {
             Button("Discard", role: .destructive) { dismiss() }
@@ -77,7 +77,6 @@ struct SiteForm<More: View>: View {
             }
             .listRowBackground(p.row)
         }
-        .labelStyle(OneLine())
         .scrollDismissesKeyboard(.interactively)
     }
 

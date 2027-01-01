@@ -39,9 +39,29 @@ struct FitText<Content: View>: View {
     }
 }
 
-/// A row's icon and name, the name in one line.
-struct OneLine: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View { Label { FitText { configuration.title } } icon: { configuration.icon } }
+/// A form row's icon and name, the name in one line. A form takes no label style from outside, and with very large text it wraps
+/// the name around the icon.
+struct RowLabel: View {
+    let title: String
+    let symbol: String
+    @Environment(\.dynamicTypeSize) private var size
+
+    init(_ title: String, _ symbol: String) { (self.title, self.symbol) = (title, symbol) }
+
+    var body: some View {
+        Group {
+            if size.isAccessibilitySize {
+                HStack(spacing: Space.md) {
+                    Image(systemName: symbol).frame(minWidth: 44)
+                    name
+                }
+            } else { Label { name } icon: { Image(systemName: symbol) } }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+    }
+
+    private var name: some View { FitText { Text(title) } }
 }
 
 /// Under a searchable tab's field: one of a row to choose from.

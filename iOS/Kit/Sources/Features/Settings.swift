@@ -20,7 +20,7 @@ struct SettingsView: View {
                     Section("Status") {
                         SiteSwitch("Available now", "bolt.fill", known: known.available, tries: tries) { try await account.availableNow() } save: { try await app.setAvailable($0) }.id("top")
                         SiteSwitch("Invisible", "eye.slash", known: known.invisible, tries: tries) { try await account.invisible() } save: { try await account.setInvisible($0) }
-                        Toggle("Show my visits", systemImage: "eye", isOn: $prefs.showVisits)
+                        Toggle(isOn: $prefs.showVisits) { RowLabel("Show my visits", "eye") }
                         SiteSwitch("Discreet mode", "circle.dotted", known: prefs.discreet, tries: tries) { try await app.readDiscreet() } save: { try await app.setDiscreet($0) }
                     }
                     Section("Me") {
@@ -35,14 +35,14 @@ struct SettingsView: View {
                     Section("App") {
                         link("Theme", "paintpalette", .setting(.theme), value: prefs.theme.rawValue)
                         link("Live messages", "antenna.radiowaves.left.and.right", .setting(.live), value: prefs.awake.rawValue)
-                        Toggle("Notify while open", systemImage: "bell.badge", isOn: $prefs.notifyOpen)
-                        Toggle("Effects", systemImage: "sparkles", isOn: $prefs.effects)
-                        Toggle("Favorites first on the map", systemImage: "map", isOn: $prefs.mapFavoritesFirst)
+                        Toggle(isOn: $prefs.notifyOpen) { RowLabel("Notify while open", "bell.badge") }
+                        Toggle(isOn: $prefs.effects) { RowLabel("Effects", "sparkles") }
+                        Toggle(isOn: $prefs.mapFavoritesFirst) { RowLabel("Favorites first on the map", "map") }
                         link("Site settings", "slider.horizontal.3", .setting(.site))
                         link("Storage", "internaldrive", .setting(.storage))
                         link("App lock", "lock.shield", .setting(.lock), value: app.lock.on ? app.lock.when.rawValue : "Off")
                         // One tap away while the lock is set.
-                        if app.lock.on { Button("Lock now", systemImage: "lock") { app.lock.close() } }
+                        if app.lock.on { Button { app.lock.close() } label: { RowLabel("Lock now", "lock") } }
                     }
                     Section("About") {
                         web("Help and contact", "questionmark.bubble", "en/help-contact")
@@ -50,9 +50,9 @@ struct SettingsView: View {
                     }
                     Section("Account") {
                         web("Export data", "square.and.arrow.down", "en/export-datas")
-                        Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right") { leaving = true }
+                        Button { leaving = true } label: { RowLabel("Sign out", "rectangle.portrait.and.arrow.right") }
                     }
-                    Section { NavigationLink(value: Page.setting(.delete)) { Label("Delete account", systemImage: "trash").foregroundStyle(p.error) } } footer: {
+                    Section { NavigationLink(value: Page.setting(.delete)) { RowLabel("Delete account", "trash").foregroundStyle(p.error) } } footer: {
                         // The notice the LGPL asks for the bundled encoder; its licence is in the app.
                         VStack(spacing: Space.xs) {
                             Text("TwoBalloons \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")")
@@ -63,7 +63,6 @@ struct SettingsView: View {
                 }
                 .listRowBackground(p.row)
             }
-            .labelStyle(OneLine())
             .foregroundStyle(p.text)
             .onChange(of: nav.again[.settings]) { withAnimation { scroll.scrollTo("top", anchor: .top) } }
         }
@@ -81,12 +80,15 @@ struct SettingsView: View {
     }
 
     private func link(_ title: String, _ symbol: String, _ page: Page, value: String = "") -> some View {
-        NavigationLink(value: page) { LabeledContent { FitText { Text(value) } } label: { Label(title, systemImage: symbol) } }
+        NavigationLink(value: page) {
+            // Without a value nothing beside the name: with very large text it would take a line of its own.
+            if value.isEmpty { RowLabel(title, symbol) } else { LabeledContent { FitText { Text(value) }.accessibilityLabel(value) } label: { RowLabel(title, symbol) } }
+        }
     }
 
     private func web(_ title: String, _ symbol: String, _ path: String) -> some View {
         Button { openURL(URL(string: "\(site)/\(path)")!) } label: {
-            LabeledContent { Image(systemName: "arrow.up.right").font(.footnote) } label: { Label(title, systemImage: symbol) }
+            HStack { RowLabel(title, symbol); Spacer(); Image(systemName: "arrow.up.right").font(.footnote).foregroundStyle(.secondary) }
         }
         .accessibilityHint("Opens the browser")
     }
@@ -110,7 +112,7 @@ private struct SiteSwitch: View {
     }
 
     var body: some View {
-        Toggle(title, systemImage: symbol, isOn: Binding { on ?? known ?? false } set: { new in
+        Toggle(isOn: Binding { on ?? known ?? false } set: { new in
             on = new
             saving = true
             Task {
@@ -120,7 +122,7 @@ private struct SiteSwitch: View {
                 }) { try await save(new) }
                 saving = false
             }
-        })
+        }) { RowLabel(title, symbol) }
         .disabled(saving || on ?? known == nil)
         .task(id: tries) {
             guard tries > 0, !saving else { return }
@@ -150,8 +152,8 @@ struct SettingPage: View {
                 if let on = v["chat_sound"] { prefs.chatSound = on == "1" }
             }) {
                 Section("Chat list") {
-                    Toggle("Moderators on top", systemImage: Rank.moderator.symbol, isOn: $prefs.moderatorsFirst)
-                    Toggle("Boosted chats on top", systemImage: Rank.boosted.symbol, isOn: $prefs.boostedFirst)
+                    Toggle(isOn: $prefs.moderatorsFirst) { RowLabel("Moderators on top", Rank.moderator.symbol) }
+                    Toggle(isOn: $prefs.boostedFirst) { RowLabel("Boosted chats on top", Rank.boosted.symbol) }
                 }
             }
         case .media: AlbumsView()

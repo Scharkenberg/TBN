@@ -278,7 +278,7 @@ struct VideoView: View {
                 // The site takes 150 characters.
                 TextField("Comment", text: $comment, axis: .vertical).lineLimit(1...4).onChange(of: comment) { if comment.count > 150 { comment = String(comment.prefix(150)) } }
                 if comment.count > 120 { Text("\(comment.count)/150").font(.caption).monospacedDigit().foregroundStyle(p.textSecondary) }
-                Button("Rate", systemImage: "paperplane.fill", action: rate).labelStyle(.iconOnly).foregroundStyle(p.accentInk).frame(width: 44, height: 36).disabled(note == 0 || rating)
+                Button("Rate", systemImage: "paperplane.fill", action: rate).labelStyle(.iconOnly).foregroundStyle(p.accentInk).opacity(note == 0 ? 0.4 : 1).frame(width: 44, height: 36).disabled(note == 0 || rating)
             }
             .padding(.leading, Space.md)
         }
