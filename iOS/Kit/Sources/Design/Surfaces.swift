@@ -92,32 +92,44 @@ func attempt(_ onError: (String) -> Void = { _ in }, _ work: @MainActor () async
     do { try await work() } catch { if !error.isCancellation { onError(error.friendly) } }
 }
 
-/// Over the whole window, at its top.
+/// Over the whole window: news at its top, a short line above whatever bar is at its bottom, so that neither a title nor a button is covered.
+/// The media viewer, with its player's controls down there, has the line at the top.
 struct NoticeArea: View {
     let notices: Notices
+    var lineAtTop = false
     @Environment(\.palette) private var p
+    /// The home bar's room, or the keyboard's.
+    @State private var below: CGFloat = 0
 
     var body: some View {
         VStack(spacing: Space.md) {
-            if let news = notices.news { NewsCard(news: news) { notices.news = nil }.id(news.id).transition(.drop) }
-            if let line = notices.line {
-                Button { notices.line = nil } label: {
-                    Label { Text(line.text) } icon: {
-                        if let progress = line.progress { ProgressRing(progress: progress) } else { Image(systemName: line.failed ? "exclamationmark.triangle.fill" : "checkmark") }
-                    }
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(line.failed ? p.error : p.text)
-                        .padding(.horizontal, Space.xl).padding(.vertical, 10)
-                        .modifier(Floating(shape: Capsule()))
-                }
-                .buttonStyle(.plain)
-                .id(line.id)
-                .transition(.drop)
-            }
+            if let news = notices.news { NewsCard(news: news) { notices.news = nil }.id(news.id).transition(.drop(.top)) }
+            if lineAtTop { line }
+            Spacer(minLength: 0)
+            // The tab bar, a message box and a card's buttons all end within 84 pt of the window's lower edge, a message box within 50 of the keyboard.
+            if !lineAtTop { line.padding(.bottom, max(96 - below, 60)) }
         }
         .padding(.horizontal, Space.lg)
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { below = $0 }
         .animation(.spring(duration: 0.35, bounce: 0.25), value: notices.news?.id)
         .animation(.spring(duration: 0.35, bounce: 0.25), value: notices.line?.id)
+    }
+
+    @ViewBuilder private var line: some View {
+        if let line = notices.line {
+            Button { notices.line = nil } label: {
+                Label { Text(line.text) } icon: {
+                    if let progress = line.progress { ProgressRing(progress: progress) } else { Image(systemName: line.failed ? "exclamationmark.triangle.fill" : "checkmark") }
+                }
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(line.failed ? p.error : p.text)
+                    .padding(.horizontal, Space.xl).padding(.vertical, 10)
+                    .modifier(Floating(shape: Capsule()))
+            }
+            .buttonStyle(.plain)
+            .id(line.id)
+            .transition(.drop(lineAtTop ? .top : .bottom))
+        }
     }
 }
 
@@ -135,7 +147,7 @@ private struct ProgressRing: View {
 }
 
 private extension AnyTransition {
-    static var drop: AnyTransition { .move(edge: .top).combined(with: .scale(scale: 0.9)).combined(with: .opacity) }
+    static func drop(_ edge: Edge) -> AnyTransition { .move(edge: edge).combined(with: .scale(scale: 0.9)).combined(with: .opacity) }
 }
 
 /// Opens on a tap, goes by a swipe up or to a side, or by itself.

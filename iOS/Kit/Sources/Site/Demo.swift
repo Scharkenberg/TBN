@@ -154,6 +154,7 @@ private struct World {
     private var added: [String: [(text: String, own: Bool, at: Int)]] = [:]
     /// Chats opened with members beyond the first 40: listed without a message until one is sent.
     private var opened: Set<Int> = []
+    private var graded: [String: Int] = [:]
     private var unread = Dictionary(uniqueKeysWithValues: (1...40).filter { $0 % 3 == 0 }.map { ("c\($0)", $0 % 5 + 1) })
 
     private func picture(_ kind: String, _ n: Int, _ file: String) -> String { "\(site)/gphoto/\(kind)/p\(n)/\(discreet ? "censored" : file).webp?ts=1&sig=demo" }
@@ -263,6 +264,7 @@ private struct World {
             if i > 40 { opened.insert(i) }
             return "<div class=\"other_user_new\">1</div><form class=\"chat_conversation_form\" data-uid=\"c\(i)\"></form>"
         case "user_position.php": return "this.lat = \(person(uid).lat); this.lng = \(person(uid).lng);"
+        case "user_video.php": return ##"<form id="user_video_popin_form"><span class="stars"><span class="bar" style="width:\##((graded[uid] ?? 0) * 20)%"></span></span></form>"##
         case "confirm_flash.php": return #"<div data-value="1">Hello there!</div><div data-value="2">Nice pictures</div><script>datas.tako = "1"; datas.toka = "1"; user_pseudo = "Demo"</script>"#
         default: return "<body>"
         }
@@ -349,6 +351,7 @@ private struct World {
         case "getPredefMessages": return ["messages": lines.prefix(3).enumerated().map { ["id": "\($0)", "texte": $1] }]
         case "usePredefMessage": return ["message_html": lines[Int(f["id"]) ?? 0]]
         case "switch_hideAge": return ["show_age": 1]
+        case "user_videos_set_note": graded[f["uid"]] = Int(f["note"])
         default: break
         }
         return ["city": "Dresden"]

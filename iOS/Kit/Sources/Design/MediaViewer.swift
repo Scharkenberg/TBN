@@ -58,7 +58,7 @@ struct MediaViewer: View {
                 ToolbarItem(placement: .primaryAction) { Button("Save to Photos", systemImage: "square.and.arrow.down", action: save).disabled(saving) }
             }
         }
-        .overlay(alignment: .top) { NoticeArea(notices: notices) }
+        .overlay(alignment: .top) { NoticeArea(notices: notices, lineAtTop: true) }
         .environment(\.colorScheme, .dark)
         .presentationBackground { Color.black.opacity(1 - min(hypot(pull.width, pull.height) / 500, 1)) }
         .onDisappear { Sound.rest() }
