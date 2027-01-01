@@ -189,11 +189,11 @@ fun Modifier.mediaTag(): Modifier = LocalPalette.current.let { tag(it.scrim, it.
 
 /** A count, round, in the accent. */
 @Composable
-fun CountTag(n: Int, modifier: Modifier = Modifier) {
+fun CountTag(n: Int, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.labelSmall) {
     val p = LocalPalette.current
     Text(
         countLabel(n.toLong()), modifier.tag(p.accent, shape = CircleShape).widthIn(min = 6.dp), color = p.onAccent, textAlign = TextAlign.Center,
-        style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false,
+        style = style, maxLines = 1, softWrap = false,
     )
 }
 
@@ -249,11 +249,11 @@ val LocalPlaces = staticCompositionLocalOf<suspend (Map<String, Long>, Boolean) 
 val LocalMyUid = staticCompositionLocalOf { "" }
 
 
-/** An unread count on an icon: [countLabel] digits, accent pill, popping in and out. */
+/** An unread count on an icon, which stays to be seen: [countLabel] digits, accent pill, popping in and out. */
 @Composable
 fun CountBadge(n: Int, modifier: Modifier = Modifier) {
     androidx.compose.animation.AnimatedVisibility(n > 0, modifier, enter = PopIn, exit = PopOut) {
-        AnimatedContent(n, label = "badge", transitionSpec = { (slideInVertically(pop()) { it / 2 } + fadeIn(motion(120))) togetherWith fadeOut(motion(60)) }) { CountTag(it) }
+        AnimatedContent(n, label = "badge", transitionSpec = { (slideInVertically(pop()) { it / 2 } + fadeIn(motion(120))) togetherWith fadeOut(motion(60)) }) { CountTag(it, style = MaterialTheme.typography.labelSmall.atMost(1.15f)) }
     }
 }
 

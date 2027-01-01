@@ -77,6 +77,7 @@ struct SiteForm<More: View>: View {
             }
             .listRowBackground(p.row)
         }
+        .labelStyle(OneLine())
         .scrollDismissesKeyboard(.interactively)
     }
 

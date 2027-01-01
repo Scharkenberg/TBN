@@ -36,12 +36,13 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import tbn.core.Presence
 
@@ -116,7 +117,7 @@ fun ListRow(
     stacked: Boolean = false,
     color: Color = Color.Unspecified,
     end: RowEnd = RowEnd.None,
-    lines: Int = 2,
+    lines: Int = 1,
     trailing: (@Composable () -> Unit)? = null,
     icon: ImageVector? = null,
 ) {
@@ -128,14 +129,22 @@ fun ListRow(
     ) {
         if (icon != null) RowIcon(icon, if (color == p.error) p.error else p.accentInk)
         if (stacked && value != null) Column(Modifier.weight(1f).padding(vertical = 7.dp)) {
-            Text(label, style = MaterialTheme.typography.bodyLarge, color = color)
+            FitText(label, style = MaterialTheme.typography.bodyLarge, color = color, again = true)
             Text(value, style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
-        } else {
-            Text(label, Modifier.weight(1f).padding(vertical = Space.sm), style = MaterialTheme.typography.bodyLarge, color = color, maxLines = lines, overflow = TextOverflow.Ellipsis)
-            if (value != null) Text(
-                value, Modifier.padding(start = Space.lg).widthIn(max = 200.dp), style = MaterialTheme.typography.bodyMedium, color = p.textSecondary,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End,
-            )
+        } else if (lines > 1) Text(label, Modifier.weight(1f).padding(vertical = Space.sm), style = MaterialTheme.typography.bodyLarge, color = color, maxLines = lines, overflow = TextOverflow.Ellipsis)
+        else Layout({
+            FitText(label, style = MaterialTheme.typography.bodyLarge, color = color, again = true)
+            if (value != null) FitText(value, Modifier.padding(start = Space.lg), MaterialTheme.typography.bodyMedium, p.textSecondary, again = true)
+        }, Modifier.weight(1f)) { texts, c ->
+            // Each as wide as it likes while both fit; then the label keeps its width and the value glides, in two fifths of the row at least.
+            val wanted = texts.getOrNull(1)?.maxIntrinsicWidth(Constraints.Infinity) ?: 0
+            val name = texts[0].measure(Constraints(maxWidth = c.maxWidth - minOf(wanted, c.maxWidth * 2 / 5)))
+            val end = texts.getOrNull(1)?.measure(Constraints(maxWidth = c.maxWidth - name.width))
+            val h = maxOf(name.height, end?.height ?: 0)
+            layout(c.maxWidth, h) {
+                name.placeRelative(0, (h - name.height) / 2)
+                end?.placeRelative(c.maxWidth - end.width, (h - end.height) / 2)
+            }
         }
         trailing?.invoke()
         when (end) {
@@ -165,10 +174,10 @@ fun ToggleRow(label: String, checked: Boolean?, onChange: (Boolean) -> Unit, ena
             .padding(horizontal = Space.row),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).padding(end = Space.md), verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) RowIcon(icon)
             Column(Modifier.weight(1f, fill = false)) {
-                Text(label, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                FitText(label, style = MaterialTheme.typography.bodyLarge, again = true)
                 if (note.isNotEmpty()) Text(note, style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
             }
             if (premium) PremiumBadge(modifier = Modifier.padding(start = Space.sm))
@@ -183,14 +192,14 @@ fun ToggleRow(label: String, checked: Boolean?, onChange: (Boolean) -> Unit, ena
  * [lines] lets long entries (quick replies) show more than one line.
  */
 @Composable
-fun <T> ChoiceList(options: List<Pair<T, String>>, selected: T?, onSelect: (T) -> Unit, modifier: Modifier = Modifier, lines: Int = 2) =
+fun <T> ChoiceList(options: List<Pair<T, String>>, selected: T?, onSelect: (T) -> Unit, modifier: Modifier = Modifier, lines: Int = 1) =
     Choices(options, { it == selected }, onSelect, modifier, lines)
 
 
 /** [ChoiceList] for several at once: a check on each of [selected]; a tap toggles. */
 @Composable
 fun <T> MultiChoiceList(options: List<Pair<T, String>>, selected: Set<T>, onToggle: (T) -> Unit, modifier: Modifier = Modifier) =
-    Choices(options, { it in selected }, onToggle, modifier, 2)
+    Choices(options, { it in selected }, onToggle, modifier, 1)
 
 
 @Composable

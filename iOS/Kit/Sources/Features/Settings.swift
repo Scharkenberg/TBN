@@ -63,6 +63,7 @@ struct SettingsView: View {
                 }
                 .listRowBackground(p.row)
             }
+            .labelStyle(OneLine())
             .foregroundStyle(p.text)
             .onChange(of: nav.again[.settings]) { withAnimation { scroll.scrollTo("top", anchor: .top) } }
         }
@@ -80,7 +81,7 @@ struct SettingsView: View {
     }
 
     private func link(_ title: String, _ symbol: String, _ page: Page, value: String = "") -> some View {
-        NavigationLink(value: page) { LabeledContent { Text(value) } label: { Label(title, systemImage: symbol) } }
+        NavigationLink(value: page) { LabeledContent { FitText { Text(value) } } label: { Label(title, systemImage: symbol) } }
     }
 
     private func web(_ title: String, _ symbol: String, _ path: String) -> some View {

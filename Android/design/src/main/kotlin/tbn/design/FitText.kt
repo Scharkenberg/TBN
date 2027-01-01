@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -46,20 +47,23 @@ private val glided = LruCache<Int, Unit>(500)
 /**
  * One line that may not fit its room. When it does not, it glides to its end once, after a moment to start reading, easing
  * in and out at reading pace (32 dp a second), rests, glides back, and from then on ends in "…". With [hold], pressing and
- * holding shows the whole text in a small flyout above it, while the finger stays down.
+ * holding shows the whole text in a small flyout above it, while the finger stays down. With [again] it waits
+ * until it is in sight and glides each time it comes into sight, as the few rows of a page may; a list's names do so once.
  */
 @Composable
-fun FitText(text: String, modifier: Modifier = Modifier, style: TextStyle = LocalTextStyle.current, color: Color = Color.Unspecified, hold: Boolean = false) {
+fun FitText(text: String, modifier: Modifier = Modifier, style: TextStyle = LocalTextStyle.current, color: Color = Color.Unspecified, hold: Boolean = false, again: Boolean = false) {
     val offset = remember(text) { Animatable(0f) }
     // How much wider the text is than its room, in px; 0 when it fits.
     var over by remember(text) { mutableIntStateOf(0) }
-    var done by remember(text) { mutableStateOf(glided[text.hashCode()] != null) }
+    var done by remember(text) { mutableStateOf(!again && glided[text.hashCode()] != null) }
     var held by remember { mutableStateOf(false) }
+    var seen by remember { mutableStateOf(!again) }
     val density = LocalDensity.current
     val effects = LocalEffects.current
     val haptic = LocalHapticFeedback.current
-    if (over > 0 && !done) LaunchedEffect(text) {
+    if (seen && over > 0 && !done) LaunchedEffect(text) {
         if (effects) {
+            offset.snapTo(0f)
             delay(1_000)
             val glide = (over / with(density) { 32.dp.toPx() } * 1_000).roundToInt().coerceIn(700, 6_000)
             offset.animateTo(over.toFloat(), tween(glide, easing = FastOutSlowInEasing))
@@ -81,6 +85,9 @@ fun FitText(text: String, modifier: Modifier = Modifier, style: TextStyle = Loca
                     held = false
                 },
             )
+        } else if (again) modifier.onVisibilityChanged {
+            seen = it
+            if (!it) done = false
         } else modifier,
     ) {
         Text(
@@ -89,7 +96,8 @@ fun FitText(text: String, modifier: Modifier = Modifier, style: TextStyle = Loca
                 // Gliding: measured whole and moved under the clip. Done: measured in its room, which ends it in "…".
                 val p = m.measure(if (done) c else c.copy(minWidth = 0, maxWidth = Constraints.Infinity))
                 val w = p.width.coerceIn(c.minWidth, c.maxWidth)
-                if (!done) over = p.width - w
+                // Without bounds it is only asked how wide it would like to be.
+                if (!done && c.hasBoundedWidth) over = p.width - w
                 // A layer of its own only while it glides: a still name is drawn with its row, one render node fewer each.
                 layout(w, p.height) { if (offset.value == 0f) p.place(0, 0) else p.placeWithLayer(-offset.value.roundToInt(), 0) }
             },
@@ -109,6 +117,13 @@ fun FitText(text: String, modifier: Modifier = Modifier, style: TextStyle = Loca
             }
         }
     }
+}
+
+/** This style where there is no room to grow with the text size: up to [scale] times as large. */
+@Composable
+fun TextStyle.atMost(scale: Float): TextStyle {
+    val set = LocalDensity.current.fontScale
+    return if (set <= scale) this else copy(fontSize = fontSize * (scale / set), lineHeight = lineHeight * (scale / set))
 }
 
 /** Centred above the anchor, [gap] px apart, kept inside the window; below it when there is no room above. */

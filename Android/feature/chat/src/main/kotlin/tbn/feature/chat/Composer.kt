@@ -95,7 +95,7 @@ private fun AttachTile(a: Attach, lit: Boolean, onClick: () -> Unit) {
         Box(Modifier.size(44.dp).background(fill, CircleShape), contentAlignment = Alignment.Center) {
             Icon(a.icon, null, Modifier.size(IconSize.md), tint = if (lit) p.onAccent else p.accentInk)
         }
-        FitText(a.label, Modifier.padding(top = Space.xs), MaterialTheme.typography.labelSmall, p.text)
+        FitText(a.label, Modifier.padding(start = Space.xs, end = Space.xs, top = Space.xs), MaterialTheme.typography.labelSmall, p.text)
     }
 }
 

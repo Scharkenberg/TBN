@@ -46,6 +46,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -375,7 +376,8 @@ fun MemberDetails(
         }
     } else Column(Modifier.padding(vertical = Space.md), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
         head()
-        strip(Modifier, thumb)
+        // With very large text the grid's tiles are as wide as the screen: the buttons must still fit below.
+        strip(Modifier, minOf(thumb, (LocalConfiguration.current.screenHeightDp * 0.28f).dp))
         facts()
         actions()
     }

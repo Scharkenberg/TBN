@@ -167,7 +167,7 @@ fun PillButton(
         if (icon != null) Icon(icon, description, Modifier.size(IconSize.sm), tint = tint ?: content)
         if (label != null) {
             if (icon != null) Spacer(Modifier.width(Space.xs))
-            Text(label, style = MaterialTheme.typography.labelLarge, color = content)
+            FitText(label, style = MaterialTheme.typography.labelLarge, color = content)
         }
     }
 }

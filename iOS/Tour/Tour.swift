@@ -237,6 +237,18 @@ final class Tour: XCTestCase {
         wait(2)
         shot("members, sideways")
         XCUIDevice.shared.orientation = .portrait
+        // Very large text: every row still one line.
+        app.terminate()
+        launch("yes", text: "UICTContentSizeCategoryAccessibilityL")
+        allow()
+        tab("Settings")
+        wait(1)
+        shot("settings, large text")
+        wait(2)
+        shot("settings, large text gliding")
+        app.swipeUp()
+        wait(1)
+        shot("settings, large text lower")
     }
 
     // MARK: Steps
@@ -261,9 +273,9 @@ final class Tour: XCTestCase {
         if app.buttons["Save to Photos"].exists == away { XCTFail(away ? "Not thrown away" : "Thrown away by a little", line: line) }
     }
 
-    private func launch(_ demo: String, theme: String? = nil) {
+    private func launch(_ demo: String, theme: String? = nil, text: String? = nil) {
         XCUIDevice.shared.orientation = .portrait
-        app.launchArguments = ["-demo", demo] + (theme.map { ["-theme", $0] } ?? [])
+        app.launchArguments = ["-demo", demo] + (theme.map { ["-theme", $0] } ?? []) + (text.map { ["-UIPreferredContentSizeCategoryName", $0] } ?? [])
         app.launch()
     }
 

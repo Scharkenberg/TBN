@@ -1,5 +1,49 @@
 import SwiftUI
 
+/// One line that may not fit its room, as Android's `FitText`: then it glides to its end once, after a moment to start reading,
+/// rests, glides back, and ends in "…". With nothing allowed to move it does so at once.
+struct FitText<Content: View>: View {
+    @ViewBuilder let content: Content
+    @Environment(\.moves) private var moves
+    @State private var room: CGFloat = 0
+    @State private var whole: CGFloat = 0
+    @State private var shift: CGFloat = 0
+    @State private var done = false
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            content.lineLimit(1).fixedSize()
+            content.lineLimit(1).opacity(done || !moves ? 1 : 0)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
+                .overlay(alignment: .leading) {
+                    if !done, moves {
+                        content.lineLimit(1).fixedSize().onGeometryChange(for: CGFloat.self) { $0.size.width } action: { whole = $0 }.offset(x: -shift).accessibilityHidden(true)
+                    }
+                }
+                .clipped()
+                .task(id: whole > room) { await glide() }
+        }
+    }
+
+    private func glide() async {
+        guard moves, !done, room > 0, whole > room else { return }
+        let pace = min(max((whole - room) / 32, 0.7), 6)
+        do {
+            try await Task.sleep(for: .seconds(1))
+            withAnimation(.easeInOut(duration: pace)) { shift = whole - room }
+            try await Task.sleep(for: .seconds(pace + 0.9))
+            withAnimation(.easeInOut(duration: 0.5)) { shift = 0 }
+            try await Task.sleep(for: .seconds(0.5))
+            done = true
+        } catch { shift = 0 }
+    }
+}
+
+/// A row's icon and name, the name in one line.
+struct OneLine: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View { Label { FitText { configuration.title } } icon: { configuration.icon } }
+}
+
 /// Under a searchable tab's field: one of a row to choose from.
 struct Pills<Value: Hashable>: View {
     let options: [Value]
