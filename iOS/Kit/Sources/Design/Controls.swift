@@ -45,8 +45,8 @@ struct RowLabel: View {
     let title: String
     let symbol: String
     @Environment(\.dynamicTypeSize) private var size
-    /// As wide as the widest symbol of the settings, the struck-through eye, at every text size: the names start on one line.
-    @ScaledMetric(relativeTo: .body) private var column: CGFloat = 24
+    /// Room for the widest symbol of the settings, the struck-through eye, and a gap at every text size: the names start on one line.
+    @ScaledMetric(relativeTo: .body) private var column: CGFloat = 28
 
     init(_ title: String, _ symbol: String) { (self.title, self.symbol) = (title, symbol) }
 
