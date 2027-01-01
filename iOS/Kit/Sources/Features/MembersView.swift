@@ -199,11 +199,20 @@ extension Member {
     }
 }
 
+/// Whose card is open. Its own view: opening one leaves the tiles and rows as they are.
+private struct CardMark<S: InsettableShape>: View {
+    let uid: String
+    let shape: S
+    @Environment(Nav.self) private var nav
+    @Environment(\.palette) private var p
+
+    var body: some View { Color.clear.chosen(nav.card?.uid == uid, p, in: shape).allowsHitTesting(false) }
+}
+
 private struct MemberTile: View {
     let member: Member
     let distance: String?
     @Environment(AppModel.self) private var app
-    @Environment(Nav.self) private var nav
     @Environment(\.palette) private var p
 
     var body: some View {
@@ -232,7 +241,7 @@ private struct MemberTile: View {
                 }
                 .padding(Space.xs)
             }
-            .chosen(nav.card?.uid == member.uid, p, in: .rect(cornerRadius: Radius.md))
+            .overlay { CardMark(uid: member.uid, shape: .rect(cornerRadius: Radius.md)) }
             .clipShape(.rect(cornerRadius: Radius.md))
             .accessibilityElement()
             .accessibilityLabel(member.spoken(app.isFavorite(member), distance))
@@ -243,7 +252,6 @@ private struct MemberRow: View {
     let member: Member
     let distance: String?
     @Environment(AppModel.self) private var app
-    @Environment(Nav.self) private var nav
     @Environment(\.palette) private var p
 
     var body: some View {
@@ -268,7 +276,7 @@ private struct MemberRow: View {
             .padding(.horizontal, Space.xl).padding(.vertical, Space.md)
             Divider().padding(.leading, Space.xl + AvatarSize.lg + Space.lg)
         }
-        .chosen(nav.card?.uid == member.uid, p, in: .rect)
+        .overlay { CardMark(uid: member.uid, shape: .rect) }
         .contentShape(.rect)
         .accessibilityElement()
         .accessibilityLabel(member.spoken(app.isFavorite(member), distance))

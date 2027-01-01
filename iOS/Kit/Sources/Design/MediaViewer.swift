@@ -21,7 +21,8 @@ struct Viewing: Identifiable {
 
 /// Photos and videos over everything: swiped, zoomed, saved; thrown away up or down, or from the left edge.
 struct MediaViewer: View {
-    let viewing: Viewing
+    private let viewing: Viewing
+    private let pages: [(offset: Int, element: MediaPage)]
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var notices = Notices()
@@ -32,22 +33,13 @@ struct MediaViewer: View {
 
     init(_ viewing: Viewing) {
         self.viewing = viewing
+        pages = Array(viewing.pages.enumerated())
         at = viewing.start
     }
 
     var body: some View {
-        let pages = viewing.pages
         NavigationStack {
-            TabView(selection: $at) {
-                ForEach(Array(pages.enumerated()), id: \.element.id) { i, page in
-                    // Neighbours are not requested from the site.
-                    ZStack { if page.video { VideoPage(page: page, shown: i == at, onShown: viewing.onShown) } else { PhotoPage(page: page, onShown: viewing.onShown) } }
-                        .tag(i)
-                        .accessibilityLabel("\(page.video ? "Video" : "Photo") \(i + 1) of \(pages.count)")
-                }
-            }
-            .tabViewStyle(.page(indexDisplayMode: .never))
-            .ignoresSafeArea()
+            Pages(pages: pages, at: $at, onShown: viewing.onShown)
             .offset(pull)
             .gesture(PullAway { pull = $0 } onEnd: { leave($0) })
             .containerBackground(.clear, for: .navigation)
@@ -82,6 +74,26 @@ struct MediaViewer: View {
             await app.save(video: page.video, notices, link: page.link)
             saving = false
         }
+    }
+}
+
+/// Apart from the viewer: a pull moves it, and makes none of it anew.
+private struct Pages: View {
+    let pages: [(offset: Int, element: MediaPage)]
+    @Binding var at: Int
+    let onShown: @MainActor () -> Void
+
+    var body: some View {
+        TabView(selection: $at) {
+            ForEach(pages, id: \.element.id) { i, page in
+                // Neighbours are not requested from the site.
+                ZStack { if page.video { VideoPage(page: page, shown: i == at, onShown: onShown) } else { PhotoPage(page: page, onShown: onShown) } }
+                    .tag(i)
+                    .accessibilityLabel("\(page.video ? "Video" : "Photo") \(i + 1) of \(pages.count)")
+            }
+        }
+        .tabViewStyle(.page(indexDisplayMode: .never))
+        .ignoresSafeArea()
     }
 }
 

@@ -3,7 +3,7 @@ package tbn.design
 import android.content.Context
 import android.os.Build
 import androidx.compose.animation.*
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
@@ -64,6 +64,7 @@ import coil3.request.ImageRequest
 import kotlin.math.abs
 import kotlin.math.sign
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import tbn.core.friendly
 
@@ -307,8 +308,8 @@ fun MediaViewer(
         val save = rememberSaveMedia { notice = it }
         var zoomed by remember { mutableStateOf(false) }
         // Thrown away up or down: the page follows the finger, and what is behind comes through.
-        val pull = remember { Animatable(0f) }
-        val scope = rememberCoroutineScope()
+        var pull by remember { mutableFloatStateOf(0f) }
+        var settling by remember { mutableStateOf<Job?>(null) }
         var height by remember { mutableIntStateOf(1) }
         val fling = with(LocalDensity.current) { 900.dp.toPx() }
         // Photos swiped back to are not asked for again.
@@ -326,20 +327,24 @@ fun MediaViewer(
         }
         Box(
             Modifier.fillMaxSize().onSizeChanged { height = it.height }
-                .drawBehind { drawRect(p.media, alpha = 1f - (abs(pull.value) * 1.6f / height).coerceAtMost(1f)) }
+                .drawBehind { drawRect(p.media, alpha = 1f - (abs(pull) * 1.6f / height).coerceAtMost(1f)) }
                 .draggable(
-                    rememberDraggableState { scope.launch { pull.snapTo(pull.value + it) } }, Orientation.Vertical, enabled = !zoomed,
+                    rememberDraggableState { pull += it }, Orientation.Vertical, enabled = !zoomed,
+                    // Caught again on its way.
+                    onDragStarted = { settling?.cancel() },
                     onDragStopped = { speed ->
-                        val way = pull.value.sign
-                        if (speed * way > fling || abs(pull.value) > height / 6 && speed * way > -fling) {
-                            pull.animateTo(way * height, motion(160))
-                            onDismiss()
-                        } else pull.animateTo(0f, pop())
+                        val way = pull.sign
+                        settling = launch {
+                            if (speed * way > fling || abs(pull) > height / 6 && speed * way > -fling) {
+                                animate(pull, way * height, animationSpec = motion(160)) { v, _ -> pull = v }
+                                onDismiss()
+                            } else animate(pull, 0f, animationSpec = pop()) { v, _ -> pull = v }
+                        }
                     },
                 )
                 .safeDrawingPadding(),
         ) {
-            HorizontalPager(pager, Modifier.fillMaxSize().graphicsLayer { translationY = pull.value }, userScrollEnabled = !zoomed, beyondViewportPageCount = 0) { i ->
+            HorizontalPager(pager, Modifier.fillMaxSize().graphicsLayer { translationY = pull }, userScrollEnabled = !zoomed, beyondViewportPageCount = 0) { i ->
                 val page = pages[i]
                 val label = if (pages.size > 1) "${if (page.video) "Video" else "Photo"} ${i + 1} of ${pages.size}" else null
                 if (page.video) {
