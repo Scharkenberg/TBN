@@ -42,7 +42,12 @@ extension AppModel {
         try await saveToPhotos { $0.addResource(with: .video, fileURL: movie, options: nil) }
     }
 
-    func asset(_ url: String) throws -> AVURLAsset { AVURLAsset(url: try must(URL(string: url), "Video"), options: [AVURLAssetHTTPUserAgentKey: userAgent]) }
+    /// To play; fetched 15 s ahead at most, as on Android, where the system keeps to that.
+    func item(_ url: String) throws -> AVPlayerItem {
+        let item = AVPlayerItem(asset: AVURLAsset(url: try must(URL(string: url), "Video"), options: [AVURLAssetHTTPUserAgentKey: userAgent]))
+        item.preferredForwardBufferDuration = 15
+        return item
+    }
 }
 
 /// Tells in whole percents how much of a download is in.
@@ -110,7 +115,7 @@ struct PeekMedia: View {
                 guard photo.video, !app.prefs.discreet else { return }
                 await attempt {
                     let file = if let link { try await link() } else { try await app.site.profiles.videoURL(photo) }
-                    let player = AVPlayer(playerItem: AVPlayerItem(asset: try app.asset(file)))
+                    let player = AVPlayer(playerItem: try app.item(file))
                     player.isMuted = true
                     player.play()
                     self.player = player

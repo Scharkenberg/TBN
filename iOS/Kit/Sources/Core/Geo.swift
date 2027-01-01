@@ -1,6 +1,6 @@
 import Foundation
 
-struct Place: Sendable, Hashable {
+struct Place: Sendable, Hashable, Codable {
     let lat: Double
     let lng: Double
 

@@ -88,6 +88,7 @@ import org.maplibre.android.offline.OfflineManager
 import tbn.core.Storage
 import tbn.core.StorageItem
 import tbn.design.attempt
+import tbn.design.batterySaver
 import tbn.design.MediaKind
 import tbn.design.UiPrefs
 import tbn.feature.account.LOCATION_PREFS
@@ -170,6 +171,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
             power.isDeviceIdleMode -> "phone asleep"
             else -> null
         }
+        batterySaver.value = thrifty.value == "battery saver"
     }
     /** Members whose chat changed without an event, and whether by a new message: what the status found. */
     val missed = MutableSharedFlow<Pair<String, Boolean>>()

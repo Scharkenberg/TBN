@@ -111,6 +111,8 @@ final class Locator {
         var device = false
         var city = ""
         var sentAt = 0
+        /// The last one sent. Optional, as what an older version kept lacks it.
+        var place: Place?
         var fix = ""
         var attempts: [Attempt] = []
         /// How the map shows the user; hidden means the position is never sent.
@@ -220,13 +222,19 @@ final class Locator {
             // The mode last known holds when the site does not answer; without one nothing is sent.
             if case .failure(let error)? = await mode?.result, display == nil { return ended(.failed(error.friendly), "not sent: \(error.friendly.lowercased())") }
             if display == .ghost { return ended(.hidden, "hidden, not sent") }
+            let place = Place(lat: at.coordinate.latitude, lng: at.coordinate.longitude)
+            // Opened where the last one was sent from, by less than what makes the lists search again: a better one is not worth 30 s of GPS.
+            let stayed = by == "open" && result != .sent && !chosen.held && at.horizontalAccuracy <= 100
+                && now - kept.sentAt < dayMs && kept.place.map { $0.km(to: place) < 0.2 } ?? false
             let fix = "±\(Int(at.horizontalAccuracy)) m" + (chosen.held ? " (held)" : "")
             do {
-                kept.city = try await update(Place(lat: at.coordinate.latitude, lng: at.coordinate.longitude), at.horizontalAccuracy)
+                kept.city = try await update(place, at.horizontalAccuracy)
                 kept.sentAt = now
+                kept.place = place
                 kept.fix = fix
-                result = ended(.sent, "\(fix) · sent")
+                result = ended(.sent, stayed ? "\(fix) · sent, not moved" : "\(fix) · sent")
                 sent()
+                if stayed { break }
             } catch {
                 if error.isCancellation { break }
                 let failed = ended(.failed(error.friendly), "\(fix) · not sent: \(error.friendly.lowercased())")

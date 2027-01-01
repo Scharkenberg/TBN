@@ -272,11 +272,11 @@ fun MemberDetails(
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             if (wait) {
                 wait = false
-                delay(CARD_REFRESH_MS)
+                delay(pace(CARD_REFRESH_MS))
             }
             while (true) {
                 attempt({}) { refresh() }
-                delay(CARD_REFRESH_MS)
+                delay(pace(CARD_REFRESH_MS))
             }
         }
     }

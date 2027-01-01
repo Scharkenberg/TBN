@@ -47,6 +47,7 @@ import tbn.design.attempt
 import tbn.design.dayOf
 import tbn.design.guarded
 import tbn.design.hhmm
+import tbn.design.pace
 import tbn.design.task
 import tbn.design.unblurred
 
@@ -350,7 +351,7 @@ class ThreadViewModel(
                     if (c.online) presence.value = Presence.Online else if (presence.value == Presence.Online) presence.value = Presence.Recent
                 }
             }
-            delay(PRESENCE_EVERY_MS)
+            delay(pace(PRESENCE_EVERY_MS))
         }
     }
 

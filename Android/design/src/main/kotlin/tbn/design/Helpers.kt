@@ -214,6 +214,12 @@ fun <T> OnChange(value: T, action: suspend () -> Unit) {
     }
 }
 
+/** Android's battery saver is on and the phone not charging. */
+val batterySaver = MutableStateFlow(false)
+
+/** Between refreshes that only keep statuses and places up to date: three times as long under the battery saver. */
+fun pace(ms: Long) = if (batterySaver.value) ms * 3 else ms
+
 /** Runs [action] when this shows again (uncovered, or the app back in front) 2 min or more after it was last read: what it shows may have moved on. */
 @Composable
 fun OnShownAgain(action: () -> Unit) {

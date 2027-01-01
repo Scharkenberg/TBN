@@ -152,7 +152,7 @@ Features don't know each other and don't know about HTTP or HTML. If the site ch
 
 **Live updates.** While the app is open it holds one websocket for messages, typing and read ticks. In the background the socket closes, unless Live messages is on.
 
-**Location.** Always a fresh fix, never an old one. A good one is sent at once, otherwise the best after four seconds; if GPS finds a better one within 30 seconds, that follows. The last six attempts are listed under Settings → Location, which helps when someone says it doesn't work.
+**Location.** Always a fresh fix, never an old one. A good one is sent at once, otherwise the best after four seconds; if GPS finds a better one within 30 seconds, that follows. When you just open the app and haven't moved, the search ends with the first one, to save battery. The last six attempts are listed under Settings → Location, which helps when someone says it doesn't work.
 
 **Pictures.** Loaded at the size they're shown. Every cache has a fixed limit.
 

@@ -6,11 +6,13 @@ import tbn.feature.shared.Located
 import tbn.feature.shared.locationOn
 import android.content.Context
 import android.content.SharedPreferences
+import android.location.Location
 import java.io.IOException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
 import tbn.core.Account
@@ -33,6 +35,21 @@ class LocationPrefs(context: Context) {
     var updated: Long
         get() = prefs.getLong("updated", 0)
         set(v) = prefs.edit().putLong("updated", v).apply()
+    /** Where the last one sent was, "lat,lng". */
+    private var place: String
+        get() = prefs.getString("place", "")!!
+        set(v) = prefs.edit().putString("place", v).apply()
+    fun sent(l: Location) {
+        place = "${l.latitude},${l.longitude}"
+        updated = System.currentTimeMillis()
+    }
+    /** Within 200 m of the last one sent, less than a day ago: the lists do not search again for less either. */
+    fun near(l: Location): Boolean {
+        if (place.isEmpty() || System.currentTimeMillis() - updated > 24 * 60 * 60_000L) return false
+        val (lat, lng) = place.split(',').map { it.toDouble() }
+        val meters = FloatArray(1).also { Location.distanceBetween(lat, lng, l.latitude, l.longitude, it) }
+        return meters[0] < 200
+    }
     /** The last sent fix's source and accuracy, e.g. "gps ±12 m". */
     var fix: String
         get() = prefs.getString("fix", "")!!
@@ -58,7 +75,7 @@ class LocationPrefs(context: Context) {
 
 /**
  * Sends the device's position, always a fresh fix; [by]: what asked, for [LocationPrefs.log]. [onFirst] gets what came of the first one, sent or not; the attempt
- * then goes on for a better one by GPS, sent as well. The result is what came of it all. No fix: nothing is sent, and the site keeps the last position.
+ * then goes on for a better one by GPS, sent as well, but not when the app was merely opened and the phone is where it was. The result is what came of it all. No fix: nothing is sent, and the site keeps the last position.
  * Not while the map shows the user as hidden ("ghost"), a mode read again from the site at most hourly, beside the fix (it can
  * change in a browser). A network failure is retried twice (2 s, then 6 s).
  */
@@ -80,7 +97,8 @@ suspend fun syncDeviceLocation(context: Context, account: Account, by: String, o
     if (prefs.display != "ghost") deviceFixes(context).takeWhile {
         mode?.join()
         prefs.display !in listOf("", "ghost")
-    }.collect { l ->
+    }.firstOrNull { l ->
+        val stayed = by == "open" && result !is Located.Sent && l.accuracy <= 100 && prefs.near(l)
         val fix = "${l.provider} ±${l.accuracy.toInt()} m"
         attempt({ e -> ended(Located.Failed(e), "$fix · not sent: ${e.lowercase()}").let { if (result !is Located.Sent) result = it.also(onFirst) } }) {
             suspend fun send() = account.updateGeoloc(l.latitude, l.longitude, l.accuracy)
@@ -92,10 +110,11 @@ suspend fun syncDeviceLocation(context: Context, account: Account, by: String, o
                     null
                 }
             } ?: send()
-            prefs.updated = System.currentTimeMillis()
+            prefs.sent(l)
             prefs.fix = fix
-            result = ended(Located.Sent(l), "$fix · sent").also(onFirst)
+            result = ended(Located.Sent(l), if (stayed) "$fix · sent, not moved" else "$fix · sent").also(onFirst)
         }
+        stayed && result is Located.Sent
     }
     result ?: if (prefs.display == "ghost") ended(Located.Hidden, "hidden, not sent") else ended(Located.NoFix, "no fix in 30 s")
 }

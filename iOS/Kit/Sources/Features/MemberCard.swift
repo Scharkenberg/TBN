@@ -37,7 +37,7 @@ struct MemberCard: View {
             guard app.front else { return }
             // As the site has them now, and again every minute while open; back in the app only when that minute is over.
             error = nil
-            while (try? await Task.sleep(for: .milliseconds(max(readAt + 60_000 - now, 0)))) != nil {
+            while (try? await Task.sleep(for: .milliseconds(max(readAt + pace(60_000) - now, 0)))) != nil {
                 await attempt({ error = $0 }) { fresh = try await app.site.members.card(card.uid) }
                 readAt = now
                 if error != nil, fresh == nil { return }

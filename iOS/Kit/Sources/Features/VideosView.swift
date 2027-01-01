@@ -187,7 +187,7 @@ struct VideoView: View {
             error = nil
             await attempt({ error = $0 }) {
                 link = try await app.site.videos.source(video.uuid)
-                player = AVPlayer(playerItem: AVPlayerItem(asset: try app.asset(link)))
+                player = AVPlayer(playerItem: try app.item(link))
             }
         }
         .task { if details == nil { await attempt(notices.fail) { try await read() } } }

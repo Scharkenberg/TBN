@@ -189,7 +189,7 @@ final class ThreadModel {
             if let c = try? await app.chats.latest(userUid: userUid) {
                 if c.online { presence = .online } else if presence == .online { presence = .recent }
             }
-            try? await Task.sleep(for: .seconds(120))
+            try? await Task.sleep(for: .milliseconds(pace(120_000)))
         }
     }
 

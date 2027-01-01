@@ -208,7 +208,7 @@ private struct VoiceClip: View {
             player?.pause()
             return Sound.rest()
         }
-        if player == nil, let asset = try? app.asset(url) { player = AVPlayer(playerItem: AVPlayerItem(asset: asset)) }
+        if player == nil, let item = try? app.item(url) { player = AVPlayer(playerItem: item) }
         Self.current?.pause()
         Self.current = player
         Sound.play()

@@ -125,7 +125,7 @@ private final class MapModel: NSObject, MKMapViewDelegate {
         if !centered { await readCenter() }
         if app.moves != moves { await recenter() }
         if now - askedAt > 60_000 { load(again: true) }
-        while (try? await Task.sleep(for: .seconds(60))) != nil {
+        while (try? await Task.sleep(for: .milliseconds(pace(60_000)))) != nil {
             if !centered { await readCenter() }
             load(again: true)
         }

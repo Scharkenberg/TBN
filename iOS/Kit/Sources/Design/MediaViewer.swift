@@ -241,7 +241,7 @@ private struct VideoPage: View {
             error = nil
             await attempt({ error = $0 }) {
                 let link = try await page.link()
-                let new = AVPlayer(playerItem: AVPlayerItem(asset: try app.asset(link)))
+                let new = AVPlayer(playerItem: try app.item(link))
                 Sound.play()
                 new.play()
                 player = new

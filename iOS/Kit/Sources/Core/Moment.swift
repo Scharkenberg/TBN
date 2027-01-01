@@ -5,6 +5,9 @@ var now: Int { Int(Date.now.timeIntervalSince1970 * 1000) }
 
 let dayMs = 86_400_000
 
+/// Between refreshes that only keep statuses and places up to date: three times as long in Low Power Mode.
+func pace(_ ms: Int) -> Int { ProcessInfo.processInfo.isLowPowerModeEnabled ? ms * 3 : ms }
+
 /// When something was, as the window it fell in: the site only says "2 hours ago", rounded down, for all but messages.
 /// A window of a minute or two is as good as exact.
 struct Moment: Sendable, Hashable, Codable {

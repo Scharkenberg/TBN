@@ -230,6 +230,9 @@ fun MapScreen(
         }
     }
     DisposableEffect(Unit) { onDispose { mapView.onDestroy() } }
+    // Fewer frames under the battery saver; no limit is a number no screen reaches, as the map ignores 0.
+    val saving by batterySaver.collectAsStateWithLifecycle()
+    LaunchedEffect(saving) { mapView.setMaximumFps(if (saving) 30 else Int.MAX_VALUE) }
     // While shown: the area is asked again each minute (and at once on return when older), so members move and their
     // status rings change; nothing runs while the map is hidden or the app is in the background. A first load that failed
     // is tried again with it, and as soon as the network is back.
@@ -239,7 +242,7 @@ fun MapScreen(
         vm.loadCenter()
         vm.reloadArea(REFRESH_MS)
         while (true) {
-            delay(REFRESH_MS)
+            delay(pace(REFRESH_MS))
             vm.loadCenter()
             tries++
             vm.reloadArea()

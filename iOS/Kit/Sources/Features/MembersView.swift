@@ -85,7 +85,7 @@ final class MembersModel {
         // Out of sight the far rings wait for the next search.
         defer { rest?.cancel() }
         while !Task.isCancelled {
-            try? await Task.sleep(for: .milliseconds(max(presenceAt + 120_000 - now, 1000)))
+            try? await Task.sleep(for: .milliseconds(max(presenceAt + pace(120_000) - now, 1000)))
             if !Task.isCancelled { await refreshPresence() }
         }
     }

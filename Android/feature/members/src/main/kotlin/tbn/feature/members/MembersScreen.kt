@@ -170,8 +170,8 @@ class MembersViewModel(
     /** What changes by the hour, from [f]; the pictures and the rest stay as shown. */
     private fun Member.now(f: Member) = copy(presence = f.presence, seen = f.seen, availableNow = f.availableNow, rank = f.rank)
 
-    /** How long until the status of those shown is 2 min old: none left when it aged unseen. */
-    fun presenceDue() = presenceAt + 120_000 - System.currentTimeMillis()
+    /** How long until the status of those shown is due again, 2 min after the last time: none left when it aged unseen. */
+    fun presenceDue() = presenceAt + pace(120_000) - System.currentTimeMillis()
 
     /** Presence and last seen of the 40 members around [first], the first one on screen, merged in place: nothing moves. */
     suspend fun refreshPresence(first: Int) {
