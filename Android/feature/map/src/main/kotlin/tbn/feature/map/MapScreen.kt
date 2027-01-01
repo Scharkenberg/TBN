@@ -10,17 +10,23 @@ import android.view.View
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.Modifier
@@ -33,6 +39,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import coil3.compose.AsyncImage
 import coil3.imageLoader
 import coil3.request.allowHardware
 import coil3.request.ImageRequest
@@ -74,6 +81,8 @@ class MapFocus(val lat: Double, val lng: Double)
 /** The first view: the own area close up, or the whole country without a known location. */
 private fun startZoom(center: Pair<Double, Double>?) = if (center == null) 5.5 else 12.5
 private const val MAX_IMAGES = 320
+/** The most members of one spot listed. */
+private const val CROWD = 200L
 private const val REFRESH_MS = 60_000L
 private val FRANCE = 46.6 to 2.4
 
@@ -141,14 +150,15 @@ fun MapScreen(
     val loading = remember { HashSet<String>() }
     var imagesVersion by remember { mutableIntStateOf(0) }
     val gate = remember { Semaphore(8) }
-    val discreet = LocalUiPrefs.current.discreet.on
+    // The map's listeners are set once: they read it as it is now.
+    val discreet by rememberUpdatedState(LocalUiPrefs.current.discreet.on)
     // Looked up per image request; a map, not a scan per id.
     val byUid by rememberUpdatedState(remember(users) { users.associateBy { it.uid } })
-    // Who is on screen, found from the cells the view covers rather than by testing every member held.
-    val cells by rememberUpdatedState(remember(users) { Cells(users) })
     var mapRef by remember { mutableStateOf<MapLibreMap?>(null) }
     val currentPalette by rememberUpdatedState(palette)
-    val photoPx = with(density) { 30.dp.roundToPx() }
+    val photoPx = with(density) { FACE.dp.roundToPx() }
+    // Members on one spot, which no zoom takes apart.
+    var crowd by remember { mutableStateOf<List<MapUser>?>(null) }
     val slop = with(density) { 12.dp.toPx() }
 
     /**
@@ -167,14 +177,8 @@ fun MapScreen(
             try {
                 val bitmap = gate.withPermit {
                     val r = context.imageLoader.execute(ImageRequest.Builder(context).data(u.avatar).size(photoPx).allowHardware(false).build())
-                    val ring = when (u.status) {
-                        MapStatus.Online -> p.online
-                        MapStatus.Today -> p.recent
-                        MapStatus.Self, MapStatus.Boosted -> p.accent
-                        MapStatus.Offline -> p.surface3
-                    }
                     val src = (r as? SuccessResult)?.image?.toBitmap() ?: return@withPermit null
-                    withContext(Dispatchers.Default) { ringed(src, photoPx, ring.toArgb()) }
+                    withContext(Dispatchers.Default) { ringed(src, photoPx, p.ring(u.status)) }
                 } ?: return@launch
                 if (st !== mapStyle) return@launch
                 st.addImage(id, bitmap)
@@ -188,12 +192,9 @@ fun MapScreen(
 
     // The map stays composed under other tabs: a card left open there would take their back gestures.
     LaunchedEffect(visible) { if (!visible) vm.select(null) }
-    /** The avatars of the members on screen, at photo zoom. */
-    fun loadVisible() {
-        val map = mapRef ?: return
-        if (map.cameraPosition.zoom < PHOTO_ZOOM) return
-        cells.within(map.projection.visibleRegion.latLngBounds).forEach(::loadAvatar)
-    }
+    /** The members drawn one by one, in no cluster. */
+    fun onScreen() = mapRef?.queryRenderedFeatures(RectF(0f, 0f, mapView.width.toFloat(), mapView.height.toFloat()), "$USERS-dots", "$FRONT-dots").orEmpty().mapNotNull { byUid[it.getStringProperty("uid")] }
+    fun loadVisible() = onScreen().forEach(::loadAvatar)
 
     /** Where the own marker stands. */
     fun own() = users.firstOrNull { it.status == MapStatus.Self }?.let { LatLng(it.lat, it.lng) } ?: center?.let { LatLng(it.first, it.second) }
@@ -257,18 +258,20 @@ fun MapScreen(
             mapRef = map
             // Moving the map closes the card: it belongs to a spot on screen.
             map.addOnCameraMoveStartedListener { reason -> if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) vm.select(null) }
-            map.addOnCameraIdleListener {
-                val bounds = map.projection.visibleRegion.latLngBounds
-                vm.load(bounds, map.cameraPosition.zoom)
-                loadVisible()
-            }
+            map.addOnCameraIdleListener { vm.load(map.projection.visibleRegion.latLngBounds, map.cameraPosition.zoom) }
+            // Drawn to the end, after a move as after an answer: the faces still missing are asked for.
+            mapView.addOnDidBecomeIdleListener { loadVisible() }
+            mapView.addOnStyleImageMissingListener { id -> if (id.startsWith(CLUSTER)) map.style?.addImage(id, currentPalette.cluster(id.removePrefix(CLUSTER).toInt(), density.density)) }
             map.addOnMapClickListener { p ->
                 val at = map.projection.toScreenLocation(p)
                 val box = RectF(at.x - slop, at.y - slop, at.x + slop, at.y + slop)
                 val cluster = map.queryRenderedFeatures(box, "clusters").firstOrNull()
-                if (cluster != null) map.fly(effects, CameraUpdateFactory.newLatLngZoom(p, source!!.getClusterExpansionZoom(cluster).toDouble()))
-                else {
-                    val hit = map.queryRenderedFeatures(box, "self-photo", "self-dot", "photos", "users").firstOrNull()
+                val hit = map.queryRenderedFeatures(box, "$FRONT-faces", "$FRONT-dots", "$USERS-faces", "$USERS-dots").firstOrNull()
+                if (cluster != null && hit == null) {
+                    val zoom = source!!.getClusterExpansionZoom(cluster)
+                    if (zoom <= CLUSTER_ZOOM) map.fly(effects, CameraUpdateFactory.newLatLngZoom(p, zoom.toDouble()))
+                    else crowd = source!!.getClusterLeaves(cluster, CROWD, 0L).features().orEmpty().mapNotNull { byUid[it.getStringProperty("uid")] }
+                } else {
                     if (hit != null) {
                         val point = (hit.geometry() as? Point)?.let { map.projection.toScreenLocation(LatLng(it.latitude(), it.longitude())) } ?: at
                         anchor = Rect(Offset(origin[0] + point.x - photoPx / 2f, origin[1] + point.y - photoPx / 2f), Size(photoPx.toFloat(), photoPx.toFloat()))
@@ -285,7 +288,7 @@ fun MapScreen(
     }
 
     // The site's avatars come censored or plain by discreet mode: the members in view are fetched again.
-    OnDiscreetChange { mapRef?.let { vm.load(it.projection.visibleRegion.latLngBounds, it.cameraPosition.zoom, force = true) } }
+    OnDiscreetChange { vm.renew() }
     // Its tab button tapped again: back to the first view, filters untouched.
     OnTabReselect {
         val c = center ?: FRANCE
@@ -304,13 +307,14 @@ fun MapScreen(
         attempt({ vm.error.value = it }) { json = vm.style(palette.dark) }
         val styleJson = json ?: return@LaunchedEffect
         styled = palette
-        mapView.getMapAsync { map -> map.setStyle(Style.Builder().fromJson(styleJson)) { style -> addLayers(style, palette) { src ->
+        mapView.getMapAsync { map -> map.setStyle(Style.Builder().fromJson(styleJson)) { style -> 
+            addLayers(style, palette)
             images.clear()
             loading.clear()
-            source = src
+            source = style.getSourceAs(USERS)
             mapStyle = style
             vm.load(map.projection.visibleRegion.latLngBounds, map.cameraPosition.zoom)
-        } } }
+        } }
     }
     // Flings and the fading of labels and markers, on each new style and each change of Effects.
     LaunchedEffect(mapStyle, effects) {
@@ -320,17 +324,12 @@ fun MapScreen(
     /** The markers to MapLibre; the JSON is made off the main thread (handed the collection, MapLibre serialises it on main). */
     suspend fun publish(src: GeoJsonSource, list: List<MapUser>) {
         val held = images.keys.toSet()
-        val ranked = currentFirst
-        val (own, others) = list.partition { it.status == MapStatus.Self }
-        src.setGeoJson(withContext(Dispatchers.Default) { features(others, held, ranked).toJson() })
-        mapStyle?.getSourceAs<GeoJsonSource>(SELF)?.setGeoJson(features(own, held, emptySet()))
+        val favorites = currentFirst
+        val (front, others) = list.partition { it.status == MapStatus.Self || it.uid in favorites }
+        src.setGeoJson(withContext(Dispatchers.Default) { features(others, held).toJson() })
+        mapStyle?.getSourceAs<GeoJsonSource>(FRONT)?.setGeoJson(features(front, held))
     }
-    LaunchedEffect(source, users, first) {
-        val src = source ?: return@LaunchedEffect
-        publish(src, users)
-        // A new list arrives after the camera went idle; load its visible avatars now.
-        loadVisible()
-    }
+    LaunchedEffect(source, users, first) { source?.let { publish(it, users) } }
     // A feature names its image only once the style has it (MapLibre does not redraw a symbol for a late image); one refresh per batch.
     LaunchedEffect(source) {
         val src = source ?: return@LaunchedEffect
@@ -341,12 +340,11 @@ fun MapScreen(
             val list = byUid.values.toList()
             // Over the cap, old-status images go first, then the oldest off screen: features drop them before the style does.
             val wanted = list.mapTo(HashSet(), ::imageId)
-            val bounds = mapRef?.projection?.visibleRegion?.latLngBounds
-            val onScreen = if (bounds == null) emptySet() else cells.within(bounds).mapTo(HashSet(), ::imageId)
+            val seen = onScreen().mapTo(HashSet(), ::imageId)
             val dropped = images.keys.filterTo(LinkedHashSet()) { it !in wanted }
             for (k in images.keys) {
                 if (images.size - dropped.size <= MAX_IMAGES) break
-                if (k !in onScreen) dropped += k
+                if (k !in seen) dropped += k
             }
             dropped.forEach(images::remove)
             publish(src, list)
@@ -355,9 +353,10 @@ fun MapScreen(
     }
     // Low memory drops the avatars and the renderer's caches; discreet mode drops the avatars, so only dots remain.
     OnChange(trimmed to discreet) {
-        mapStyle?.let { st -> images.keys.forEach(st::removeImage) }
+        val gone = images.keys.toList()
         images.clear()
-        imagesVersion++
+        source?.let { publish(it, users) }
+        mapStyle?.let { st -> gone.forEach(st::removeImage) }
         // The faces on screen come back at once, not at the next pan or zoom.
         loadVisible()
     }
@@ -430,6 +429,25 @@ fun MapScreen(
                 m, far, cardPhotos, thumb, card.videoUrl, card.mediaSources(true),
                 { vm.select(null); onOpen(m.uid) }, { vm.select(null); card.onHashtag(it) }, { vm.select(null); card.onMessage(m.uid) }, card.toggleFavorite, vm::refreshSelected, fresh = true,
             )
+        }
+        crowd?.let { all ->
+            TbnSheet({ crowd = null }) {
+                Column(Modifier.fillMaxSize()) {
+                    Text("${all.size} members here", Modifier.padding(horizontal = Space.lg, vertical = Space.md), style = MaterialTheme.typography.titleMedium)
+                    LazyVerticalGrid(
+                        GridCells.Adaptive(Grid.album), contentPadding = PaddingValues(Space.md) + WindowInsets.navigationBars.asPaddingValues(),
+                        horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs),
+                    ) {
+                        items(all, key = { it.uid }) { u ->
+                            AsyncImage(
+                                peopleImage(u.avatar), "Member",
+                                Modifier.aspectRatio(1f).clip(CardShape).background(palette.surface3).clickable { crowd = null; vm.select(u.uid) },
+                                contentScale = ContentScale.Crop,
+                            )
+                        }
+                    }
+                }
+            }
         }
         placing?.let { pos ->
             TbnDialog("Set your location here?", { placing = null }, confirm = "Set", onConfirm = {

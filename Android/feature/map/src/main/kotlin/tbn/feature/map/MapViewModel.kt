@@ -59,6 +59,11 @@ class MapViewModel(private val map: MemberMap, private val member: suspend (Stri
         if (f == filter) return
         filter = f
         favoriteSets.clear()
+        renew()
+    }
+
+    /** The area last in view, asked for anew in place of all that is shown. Not the map's own bounds: hidden, it has none. */
+    fun renew() {
         bounds?.let { load(it, regionZoom.toDouble(), force = true) }
     }
 

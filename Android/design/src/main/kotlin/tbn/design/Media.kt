@@ -3,8 +3,12 @@ package tbn.design
 import android.content.Context
 import android.os.Build
 import androidx.compose.animation.*
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -20,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
@@ -28,6 +33,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Dialog
@@ -55,7 +61,10 @@ import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
+import kotlin.math.abs
+import kotlin.math.sign
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import tbn.core.friendly
 
 /**
@@ -297,6 +306,11 @@ fun MediaViewer(
         var notice by remember { mutableStateOf<String?>(null) }
         val save = rememberSaveMedia { notice = it }
         var zoomed by remember { mutableStateOf(false) }
+        // Thrown away up or down: the page follows the finger, and what is behind comes through.
+        val pull = remember { Animatable(0f) }
+        val scope = rememberCoroutineScope()
+        var height by remember { mutableIntStateOf(1) }
+        val fling = with(LocalDensity.current) { 900.dp.toPx() }
         // Photos swiped back to are not asked for again.
         val links = remember { HashMap<Int, String>() }
         // Its own window: dark bars with light icons over the media colour; nothing is drawn under them.
@@ -310,8 +324,22 @@ fun MediaViewer(
                 isAppearanceLightNavigationBars = false
             }
         }
-        Box(Modifier.fillMaxSize().background(p.media).safeDrawingPadding()) {
-            HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoomed, beyondViewportPageCount = 0) { i ->
+        Box(
+            Modifier.fillMaxSize().onSizeChanged { height = it.height }
+                .drawBehind { drawRect(p.media, alpha = 1f - (abs(pull.value) * 1.6f / height).coerceAtMost(1f)) }
+                .draggable(
+                    rememberDraggableState { scope.launch { pull.snapTo(pull.value + it) } }, Orientation.Vertical, enabled = !zoomed,
+                    onDragStopped = { speed ->
+                        val way = pull.value.sign
+                        if (speed * way > fling || abs(pull.value) > height / 6 && speed * way > -fling) {
+                            pull.animateTo(way * height, motion(160))
+                            onDismiss()
+                        } else pull.animateTo(0f, pop())
+                    },
+                )
+                .safeDrawingPadding(),
+        ) {
+            HorizontalPager(pager, Modifier.fillMaxSize().graphicsLayer { translationY = pull.value }, userScrollEnabled = !zoomed, beyondViewportPageCount = 0) { i ->
                 val page = pages[i]
                 val label = if (pages.size > 1) "${if (page.video) "Video" else "Photo"} ${i + 1} of ${pages.size}" else null
                 if (page.video) {

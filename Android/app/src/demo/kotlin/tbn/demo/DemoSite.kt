@@ -68,8 +68,9 @@ private class Person(val i: Int) {
     val name = if (i == 0) "Demo" else names[i % names.size] + if (i < names.size) "" else "${i / names.size + 1}"
     val age = 20 + r.nextInt(50)
     val city = cities[r.nextInt(cities.size)]
-    val lat = LAT + (r.nextDouble() - 0.5) * 0.12
-    val lng = LNG + (r.nextDouble() - 0.5) * 0.2
+    // Two live at one address.
+    val lat = LAT + (r.nextDouble() - 0.5).let { if (i in 6..7) 0.1 else it } * 0.12
+    val lng = LNG + (r.nextDouble() - 0.5).let { if (i in 6..7) 0.1 else it } * 0.2
     val state = if (i == 0) "online" else listOf("online", "last24h", "last24h", "")[r.nextInt(4)]
     val seen = when (state) { "online" -> "currently online"; "last24h" -> "online ${1 + r.nextInt(20)} hours ago"; else -> "online ${2 + r.nextInt(9)} days ago" }
     val marks = listOf("is_premium", "is_certified", "is_new", "dispo_now").filter { r.nextInt(4) == 0 }.joinToString(" ") + if (i == BOOSTED) " is_boosted" else if (i == MODERATOR) " is_moderator" else ""

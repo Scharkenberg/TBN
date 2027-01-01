@@ -44,7 +44,7 @@ People near you, as a grid or a list.
 
 ### Map
 
-The same people, on a map. Zoom in and the dots turn into faces. Tap one for the card. The filters from Members work here too.
+The same people, on a map. Where many are close together you see their number: tap it to zoom in. Tap a face for the card. The filters from Members work here too.
 
 If you'd rather not share where you are, hold a spot on the map and set that as your location.
 
@@ -58,7 +58,7 @@ In a chat, the plus button has everything else you can send: photos and videos, 
 
 Swipe a message to reply to it. Hold it to react, copy, translate, save or delete.
 
-Tap a photo or video, then swipe through the others in that chat. To see them all at once, pick Media in the menu at the top of the chat. View-once photos and videos are never part of the swiping: they only open when you tap them.
+Tap a photo or video, then swipe through the others in that chat. Swipe it up or down to close it. To see them all at once, pick Media in the menu at the top of the chat. View-once photos and videos are never part of the swiping: they only open when you tap them.
 
 If a message can't be sent, it stays there and you can try again.
 
