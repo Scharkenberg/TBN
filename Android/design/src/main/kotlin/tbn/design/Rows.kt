@@ -116,7 +116,7 @@ fun ListRow(
     stacked: Boolean = false,
     color: Color = Color.Unspecified,
     end: RowEnd = RowEnd.None,
-    lines: Int = 1,
+    lines: Int = 2,
     trailing: (@Composable () -> Unit)? = null,
     icon: ImageVector? = null,
 ) {
@@ -183,7 +183,7 @@ fun ToggleRow(label: String, checked: Boolean?, onChange: (Boolean) -> Unit, ena
  * [lines] lets long entries (quick replies) show more than one line.
  */
 @Composable
-fun <T> ChoiceList(options: List<Pair<T, String>>, selected: T?, onSelect: (T) -> Unit, modifier: Modifier = Modifier, lines: Int = 1) =
+fun <T> ChoiceList(options: List<Pair<T, String>>, selected: T?, onSelect: (T) -> Unit, modifier: Modifier = Modifier, lines: Int = 2) =
     Choices(options, { it == selected }, onSelect, modifier, lines)
 
 

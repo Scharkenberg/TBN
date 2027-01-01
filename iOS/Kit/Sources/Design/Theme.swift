@@ -170,12 +170,28 @@ enum Space {
 /// The widest a card, a preview or a page of text gets.
 let readableWidth: CGFloat = 720
 
+/// A tile's least width: larger with very large text, which has to fit in, as on Android. At most what a small phone has room for.
+func tileWidth(_ width: CGFloat, text scale: CGFloat) -> CGFloat { width * min(max(scale / 1.3, 1), 1.8) }
+
 extension View {
     /// A page's ground, also under lists and forms.
     func page() -> some View { modifier(PageGround()) }
 
+    /// A form's rows no wider than reads well, in the middle of a wide window.
+    func readable() -> some View { modifier(Readable()) }
+
     /// Raised from the page: cards and groups.
     func card() -> some View { modifier(Card()) }
+}
+
+private struct Readable: ViewModifier {
+    @State private var width: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        // Margins of its own, not a narrower form: it still scrolls from the sides. None in a narrow window, which keeps the system's.
+        content.contentMargins(.horizontal, width > readableWidth + 40 ? (width - readableWidth) / 2 : nil, for: .scrollContent)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
 }
 
 private struct PageGround: ViewModifier {

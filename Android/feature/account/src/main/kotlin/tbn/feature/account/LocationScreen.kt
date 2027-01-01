@@ -80,7 +80,7 @@ fun LocationScreen(account: Account, locate: suspend () -> Located, onBack: () -
                         prefs.system = was
                     }) { account.disableGeoloc() }
                 }
-            })
+            }, Modifier.padding(horizontal = Space.row))
             Column(Modifier.padding(horizontal = Space.row, vertical = Space.sm)) {
                 listOf(
                     // Approximate access: Android refreshes the position itself, at most every 10 min.
@@ -98,7 +98,7 @@ fun LocationScreen(account: Account, locate: suspend () -> Located, onBack: () -
                     display = was
                     prefs.display = was.orEmpty()
                 }) { account.setLocationDisplay(mode) }
-            })
+            }, Modifier.padding(horizontal = Space.row))
             if (system && attempts.isNotEmpty()) {
                 SectionHeader("Last updates")
                 Column(Modifier.padding(horizontal = Space.row, vertical = Space.sm)) {

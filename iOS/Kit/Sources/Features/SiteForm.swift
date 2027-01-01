@@ -28,7 +28,7 @@ struct SiteForm<More: View>: View {
             if let fields { form(fields.filter(\.editable)) } else if let error { Failed(message: error) { tries += 1 } } else { Waiting() }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .page()
+        .readable().page()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(changed)

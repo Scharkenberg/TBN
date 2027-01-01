@@ -66,7 +66,7 @@ struct SettingsView: View {
             .foregroundStyle(p.text)
             .onChange(of: nav.again[.settings]) { withAnimation { scroll.scrollTo("top", anchor: .top) } }
         }
-        .page()
+        .readable().page()
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: tries) { await attempt { premium = try await account.premium() } }
@@ -158,7 +158,7 @@ struct SettingPage: View {
         case .theme:
             @Bindable var prefs = app.prefs
             Form { Picker("Theme", selection: $prefs.theme) { ForEach(ThemeChoice.allCases) { Text($0.rawValue) } }.pickerStyle(.inline).labelsHidden().listRowBackground(p.surface1) }
-                .page().navigationTitle("Theme")
+                .readable().page().navigationTitle("Theme")
         case .live: LiveSettings()
         case .storage: StorageView()
         case .lock: LockSettings()
@@ -204,7 +204,7 @@ private struct LiveSettings: View {
             }
             .listRowBackground(p.surface1)
         }
-        .page()
+        .readable().page()
         .navigationTitle("Live messages")
         .onChange(of: choice) { if choice.locates { app.awake.ask() } }
     }
@@ -223,7 +223,7 @@ private struct LockSettings: View {
             } footer: { Text(AppLock.available ? "Opens with Face ID, Touch ID or the passcode." : "Set a passcode on the device first.") }
                 .listRowBackground(p.surface1)
         }
-        .page()
+        .readable().page()
         .navigationTitle("App lock")
     }
 }
@@ -251,7 +251,7 @@ private struct StorageView: View {
             }
             .listRowBackground(p.surface1)
         }
-        .page()
+        .readable().page()
         .navigationTitle("Storage")
         .onAppear(perform: measure)
     }
@@ -296,7 +296,7 @@ private struct DeleteAccount: View {
             }
             .listRowBackground(p.surface1)
         }
-        .page()
+        .readable().page()
         .navigationTitle("Delete account")
     }
 }

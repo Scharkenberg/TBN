@@ -7,6 +7,7 @@ struct AlbumsView: View {
     @Environment(Notices.self) private var notices
     @Environment(\.palette) private var p
     @Environment(\.horizontalSizeClass) private var width
+    @ScaledMetric(relativeTo: .subheadline) private var textScale: CGFloat = 1
     @State private var data: AlbumData?
     @State private var error: String?
     @State private var tries = 0
@@ -71,7 +72,7 @@ struct AlbumsView: View {
 
     private func grid(_ data: AlbumData) -> some View {
         ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: Space.md)], spacing: Space.md) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: tileWidth(104, text: textScale)), spacing: Space.md)], spacing: Space.md) {
                 ForEach([false, true], id: \.self) { hidden in
                     let items = data.items.filter { $0.isPrivate == hidden }
                     Section {

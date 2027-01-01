@@ -10,7 +10,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -45,10 +44,13 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 
@@ -121,27 +123,39 @@ fun Pill(selected: Boolean, label: String, onClick: () -> Unit, modifier: Modifi
     }
 }
 
-/** Single choice: one outlined row split into equal segments. */
+/** Single choice: segments in one outline, each as wide as the widest label needs; where they do not fit side by side, one under the other. */
 @Composable
 fun <T> Segmented(options: List<Pair<T, String>>, selected: T?, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
     val shape = RoundedCornerShape(Radius.sm)
-    Row(modifier.fillMaxWidth().heightIn(min = RowHeight.list).clip(shape).border(Hairline, p.border, shape)) {
-        options.forEachIndexed { i, (value, label) ->
-            if (i > 0) Box(Modifier.width(Hairline).heightIn(min = RowHeight.list).background(p.border))
+    val style = MaterialTheme.typography.labelLarge.copy(textAlign = TextAlign.Center)
+    val measurer = rememberTextMeasurer()
+    // By the heavier weight of a chosen one, so that choosing moves nothing.
+    val widest = remember(options.map { it.second }, style, measurer) { options.maxOf { measurer.measure(it.second, style.copy(fontWeight = FontWeight.SemiBold)).size.width } }
+    Layout({
+        options.forEach { (value, label) ->
             val on = value == selected
             // Eased like the pills, not snapped.
             val fill by animateColorAsState(if (on) p.accentSoft else p.accentSoft.copy(alpha = 0f), motion(), label = "segment")
             Box(
-                Modifier.weight(1f).heightIn(min = RowHeight.list).background(fill)
-                    .selectable(on, role = Role.RadioButton) { onSelect(value) }.padding(horizontal = Space.sm),
+                Modifier.background(fill).selectable(on, role = Role.RadioButton) { onSelect(value) }.padding(horizontal = Space.sm, vertical = Space.xs),
                 contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    label, style = MaterialTheme.typography.labelMedium, color = if (on) p.accentInk else p.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
-                )
-            }
+            ) { Text(label, style = style, color = if (on) p.accentInk else p.text, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium) }
+        }
+        repeat(options.size - 1) { Box(Modifier.background(p.border)) }
+    }, modifier.clip(shape).border(Hairline, p.border, shape)) { all, room ->
+        val (cells, rules) = all.take(options.size) to all.drop(options.size)
+        val rule = Hairline.roundToPx()
+        val wanted = maxOf(widest + 2 * Space.sm.roundToPx(), 88.dp.roundToPx())
+        val beside = wanted * cells.size + rule * rules.size <= room.maxWidth
+        val w = if (beside) wanted else wanted.coerceAtMost(room.maxWidth)
+        val h = maxOf(cells.maxOf { it.maxIntrinsicHeight(w) }, RowHeight.compact.roundToPx())
+        val n = cells.size - 1
+        val segments = cells.map { it.measure(Constraints.fixed(w, h)) }
+        val lines = rules.map { it.measure(if (beside) Constraints.fixed(rule, h) else Constraints.fixed(w, rule)) }
+        layout(if (beside) w * (n + 1) + rule * n else w, if (beside) h else h * (n + 1) + rule * n) {
+            segments.forEachIndexed { i, s -> if (beside) s.placeRelative(i * (w + rule), 0) else s.place(0, i * (h + rule)) }
+            lines.forEachIndexed { i, l -> if (beside) l.placeRelative(i * (w + rule) + w, 0) else l.place(0, i * (h + rule) + h) }
         }
     }
 }

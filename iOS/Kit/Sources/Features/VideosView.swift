@@ -18,6 +18,7 @@ private struct VideoGrid: View {
     @State private var pager: Pager<Video>
     @Environment(AppModel.self) private var app
     @Environment(Nav.self) private var nav
+    @ScaledMetric(relativeTo: .subheadline) private var textScale: CGFloat = 1
     @State private var position = ScrollPosition(edge: .top)
     @State private var keyword = ""
     @State private var searched: VideoFilter?
@@ -29,7 +30,7 @@ private struct VideoGrid: View {
         let mine = prefs.videoFilter.visited == VideoFilter.mine
         Paged(pager: pager, empty: "No videos", symbol: "play.rectangle.on.rectangle") { videos in
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 158), spacing: Space.md, alignment: .top)], spacing: Space.lg) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: tileWidth(158, text: textScale)), spacing: Space.md, alignment: .top)], spacing: Space.lg) {
                     ForEach(videos) { v in VideoTile(video: v).onAppear { pager.shown(v) } }
                 }
                 .padding(.horizontal, Space.md).padding(.bottom, Space.md)

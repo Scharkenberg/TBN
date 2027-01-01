@@ -303,7 +303,7 @@ struct LocationView: View {
                 .listRowBackground(p.surface1)
             }
         }
-        .page()
+        .readable().page()
         .navigationTitle("Location")
         .toolbar { if busy { ToolbarItem { ProgressView() } } }
         .task { await run { try await locator.readDisplay() } }

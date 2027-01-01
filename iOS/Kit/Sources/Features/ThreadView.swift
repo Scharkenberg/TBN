@@ -430,12 +430,13 @@ struct TileSheet<Item, Tile: View, Action: View>: View {
     var older: (@MainActor () async throws -> Void)?
     @ViewBuilder let tile: (Item) -> Tile
     @ViewBuilder let action: Action
+    @ScaledMetric(relativeTo: .subheadline) private var textScale: CGFloat = 1
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: Space.xs)], spacing: Space.xs) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: tileWidth(104, text: textScale)), spacing: Space.xs)], spacing: Space.xs) {
                     Section {
                         ForEach(items ?? [], id: id) { tile($0).aspectRatio(1, contentMode: .fill).clipShape(.rect(cornerRadius: Radius.md)) }
                     } footer: {

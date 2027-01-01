@@ -121,6 +121,7 @@ private struct MembersList: View {
     @Environment(Nav.self) private var nav
     @Environment(Notices.self) private var notices
     @Environment(\.horizontalSizeClass) private var width
+    @ScaledMetric(relativeTo: .subheadline) private var textScale: CGFloat = 1
     @Environment(\.palette) private var p
     @State private var position = ScrollPosition(edge: .top)
     @State private var filters = false
@@ -134,11 +135,14 @@ private struct MembersList: View {
         let front: Bool
     }
 
+    /// A narrow window has one column, which cannot be wider than it.
+    private var listWidth: CGFloat { width == .regular ? tileWidth(320, text: textScale) : 320 }
+
     var body: some View {
         @Bindable var prefs = app.prefs
         Paged(pager: model.pager, empty: prefs.memberFilter.mode == .favorites ? "No favorites" : "No members", symbol: prefs.memberFilter.mode == .favorites ? "heart" : "person.fill.questionmark") { items in
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: prefs.membersAsList ? 320 : width == .regular ? 160 : 116), spacing: prefs.membersAsList ? 0 : Space.xs)], spacing: prefs.membersAsList ? 0 : Space.xs) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: prefs.membersAsList ? listWidth : tileWidth(width == .regular ? 160 : 116, text: textScale)), spacing: prefs.membersAsList ? 0 : Space.xs)], spacing: prefs.membersAsList ? 0 : Space.xs) {
                     ForEach(items.filter { !app.blocked.contains($0.uid) }) { m in
                         CardLink(uid: m.uid, member: m) {
                             let far = model.distances[m.uid].map(distanceLabel)

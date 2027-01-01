@@ -327,7 +327,7 @@ private fun DeleteAccountScreen(account: Account, onBack: () -> Unit, onDeleted:
         Body {
             Text(
                 "Your profile, media and messages are removed from the site. Your email cannot sign up again for 30 days.",
-                Modifier.padding(start = Space.row, end = Space.row, top = Space.xl, bottom = Space.sm), style = MaterialTheme.typography.bodySmall, color = p.textSecondary,
+                Modifier.padding(start = Space.row, end = Space.row, top = Space.xl, bottom = Space.sm), style = MaterialTheme.typography.bodyMedium, color = p.textSecondary,
             )
             Group {
                 CompactField(reason, { reason = it }, "Optional", Modifier.fillMaxWidth(), label = "Reason", singleLine = false, maxLines = 5, boxed = false)
