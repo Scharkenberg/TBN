@@ -180,8 +180,10 @@ final class Tour: XCTestCase {
         shot("video")
         tap(app.buttons["5 of 5"])
         tap(app.buttons["Rate"])
+        // The line slides in first.
+        wait(1)
         shot("video, rated")
-        wait(6)
+        wait(5)
         if app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Rated'")).firstMatch.exists { XCTFail("\"Rated\" stays") }
         XCUIDevice.shared.orientation = .landscapeLeft
         wait(2)

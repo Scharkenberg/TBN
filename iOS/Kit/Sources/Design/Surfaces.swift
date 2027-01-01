@@ -107,7 +107,7 @@ struct NoticeArea: View {
             if lineAtTop { line }
             Spacer(minLength: 0)
             // The tab bar, a message box and a card's buttons all end within 84 pt of the window's lower edge, a message box within 50 of the keyboard.
-            if !lineAtTop { line.padding(.bottom, max(104 - below, 68)) }
+            if !lineAtTop { line.padding(.bottom, max(96 - below, 60)) }
         }
         .padding(.horizontal, Space.lg)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { below = $0 }
