@@ -149,8 +149,15 @@ final class Tour: XCTestCase {
         allow()
         wait(2)
         shot("chat video, saved")
-        tap(app.buttons["Close"].firstMatch)
-        wait(1)
+        // Thrown away: down, up, and from the left edge. A little way only, it comes back.
+        pull(CGVector(dx: 0.5, dy: 0.4), CGVector(dx: 0.5, dy: 0.45), away: false)
+        pull(CGVector(dx: 0.5, dy: 0.35), CGVector(dx: 0.5, dy: 0.8), away: true)
+        shot("chat media, video thrown away")
+        for (from, to) in [(CGVector(dx: 0.5, dy: 0.7), CGVector(dx: 0.5, dy: 0.2)), (CGVector(dx: 0.01, dy: 0.5), CGVector(dx: 0.8, dy: 0.5))] {
+            tap(app.buttons.matching(identifier: "Photo").firstMatch)
+            wait(2)
+            pull(from, to, away: true)
+        }
         tap(app.buttons["Close"].firstMatch)
         if device == "iPhone" { back() }
         // The first two pages before the cache hold none: found further back.
@@ -170,6 +177,11 @@ final class Tour: XCTestCase {
         tap(member("Bread, step by step"))
         wait(4)
         shot("video")
+        tap(app.buttons["5 of 5"])
+        tap(app.buttons["Rate"])
+        shot("video, rated")
+        wait(6)
+        if app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Rated'")).firstMatch.exists { XCTFail("\"Rated\" stays") }
         XCUIDevice.shared.orientation = .landscapeLeft
         wait(2)
         shot("video, sideways")
@@ -241,6 +253,13 @@ final class Tour: XCTestCase {
         tap(app.buttons["More"].firstMatch)
         tap(app.buttons["Media"].firstMatch)
         wait(2)
+    }
+
+    /// A photo or video over everything, dragged: gone with that, or still there.
+    private func pull(_ from: CGVector, _ to: CGVector, away: Bool, line: UInt = #line) {
+        app.coordinate(withNormalizedOffset: from).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: to), withVelocity: .default, thenHoldForDuration: 0.3)
+        wait(2)
+        if app.buttons["Save to Photos"].exists == away { XCTFail(away ? "Not thrown away" : "Thrown away by a little", line: line) }
     }
 
     private func launch(_ demo: String, theme: String? = nil) {

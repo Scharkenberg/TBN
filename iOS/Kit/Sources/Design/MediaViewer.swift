@@ -19,7 +19,7 @@ struct Viewing: Identifiable {
     var onShown: @MainActor () -> Void = {}
 }
 
-/// Photos and videos over everything: swiped, zoomed, saved.
+/// Photos and videos over everything: swiped, zoomed, saved; thrown away up or down, or from the left edge.
 struct MediaViewer: View {
     let viewing: Viewing
     @Environment(AppModel.self) private var app
@@ -27,6 +27,8 @@ struct MediaViewer: View {
     @State private var notices = Notices()
     @State private var at: Int
     @State private var saving = false
+    /// How far the page is pulled out of its place.
+    @State private var pull = CGSize.zero
 
     init(_ viewing: Viewing) {
         self.viewing = viewing
@@ -46,7 +48,9 @@ struct MediaViewer: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .ignoresSafeArea()
-            .background(.black)
+            .offset(pull)
+            .gesture(PullAway { pull = $0 } onEnd: { leave($0) })
+            .containerBackground(.clear, for: .navigation)
             .navigationTitle(pages.count > 1 ? "\(at + 1)/\(pages.count)" : "")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -56,7 +60,19 @@ struct MediaViewer: View {
         }
         .overlay(alignment: .top) { NoticeArea(notices: notices) }
         .environment(\.colorScheme, .dark)
+        .presentationBackground { Color.black.opacity(1 - min(hypot(pull.width, pull.height) / 500, 1)) }
         .onDisappear { Sound.rest() }
+    }
+
+    /// On out of the window, the way it was thrown; nil: back into its place.
+    private func leave(_ out: CGSize?) {
+        guard let out else { return withAnimation(.bouncy) { pull = .zero } }
+        withAnimation(.easeOut(duration: 0.2)) { pull = out } completion: {
+            // It is out of sight already.
+            var still = Transaction()
+            still.disablesAnimations = true
+            withTransaction(still) { dismiss() }
+        }
     }
 
     private func save() {
@@ -65,6 +81,56 @@ struct MediaViewer: View {
         Task {
             await app.save(video: page.video, notices, link: page.link)
             saving = false
+        }
+    }
+}
+
+/// One finger up or down, or in from the left edge. Sideways it is the pages', and on a zoomed photo the photo's.
+private struct PullAway: UIGestureRecognizerRepresentable {
+    let onMove: (CGSize) -> Void
+    /// Where to, when thrown far or fast enough.
+    let onEnd: (CGSize?) -> Void
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var sideways = false
+
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = recognizer as? UIPanGestureRecognizer, let view = pan.view else { return false }
+            let (at, speed, moved) = (pan.location(in: view), pan.velocity(in: view), pan.translation(in: view))
+            var under = view.hitTest(at, with: nil)
+            while let v = under, v !== view {
+                if let scroll = v as? UIScrollView, scroll.zoomScale > 1 { return false }
+                under = v.superview
+            }
+            sideways = at.x - moved.x < 24 && speed.x > abs(speed.y)
+            return sideways || abs(speed.y) > abs(speed.x)
+        }
+
+        /// The pages wait for its answer, given with the first movement.
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { other is UIPanGestureRecognizer }
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = context.coordinator
+        return pan
+    }
+
+    func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
+        guard let view = pan.view else { return }
+        let (moved, speed, sideways) = (pan.translation(in: view), pan.velocity(in: view), context.coordinator.sideways)
+        switch pan.state {
+        case .began, .changed: onMove(sideways ? CGSize(width: max(moved.x, 0), height: 0) : CGSize(width: 0, height: moved.y))
+        case .ended:
+            // Where it would come to rest.
+            let rest = sideways ? moved.x + speed.x * 0.2 : moved.y + speed.y * 0.2
+            let way = sideways ? moved.x : moved.y
+            if abs(rest) < 160 || rest * way < 0 { onEnd(nil) }
+            else { onEnd(sideways ? CGSize(width: view.bounds.width, height: 0) : CGSize(width: 0, height: view.bounds.height * (rest < 0 ? -1 : 1))) }
+        default: onEnd(nil)
         }
     }
 }

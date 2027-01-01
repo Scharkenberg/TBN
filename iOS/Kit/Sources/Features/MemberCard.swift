@@ -14,7 +14,11 @@ struct MemberCard: View {
     @State private var error: String?
     @State private var tries = 0
     @State private var readAt = 0
-    @State private var height: CGFloat = 420
+    /// What it says, the actions, and the room a phone leaves for its home bar.
+    @State private var facts: CGFloat = 250
+    @State private var foot: CGFloat = 54
+    @State private var home: CGFloat = 0
+    @State private var width: CGFloat = 390
 
     var body: some View {
         ZStack {
@@ -23,7 +27,10 @@ struct MemberCard: View {
                 tries += 1
             } } else { Waiting() }
         }
-        .presentationDetents([.height(height), .large])
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { home = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        // As high as what it says; only a long bio can be pulled further up. A sheet's height is without the home bar's room.
+        .presentationDetents(facts > 560 ? [.height(560 + foot - home), .large] : [.height(facts + foot - home)])
         .presentationBackground(p.surface1)
         .presentationDragIndicator(.visible)
         .task(id: "\(tries) \(app.front)") {
@@ -41,49 +48,68 @@ struct MemberCard: View {
     }
 
     private func content(_ m: Member) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Space.lg) {
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: Space.sm) {
-                        if m.presence != .offline { Circle().fill(m.presence.color(p)).frame(width: 8, height: 8).accessibilityLabel(m.presence.label) }
-                        Text(m.name).font(.title3.weight(.semibold)).lineLimit(1).accessibilityAddTraits(.isHeader)
-                        if !m.age.isEmpty { Tag(m.age, .accent) }
-                        NowNew(member: m)
-                        Marks(member: m, favorite: false)
-                        UnreadMark(n: app.chats.unreadFrom[m.uid] ?? 0)
-                    }
-                    Text(seenLabel(m, inChat: app.chats.seen[m.uid])).font(.footnote).foregroundStyle(m.presence == .online ? p.online : p.textSecondary)
-                }
-                .padding(.horizontal, Space.xl)
-                strip(m)
-                VStack(alignment: .leading, spacing: Space.sm) {
-                    HStack(spacing: Space.sm) {
-                        if let distance { Tag(distance) }
-                        Text([m.city, m.pumping, m.mobility].filter { !$0.isEmpty }.joined(separator: " · ")).font(.footnote).foregroundStyle(p.textSecondary)
-                    }
-                    if let socials = app.socials[m.uid], !socials.isEmpty { Socials(socials: socials) }
-                    if !m.presentation.isEmpty { HashtagText(text: m.presentation) { nav.search($0, app.prefs) }.font(.subheadline) }
-                }
-                .padding(.horizontal, Space.xl)
-            }
-            .padding(.top, Space.xxl)
-            .padding(.bottom, Space.md)
-            // As high as what it says, with the actions under it.
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = min($0 + 72, 620) }
+        VStack(spacing: 0) {
+            ScrollView { about(m).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { facts = $0 } }.scrollBounceBehavior(.basedOnSize)
+            actions(m).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { foot = $0 }
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .bar(.bottom, clear: true) { actions(m) }
+        .ignoresSafeArea(.container, edges: .bottom)
+    }
+
+    private func about(_ m: Member) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            // Last seen stands beside the name where there is room, as on Android.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: Space.md) {
+                    name(m)
+                    Spacer(minLength: 0)
+                    seen(m)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    name(m)
+                    seen(m)
+                }
+            }
+            .padding(.horizontal, Space.xl)
+            strip(m)
+            VStack(alignment: .leading, spacing: Space.sm) {
+                HStack(spacing: Space.sm) {
+                    if let distance { Tag(distance) }
+                    Text([m.city, m.pumping, m.mobility].filter { !$0.isEmpty }.joined(separator: " · ")).font(.footnote).foregroundStyle(p.textSecondary)
+                }
+                if let socials = app.socials[m.uid], !socials.isEmpty { Socials(socials: socials) }
+                if !m.presentation.isEmpty { HashtagText(text: m.presentation) { nav.search($0, app.prefs) }.font(.subheadline) }
+            }
+            .padding(.horizontal, Space.xl)
+        }
+        .padding(.top, 20)
+    }
+
+    private func name(_ m: Member) -> some View {
+        HStack(spacing: Space.sm) {
+            if m.presence != .offline { Circle().fill(m.presence.color(p)).frame(width: 8, height: 8).accessibilityLabel(m.presence.label) }
+            Text(m.name).font(.title3.weight(.semibold)).lineLimit(1).accessibilityAddTraits(.isHeader)
+            if !m.age.isEmpty { Tag(m.age, .accent) }
+            NowNew(member: m)
+            Marks(member: m, favorite: false)
+            UnreadMark(n: app.chats.unreadFrom[m.uid] ?? 0)
+        }
+    }
+
+    private func seen(_ m: Member) -> some View {
+        Text(seenLabel(m, inChat: app.chats.seen[m.uid])).font(.footnote).lineLimit(1).foregroundStyle(m.presence == .online ? p.online : p.textSecondary)
     }
 
     private func strip(_ m: Member) -> some View {
-        ScrollView(.horizontal) {
+        // The third one shows that there is more.
+        let side = min((width - Space.xl) / 2.7, 160)
+        return ScrollView(.horizontal) {
             LazyHStack(spacing: Space.sm) {
                 ForEach(Array((photos.isEmpty ? [Photo(uid: "avatar", url: m.avatar, video: false)] : photos).enumerated()), id: \.offset) { i, photo in
                     // Whole medium copies, cut only by the tile: the preview starts from this one, in memory. Under the first lies the profile
                     // picture, there already: the strip never blinks as the photos arrive.
                     Picture(url: photoFile(photo.url, "medium"))
                         .background { if i == 0 { Picture(url: m.avatar) } else { p.surface3 } }
-                        .frame(width: 132, height: 132)
+                        .frame(width: side, height: side)
                         .overlay { if photo.video { PlayMark() } }
                         .clipShape(.rect(cornerRadius: Radius.md))
                         .contextMenu {
@@ -97,7 +123,7 @@ struct MemberCard: View {
             .padding(.horizontal, Space.xl)
         }
         .scrollIndicators(.hidden)
-        .frame(height: 132)
+        .frame(height: side)
     }
 
     private func save(_ photo: Photo) {
@@ -116,7 +142,7 @@ struct MemberCard: View {
                 }
             }
         }
-        .padding(.horizontal, Space.xl).padding(.vertical, Space.md)
+        .padding(.horizontal, Space.xl).padding(.top, Space.lg).padding(.bottom, Space.xl)
     }
 
     private func wide(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {

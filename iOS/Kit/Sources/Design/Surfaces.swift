@@ -74,9 +74,15 @@ final class Notices {
 
     func left() { if line?.failed == true { line = nil } }
 
+    /// Its time runs here, not in a view: one line may take another's place, and a window under a sheet draws it too.
     private func show(_ line: Line) {
         self.line = line
         AccessibilityNotification.Announcement(line.text).post()
+        if line.failed || line.progress != nil { return }
+        Task {
+            try? await Task.sleep(for: .seconds(3))
+            end(line.id)
+        }
     }
 }
 
@@ -107,7 +113,6 @@ struct NoticeArea: View {
                 .buttonStyle(.plain)
                 .id(line.id)
                 .transition(.drop)
-                .task { if !line.failed, line.progress == nil, (try? await Task.sleep(for: .seconds(3))) != nil { notices.line = nil } }
             }
         }
         .padding(.horizontal, Space.lg)

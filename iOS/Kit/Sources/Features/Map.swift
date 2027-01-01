@@ -244,7 +244,7 @@ private final class MapModel: NSObject, MKMapViewDelegate {
     }
 }
 
-/// A member's picture in a ring of their status; in discreet mode, and until it is in, a dot.
+/// A member's picture in a ring of their status; in discreet mode, and until it is in, a dot. Drawn as on Android: the sizes are MapMarkers.kt's.
 private final class MemberMarker: MKAnnotationView {
     private let picture = UIImageView()
     private var loading: Task<Void, Never>?
@@ -281,6 +281,7 @@ private final class MemberMarker: MKAnnotationView {
         case .offline: p.offline
         }
         backgroundColor = UIColor(ring)
+        layer.borderColor = UIColor(p.background).cgColor
         accessibilityLabel = own ? "You" : "Member, \(user.status == .online ? "online" : user.status == .today ? "active today" : "offline")"
         loading?.cancel()
         let face = !look.discreet && !user.avatar.isEmpty
@@ -294,9 +295,10 @@ private final class MemberMarker: MKAnnotationView {
     }
 
     private func set(_ image: UIImage?) {
-        let side: CGFloat = image == nil ? 14 : 34
+        let side: CGFloat = image == nil ? 12 : 32
         bounds = CGRect(x: 0, y: 0, width: side, height: side)
         layer.cornerRadius = side / 2
+        layer.borderWidth = image == nil ? 1.5 : 0
         picture.image = image
         picture.frame = bounds.insetBy(dx: 2.5, dy: 2.5)
         picture.layer.cornerRadius = picture.frame.width / 2
@@ -320,7 +322,7 @@ private final class ClusterMarker: MKAnnotationView {
 
     func show(_ cluster: MKClusterAnnotation, _ look: Look) {
         let n = cluster.memberAnnotations.count
-        let side: CGFloat = n < 20 ? 28 : n < 100 ? 34 : n < 500 ? 40 : 48
+        let side: CGFloat = n < 20 ? 28 : n < 100 ? 34 : n < 500 ? 40 : 46
         bounds = CGRect(x: 0, y: 0, width: side, height: side)
         (layer.cornerRadius, layer.borderWidth) = (side / 2, 2)
         layer.borderColor = UIColor(look.palette.background).cgColor

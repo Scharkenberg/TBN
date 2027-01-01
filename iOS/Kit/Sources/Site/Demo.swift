@@ -124,8 +124,9 @@ private struct Person {
         name = names[i % names.count] + (i < names.count ? "" : "\(i / names.count + 1)")
         age = .random(in: 20..<70, using: &r)
         city = cities.randomElement(using: &r)!
-        lat = home.lat + .random(in: -0.06...0.06, using: &r)
-        lng = home.lng + .random(in: -0.1...0.1, using: &r)
+        // Two live at one address.
+        let (up, right) = (Double.random(in: -0.06...0.06, using: &r), Double.random(in: -0.1...0.1, using: &r))
+        (lat, lng) = (6...7).contains(i) ? (home.lat + 0.012, home.lng + 0.02) : (home.lat + up, home.lng + right)
         state = i == 0 ? "online" : ["online", "last24h", "last24h", ""].randomElement(using: &r)!
         switch state {
         case "online": seen = "currently online"
