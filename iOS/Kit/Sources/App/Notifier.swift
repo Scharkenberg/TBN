@@ -1,5 +1,4 @@
 import BackgroundTasks
-@preconcurrency import Intents
 import SwiftUI
 @preconcurrency import UserNotifications
 import WidgetKit
@@ -27,7 +26,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         let reply = UNTextInputNotificationAction(identifier: "reply", title: "Reply", options: .authenticationRequired, textInputButtonTitle: "Send", textInputPlaceholder: "Message")
         let read = UNNotificationAction(identifier: "read", title: "Mark as read", options: .authenticationRequired)
         center.setNotificationCategories([
-            UNNotificationCategory(identifier: "chat", actions: [reply, read], intentIdentifiers: ["INSendMessageIntent"], hiddenPreviewsBodyPlaceholder: "New message", options: []),
+            UNNotificationCategory(identifier: "chat", actions: [reply, read], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: "New message", options: []),
             UNNotificationCategory(identifier: "plain", actions: [], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: "News", options: []),
         ])
         // In front the app tells by its own cards; asked to, it leaves them in the Notification Center too.
@@ -132,17 +131,14 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         content.categoryIdentifier = n.kind.chat && !discreet && !app.lock.on ? "chat" : "plain"
         content.userInfo = ["kind": n.kind.rawValue, "chat": n.tag, "user": n.userUid]
         let id = n.kind == .reaction ? "react" + n.tag : n.tag
-        guard n.kind.chat, !discreet else { return post(id, content) }
-        // As a message from a person: their picture in the app icon's place.
-        let picture = try? await app.pictures.data(n.avatar)
-        let sender = INPerson(
-            personHandle: INPersonHandle(value: n.userUid, type: .unknown), nameComponents: nil, displayName: n.name, image: picture.map { INImage(imageData: $0) },
-            contactIdentifier: nil, customIdentifier: n.userUid
-        )
-        let message = INSendMessageIntent(
-            recipients: nil, outgoingMessageType: .outgoingMessageText, content: n.text, speakableGroupName: nil, conversationIdentifier: n.tag, serviceName: nil, sender: sender, attachments: nil
-        )
-        post(id, (try? content.updating(from: message)) ?? content)
+        // At the right edge. In the app icon's place it would take an entitlement only the paid developer program gives.
+        if n.kind.chat, !discreet, let picture = try? await app.pictures.load(n.avatar, pixels: 256, hazy: false).image.jpegData(compressionQuality: 0.85) {
+            // The system takes the file away with it.
+            let file = URL.temporaryDirectory.appending(path: "\(UUID()).jpg")
+            try? picture.write(to: file)
+            if let sender = try? UNNotificationAttachment(identifier: "", url: file) { content.attachments = [sender] }
+        }
+        post(id, content)
     }
 
     private func post(_ id: String, _ content: UNNotificationContent) { center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil)) }

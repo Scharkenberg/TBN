@@ -1,6 +1,6 @@
 # The Xcode project, generated where it is built: `xcodegen` in this folder.
-# Signing: communication notifications need a team in the paid Apple Developer Program, and the App Group may too. Without one, remove
-# these two entitlements: the app itself works, but the widget, the control and the share sheet find no session.
+# Signing: the App Group may need a team in the paid Apple Developer Program. Without one, remove that entitlement: the app itself
+# works, but the widget, the control and the share sheet find no session.
 name: TwoBalloons
 options:
   deploymentTarget:
@@ -43,8 +43,6 @@ targets:
       path: App/App.entitlements
       properties:
         com.apple.security.application-groups: [group.dev.Scharkenberg.TB]
-        # Senders' pictures on notifications.
-        com.apple.developer.usernotifications.communication: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.Scharkenberg.TB
@@ -59,7 +57,7 @@ targets:
         # The last two for videos in a small window and for Live messages.
         UIBackgroundModes: [fetch, location, audio]
         BGTaskSchedulerPermittedIdentifiers: [dev.Scharkenberg.TB.check]
-        NSUserActivityTypes: [dev.Scharkenberg.TB.chat, INSendMessageIntent]
+        NSUserActivityTypes: [dev.Scharkenberg.TB.chat]
         CFBundleURLTypes:
           - CFBundleURLName: dev.Scharkenberg.TB
             CFBundleURLSchemes: [twoballoons]
