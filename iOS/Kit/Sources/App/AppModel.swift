@@ -218,9 +218,12 @@ final class AppModel {
 
     /// Off: what was kept with censored pictures is read again, now that the site gives the plain ones.
     private func show(discreet on: Bool) {
-        let ended = prefs.discreet && !on
+        if prefs.discreet == on { return }
         prefs.discreet = on
-        if ended { Task { await chats.plain() } }
+        Task {
+            if !on { await chats.plain() }
+            await notifier.retell()
+        }
     }
 
     func setDiscreet(_ on: Bool) async throws {

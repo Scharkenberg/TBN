@@ -120,25 +120,40 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
     /// Discreet mode: only what kind it is, without a sound. With the app lock on, nothing can be answered from outside.
     private func show(_ n: ChatNews, quiet: Bool) async {
+        var picture: Data?
+        if n.kind.chat, !app.prefs.discreet { picture = try? await app.pictures.load(n.avatar, pixels: 256, hazy: false).image.jpegData(compressionQuality: 0.85) }
+        // Read after the wait: from here to the end nothing can change it.
         let discreet = app.prefs.discreet
         let content = UNMutableNotificationContent()
         content.title = discreet ? n.kind.title : n.name
         if !discreet { content.body = n.text }
         if n.count > 1 { content.subtitle = "\(n.count) new" }
         if !quiet, !discreet, app.prefs.chatSound, n.kind != .visit { content.sound = .default }
-        if n.kind == .visit { content.interruptionLevel = .passive }
+        if quiet || n.kind == .visit { content.interruptionLevel = .passive }
         content.threadIdentifier = n.tag
         content.categoryIdentifier = n.kind.chat && !discreet && !app.lock.on ? "chat" : "plain"
-        content.userInfo = ["kind": n.kind.rawValue, "chat": n.tag, "user": n.userUid]
+        content.userInfo = ["kind": n.kind.rawValue, "chat": n.tag, "user": n.userUid, "name": n.name, "text": n.text, "avatar": n.avatar, "count": n.count]
         let id = n.kind == .reaction ? "react" + n.tag : n.tag
         // At the right edge. In the app icon's place it would take an entitlement only the paid developer program gives.
-        if n.kind.chat, !discreet, let picture = try? await app.pictures.load(n.avatar, pixels: 256, hazy: false).image.jpegData(compressionQuality: 0.85) {
+        if !discreet, let picture {
             // The system takes the file away with it.
             let file = URL.temporaryDirectory.appending(path: "\(UUID()).jpg")
             try? picture.write(to: file)
             if let sender = try? UNNotificationAttachment(identifier: "", url: file) { content.attachments = [sender] }
         }
         post(id, content)
+    }
+
+    /// Discreet mode went on or off: what the Notification Center holds is told anew, in the same order.
+    func retell() async {
+        for old in await center.deliveredNotifications().sorted(by: { $0.date < $1.date }) {
+            let about = old.request.content.userInfo
+            guard let kind = (about["kind"] as? String).flatMap(ChatNews.Kind.init), let tag = about["chat"] as? String, let user = about["user"] as? String,
+                  let name = about["name"] as? String, let text = about["text"] as? String, let avatar = about["avatar"] as? String, let count = about["count"] as? Int else { continue }
+            // One that came in discreet mode has the censored picture's link; the chat has the plain one by now.
+            let now = app.chats.all?.first { $0.uid == tag }?.avatar ?? avatar
+            await show(ChatNews(kind: kind, tag: tag, userUid: user, name: name, text: text, avatar: now, count: count), quiet: true)
+        }
     }
 
     private func post(_ id: String, _ content: UNNotificationContent) { center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil)) }
