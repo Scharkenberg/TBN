@@ -58,6 +58,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -324,8 +325,7 @@ class App : Application(), SingletonImageLoader.Factory, Storage {
             combine(live, thrifty, foreground) { on, pause, front -> on && pause != null && !front }.distinctUntilChanged()
                 .collect { paused -> schedulePausedCheck(this@App, if (paused && notificationsOn()) 2 else null) }
         }
-        // Discreet mode shows no names: bubbles go, and none comes while it is on.
-        scope.launch { snapshotFlow { uiPrefs.discreet.on }.filter { it }.collect { popBubbles(this@App) } }
+        scope.launch { snapshotFlow { uiPrefs.discreet.on }.drop(1).collectLatest { retell(this@App) } }
         val session = site.session
         readThrift()
         ContextCompat.registerReceiver(

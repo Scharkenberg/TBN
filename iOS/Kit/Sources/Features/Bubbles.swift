@@ -107,15 +107,15 @@ struct MessageBubble: View {
     }
 
     @ViewBuilder private var picture: some View {
-        let once = Label(m.viewed ? "Viewed" : "View once", systemImage: m.viewed ? "eye.slash" : "timer")
+        let symbol = m.viewed ? "eye.slash" : "timer"
         if m.expiring, !row.own {
-            once.font(.subheadline).foregroundStyle(m.viewed ? p.textSecondary : p.text).padding(.horizontal, Space.md).padding(.vertical, Space.sm)
+            Label(!m.viewed ? m.kind : m.video ? "Viewed video" : "Viewed photo", systemImage: symbol).font(.subheadline).foregroundStyle(m.viewed ? p.textSecondary : p.text).padding(.horizontal, Space.md).padding(.vertical, Space.sm)
         } else {
             Picture(url: m.photoUrl)
                 .frame(width: 210, height: 210)
                 .background(p.media)
                 .overlay { if m.video { PlayMark() } }
-                .overlay(alignment: .topLeading) { if m.expiring { once.font(.caption2).foregroundStyle(p.onMedia).padding(.horizontal, Space.sm).padding(.vertical, 2).background(p.scrim, in: .capsule).padding(Space.sm) } }
+                .overlay(alignment: .topLeading) { if m.expiring { Label(m.viewed ? "Viewed" : "View once", systemImage: symbol).font(.caption2).foregroundStyle(p.onMedia).padding(.horizontal, Space.sm).padding(.vertical, 2).background(p.scrim, in: .capsule).padding(Space.sm) } }
                 .overlay(alignment: .topTrailing) { if m.live { Tag("Live", .media).padding(Space.sm) } }
                 .clipShape(.rect(cornerRadius: 14))
         }

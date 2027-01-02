@@ -40,7 +40,7 @@ fun Message.kind() = when {
     deleted -> "Message deleted"
     audio.isNotEmpty() -> VOICE_MESSAGE
     location.isNotEmpty() -> "Location"
-    expiring -> "View once"
+    expiring -> if (video) "View-once video" else "View-once photo"
     mediaRef.isNotEmpty() -> if (video) "Video" else "Photo"
     else -> ""
 }

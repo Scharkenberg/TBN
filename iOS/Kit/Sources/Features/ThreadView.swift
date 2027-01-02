@@ -408,11 +408,11 @@ private struct MediaSheet: View {
     var body: some View {
         TileSheet(title: "Media", items: all, id: \.postId, empty: "No media", older: model.hasMore ? model.olderMedia : nil) { m in
             Button { if m.expiring { open(m) } else { Task { viewing = await model.gallery(from: m) } } } label: {
-                if m.expiring, m.senderUid != app.uid { p.media.overlay { Image(systemName: "timer").font(.title2).foregroundStyle(p.onMedia) } }
+                if m.expiring, m.senderUid != app.uid { p.media.overlay { VStack(spacing: Space.xs) { Image(systemName: "timer").font(.title2); Text(m.video ? "Video" : "Photo").font(.caption) }.foregroundStyle(p.onMedia) } }
                 else { Picture(url: m.photoUrl).background(p.media).overlay { if m.video { PlayMark() } } }
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(m.expiring ? "View once" : m.video ? "Video" : "Photo")
+            .accessibilityLabel(m.expiring ? m.kind : m.video ? "Video" : "Photo")
         } action: { EmptyView() }
         .task { for await media in await app.db.media(model.uid) { all = media } }
         .fullScreenCover(item: $viewing) { MediaViewer($0) }

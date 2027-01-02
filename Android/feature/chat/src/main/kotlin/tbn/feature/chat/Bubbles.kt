@@ -280,7 +280,7 @@ private fun BubbleMedia(r: ChatRow.Msg) {
     val m = r.m
     if (m.expiring && !r.self) Row(Modifier.padding(horizontal = Space.md, vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
         Icon(if (m.viewed) Icons.Rounded.VisibilityOff else Icons.Rounded.Timer, null, Modifier.size(IconSize.sm), tint = if (m.viewed) p.textSecondary else p.accentInk)
-        Text(if (m.viewed) "Viewed" else "View once", Modifier.padding(start = Space.sm), style = MaterialTheme.typography.bodyMedium, color = if (m.viewed) p.textSecondary else p.text)
+        Text(if (!m.viewed) m.kind() else if (m.video) "Viewed video" else "Viewed photo", Modifier.padding(start = Space.sm), style = MaterialTheme.typography.bodyMedium, color = if (m.viewed) p.textSecondary else p.text)
     }
     else Box {
         AsyncImage(peopleImage(m.photoUrl), null, Modifier.size(210.dp).clip(CardShape).background(p.media), contentScale = ContentScale.Crop)

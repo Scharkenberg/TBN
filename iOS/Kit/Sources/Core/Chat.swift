@@ -75,7 +75,7 @@ struct Message: Sendable, Equatable {
         if deleted { "Message deleted" }
         else if !audio.isEmpty { "Voice message" }
         else if !location.isEmpty { "Location" }
-        else if expiring { "View once" }
+        else if expiring { video ? "View-once video" : "View-once photo" }
         else if !mediaRef.isEmpty { video ? "Video" : "Photo" }
         else { "" }
     }

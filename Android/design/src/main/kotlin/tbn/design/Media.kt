@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -364,8 +365,8 @@ fun MediaViewer(
                 }, tint = p.onMedia)
                 IconAction(Icons.Rounded.Close, "Close", onDismiss, tint = p.onMedia)
             }
-            // The viewer is its own window, so it carries its own notice line.
-            if (notice != null || save.busy) Box(Modifier.align(Alignment.BottomCenter).padding(Space.lg).bar(CardShape, hairlineBottom = false)) {
+            // The viewer is its own window, so it carries its own notice line: under the buttons, clear of a video's controls.
+            if (notice != null || save.busy) Box(Modifier.align(Alignment.TopCenter).padding(start = Space.lg, top = 56.dp, end = Space.lg).widthIn(max = 360.dp).clip(CardShape).bar(hairlineBottom = false)) {
                 Notice(notice, save) { notice = null }
             }
         }

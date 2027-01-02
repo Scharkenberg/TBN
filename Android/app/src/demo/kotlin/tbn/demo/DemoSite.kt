@@ -330,7 +330,7 @@ private class DemoSite(private val context: Context) : Interceptor {
     }
 
     private fun message(i: Int, n: Int, text: String, mine: Boolean, at: Long): JSONObject {
-        val kind = when (n) { 2 -> "short"; 3, 5, 11 -> "photo"; 6 -> "video"; else -> if (text == PHOTO || n < -40 && n % 5 == 0) "photo" else null }
+        val kind = when (n) { 2 -> if (i % 2 == 0) "shortVideo" else "short"; 3, 5, 11 -> "photo"; 6 -> "video"; else -> if (text == PHOTO || n < -40 && n % 5 == 0) "photo" else null }
         return obj("id" to i * 1000L + n, "post_id" to "c$i-$n", "user_uid" to if (mine) ME else "u$i", "date" to date(at), "message" to if (kind != null) "[$kind:x|f$n]" else text,
             "type" to if (n in 9..10 || n == 12) "flash" else "text", "deleted" to if (n == 9) 1 else 0, "read" to if (n < 12) 1 else 0, "read_date" to date(start - (13 - n) * 9_000_000L), "is_live" to if (n == 5) 1 else 0,
             "photo_url" to if (kind != null) picture("chat-photo", photoOf("c$i-$n"), "thumb") else "", "suspicious" to if (i == 6 && n == 8) 1 else 0)

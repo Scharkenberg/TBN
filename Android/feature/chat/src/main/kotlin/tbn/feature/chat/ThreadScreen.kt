@@ -327,7 +327,10 @@ private fun MediaOverview(vm: ThreadViewModel, onDismiss: () -> Unit, onOpen: (M
         ) {
             items(all, key = { it.postId }) { m ->
                 Box(Modifier.aspectRatio(1f).clip(CardShape).background(p.media).clickable { onOpen(m) }) {
-                    if (m.expiring && m.senderUid != vm.myUid) Icon(Icons.Rounded.Timer, "View once", Modifier.align(Alignment.Center).size(28.dp), tint = p.onMedia)
+                    if (m.expiring && m.senderUid != vm.myUid) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Rounded.Timer, "View once", Modifier.size(28.dp), tint = p.onMedia)
+                        Text(if (m.video) "Video" else "Photo", Modifier.padding(top = Space.xs), color = p.onMedia, style = MaterialTheme.typography.labelMedium)
+                    }
                     else {
                         AsyncImage(peopleImage(m.photoUrl), if (m.video) "Video" else "Photo", Modifier.matchParentSize(), contentScale = ContentScale.Crop)
                         if (m.video) PlayMark(Modifier.align(Alignment.Center))

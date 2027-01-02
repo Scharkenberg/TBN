@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.SystemClock
+import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
@@ -89,6 +90,8 @@ private const val PRUNED = "pruned_day"
 private const val GROUP_CHATS = "chats"
 private const val SUMMARY = "chats_summary"
 private const val COUNT = "tbn.count"
+/** What a reaction says, kept for when discreet mode ends. */
+private const val TEXT = "tbn.text"
 /** A reaction's notification tag: this, then the conversation uid. */
 private const val REACT_TAG = "react:"
 private const val SYNC_FAST = "sync15"
@@ -286,13 +289,15 @@ fun rememberShown(context: Context) {
 }
 
 /** A reaction as a notification in the chats' group; it goes when the chat is opened. */
-fun showReaction(context: Context, c: Conversation, text: String, quiet: Boolean = false) {
+fun showReaction(context: Context, c: Conversation, text: String, quiet: Boolean = false, time: Long = System.currentTimeMillis()) {
+    val kind = "New reaction"
+    val discreet = context.app.uiPrefs.discreet.on
     val open = tapTo(context, ("react" + c.uid).hashCode(), openChat(context, c.userUid))
     NotificationManagerCompat.from(context).notify(
         REACT_TAG + c.uid, 0,
-        base(context, CH_MESSAGES, "New reaction", System.currentTimeMillis(), quiet = quiet)
-            .setContentTitle(c.name).setContentText(text).setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            .setGroup(GROUP_CHATS).addExtras(bundleOf(COUNT to 0)).setContentIntent(open).build(),
+        base(context, CH_MESSAGES, kind, time, quiet = quiet)
+            .setContentTitle(if (discreet) kind else c.name).setContentText(text.takeUnless { discreet }).setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setGroup(GROUP_CHATS).addExtras(bundleOf(COUNT to 0, TEXT to text)).setContentIntent(open).build(),
     )
     updateSummary(context)
 }
@@ -378,12 +383,13 @@ fun pushShortcut(context: Context, c: Conversation, sender: Person, icon: IconCo
 /** [expand]: asked for by the user from the chat itself, as an open bubble; nothing is new then. */
 suspend fun showMessage(context: Context, c: Conversation, count: Int, quiet: Boolean, expand: Boolean = false) {
     val id = c.uid.hashCode()
+    val discreet = context.app.uiPrefs.discreet.on
     val kind = if (c.flash) "New flash" else "New message"
     val open = tapTo(context, id, openChat(context, c.userUid))
     val n = base(context, bubbleChannel(context, c.uid) ?: if (c.flash) CH_FLASHES else CH_MESSAGES, kind, c.lastDate, count, quiet)
         .setCategory(NotificationCompat.CATEGORY_MESSAGE).setContentIntent(open).setGroup(if (expand) null else GROUP_CHATS).addExtras(bundleOf(COUNT to count))
     // Discreet mode: only what kind it is; no name, picture, text, shortcut or actions.
-    if (context.app.uiPrefs.discreet.on) n.setContentTitle(if (count > 1) "$count new ${if (c.flash) "flashes" else "messages"}" else kind)
+    if (discreet) n.setContentTitle(if (count > 1) "$count new ${if (c.flash) "flashes" else "messages"}" else kind)
     else {
         val icon = avatar(context, c.avatar)
         val sender = person(c).setIcon(icon).build()
@@ -420,9 +426,33 @@ suspend fun showMessage(context: Context, c: Conversation, count: Int, quiet: Bo
                     .build()
             )
     }
+    // Switched while this was being made.
+    if (context.app.uiPrefs.discreet.on != discreet) return showMessage(context, c, count, quiet, expand)
     NotificationManagerCompat.from(context).notify(c.uid, 0, n.build())
     updateSummary(context)
 }
+
+/** Discreet mode went on or off: the chats in the shade lose or regain names, pictures and text, silently. */
+suspend fun retell(app: App) {
+    val manager = app.getSystemService(NotificationManager::class.java)
+    fun chats() = manager.activeNotifications.filter { it.notification.group == GROUP_CHATS && it.tag != SUMMARY }
+    fun uid(n: StatusBarNotification) = n.tag.removePrefix(REACT_TAG)
+    // No names in the launcher's menu either; a bubble cannot do without one.
+    if (app.uiPrefs.discreet.on) {
+        popBubbles(app)
+        ShortcutManagerCompat.removeAllDynamicShortcuts(app)
+    } else attempt({}) { chatsOf(app, chats().map(::uid).toSet()) }
+    chats().forEach { n ->
+        val c = ChatDb.get(app).dao().conversation(uid(n)) ?: return@forEach
+        val extras = n.notification.extras
+        if (n.tag.startsWith(REACT_TAG)) showReaction(app, c, extras.getString(TEXT).orEmpty(), quiet = true, time = n.notification.`when`)
+        else showMessage(app, c, extras.getInt(COUNT, 1), quiet = true)
+    }
+    // Counted again when the last has landed.
+    delay(1_000)
+    updateSummary(app)
+}
+
 /** The silent summary the chat notifications fold under ("12 new messages in 5 chats"); gone with the last of them. */
 fun updateSummary(context: Context) {
     val manager = NotificationManagerCompat.from(context)
